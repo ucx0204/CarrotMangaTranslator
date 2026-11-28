@@ -34,6 +34,8 @@ export function createEnvironmentBackupService(
     exclusive: createExclusiveOperation(context),
     export: (...args) => store.export(...args),
     preview: (...args) => store.previewWithRecovery(...args),
+    previewRecovery: (...args) => store.previewRecovery(...args),
+    addWorks: (...args) => store.addWorks(...args),
     recoverItems: (...args) => store.recoverItems(...args),
     prepareRecovery: (...args) => store.prepareRecovery(...args),
     schedule: (...args) => store.schedule(...args),

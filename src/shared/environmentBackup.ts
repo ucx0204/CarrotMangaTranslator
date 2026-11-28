@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { storeId } from "./ipcSchemaPrimitives";
 
 export type BackupProgress = (
   current: number,
@@ -38,19 +39,36 @@ const recoveredWorkSchema = z.object({
   sample: z.array(z.string()).max(3).optional(),
 });
 export type RecoveredWork = z.infer<typeof recoveredWorkSchema>;
-export const glossaryTargetsSchema = z.array(
+const glossaryTargetsSchema = z.array(
   z.object({
     sourceId: z.string().min(1).max(200),
     workId: z.string().min(1).max(200),
   }),
 );
 export type GlossaryTargets = z.infer<typeof glossaryTargetsSchema>;
+export const backupRestoreChoiceSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("replace") }).strict(),
+  z
+    .object({
+      mode: z.literal("add"),
+      workIds: z.array(storeId).min(1),
+    })
+    .strict(),
+  z
+    .object({ mode: z.literal("partial"), targets: glossaryTargetsSchema })
+    .strict(),
+]);
+export type BackupRestoreChoice = z.infer<typeof backupRestoreChoiceSchema>;
 export const backupPreviewSchema = backupSummarySchema.extend({
   id: z.string().uuid(),
   createdAt: z.string(),
   appVersion: z.string(),
   recoveryPath: z.string(),
   connections: z.array(z.string()),
+  libraryWorks: z
+    .array(z.object({ id: storeId, title: z.string() }))
+    .optional(),
+  previousEnvironment: z.string().optional(),
   partial: z
     .object({
       items: z.array(recoveredWorkSchema),

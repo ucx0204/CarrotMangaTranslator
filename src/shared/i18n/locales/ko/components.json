@@ -2784,9 +2784,9 @@
       "dirty": "변경한 설정을 먼저 저장하거나 취소한 뒤 이관을 시작해 주세요.",
       "export": "백업 내보내기",
       "import": "백업 가져오기",
-      "recover": "이전 환경으로 되돌리기",
+      "recover": "이전 환경 열기",
       "confirmTitle": "환경 복원 확인",
-      "confirmDescription": "현재 보관함과 설정을 이 백업으로 바꿀까요?",
+      "confirmDescription": "현재 보관함과 설정을 백업으로 바꿉니다. 지금 환경은 따로 보관합니다.",
       "details": "자세히",
       "previousLocation": "현재 환경 보관 위치",
       "restoreFrom": "복원할 백업 위치",
@@ -2797,7 +2797,15 @@
       "cancel": "작업 취소",
       "saved": "백업을 저장했습니다: {{path}}",
       "restored": "환경을 복원했습니다. API 키·계정 로그인, 외부 폴더 연결과 사용자 지정 모델 경로를 확인해 주세요. API의 사용자 지정 헤더와 추가 요청 본문도 다시 설정해 주세요.",
-      "excludesHelp": "인증 정보, 모델, 실행 도구와 외부 폴더의 파일은 제외합니다. 새 컴퓨터에서 로그인하고 필요한 모델을 다시 받아 주세요."
+      "excludesHelp": "인증 정보, 모델, 실행 도구와 외부 폴더의 파일은 제외합니다. 새 컴퓨터에서 로그인하고 필요한 모델을 다시 받아 주세요.",
+      "mode": "복원 방식",
+      "addMode": "현재 보관함에 추가",
+      "replaceMode": "통째로 교체",
+      "addDescription": "현재 설정을 유지하고, 같은 이름의 작품은 별도 사본으로 추가합니다.",
+      "empty": "추가할 작품이 없습니다.",
+      "selectedWorks": "가져올 작품 {{selected}} / {{total}}",
+      "selectAll": "전체 선택",
+      "replaceApply": "교체하고 앱 다시 시작"
     },
     "claude": {
       "account": "Claude 계정",

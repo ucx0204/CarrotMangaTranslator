@@ -2784,9 +2784,9 @@
       "dirty": "Save or discard your settings changes before transferring your environment.",
       "export": "Export backup",
       "import": "Import backup",
-      "recover": "Restore previous environment",
+      "recover": "Open previous environment",
       "confirmTitle": "Confirm environment restore",
-      "confirmDescription": "Replace your current library and settings with this backup?",
+      "confirmDescription": "Replace your library and settings with this backup. Your current environment is saved separately.",
       "details": "Details",
       "previousLocation": "Current environment will be saved to",
       "restoreFrom": "Restore from",
@@ -2797,7 +2797,15 @@
       "cancel": "Cancel operation",
       "saved": "Backup saved: {{path}}",
       "restored": "Environment restored. Check API keys, account sign-in, external folders and custom model paths. Reconfigure custom API headers and extra request bodies.",
-      "excludesHelp": "Credentials, models, runtime tools and external folders are excluded. Sign in and download the required models on the new computer."
+      "excludesHelp": "Credentials, models, runtime tools and external folders are excluded. Sign in and download the required models on the new computer.",
+      "mode": "Restore mode",
+      "addMode": "Add to current library",
+      "replaceMode": "Replace everything",
+      "addDescription": "Keep your settings. Works with the same title are added as separate copies.",
+      "empty": "This backup has no works to add.",
+      "selectedWorks": "Works to add · {{selected}} / {{total}}",
+      "selectAll": "Select all",
+      "replaceApply": "Replace and restart app"
     },
     "claude": {
       "account": "Claude account",

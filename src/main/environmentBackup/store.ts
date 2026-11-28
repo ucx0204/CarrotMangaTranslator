@@ -3,6 +3,7 @@ import {
   validateBackupStyleGuides,
 } from "./validate";
 import { PartialBackupRestore } from "./partialRestore";
+import { addBackupWorks, listBackupWorks } from "./addWorks";
 import type { GlossaryTargets } from "../../shared/environmentBackup";
 import { randomUUID } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
@@ -84,8 +85,9 @@ export class EnvironmentBackupStore {
       restored: (await exists(receipt)) ? await readBackupJson(receipt) : null,
     });
   }
-  private async summary(): Promise<BackupStatus["summary"]> {
-    const root = this.paths.libraryDir;
+  private async summary(
+    root = this.paths.libraryDir,
+  ): Promise<BackupStatus["summary"]> {
     if (!(await exists(root))) return { works: 0, pages: 0, bytes: 0 };
     const files = await regularFiles(root);
     let works = 0,
@@ -216,6 +218,9 @@ export class EnvironmentBackupStore {
         id,
         bytes: manifest.summary.bytes,
         ...summary,
+        libraryWorks: (await listBackupWorks(join(root, "library"))).map(
+          ({ id, title }) => ({ id, title }),
+        ),
         createdAt: manifest.createdAt,
         appVersion: manifest.appVersion,
         recoveryPath: recoveryPath(this.paths.dataRoot, id),
@@ -226,7 +231,45 @@ export class EnvironmentBackupStore {
       throw error;
     }
   }
-  async prepareRecovery(id: string, signal: AbortSignal): Promise<string> {
+  async previewRecovery(
+    id: string,
+    signal: AbortSignal,
+    progress: BackupProgress,
+  ): Promise<BackupPreview> {
+    const prepared = await this.prepareRecovery(id, signal, progress);
+    const root = stagePath(this.paths.dataRoot, prepared);
+    const previousEnvironment = recoveryPath(this.paths.dataRoot, id);
+    try {
+      const { createdAt } = (await readBackupJson(
+        join(previousEnvironment, "recovery.json"),
+      )) as { createdAt: string };
+      const library = join(root, "library");
+      const libraryWorks = (await listBackupWorks(library)).map(
+        ({ id, title }) => ({ id, title }),
+      );
+      const { connections } = (await readBackupJson(
+        join(root, "migration-ui.json"),
+      )) as { connections: string[] };
+      return {
+        ...(await this.summary(library)),
+        id: prepared,
+        createdAt,
+        appVersion: "",
+        previousEnvironment,
+        connections,
+        recoveryPath: recoveryPath(this.paths.dataRoot, prepared),
+        libraryWorks,
+      };
+    } catch (error) {
+      await this.removeStage(root);
+      throw error;
+    }
+  }
+  async prepareRecovery(
+    id: string,
+    signal: AbortSignal,
+    progress?: BackupProgress,
+  ): Promise<string> {
     const source = recoveryPath(this.paths.dataRoot, id);
     if (!(await exists(join(source, "recovery.json"))))
       throw new Error("Recovery environment is missing.");
@@ -242,6 +285,7 @@ export class EnvironmentBackupStore {
             name !== "linked-sync-queue.json",
         ),
         signal,
+        progress,
       );
       const receipt = join(root, "migration-ui.json");
       const old = (await exists(receipt))
@@ -259,23 +303,60 @@ export class EnvironmentBackupStore {
         ui: recovery.ui ?? old.ui,
         id: nextId,
       });
-      await this.sealStage(root, signal);
+      await this.sealStage(root, signal, progress);
       return nextId;
     } catch (error) {
       await this.removeStage(root);
       throw error;
     }
   }
-  async schedule(id: string, ui: BackupUiPreferences): Promise<void> {
-    const root = stagePath(this.paths.dataRoot, id),
-      signal = new AbortController().signal;
+  private async verifiedInventory(
+    root: string,
+    signal: AbortSignal,
+    progress?: BackupProgress,
+  ) {
     const expected = await readBackupJson(join(root, "stage-seal.json"));
-    const actual = await this.stageInventory(root, signal);
+    const actual = await this.stageInventory(root, signal, progress);
     if (JSON.stringify(expected) !== JSON.stringify(actual))
       throw new Error("Prepared backup changed. Please select it again.");
+    return actual;
+  }
+  async addWorks(
+    id: string,
+    workIds: string[],
+    signal: AbortSignal,
+    progress: BackupProgress,
+    seal: () => void,
+  ) {
+    const root = stagePath(this.paths.dataRoot, id);
+    const inventory = await this.verifiedInventory(root, signal, progress);
+    await addBackupWorks(
+      root,
+      this.paths.libraryDir,
+      workIds,
+      inventory,
+      signal,
+      progress,
+      seal,
+    );
+    await this.discard(id).catch((error) =>
+      console.warn("Could not remove completed backup staging", error),
+    );
+  }
+  async schedule(
+    id: string,
+    ui: BackupUiPreferences,
+    signal = new AbortController().signal,
+    progress?: BackupProgress,
+    seal?: () => void,
+  ): Promise<void> {
+    const root = stagePath(this.paths.dataRoot, id);
+    await this.verifiedInventory(root, signal, progress);
     for (const name of RESTORE_NAMES)
       if (await exists(join(this.paths.dataRoot, name)))
-        await regularFiles(join(this.paths.dataRoot, name), name);
+        await regularFiles(join(this.paths.dataRoot, name), name, signal);
+    signal.throwIfAborted();
+    seal?.();
     scheduleEnvironmentRestore(this.paths.dataRoot, id, ui);
   }
   private async stageInventory(

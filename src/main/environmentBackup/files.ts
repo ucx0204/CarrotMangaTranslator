@@ -98,12 +98,20 @@ export async function hashBackupFile(
   signal: AbortSignal,
   progress?: (bytes: number) => void,
 ): Promise<BackupInventoryEntry> {
+  signal.throwIfAborted();
   const hash = createHash("sha256");
   let size = 0;
-  for await (const chunk of createReadStream(join(root, path), { signal })) {
-    hash.update(chunk);
-    size += chunk.length;
-    progress?.(chunk.length);
+  const stream = createReadStream(join(root, path), { signal });
+  const closed = new Promise<void>((resolve) => stream.once("close", resolve));
+  try {
+    for await (const chunk of stream) {
+      hash.update(chunk);
+      size += chunk.length;
+      progress?.(chunk.length);
+    }
+  } finally {
+    stream.destroy();
+    await closed;
   }
   return { path, size, sha256: hash.digest("hex") };
 }

@@ -2784,9 +2784,9 @@
       "dirty": "請先儲存或取消設定變更，再開始移轉。",
       "export": "匯出備份",
       "import": "匯入備份",
-      "recover": "還原先前的環境",
+      "recover": "開啟先前的環境",
       "confirmTitle": "確認還原環境",
-      "confirmDescription": "要以此備份取代目前的書庫與設定嗎？",
+      "confirmDescription": "以備份取代目前的資料庫與設定，並另行保留目前環境。",
       "details": "詳細資料",
       "previousLocation": "目前環境的保存位置",
       "restoreFrom": "備份來源",
@@ -2797,7 +2797,15 @@
       "cancel": "取消操作",
       "saved": "備份已儲存：{{path}}",
       "restored": "環境已還原。請檢查 API 金鑰、登入、外部資料夾、自訂模型路徑，並重新設定 API 自訂標頭與附加請求本文。",
-      "excludesHelp": "不包含憑證、模型、執行工具及外部資料夾。請在新電腦登入並重新下載所需模型。"
+      "excludesHelp": "不包含憑證、模型、執行工具及外部資料夾。請在新電腦登入並重新下載所需模型。",
+      "mode": "還原方式",
+      "addMode": "加入目前的資料庫",
+      "replaceMode": "全部取代",
+      "addDescription": "保留目前設定，同名作品會以獨立副本加入。",
+      "empty": "沒有可加入的作品。",
+      "selectedWorks": "要加入的作品 {{selected}} / {{total}}",
+      "selectAll": "全選",
+      "replaceApply": "取代並重新啟動應用程式"
     },
     "claude": {
       "account": "Claude 帳戶",

@@ -124,7 +124,7 @@ const bridgeTemplate = `(() => {
     ...chatApi,
     ...workContextApi,
     getEnvironmentRestoreReceipt: async () => null,
-    previewEnvironmentBackup: async () => ({ id: "11111111-1111-4111-8111-111111111111", createdAt: "2026-09-24T10:30:00.000Z", appVersion: "2.8.0", works: 12, pages: 842, bytes: 900000000, recoveryPath: "D:/CarrotData/.environment-backup/recovery/11111111-1111-4111-8111-111111111111", connections: ["E:/Manga/Originals"] }),
+    previewEnvironmentBackup: async (recoveryId) => ({ id: "11111111-1111-4111-8111-111111111111", createdAt: "2026-09-24T10:30:00.000Z", appVersion: "2.8.0", works: 12, pages: 842, bytes: 900000000, recoveryPath: "D:/CarrotData/.environment-backup/recovery/11111111-1111-4111-8111-111111111111", connections: ["E:/Manga/Originals"], previousEnvironment: recoveryId ? "D:/CarrotData/.environment-backup/recovery/" + recoveryId : undefined, libraryWorks: Array.from({ length: 12 }, (_, index) => ({ id: "11111111-1111-4111-8111-" + String(index + 1).padStart(12, "0"), title: "작품 " + (index + 1) })) }),
     discardEnvironmentBackup: async () => null,
     exportEnvironmentBackup: async () => "D:/Backups/Carrot-backup.zip",
     restoreEnvironmentBackup: async () => null,

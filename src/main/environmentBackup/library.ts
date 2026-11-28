@@ -24,18 +24,18 @@ export function portableLibraryPath(path: string): string {
   return backupRelativePath(relative);
 }
 
-async function relocateCheckpoint(
-  root: string,
-  chapterPath: string,
+export async function relocateBackupCheckpoint(
+  directory: string,
   before: LibraryPageRecord,
   after: LibraryPageRecord,
+  newWorkId?: string,
 ): Promise<void> {
   const meta = before.translationCheckpoint;
   if (!meta) return;
   const relative = backupRelativePath(meta.artifactPath.replace(/\\/g, "/"));
   if (!/^\.translation-checkpoint-[^/]+\/checkpoint\.json$/.test(relative))
     throw new Error("Invalid checkpoint path.");
-  const path = join(root, dirname(chapterPath), relative);
+  const path = join(directory, relative);
   if ((await lstat(path)).size > MAX_BACKUP_JSON_BYTES)
     throw new Error("Checkpoint document is too large.");
   const original = await readFile(path);
@@ -57,7 +57,11 @@ async function relocateCheckpoint(
     meta.inputRevision === createPageRevision(before)
       ? createPageRevision(after)
       : meta.inputRevision;
-  const bytes = Buffer.from(JSON.stringify({ ...artifact, inputRevision }));
+  if (newWorkId && artifact.instructions)
+    artifact.instructions.workId = newWorkId;
+  const bytes = Buffer.from(
+    JSON.stringify({ ...artifact, pageId: after.id, inputRevision }),
+  );
   await writeFile(path, bytes);
   after.translationCheckpoint = {
     ...meta,
@@ -94,7 +98,11 @@ async function relocatePage(
     result[key] = destination ? join(destination, path) : path;
   }
   relocateBackupWorkflow(page, result);
-  await relocateCheckpoint(root, chapterPath, page, result);
+  await relocateBackupCheckpoint(
+    join(root, dirname(chapterPath)),
+    page,
+    result,
+  );
   return result;
 }
 

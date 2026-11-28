@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineIpcContract } from "./ipcContractCore";
 import type {
   BackupPreview,
+  BackupRestoreChoice,
   BackupStatus,
   BackupUiPreferences,
 } from "./environmentBackup";
@@ -9,7 +10,7 @@ import {
   backupPreviewSchema,
   backupStatusSchema,
   backupUiSchema,
-  glossaryTargetsSchema,
+  backupRestoreChoiceSchema,
 } from "./environmentBackup";
 
 export const environmentBackupIpcContracts = {
@@ -42,25 +43,22 @@ export const environmentBackupIpcContracts = {
     args: z.tuple([backupUiSchema]),
     result: z.string().nullable(),
   }),
-  previewEnvironmentBackup: defineIpcContract<[], BackupPreview | null>({
+  previewEnvironmentBackup: defineIpcContract<[string?], BackupPreview | null>({
     apiKey: "previewEnvironmentBackup",
     channel: "environment-backup:preview",
-    args: z.tuple([]),
+    args: z.union([z.tuple([]), z.tuple([z.string().uuid()])]),
     result: backupPreviewSchema.nullable(),
   }),
   restoreEnvironmentBackup: defineIpcContract<
-    [
-      string,
-      BackupUiPreferences,
-      import("./environmentBackup").GlossaryTargets?,
-    ],
+    [string, BackupUiPreferences, BackupRestoreChoice],
     null
   >({
     apiKey: "restoreEnvironmentBackup",
     channel: "environment-backup:restore",
-    args: z.union([
-      z.tuple([z.string().uuid(), backupUiSchema]),
-      z.tuple([z.string().uuid(), backupUiSchema, glossaryTargetsSchema]),
+    args: z.tuple([
+      z.string().uuid(),
+      backupUiSchema,
+      backupRestoreChoiceSchema,
     ]),
     result: z.null(),
   }),

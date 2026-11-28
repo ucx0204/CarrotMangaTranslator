@@ -45,6 +45,26 @@ export const stagePath = (root: string, id: string): string =>
 export const recoveryPath = (root: string, id: string): string =>
   join(backupWorkspace(root), "recovery", z.string().uuid().parse(id));
 
+const renameWait = new Int32Array(new SharedArrayBuffer(4));
+function renameRestoreEntry(source: string, destination: string): void {
+  // Startup must finish or roll back before any library or settings store opens.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(source, destination);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (
+        process.platform !== "win32" ||
+        attempt >= 6 ||
+        !["EPERM", "EACCES", "EBUSY"].includes(code ?? "")
+      )
+        throw error;
+      Atomics.wait(renameWait, 0, 0, Math.min(20 * 2 ** attempt, 200));
+    }
+  }
+}
+
 function durableJson(path: string, value: unknown): void {
   const temp = `${path}.writing`;
   writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
@@ -54,7 +74,7 @@ function durableJson(path: string, value: unknown): void {
   } finally {
     closeSync(fd);
   }
-  renameSync(temp, path);
+  renameRestoreEntry(temp, path);
 }
 function assertPlain(path: string): void {
   try {
@@ -131,8 +151,9 @@ function installEntry(
   const current = join(root, entry.name),
     staged = join(stagePath(root, journal.id), entry.name),
     old = join(recoveryPath(root, journal.id), entry.name);
-  if (entry.hadOriginal && !existsSync(old)) renameSync(current, old);
-  if (entry.hasReplacement && existsSync(staged)) renameSync(staged, current);
+  if (entry.hadOriginal && !existsSync(old)) renameRestoreEntry(current, old);
+  if (entry.hasReplacement && existsSync(staged))
+    renameRestoreEntry(staged, current);
   if (entry.hasReplacement && !existsSync(current))
     throw new Error("Restore replacement is missing.");
 }
@@ -145,8 +166,8 @@ function rollbackEntry(
     staged = join(stagePath(root, journal.id), entry.name),
     old = join(recoveryPath(root, journal.id), entry.name);
   if (entry.hasReplacement && !existsSync(staged) && existsSync(current))
-    renameSync(current, staged);
-  if (existsSync(old)) renameSync(old, current);
+    renameRestoreEntry(current, staged);
+  if (existsSync(old)) renameRestoreEntry(old, current);
 }
 
 /** Runs under the data-root instance lock, before settings, models or user stores initialize. */

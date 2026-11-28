@@ -6,6 +6,7 @@ export function sanitizeTitle(title: string, fallback: string): string {
 export function makeUniqueTitleInList(
   desired: string,
   used: Set<string>,
+  maxLength = Infinity,
 ): string {
   if (!used.has(desired)) {
     used.add(desired);
@@ -13,10 +14,11 @@ export function makeUniqueTitleInList(
   }
 
   let index = 1;
-  while (used.has(`${desired} (${index})`)) {
-    index += 1;
-  }
-  const next = `${desired} (${index})`;
+  let next: string;
+  do {
+    const suffix = ` (${index++})`;
+    next = desired.slice(0, maxLength - suffix.length) + suffix;
+  } while (used.has(next));
   used.add(next);
   return next;
 }

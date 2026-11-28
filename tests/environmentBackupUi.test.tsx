@@ -20,14 +20,12 @@ function model(): ReturnType<typeof useEnvironmentBackup> {
       restored: null,
     },
     preview: null,
-    recoveryId: null,
     activity: null,
     busy: false,
     error: "",
     savedPath: "",
     exportBackup: vi.fn(async () => undefined),
     inspectBackup: vi.fn(async () => undefined),
-    chooseRecovery: vi.fn(),
     dismiss: vi.fn(),
     apply: vi.fn(async () => undefined),
     cancel: vi.fn(),
@@ -73,9 +71,10 @@ describe("environment backup UI", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "추가하고 앱 다시 시작" }),
     );
-    expect(state.apply).toHaveBeenCalledWith([
-      { sourceId: "terms", workId: "current" },
-    ]);
+    expect(state.apply).toHaveBeenCalledWith({
+      mode: "partial",
+      targets: [{ sourceId: "terms", workId: "current" }],
+    });
   });
   it("allows export while the informational library summary is still loading", () => {
     const state = model();
@@ -118,6 +117,10 @@ describe("environment backup UI", () => {
       bytes: 100,
       recoveryPath: "D:/data/recovery",
       connections: ["E:/originals"],
+      libraryWorks: [
+        { id: "work", title: "작품 가" },
+        { id: "other", title: "작품 나" },
+      ],
     };
     view.rerender(
       <EnvironmentBackupView model={state} disabled={false} dirty={false} />,
@@ -126,9 +129,45 @@ describe("environment backup UI", () => {
     const dialog = screen.getByRole("dialog", { name: "환경 복원 확인" });
     expect(view.container.contains(dialog)).toBe(false);
     expect(document.activeElement).toBe(dialog);
+    const add = within(dialog).getByRole("radio", {
+      name: "현재 보관함에 추가",
+    });
+    const replace = within(dialog).getByRole("radio", { name: "통째로 교체" });
+    expect([add, replace].map((r) => r.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "false",
+    ]);
     expect(
-      within(dialog).getByText("현재 보관함과 설정을 이 백업으로 바꿀까요?"),
-    ).toBeTruthy();
+      (
+        within(dialog).getByRole("button", {
+          name: "복원하고 앱 다시 시작",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(add);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /가져올 작품/ }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", { name: "전체 선택" }),
+    );
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "추가하고 앱 다시 시작",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "작품 나" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "추가하고 앱 다시 시작" }),
+    );
+    expect(state.apply).toHaveBeenCalledWith({
+      mode: "add",
+      workIds: ["other"],
+    });
+    fireEvent.keyDown(add, { key: "ArrowRight" });
+    expect(replace.getAttribute("aria-checked")).toBe("true");
     const details = within(dialog).getByRole("button", { name: "자세히" });
     const panel = document.getElementById(
       details.getAttribute("aria-controls") ?? "",
@@ -142,9 +181,9 @@ describe("environment backup UI", () => {
     fireEvent.click(details);
     expect(panel.hidden).toBe(true);
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "복원하고 앱 다시 시작" }),
+      within(dialog).getByRole("button", { name: "교체하고 앱 다시 시작" }),
     );
-    expect(state.apply).toHaveBeenCalledOnce();
+    expect(state.apply).toHaveBeenLastCalledWith({ mode: "replace" });
     state.busy = true;
     view.rerender(
       <EnvironmentBackupView model={state} disabled={false} dirty={false} />,
@@ -153,7 +192,7 @@ describe("environment backup UI", () => {
     expect(
       (
         within(dialog).getByRole("button", {
-          name: "복원하고 앱 다시 시작",
+          name: "교체하고 앱 다시 시작",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
@@ -177,11 +216,18 @@ describe("environment backup UI", () => {
   });
   it("shows the selected backup location only when previous-environment details are expanded", () => {
     const state = model();
-    state.recoveryId = "previous";
-    if (!state.status) throw new Error("Missing test status");
-    state.status.recoveries = [
-      { id: "previous", createdAt: "2026-09-24", path: "D:/previous" },
-    ];
+    state.preview = {
+      id: "previous",
+      createdAt: "2026-09-24",
+      appVersion: "",
+      works: 0,
+      pages: 0,
+      bytes: 0,
+      recoveryPath: "next",
+      previousEnvironment: "D:/previous",
+      connections: [],
+      libraryWorks: [],
+    };
     render(
       <EnvironmentBackupView model={state} disabled={false} dirty={false} />,
     );
@@ -191,7 +237,13 @@ describe("environment backup UI", () => {
     const details = dialog.getByRole("button", { name: "자세히" });
     expect(details.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(details);
-    expect(dialog.getByText("복원할 백업 위치")).toBeTruthy();
+    expect(
+      (
+        dialog.getByRole("radio", {
+          name: "현재 보관함에 추가",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
     expect(dialog.getByText("D:/previous")).toBeTruthy();
     expect(dialog.queryByText("다시 연결할 폴더")).toBeNull();
   });

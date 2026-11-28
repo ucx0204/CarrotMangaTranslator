@@ -21,8 +21,10 @@ export function registerEnvironmentBackupIpc(context: IpcContext): void {
     contracts.exportEnvironmentBackup,
     (_event, ui) => service.export(ui),
   );
-  trustedHandleContract(context, contracts.previewEnvironmentBackup, () =>
-    service.preview(),
+  trustedHandleContract(
+    context,
+    contracts.previewEnvironmentBackup,
+    (_event, id?: string) => service.preview(id),
   );
   trustedHandleContract(
     context,

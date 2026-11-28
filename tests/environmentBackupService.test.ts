@@ -17,6 +17,8 @@ function fixture() {
     connections: [],
   };
   const ports: EnvironmentBackupPorts = {
+    previewRecovery: vi.fn(async () => preview),
+    addWorks: vi.fn(async () => undefined),
     recoverItems: vi.fn(async () => undefined),
     receipt: async () => null,
     status: async () => ({
@@ -48,7 +50,8 @@ function fixture() {
       order.push("prepare");
       return "prepared";
     }),
-    schedule: vi.fn(async () => {
+    schedule: vi.fn(async (_id, _ui, _signal, _progress, seal) => {
+      seal();
       order.push("schedule");
     }),
     restart: vi.fn(() => {
@@ -64,12 +67,33 @@ function fixture() {
 }
 
 describe("environment backup orchestration", () => {
+  it("previews the chosen recovery and adds its selected works exactly once", async () => {
+    const { service, ports, preview } = fixture();
+    const inspecting = service.preview("saved");
+    await expect(service.preview()).rejects.toThrow("progress");
+    await inspecting;
+    expect(ports.previewRecovery).toHaveBeenCalledWith(
+      "saved",
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
+    expect(ports.preview).not.toHaveBeenCalled();
+    await service.restore(preview.id, {}, { mode: "add", workIds: ["work"] });
+    expect(ports.addWorks).toHaveBeenCalledOnce();
+    expect(ports.schedule).not.toHaveBeenCalled();
+    expect(ports.restart).toHaveBeenCalledOnce();
+    expect((await service.status()).pendingPreview).toBeNull();
+  });
   it("protects an applying preview and rejects glossary targets for a full restore", async () => {
     const { service, ports, preview } = fixture();
     await service.preview();
     await expect(
-      service.restore(preview.id, {}, [{ sourceId: "from", workId: "target" }]),
-    ).rejects.toThrow("partial recovery");
+      service.restore(
+        preview.id,
+        {},
+        { mode: "partial", targets: [{ sourceId: "from", workId: "target" }] },
+      ),
+    ).rejects.toThrow("Invalid restore mode");
     let finish = () => {};
     ports.schedule = vi.fn(
       () =>
@@ -77,9 +101,11 @@ describe("environment backup orchestration", () => {
           finish = resolve;
         }),
     );
-    const restoring = service.restore(preview.id, {});
+    const restoring = service.restore(preview.id, {}, { mode: "replace" });
     await expect(service.discard(preview.id)).rejects.toThrow("progress");
-    await expect(service.restore(preview.id, {})).rejects.toThrow("validate");
+    await expect(
+      service.restore(preview.id, {}, { mode: "replace" }),
+    ).rejects.toThrow("validate");
     finish();
     await restoring;
   });
@@ -90,7 +116,10 @@ describe("environment backup orchestration", () => {
       partial: { items: [], targets: [], issueCount: 0, issues: [] },
     }));
     const ready = await service.preview();
-    await service.restore(preview.id, {}, []);
+    await expect(
+      service.restore(preview.id, {}, { mode: "replace" }),
+    ).rejects.toThrow("Invalid restore mode");
+    await service.restore(preview.id, {}, { mode: "partial", targets: [] });
     expect(ports.recoverItems).toHaveBeenCalledWith(
       ready,
       [],
@@ -99,7 +128,9 @@ describe("environment backup orchestration", () => {
     );
     expect(ports.schedule).not.toHaveBeenCalled();
     expect(ports.restart).toHaveBeenCalledTimes(1);
-    await expect(service.restore(preview.id, {})).rejects.toThrow("validate");
+    await expect(
+      service.restore(preview.id, {}, { mode: "replace" }),
+    ).rejects.toThrow("validate");
   });
   it("returns the staged ZIP on reopening settings, including during validation", async () => {
     const { service, ports, preview: ready } = fixture();
@@ -124,13 +155,17 @@ describe("environment backup orchestration", () => {
   });
   it("only schedules an explicitly validated preview and restarts after scheduling", async () => {
     const { service, ports, order } = fixture();
-    await expect(service.restore("unknown", {})).rejects.toThrow("validate");
+    await expect(
+      service.restore("unknown", {}, { mode: "replace" }),
+    ).rejects.toThrow("validate");
     expect(ports.restart).not.toHaveBeenCalled();
     await service.preview();
     expect(order).toEqual(["preview"]);
-    await service.restore("preview", {});
+    await service.restore("preview", {}, { mode: "replace" });
     expect(order).toEqual(["preview", "seal", "schedule", "restart"]);
-    await expect(service.restore("preview", {})).rejects.toThrow("validate");
+    await expect(
+      service.restore("preview", {}, { mode: "replace" }),
+    ).rejects.toThrow("validate");
   });
   it("does not restart on a disk failure", async () => {
     const { service, ports } = fixture();
@@ -138,7 +173,9 @@ describe("environment backup orchestration", () => {
       throw new Error("disk locked");
     });
     await service.preview();
-    await expect(service.restore("preview", {})).rejects.toThrow("disk locked");
+    await expect(
+      service.restore("preview", {}, { mode: "replace" }),
+    ).rejects.toThrow("disk locked");
     expect(ports.restart).not.toHaveBeenCalled();
   });
   it("cancels native selection without performing disk work and discards stale previews", async () => {
@@ -162,8 +199,14 @@ describe("environment backup orchestration", () => {
     expect(await service.export({})).toBe("backup.zip");
     await service.recover("old", { "library-sort": "title" });
     expect(order).toEqual(["export", "prepare", "seal", "schedule", "restart"]);
-    expect(ports.schedule).toHaveBeenCalledWith("prepared", {
-      "library-sort": "title",
-    });
+    expect(ports.schedule).toHaveBeenCalledWith(
+      "prepared",
+      {
+        "library-sort": "title",
+      },
+      expect.any(AbortSignal),
+      expect.any(Function),
+      expect.any(Function),
+    );
   });
 });

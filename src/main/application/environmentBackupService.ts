@@ -1,5 +1,6 @@
 import type {
   BackupPreview,
+  BackupRestoreChoice,
   BackupProgress,
   BackupStatus,
   BackupUiPreferences,
@@ -35,13 +36,31 @@ export type EnvironmentBackupPorts = {
     progress: BackupProgress,
   ) => Promise<BackupPreview>;
   prepareRecovery: (id: string, signal: AbortSignal) => Promise<string>;
+  previewRecovery: (
+    id: string,
+    signal: AbortSignal,
+    progress: BackupProgress,
+  ) => Promise<BackupPreview>;
+  addWorks: (
+    id: string,
+    workIds: string[],
+    signal: AbortSignal,
+    progress: BackupProgress,
+    seal: () => void,
+  ) => Promise<void>;
   recoverItems: (
     preview: BackupPreview,
     choices: GlossaryTargets,
     signal: AbortSignal,
     seal: () => void,
   ) => Promise<void>;
-  schedule: (id: string, ui: BackupUiPreferences) => Promise<void>;
+  schedule: (
+    id: string,
+    ui: BackupUiPreferences,
+    signal: AbortSignal,
+    progress: BackupProgress,
+    seal: () => void,
+  ) => Promise<void>;
   restart: () => void | Promise<void>;
 };
 
@@ -49,6 +68,7 @@ export class EnvironmentBackupService {
   private applying = false;
   private pendingPreview: BackupPreview | null = null;
   private inspection: Promise<BackupPreview | null> | null = null;
+  private inspectionSource?: string;
   constructor(private readonly ports: EnvironmentBackupPorts) {}
   receipt(): Promise<BackupStatus["restored"]> {
     return this.ports.receipt();
@@ -72,24 +92,33 @@ export class EnvironmentBackupService {
     await this.ports.discard(id);
     return null;
   }
-  preview(): Promise<BackupPreview | null> {
-    this.inspection ??= this.inspectArchive().finally(() => {
+  preview(recoveryId?: string): Promise<BackupPreview | null> {
+    if (
+      this.applying ||
+      (this.inspection && this.inspectionSource !== recoveryId)
+    )
+      return Promise.reject(
+        new Error("Another restore operation is in progress."),
+      );
+    this.inspectionSource = recoveryId;
+    this.inspection ??= this.inspectArchive(recoveryId).finally(() => {
       this.inspection = null;
     });
     return this.inspection;
   }
-  private async inspectArchive(): Promise<BackupPreview | null> {
-    const archive = await this.ports.pickImport();
+  private async inspectArchive(
+    recoveryId?: string,
+  ): Promise<BackupPreview | null> {
+    const archive = recoveryId ?? (await this.ports.pickImport());
     if (!archive) return null;
     return this.ports.exclusive(
       "environment-backup-preview",
       async (signal, progress) => {
         if (this.pendingPreview) await this.discard(this.pendingPreview.id);
-        this.pendingPreview = await this.ports.preview(
-          archive,
-          signal,
-          progress,
-        );
+        const inspect = recoveryId
+          ? this.ports.previewRecovery
+          : this.ports.preview;
+        this.pendingPreview = await inspect(archive, signal, progress);
         return this.pendingPreview;
       },
     );
@@ -97,25 +126,39 @@ export class EnvironmentBackupService {
   async restore(
     id: string,
     ui: BackupUiPreferences,
-    choices: GlossaryTargets = [],
+    choice: BackupRestoreChoice,
   ): Promise<null> {
     const preview = this.pendingPreview;
     if (this.applying || preview?.id !== id)
       throw new Error("Select and validate the backup again before restoring.");
     this.applying = true;
     try {
-      if (preview.partial) {
+      if (Boolean(preview.partial) !== (choice.mode === "partial"))
+        throw new Error("Invalid restore mode for this backup.");
+      if (choice.mode !== "replace") {
         await this.ports.exclusive(
           "environment-restore",
-          async (signal, _progress, seal) => {
-            await this.ports.recoverItems(preview, choices, signal, seal);
+          async (signal, progress, seal) => {
+            if (choice.mode === "partial")
+              await this.ports.recoverItems(
+                preview,
+                choice.targets,
+                signal,
+                seal,
+              );
+            else
+              await this.ports.addWorks(
+                id,
+                choice.workIds,
+                signal,
+                progress,
+                seal,
+              );
             this.pendingPreview = null;
             await this.ports.restart();
           },
         );
       } else {
-        if (choices.length)
-          throw new Error("Invalid partial recovery request.");
         await this.apply(id, ui, false);
         this.pendingPreview = null;
       }
@@ -135,13 +178,12 @@ export class EnvironmentBackupService {
   ): Promise<void> {
     await this.ports.exclusive(
       "environment-restore",
-      async (signal, _progress, seal) => {
+      async (signal, progress, seal) => {
         const prepared = recovery
           ? await this.ports.prepareRecovery(id, signal)
           : id;
         signal.throwIfAborted();
-        seal();
-        await this.ports.schedule(prepared, ui);
+        await this.ports.schedule(prepared, ui, signal, progress, seal);
         await this.ports.restart();
       },
     );

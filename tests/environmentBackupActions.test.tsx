@@ -86,8 +86,12 @@ describe("backup settings actions", () => {
     expect(discard).toHaveBeenCalledExactlyOnceWith(preview.id);
     expect(result.current.preview).toBeNull();
     await act(() => result.current.inspectBackup());
-    await act(() => result.current.apply());
-    expect(restore).toHaveBeenCalledExactlyOnceWith(preview.id, {});
+    await act(() => result.current.apply({ mode: "replace" }));
+    expect(restore).toHaveBeenCalledExactlyOnceWith(
+      preview.id,
+      {},
+      { mode: "replace" },
+    );
     expect(result.current.preview).toBeNull();
     expect(discard).toHaveBeenCalledTimes(1);
   });
@@ -152,25 +156,29 @@ describe("backup settings actions", () => {
     expect(restore).not.toHaveBeenCalled();
     const third = renderHook(useEnvironmentBackup);
     await waitFor(() => expect(third.result.current.preview).toEqual(preview));
-    await act(() => third.result.current.apply());
-    expect(restore).toHaveBeenCalledExactlyOnceWith(preview.id, {});
+    await act(() => third.result.current.apply({ mode: "replace" }));
+    expect(restore).toHaveBeenCalledExactlyOnceWith(
+      preview.id,
+      {},
+      { mode: "replace" },
+    );
   });
   it("surfaces failure, clears busy state and allows a later recovery request", async () => {
-    const recover = vi.fn(async () => null);
+    const recover = vi.fn(async () => preview);
     window.mangaApi = createTestMangaGatewayStub({
       exportEnvironmentBackup: async () => {
         throw new Error("disk full");
       },
-      recoverEnvironmentBackup: recover,
+      previewEnvironmentBackup: recover,
     });
     const { result } = renderHook(useEnvironmentBackup);
     await waitFor(() => expect(result.current.status).not.toBeNull());
     await act(() => result.current.exportBackup());
     expect(result.current.error).toBe("disk full");
     expect(result.current.busy).toBe(false);
-    act(() => result.current.chooseRecovery("recovery"));
-    await act(() => result.current.apply());
-    expect(recover).toHaveBeenCalledWith("recovery", {});
+    await act(() => result.current.inspectBackup("recovery"));
+    expect(recover).toHaveBeenCalledWith("recovery");
+    expect(result.current.preview).toEqual(preview);
     expect(result.current.error).toBe("");
   });
 });

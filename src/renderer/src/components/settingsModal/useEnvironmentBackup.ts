@@ -2,7 +2,7 @@ import React from "react";
 import type {
   BackupPreview,
   BackupStatus,
-  GlossaryTargets,
+  BackupRestoreChoice,
 } from "../../../../shared/environmentBackup";
 import type { AppOperationActivityEvent } from "../../../../shared/appOperationTypes";
 import { environmentBackupGateway as gateway } from "../../api/environmentBackupGateway";
@@ -21,19 +21,17 @@ export function useEnvironmentBackup() {
     selectedPreview === undefined
       ? (status?.pendingPreview ?? null)
       : selectedPreview;
-  const [recoveryId, setRecoveryId] = React.useState<string | null>(null);
   const [activity, setActivity] =
     React.useState<AppOperationActivityEvent | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [savedPath, setSavedPath] = React.useState("");
-  const chooseRecovery = (id: string | null) => {
+  const dismiss = () => {
     if (preview)
       void gateway
         .discardEnvironmentBackup(preview.id)
         .catch((cause: unknown) => setError(String(cause)));
     setPreview(null);
-    setRecoveryId(id);
   };
   useBackupSubscription(setStatus, setActivity, setError);
   const run = async (action: () => Promise<void>) => {
@@ -53,7 +51,6 @@ export function useEnvironmentBackup() {
   return {
     status,
     preview,
-    recoveryId,
     activity,
     busy: busy || isAppOperationActive(activity),
     error,
@@ -65,28 +62,24 @@ export function useEnvironmentBackup() {
             "",
         );
       }),
-    inspectBackup: () =>
+    inspectBackup: (recoveryId?: string) =>
       run(async () => {
-        setRecoveryId(null);
-        setPreview(await gateway.previewEnvironmentBackup());
+        setPreview(
+          await gateway.previewEnvironmentBackup(
+            ...(recoveryId ? ([recoveryId] as const) : []),
+          ),
+        );
       }),
-    chooseRecovery,
-    dismiss: () => chooseRecovery(null),
-    apply: (targets: GlossaryTargets = []) =>
+    dismiss,
+    apply: (choice: BackupRestoreChoice) =>
       run(async () => {
         if (preview)
           await gateway.restoreEnvironmentBackup(
             preview.id,
             readBackupPreferences(),
-            ...(preview.partial ? ([targets] as const) : []),
-          );
-        else if (recoveryId)
-          await gateway.recoverEnvironmentBackup(
-            recoveryId,
-            readBackupPreferences(),
+            choice,
           );
         setPreview(null);
-        setRecoveryId(null);
       }),
     cancel: () => cancelBackupActivity(activity, setError),
   };

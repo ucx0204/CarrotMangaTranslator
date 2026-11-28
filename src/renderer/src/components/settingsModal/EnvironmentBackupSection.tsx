@@ -4,14 +4,17 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SettingsSection } from "./SettingsSection";
 import { Button } from "../ui/Button";
-import { CollapsibleSection } from "../ui/Section";
-import { formatBytes } from "../../lib/jobProgressFormatting";
 import { ProgressBar } from "../ui/ProgressBar";
 import { Modal } from "../ui/Modal";
 import { ModalActionBar, ModalActionButtons } from "../ui/ModalActionBar";
 import { useEnvironmentBackup } from "./useEnvironmentBackup";
 import styles from "./EnvironmentBackupSection.module.css";
 import { PartialBackupContent } from "./PartialBackupContent";
+import {
+  RestoreModePicker,
+  BackupWorkSelection,
+  FullRestoreContent,
+} from "./RestoreModePicker";
 import type { GlossaryTargets } from "../../../../shared/environmentBackup";
 
 export function EnvironmentBackupSection({
@@ -38,7 +41,7 @@ export function EnvironmentBackupView({
 }): React.JSX.Element {
   const { t } = useTranslation("components");
   const blocked = disabled || dirty || model.busy;
-  const confirming = Boolean(model.preview || model.recoveryId);
+  const confirming = Boolean(model.preview);
   return (
     <SettingsSection title={t("settings.backup.title")}>
       <div className={styles.content}>
@@ -74,14 +77,14 @@ export function EnvironmentBackupView({
             <Button
               size="sm"
               disabled={blocked}
-              onClick={() => model.chooseRecovery(item.id)}
+              onClick={() => void model.inspectBackup(item.id)}
             >
               {t("settings.backup.recover")}
             </Button>
           </div>
         ))}
         <BackupConfirmation
-          key={confirmationKey(model)}
+          key={model.preview?.id}
           model={model}
           blocked={blocked}
         />
@@ -105,10 +108,6 @@ export function EnvironmentBackupView({
   );
 }
 
-function confirmationKey(model: ReturnType<typeof useEnvironmentBackup>) {
-  return model.preview?.id ?? model.recoveryId;
-}
-
 function BackupConfirmation({
   model,
   blocked,
@@ -117,16 +116,19 @@ function BackupConfirmation({
   blocked: boolean;
 }): React.JSX.Element | null {
   const { t } = useTranslation("components");
-  const recovery = model.status?.recoveries.find(
-    (item) => item.id === model.recoveryId,
-  );
   const preview = model.preview;
   const [targets, setTargets] = React.useState<GlossaryTargets>([]);
-  if (!preview && !recovery) return null;
+  const [mode, setMode] = React.useState<"add" | "replace" | "">("");
+  const [ids, setIds] = React.useState(
+    () => preview?.libraryWorks?.map((work) => work.id) ?? [],
+  );
+  if (!preview) return null;
+  const choice = restoreChoice(mode, preview.partial ? targets : null, ids);
+  const action = restoreLabels[preview.partial ? "add" : mode];
   return createPortal(
     <Modal
       title={t(
-        preview?.partial
+        preview.partial
           ? "settings.backup.partial.title"
           : "settings.backup.confirmTitle",
       )}
@@ -136,17 +138,13 @@ function BackupConfirmation({
       footer={
         <BackupFooter
           model={model}
-          blocked={blocked}
-          label={t(
-            preview?.partial
-              ? "settings.backup.partial.apply"
-              : "settings.backup.apply",
-          )}
-          onApply={() => void model.apply(targets)}
+          blocked={blocked || !choice}
+          label={t(action)}
+          onApply={() => choice && void model.apply(choice)}
         />
       }
     >
-      {preview?.partial ? (
+      {preview.partial ? (
         <PartialBackupContent
           partial={preview.partial}
           targets={targets}
@@ -154,63 +152,43 @@ function BackupConfirmation({
           disabled={blocked}
         />
       ) : (
-        <FullRestoreContent preview={preview} recoveryPath={recovery?.path} />
+        <>
+          <strong>{t("settings.backup.counts", preview)}</strong>
+          <RestoreModePicker
+            mode={mode}
+            onChange={setMode}
+            disabled={blocked}
+            hasWorks={Boolean(preview.libraryWorks?.length)}
+          />
+          {mode === "add" && preview.libraryWorks && (
+            <BackupWorkSelection
+              works={preview.libraryWorks}
+              ids={ids}
+              onChange={setIds}
+              disabled={blocked}
+            />
+          )}
+          <FullRestoreContent preview={preview} mode={mode} />
+        </>
       )}
     </Modal>,
     document.body,
   );
 }
-function FullRestoreContent({
-  preview,
-  recoveryPath,
-}: {
-  preview: ReturnType<typeof useEnvironmentBackup>["preview"];
-  recoveryPath?: string;
-}) {
-  const { t, i18n } = useTranslation("components");
-  const [expanded, setExpanded] = React.useState(false);
-  return (
-    <>
-      {preview && <strong>{t("settings.backup.counts", preview)}</strong>}
-      <p>{t("settings.backup.confirmDescription")}</p>
-      <CollapsibleSection
-        density="compact"
-        title={t("settings.backup.details")}
-        expanded={expanded}
-        onExpandedChange={setExpanded}
-        bodyClassName={styles.content}
-      >
-        {preview && (
-          <p className={styles.muted}>
-            {new Date(preview.createdAt).toLocaleString(i18n.language)} · v
-            {preview.appVersion} · {formatBytes(preview.bytes, i18n.language)}
-          </p>
-        )}
-        <div>
-          <span className={styles.muted}>
-            {t(
-              preview
-                ? "settings.backup.previousLocation"
-                : "settings.backup.restoreFrom",
-            )}
-          </span>
-          <p className={styles.path}>{preview?.recoveryPath ?? recoveryPath}</p>
-        </div>
-        {preview && preview.connections.length > 0 && (
-          <div>
-            <span className={styles.muted}>
-              {t("settings.backup.reconnectFolders")}
-            </span>
-            {preview.connections.map((connection) => (
-              <p className={styles.path} key={connection}>
-                {connection}
-              </p>
-            ))}
-          </div>
-        )}
-      </CollapsibleSection>
-    </>
-  );
+const restoreLabels = {
+  add: "settings.backup.partial.apply",
+  replace: "settings.backup.replaceApply",
+  "": "settings.backup.apply",
+} as const;
+function restoreChoice(
+  mode: "add" | "replace" | "",
+  targets: GlossaryTargets | null,
+  ids: string[],
+): import("../../../../shared/environmentBackup").BackupRestoreChoice | null {
+  if (targets) return { mode: "partial", targets };
+  if (mode === "replace") return { mode };
+  if (mode === "add" && ids.length) return { mode, workIds: ids };
+  return null;
 }
 function BackupFooter({
   model,
