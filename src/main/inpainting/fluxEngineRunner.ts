@@ -11,10 +11,14 @@ import {
   resolveFluxCropPaths,
   matchIllustratedCrop,
   writeFluxCropInputs,
+  UnverifiedQwenCropError,
 } from "./fluxCropIO";
 import { cropBitmapFromPage, readGeneratedBitmap } from "./imageRaster";
 import { isWindowMaskFullyOwnedByEarlierWindow } from "./inpaintingWindowMask";
-import { prepareFluxComposite } from "./fluxCompositeConstraint";
+import {
+  prepareFluxComposite,
+  qwenCompositeOwnership,
+} from "./fluxCompositeConstraint";
 import {
   areWhitePrintCropsRestored,
   overlappingPrintOrder,
@@ -140,7 +144,19 @@ async function processFluxWindows(
       : undefined;
     for (const member of members) {
       throwIfAborted(args.runOptions.signal);
-      recordWindowResult(summary, await processFluxWindow(member, shared));
+      const result = await processFluxWindow(member, shared).catch(
+        (error: unknown) => {
+          // A page job measures each block's changes itself. Keep this block's
+          // original pixels and finish the rest if a Qwen proposal was vetoed.
+          if (
+            error instanceof UnverifiedQwenCropError &&
+            args.runOptions.requirePixelChange === false
+          )
+            return { covered: false, eligible: false } as const;
+          throw error;
+        },
+      );
+      recordWindowResult(summary, result);
     }
   }
   return summary;
@@ -188,6 +204,7 @@ async function generateFluxCrop(
     {
       input: paths.inputPath,
       mask: paths.maskPath,
+      compositeOwnership: qwenCompositeOwnership(args, crop),
       output: paths.outputPath,
       steps: runOptions.steps ?? FLUX_INPAINT_STEPS.normal,
       strength: 1,

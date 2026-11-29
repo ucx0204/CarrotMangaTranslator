@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { restoreQwenPaper } from "../src/main/inpainting/qwenPaper";
 import {
+  recoverQwenPaperInsideBorder,
   restoreEnclosedQwenPaper,
   restoreEnclosedQwenPunctuation,
 } from "../src/main/inpainting/qwenBalloonPaper";
@@ -575,9 +576,21 @@ describe("Qwen Image 2.1 crop processing", () => {
       for (let x = 62; x < 65; x++) paint(x, y, 62, true);
     for (let y = 48; y < 51; y++) for (let x = 62; x < 65; x++) paint(x, y, 76);
     expect(restoreEnclosedQwenPaper(input, mask, w, h)).toEqual(clean);
+    const clipped = mask.map((_, p) => {
+      const x = p % w,
+        y = Math.floor(p / w);
+      return x >= 47 && x <= 107 && y >= 23 && y <= 70 ? 255 : 0;
+    });
+    expect(restoreEnclosedQwenPaper(input, clipped, w, h)).toBeUndefined();
+    expect(recoverQwenPaperInsideBorder(input, clipped, w, h)).toEqual(clean);
+    const frameOnly = clipped.map((v, p) => (p % w >= 101 ? v : 0));
+    expect(
+      recoverQwenPaperInsideBorder(input, frameOnly, w, h),
+    ).toBeUndefined();
     // The two ends of an open border cannot prove where the balloon stops.
     for (let y = 20; y < 64; y++) paint(12, y, 255);
     expect(restoreEnclosedQwenPaper(input, mask, w, h)).toBeUndefined();
+    expect(recoverQwenPaperInsideBorder(input, clipped, w, h)).toBeUndefined();
   });
 
   it("recognizes a lone exclamation on enclosed white stock without a speech label", () => {

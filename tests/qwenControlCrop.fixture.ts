@@ -149,6 +149,7 @@ export function controlLaunch() {
     models: {
       diffusion: "Q8",
       text: "Q4",
+      vision: "mmproj",
       vae: "vae",
       control: "union",
       prior: "lama",

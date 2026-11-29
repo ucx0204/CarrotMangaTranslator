@@ -45,6 +45,7 @@ export async function repairObliqueJacket(
     if (!(await plane("prepare"))) return false;
     await edit({
       ...request,
+      compositeOwnership: undefined,
       input: join(dir, "book.png"),
       mask: join(dir, "ink.png"),
       output: join(dir, "edited.png"),

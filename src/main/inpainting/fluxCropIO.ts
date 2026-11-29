@@ -16,6 +16,8 @@ import { suppressInventedFluxBalloon } from "./fluxInventedBalloon";
 import { restoreFluxFlatBackground } from "./fluxFlatBackground";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { constrainPrintChroma, measurePrintChroma } from "./qwenPrintChroma";
+import { unsupportedQwenPrediction } from "./qwenSourceContinuation";
+import { recoverQwenPaperInsideBorder } from "./qwenBalloonPaper";
 
 export async function readNativeCropInputs(
   inputPath: string,
@@ -32,23 +34,32 @@ export async function readNativeCropInputs(
   )
     throw new Error("Qwen 원본과 지우기 마스크의 크기가 일치하지 않습니다.");
   const bitmap = mask.toBitmap();
-  const stencil = Uint8Array.from({ length: width * height }, (_, i) =>
-    bitmap[i * 4] > 127 ? 255 : 0,
+  const stencil: Uint8Array = Uint8Array.from(
+    { length: width * height },
+    (_, i) => (bitmap[i * 4] > 127 ? 255 : 0),
   );
-  const inkBounds = maskBoundsInRect(stencil, width, {
+  return withNativeCropStencil(
+    { source, width, height, original: source.toBitmap() },
+    stencil,
+  );
+}
+
+export function withNativeCropStencil(
+  crop: {
+    source: Electron.NativeImage;
+    width: number;
+    height: number;
+    original: Buffer;
+  },
+  stencil: Uint8Array,
+) {
+  const inkBounds = maskBoundsInRect(stencil, crop.width, {
     x: 0,
     y: 0,
-    w: width,
-    h: height,
+    w: crop.width,
+    h: crop.height,
   });
-  return {
-    source,
-    width,
-    height,
-    stencil,
-    original: source.toBitmap(),
-    inkBounds,
-  };
+  return { ...crop, stencil, inkBounds };
 }
 
 export async function writeNativeCrop(
@@ -92,6 +103,46 @@ async function constrainFinishedPrint(
   const pixels = await readGeneratedBitmap(staged, size.width, size.height);
   if (constrainPrintChroma(original, pixels, palette))
     await writePngFromBitmap(staged, pixels, size.width, size.height, size);
+}
+
+export class UnverifiedQwenCropError extends Error {}
+
+export async function verifyQwenCrop(
+  output: string,
+  inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
+  fallback: () => Promise<Buffer | undefined>,
+  signal: AbortSignal,
+  ownership?: Uint8Array,
+) {
+  const { width, height, original } = inputs;
+  const pixels = await readGeneratedBitmap(output, width, height, {
+    width,
+    height,
+  });
+  if (ownership) {
+    // The compositor keeps the original outside the owned core. Score the
+    // candidate against that same background, including its exposed edges.
+    for (let i = 0; i < ownership.length; i++) {
+      if (!ownership[i])
+        pixels.writeUInt32LE(original.readUInt32LE(4 * i), 4 * i);
+    }
+  }
+  if (!unsupportedQwenPrediction(inputs, pixels)) return;
+  let repair = await fallback();
+  if (!repair || unsupportedQwenPrediction(inputs, repair))
+    repair = recoverQwenPaperInsideBorder(
+      original,
+      inputs.stencil,
+      width,
+      height,
+    );
+  if (!repair)
+    throw new UnverifiedQwenCropError(
+      "주변 그림과 일치하는 원문 제거 결과를 얻지 못했습니다.",
+    );
+  const image = nativeImage.createFromBitmap(repair, { width, height });
+  await writeNativeCrop(output, image, original, signal);
+  return "native-paper" as const;
 }
 
 export function readFluxWindowCandidates(

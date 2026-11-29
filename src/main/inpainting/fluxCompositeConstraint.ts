@@ -1,11 +1,32 @@
 import type { PixelRect } from "./maskGeometry";
-import type { FluxPreparedCrop } from "./fluxCropTiling";
+import { projectWindowMask } from "./bubbleLayoutConstraintMask";
+import type { FluxWindowProcessArgs } from "./fluxEngineRunnerTypes";
+import type { FluxCropInput, FluxPreparedCrop } from "./fluxCropTiling";
 import { compositeFluxOutput } from "./imageRaster";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   expandWindowMaskToPage,
   type ExclusiveInpaintingWindowMasks,
 } from "./inpaintingWindowMask";
+
+/** The detector supplies ink for conditioning. A separate page mask owns the
+ * printed outline too. Project that region into the unscaled Qwen crop. */
+export function qwenCompositeOwnership(
+  args: FluxWindowProcessArgs,
+  crop: FluxCropInput,
+): Uint8Array | undefined {
+  const owner = args.compositeMasks?.[args.index];
+  if (args.cropStrategy !== "worker-resize" || !owner) return;
+  const mask = projectWindowMask(owner, crop.paddedBounds);
+  const constraint = args.runOptions.compositeConstraints?.[args.index];
+  if (constraint) {
+    const allowed = projectWindowMask(constraint, crop.paddedBounds);
+    for (let i = 0; i < mask.length; i++) {
+      if (!allowed[i]) mask[i] = 0;
+    }
+  }
+  return mask.some((on, i) => !!on && !crop.localMask[i]) ? mask : undefined;
+}
 
 export function prepareFluxComposite(options: {
   compositeConstraints?: Array<InpaintingWindowMask | null>;

@@ -368,7 +368,6 @@ it("uses the full original upright book as one diffusion reference at its measur
     const sides = qwenSamplingSizes(prepared);
     const target = qwenReferenceSize(size.width, size.height, sides[0] ** 2);
     expect(target).toEqual({ width: 576, height: 864 });
-    runtime.screen.mockResolvedValueOnce({ stdout: "" });
     const args = await crop.argumentsFor(
       prepared,
       target,
@@ -387,6 +386,18 @@ it("uses the full original upright book as one diffusion reference at its measur
       denoise: 1,
     });
     expect(config.prompt).toContain("original manga book cover");
+    expect(config.preparedEditBase).toBeUndefined();
+    const mask = nativeImage.createFromBuffer(await readFile(config.mask));
+    expect(mask.getSize()).toEqual(target);
+    const pixels = mask.toBitmap();
+    expect(pixels[0]).toBe(0);
+    expect(
+      pixels[
+        4 *
+          (Math.floor(target.height / 2) * target.width +
+            Math.floor(target.width / 2))
+      ],
+    ).toBe(255);
   } finally {
     await crop.dispose();
     await rm(dir, { recursive: true, force: true });

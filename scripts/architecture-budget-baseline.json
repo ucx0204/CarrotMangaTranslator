@@ -458,8 +458,8 @@
       "maxImportedBy": 26
     },
     "src/main/inpainting/maskGeometry.ts": {
-      "maxImportedBy": 53,
-      "reason": "Outlined companion strokes, sign lettering and small selected effects share pixel bounds, expansion and mask projection with the other compositors. Native outline and original balloon boundary tests verify coordinates. Ruled paper expands the original selection and projects connected ink on the same pixel grid. Jacket baselines, caption borders and panel-crossing strokes reuse the original page coordinates. Their scope is covered by the cover, caption and sound layout tests. Paper banks, overprint, ruled shadows and their ownership use the same native pixel rectangles as the compositor."
+      "maxImportedBy": 54,
+      "reason": "Outlined companion strokes, sign lettering and small selected effects share pixel bounds, expansion and mask projection with the other compositors. Native outline and original balloon boundary tests verify coordinates. Ruled paper expands the original selection and projects connected ink on the same pixel grid. Jacket baselines, caption borders and panel-crossing strokes reuse the original page coordinates. Their scope is covered by the cover, caption and sound layout tests. Paper banks, overprint, ruled shadows and their ownership use the same native pixel rectangles as the compositor. Pale dot paper uses the same clipped pixel rectangle for source sampling and its independent reference strip."
     },
     "src/main/inpainting/rasterMasks.ts": {
       "maxImportedBy": 48,
@@ -470,8 +470,8 @@
       "reason": "Grouped publisher rows, sign type, hollow lettering and small effects use the existing pixel distance transform. Publisher halo measurement and cover brightness matching also measure distance to the actual native paste boundary. Registration and exterior preservation are covered by inpainting tests. Panel crossings and pale caption borders measure the original native stroke shoulders with the same distance transform. Ruled shadow and paper ownership use the existing pixel distance transform. Sound contours use it to verify the predicted contour against a reserved band of visible paper."
     },
     "src/main/inpainting/bubbleLayoutConstraintMask.ts": {
-      "maxImportedBy": 34,
-      "reason": "Pattern block eligibility uses the existing per-block balloon constraint on the original page grid. Ruled sound effects and cover stock calibration project the source detection and the owned paste onto that same grid. Pattern mask and typography selection tests cover shared and manually selected regions. The jacket frame, panel crossing and caption border project the signed selection onto the same pixel grid. Paper fringe and ruled shadow measurements use the shared ownership projection."
+      "maxImportedBy": 35,
+      "reason": "Pattern block eligibility uses the existing per-block balloon constraint on the original page grid. Ruled sound effects and cover stock calibration project the source detection and the owned paste onto that same grid. Pattern mask and typography selection tests cover shared and manually selected regions. The jacket frame, panel crossing and caption border project the signed selection onto the same pixel grid. Paper fringe and ruled shadow measurements use the shared ownership projection. The Qwen crop verifier projects the final owner and its constraint onto the worker crop with the same pixel coordinates as the page compositor."
     },
     "src/main/inpainting/fluxEngineRunner.ts": {
       "maxRuntimeImports": 13,

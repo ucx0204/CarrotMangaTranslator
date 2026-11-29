@@ -18,6 +18,59 @@ type Stroke = {
   far: number;
 };
 
+/** An OCR rectangle can clip the outside of an otherwise closed white balloon.
+ * Keep ink connected to the surrounding drawing and ask the enclosed-paper
+ * check to account for the remaining selected strokes. */
+export function recoverQwenPaperInsideBorder(
+  source: Buffer,
+  stencil: Uint8Array,
+  width: number,
+  height: number,
+) {
+  const dark = stencil.map((_, p) =>
+    Number(
+      source[4 * p + 3] === 255 &&
+        29 * source[4 * p] + 150 * source[4 * p + 1] + 77 * source[4 * p + 2] <
+          210 * 256,
+    ),
+  );
+  const total = dark.reduce(
+    (n, ink, p) => n + Number(!!ink && !!stencil[p]),
+    0,
+  );
+  if (total < 35) return;
+  const interior = stencil.slice();
+  const depth = distanceFromMaskBoundary(stencil, width, height);
+  let protectedPixels = 0;
+  for (const part of maskComponents(dark, width, height, 100)) {
+    const owned: number[] = [];
+    part.data.forEach((ink, i) => {
+      const p =
+        (part.rect.y + Math.floor(i / part.rect.w)) * width +
+        part.rect.x +
+        (i % part.rect.w);
+      if (ink && stencil[p]) owned.push(p);
+    });
+    if (
+      !owned.length ||
+      owned.length > 0.18 * part.area ||
+      owned.some((p) => depth[p] > 14)
+    )
+      continue;
+    for (const p of owned) interior[p] = 0;
+    protectedPixels += owned.length;
+  }
+  if (protectedPixels > 0.3 * total) return;
+  const repaired = restoreEnclosedQwenPaper(source, interior, width, height);
+  if (!repaired) return;
+  // Paper recovery can normally include tiny reading marks outside a stencil.
+  // A vetoed crop gets only independently confirmed ink inside its selection.
+  for (let p = 0; p < stencil.length; p++) {
+    if (!interior[p]) repaired.writeUInt32LE(source.readUInt32LE(4 * p), 4 * p);
+  }
+  return repaired;
+}
+
 /** An isolated exclamation sometimes receives a text mask without its balloon
  * label. Require both parts of the mark and independently verify the stock. */
 export function restoreEnclosedQwenPunctuation(

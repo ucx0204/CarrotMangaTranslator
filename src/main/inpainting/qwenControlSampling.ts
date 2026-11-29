@@ -4,7 +4,11 @@ import {
   referenceInstructions,
 } from "./qwenPrintedReference";
 import { writeFile } from "node:fs/promises";
-import type { ensureQwenControlRuntime } from "./qwenControlRuntime";
+import { dirname, join } from "node:path";
+import {
+  qwenPrintTools,
+  type ensureQwenControlRuntime,
+} from "./qwenControlRuntime";
 import type { ensureQwenControlModels } from "./qwenImageAssets";
 import {
   hasTwoToneDisplayType,
@@ -330,6 +334,21 @@ function supportsTurboCrop(crop: QwenSamplingCrop) {
   );
 }
 
+function pairedReferenceSettings(crop: QwenSamplingCrop) {
+  if (!crop.pairedWindow && crop.referenceEdit !== "layeredTitle") return;
+  return crop.referenceEdit === "uprightJacket"
+    ? { pairedReference: false, steps: 27, seed: 20 }
+    : { pairedReference: true, steps: 25, seed: 20 };
+}
+
+// A recognized sound effect already has a scan-aligned reference. A second
+// interpolated base erases faint motion lines before sampling.
+function isRegisteredSound(crop: QwenSamplingCrop) {
+  return (
+    crop.referenceEdit === "effect" && !!crop.soundReading && !crop.pairedWindow
+  );
+}
+
 export async function writeQwenControlArguments(
   launch: QwenControlLaunch,
   crop: QwenSamplingCrop,
@@ -338,9 +357,15 @@ export async function writeQwenControlArguments(
   output: string,
   signal?: AbortSignal,
 ) {
+  // An upright jacket is the original plate, with its own selected ink. A
+  // prepared display reference instead uses a separately erased colour guide.
+  const referenceCrop =
+    crop.referenceEdit === "uprightJacket"
+      ? { ...crop, pairedWindow: undefined, titleSource: crop.prior }
+      : crop;
   const { reference, maskPath, priorPath } = await writeQwenReferenceFiles(
     launch,
-    crop,
+    referenceCrop,
     target,
     image,
     signal,
@@ -357,6 +382,9 @@ export async function writeQwenControlArguments(
       comfy: launch.comfy,
       nodeDirectory: launch.nodeDirectory,
       packageDirectory: launch.packageDirectory,
+      printTools: join(dirname(launch.packageDirectory), qwenPrintTools),
+      ...(referenceCrop.pairedWindow && { preparedEditBase: true }),
+      ...(isRegisteredSound(referenceCrop) && { registeredSound: true }),
       ...launch.models,
       ...(turbo
         ? {
@@ -378,11 +406,7 @@ export async function writeQwenControlArguments(
         : "letters, text, lettering outlines, ghost marks, added objects, broken contours, smudged screentone",
       seed: 417,
       ...qwenControlSampling(crop),
-      ...(crop.pairedWindow || crop.referenceEdit === "layeredTitle"
-        ? crop.referenceEdit === "uprightJacket"
-          ? { pairedReference: false, steps: 27, seed: 20 }
-          : { pairedReference: true, steps: 25, seed: 20 }
-        : {}),
+      ...pairedReferenceSettings(crop),
       ...(markedEdit ? markedReferenceSampling(crop.referenceEdit) : {}),
     }),
   );

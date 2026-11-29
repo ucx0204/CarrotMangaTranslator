@@ -476,6 +476,17 @@ it("edits the original illustrated cover from an empty latent and retains the na
       denoise: 1,
       steps: 40,
     });
+    expect(request.registeredSound).toBeUndefined();
+    const sound = await crop.argumentsFor(
+      { ...prepared, referenceEdit: "effect", soundReading: "ガッ" },
+      size,
+      "printed.png",
+      "sound.png",
+    );
+    const soundRequest = JSON.parse(
+      await readFile(sound[sound.length - 1], "utf8"),
+    );
+    expect(soundRequest.registeredSound).toBe(true);
     expect(restore).not.toHaveBeenCalled();
     expect(prepared.material?.kind).toBe("illustration");
   } finally {
@@ -686,6 +697,11 @@ it("publishes only the complete native result when screen recovery fails and the
         config,
       ];
     });
+  // This test drives the generated-image path. An unchanged prior provides
+  // no evidence that the selected lettering was removed.
+  const prior = vi
+    .spyOn(QwenSubstrate.prototype, "restoreStencil")
+    .mockImplementation(async (source) => source);
   try {
     await writeFile(request.input, image.toPNG());
     const mask = Buffer.alloc(bitmap.length, 0);
@@ -741,6 +757,7 @@ it("publishes only the complete native result when screen recovery fails and the
     board.mockRestore();
     prepare.mockRestore();
     sample.mockRestore();
+    prior.mockRestore();
     await rm(root, { recursive: true, force: true });
   }
 });

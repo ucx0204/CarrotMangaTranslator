@@ -89,10 +89,48 @@ export function dilateBinaryMaskDisk(
   if (radius <= 0) {
     return mask;
   }
+  if (Number.isSafeInteger(radius) && radius <= Math.max(width, height)) {
+    return dilateDiskRuns(mask, width, height, radius);
+  }
   const output = new Uint8Array(mask.length);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       dilateMaskPixel(mask, output, width, height, radius, x, y);
+    }
+  }
+  return output;
+}
+
+/** Adjacent ink pixels sweep one continuous interval on each row of the disk. */
+function dilateDiskRuns(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  radius: number,
+) {
+  const output = new Uint8Array(mask.length);
+  const horizontalReach = Array.from({ length: radius + 1 }, (_, dy) =>
+    Math.floor(Math.sqrt(radius * radius - dy * dy)),
+  );
+  for (let y = 0; y < height; y++) {
+    const offset = y * width;
+    for (let x = 0; x < width; x++) {
+      if (!mask[offset + x]) continue;
+      const left = x;
+      while (x + 1 < width && mask[offset + x + 1]) x++;
+      for (
+        let row = Math.max(0, y - radius);
+        row <= Math.min(height - 1, y + radius);
+        row++
+      ) {
+        const reach = horizontalReach[Math.abs(row - y)];
+        const start = row * width;
+        output.fill(
+          1,
+          start + Math.max(0, left - reach),
+          start + Math.min(width, x + reach + 1),
+        );
+      }
     }
   }
   return output;

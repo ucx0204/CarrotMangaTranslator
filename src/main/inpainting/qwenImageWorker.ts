@@ -36,9 +36,9 @@ import {
 } from "./qwenControlSession";
 import { readNativeCropInputs, writeNativeCrop } from "./fluxCropIO";
 import { readGeneratedBitmap } from "./imageRaster";
-import { restoreQwenPaper } from "./qwenPaper";
 import { refineQwenPrintedContours } from "./qwenPrintedContours";
 import { compositeQwenArtwork } from "./qwenTextArtwork";
+import { restoreQwenDialogue, writeVerifiedQwenEdit } from "./qwenVerifiedEdit";
 
 type Launch = QwenSessionLaunch & {
   platformGpu?: QwenSessionLaunch["platformGpu"] & { device: string };
@@ -132,30 +132,13 @@ export class QwenImageWorker {
     inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
     signal: AbortSignal,
   ) {
-    const { width, height, stencil, original } = inputs;
-    const paper = restoreQwenPaper(
-      original,
-      stencil,
-      width,
-      height,
-      Boolean(request.speechBubble),
-      request.illustratedTitle,
+    const dialogue = await restoreQwenDialogue(
+      request,
+      inputs,
+      this.control,
+      signal,
     );
-    const paperImage =
-      paper && nativeImage.createFromBitmap(paper, { width, height });
-    const dialogue =
-      paperImage &&
-      request.speechBubble &&
-      (await this.control?.interruptedDialogue(
-        request.input,
-        request.mask,
-        paperImage,
-        signal,
-      ));
-    if (paperImage && !dialogue) {
-      await writeNativeCrop(request.output, paperImage, original, signal);
-      return "native-paper" as const;
-    }
+    if (dialogue === "native-paper") return dialogue;
     if (
       await repairObliqueJacket(
         this.control,
@@ -166,21 +149,15 @@ export class QwenImageWorker {
       )
     )
       return;
-    const result = await this.editReferenceCrop(
+    const hint = dialogue || illustrationHint(request, inputs);
+    return writeVerifiedQwenEdit(
       request,
       inputs,
-      dialogue || illustrationHint(request, inputs),
+      this.control,
+      this.nativeReference,
       signal,
+      (staged) => this.editReferenceCrop(staged, inputs, hint, signal),
     );
-    if (request.illustratedTitle === "brush")
-      await this.control?.registration.applyNativeDetail(
-        "qwen-motion-lines.py",
-        request.input,
-        request.mask,
-        request.output,
-        signal,
-      );
-    return result;
   }
 
   private async editReferenceCrop(

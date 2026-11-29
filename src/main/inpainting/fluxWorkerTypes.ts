@@ -25,6 +25,7 @@ export type IllustratedTitleHint =
 export type FluxWorkerRequest = {
   input: string;
   mask: string;
+  compositeOwnership?: Uint8Array;
   output: string;
   steps: number;
   strength: number;

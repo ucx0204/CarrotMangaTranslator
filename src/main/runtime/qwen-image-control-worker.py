@@ -22,7 +22,7 @@ def configure_runtime(config):
             if not absolute.startswith("\\\\?\\"):
                 sys.path[index] = ("\\\\?\\UNC\\" + absolute[2:] if
                                    absolute.startswith("\\\\") else "\\\\?\\" + absolute)
-    sys.path[:0] = [config["comfy"], config["packageDirectory"]]
+    sys.path[:0] = [config["comfy"], config["packageDirectory"], config["printTools"]]
     # The app never starts a server. These options apply to the imported
     # inference modules inside this one worker process.
     sys.argv = [sys.argv[0], "--offline", "--disable-dynamic-vram",
@@ -221,6 +221,31 @@ class SessionModels:
         return self.model
 
 
+def masked_edit_base(source, mask, prepared):
+    """Start a reference edit from the actual crop with only the lettering removed."""
+    if prepared:
+        return source
+    import cv2
+    import numpy as np
+    import torch
+    ink = (mask[0].numpy() > 0).astype(np.uint8)
+    if ink.all():
+        raise ValueError("Qwen cannot restore a fully masked crop without a background reference.")
+    rgb = np.rint(source[0].numpy() * 255).astype(np.uint8)
+    # A low-strength edit also preserves mistakes in its starting image.
+    # Hide nearby, known artwork before trusting interpolation under the text.
+    wide = cv2.dilate(ink, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    collar = (wide != 0) & (ink == 0)
+    if np.count_nonzero(collar) < 32:
+        return None
+    trial = cv2.inpaint(rgb, wide, 3, cv2.INPAINT_NS)
+    errors = np.abs(trial[collar].astype(np.int16) - rgb[collar]).max(axis=1)
+    if errors.mean() > 4 or np.mean(errors > 24) > 0.025:
+        return None
+    repaired = cv2.inpaint(rgb, ink, 3, cv2.INPAINT_NS)
+    return torch.from_numpy(repaired.astype(np.float32) / 255)[None]
+
+
 def generate(config, models):
     import nodes
     import numpy as np
@@ -249,9 +274,19 @@ def generate(config, models):
     elif reference is not source:
         raise ValueError("A reference edit requires the original aligned artwork")
     model = QwenImage21Cache.execute(model, "cpu", "default").result[0]
-    if not direct:
-        latent = nodes.VAEEncode().encode(vae, prior)[0]
+    # Use a masked source latent when the background can be continued. For
+    # unverified complex art, keep the reference proposal for the native-scale
+    # context check. Forcing a blurred seed here breaks ink lines and screentone.
+    base = prior
+    if direct:
+        base = None if config.get("registeredSound") else masked_edit_base(
+            source, mask, config.get("preparedEditBase"))
+    denoise = config.get("denoise", 1.)
+    if base is not None:
+        latent = nodes.VAEEncode().encode(vae, base)[0]
         latent = nodes.SetLatentNoiseMask().set_mask(latent, mask)[0]
+        if direct:
+            denoise = min(denoise, 0.5)
     if config.get("turbo"):
         import torch
         import comfy.samplers
@@ -261,8 +296,7 @@ def generate(config, models):
                     if config.get("shortSchedule")
                     else [1., .978453, .95418, .926626, .89508, .845148, .704534, .414568, 0.])
         sigmas = torch.tensor(schedule)
-        if not direct:
-            sigmas = sigmas * config.get("denoise", 1.)
+        sigmas = sigmas * denoise
         sample = SamplerCustom.execute(
             model, True, config["seed"], 1., positive, negative,
             comfy.samplers.sampler_object("euler"), sigmas, latent,
@@ -270,7 +304,7 @@ def generate(config, models):
     else:
         sample = nodes.KSampler().sample(
             model, config["seed"], config["steps"], config["cfg"], "euler", "simple",
-            positive, negative, latent, denoise=config.get("denoise", 1.0)
+            positive, negative, latent, denoise=denoise
         )[0]
     decoded = nodes.VAEDecode().decode(vae, sample)[0][0].detach().float().cpu().numpy()
     if not np.isfinite(decoded).all():

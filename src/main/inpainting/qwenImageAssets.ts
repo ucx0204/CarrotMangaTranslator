@@ -80,15 +80,8 @@ export function ensureQwenImageModels(options: DownloadOptions) {
 }
 
 export function ensureQwenControlModels(options: DownloadOptions) {
-  return downloadModels(
-    {
-      diffusion: files.diffusion,
-      text: files.text,
-      vae: files.vae,
-      ...controlFiles,
-    },
-    options,
-  );
+  // The GGUF loader discovers the vision projector beside the text encoder.
+  return downloadModels({ ...files, ...controlFiles }, options);
 }
 
 export async function ensureQwenTurboModel(options: DownloadOptions) {

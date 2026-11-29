@@ -429,6 +429,57 @@ def paper_around_stroke(row, col, source, decoded, to_ink, to_drawing):
         return round(np.median(samples))
 
 
+def continues_exposed_pen(points, to_exposed):
+    if len(points) <= 3:
+        return True
+    center = points.mean(axis=0)
+    centered = points-center
+    variance, axes = np.linalg.eigh(centered.T @ centered / len(points))
+    if variance[0] > 3 or variance[1] < 2.5*variance[0]:
+        return False
+    axis = axes[:, 1]
+    along = centered @ axis
+    for sign, extent in ((-1, along.min()), (1, along.max())):
+        # Extend the axis out of the tip. A perpendicular join to the side of
+        # a hair strand or panel rule cannot establish this pen direction.
+        samples = np.rint(center+(extent+sign*np.array([2, 4, 7, 10]))[:,None]*axis).astype(int)
+        if np.any(samples < 0) or np.any(samples >= to_exposed.shape):
+            continue
+        if np.max(to_exposed[tuple(samples.T)]) <= 1.5:
+            return True
+    return False
+
+
+def supported_pen_tips(tone, decoded, mask, pen):
+    # A letter touching a large drawing belongs to the same source component.
+    # Follow only the *missing* ink to a surviving pen at the mask boundary.
+    # A line already restored through the middle of the letter is not evidence
+    # for putting the neighbouring sides of that letter back.
+    if not (pen & mask).any():
+        return pen
+    exposed = ~mask & (tone < 205) & (decoded < 205)
+    if not exposed.any():
+        return pen & ~mask
+    missing = mask & (tone < 215) & (decoded - tone > 9)
+    groups, count = label(missing, np.ones((3, 3), bool))
+    to_exposed = distance_transform_edt(~exposed)
+    touches = missing & (to_exposed <= 1.42)
+    anchored = np.bincount(groups[touches], minlength=count+1) > 0
+    needed = np.bincount(groups[pen & missing], minlength=count+1) > 0
+    depth = distance_transform_edt(missing)
+    thick = np.bincount(groups[depth > 3], minlength=count+1) > 0
+    anchored &= needed & ~thick
+    for index, box in enumerate(find_objects(groups), start=1):
+        if not anchored[index]:
+            continue
+        xy = np.argwhere(groups[box] == index) + [box[0].start, box[1].start]
+        anchored[index] = continues_exposed_pen(xy, to_exposed)
+    supported = anchored[groups]
+    if not supported.any():
+        return pen & ~mask
+    return pen & (~mask | (distance_transform_edt(~supported) <= 1.42))
+
+
 def restore_pen_and_paper(source, mask, result, eligible):
     tone, decoded = source.mean(axis=2), result.mean(axis=2)
     connected = np.ones((3, 3), bool)
@@ -456,6 +507,7 @@ def restore_pen_and_paper(source, mask, result, eligible):
            & (tone < 253) & (decoded-tone > 9) & (distance_transform_edt(mask) < 14)
            & (maximum_filter(distance_transform_edt(tone < 153), 5) < 3.45)
            & (maximum_filter(source.min(axis=2), 15) >= 249))
+    pen = supported_pen_tips(tone, decoded, mask, pen)
     result[pen] = source[pen]
     decoded = result.mean(axis=2)
     islands, _ = label(decoded < 238, connected)

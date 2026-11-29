@@ -27256,6 +27256,28 @@
         "pct": 44.11
       }
     },
+    "src/main/inpainting/qwenPaleDotPaper.ts": {
+      "lines": {
+        "covered": 95,
+        "total": 95,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 115,
+        "total": 117,
+        "pct": 98.29
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 62,
+        "total": 68,
+        "pct": 91.17
+      }
+    },
     "src/main/inpainting/qwenPanelCrossingPrint.ts": {
       "lines": {
         "covered": 127,
@@ -28070,6 +28092,28 @@
         "pct": 62.5
       }
     },
+    "src/main/inpainting/qwenSourceContinuation.ts": {
+      "lines": {
+        "covered": 153,
+        "total": 153,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 195,
+        "total": 196,
+        "pct": 99.48
+      },
+      "functions": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 99,
+        "total": 105,
+        "pct": 94.28
+      }
+    },
     "src/main/inpainting/qwenSpotColour.ts": {
       "lines": {
         "covered": 141,
@@ -28222,6 +28266,28 @@
         "covered": 41,
         "total": 43,
         "pct": 95.34
+      }
+    },
+    "src/main/inpainting/qwenVerifiedEdit.ts": {
+      "lines": {
+        "covered": 42,
+        "total": 48,
+        "pct": 87.5
+      },
+      "statements": {
+        "covered": 43,
+        "total": 55,
+        "pct": 78.18
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 25,
+        "total": 38,
+        "pct": 65.78
       }
     },
     "src/main/inpainting/qwenVerticalCaptionStock.ts": {

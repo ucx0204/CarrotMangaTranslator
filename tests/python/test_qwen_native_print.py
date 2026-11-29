@@ -2391,6 +2391,23 @@ class NativePrintTest(unittest.TestCase):
         restore(color, mask, candidate, opaque)
         np.testing.assert_array_equal(candidate[pen], before[pen])
 
+    def test_does_not_put_letter_edges_back_where_the_type_meets_a_restored_pen_line(self):
+        import runpy
+        from scipy.ndimage import binary_dilation
+        restore = runpy.run_path(str(RUNTIME / "qwen_paper_banks.py"))["restore_native_white"]
+        y, x = np.indices((160, 200))
+        pen = ((abs(y-79) <= 1) & (x < 135)) | ((x < 40) & (y > 12) & (y < 130))
+        truth = rgba(np.where(pen, 12, 255), 255)[:, :, :3]
+        for width in (3, 5, 7, 10):
+            glyph = (((x >= 72) & (x < 72+width) & (y >= 62) & (y < 98))
+                     | ((x >= 103) & (x < 109) & (y >= 49) & (y < 61)))
+            mask = binary_dilation(glyph, iterations=4)
+            original = truth.copy()
+            original[glyph] = 12
+            decoded = truth.copy()
+            restore(original, mask, decoded, np.ones_like(mask))
+            np.testing.assert_array_equal(decoded, truth)
+
     def test_continues_vertical_hatching_only_between_two_native_ink_edges(self):
         import runpy
         from scipy.ndimage import gaussian_filter
