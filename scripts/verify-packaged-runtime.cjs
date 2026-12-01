@@ -150,9 +150,9 @@ const allowedElectronLocales = new Set([
 // Qwen ships its crop worker, 43 drawing-restoration modules, the native
 // session and its small FFI binding. Weights and accelerators are on demand.
 // Includes the sparse layout manifest, CUDA worker and persistent print worker.
-// The Intel Hayai XPU lock is part of the base app. NSIS adds its two
-// verified updater files after electron-builder assembles the unpacked app.
-const MAX_PACKAGED_FILES = 380;
+// Hayai ships its Intel XPU lock and shared CUDA library discovery module.
+// NSIS adds two verified updater files to the unpacked app.
+const MAX_PACKAGED_FILES = 381;
 const MAX_PACKAGED_BYTES = 1080 * 1024 * 1024;
 
 for (const name of ["c", "claude"]) {
@@ -179,8 +179,8 @@ if (
   )
 )
   throw new Error("Packaged Hayai XPU dependency lock differs from its source");
-const qwenSourceDir = join(root, "src", "main", "runtime");
-const qwenWorkers = readdirSync(qwenSourceDir).filter((file) =>
+const runtimeSourceDir = join(root, "src", "main", "runtime");
+const qwenWorkers = readdirSync(runtimeSourceDir).filter((file) =>
   /^qwen[-_].*\.py$/u.test(file),
 );
 if (qwenWorkers.length !== 45) throw new Error("Qwen worker inventory changed");
@@ -189,10 +189,11 @@ for (const file of [
   "qwen-native-session.cjs",
   "koharu-layout-cuda.py",
   "koharu-sparse-model.json",
+  "ocr/cuda-library-runtime.cjs",
 ]) {
   const packaged = readFileSync(join(resourcesDir, "app-runtime", file));
-  if (!packaged.equals(readFileSync(join(qwenSourceDir, file)))) {
-    throw new Error(`Packaged Qwen worker differs from its source: ${file}`);
+  if (!packaged.equals(readFileSync(join(runtimeSourceDir, file)))) {
+    throw new Error(`Packaged runtime file differs from its source: ${file}`);
   }
 }
 if (
