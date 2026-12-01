@@ -307,7 +307,7 @@ export function ContextEntryUsageCount({
   const { t } = useTranslation("components");
   const detail = formatContextUsage(
     metric,
-    (key, values) => t(key, values),
+    (key, values = {}) => t(key, values),
     usageAvailable,
   );
   return (

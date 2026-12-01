@@ -201,7 +201,7 @@ export function getApiAdvancedSettingsMessage(
     draft.apiCustomHeadersValidation,
   ].find((result) => result.messageKey);
   return invalid?.messageKey
-    ? t(invalid.messageKey, invalid.messageValues)
+    ? t(invalid.messageKey, { ...invalid.messageValues })
     : undefined;
 }
 

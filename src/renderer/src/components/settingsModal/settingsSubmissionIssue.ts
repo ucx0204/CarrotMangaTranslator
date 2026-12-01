@@ -136,7 +136,7 @@ function apiIssue(
       tab,
       label,
       message: result.messageKey
-        ? `${label}: ${t(result.messageKey, result.messageValues)}`
+        ? `${label}: ${t(result.messageKey, { ...result.messageValues })}`
         : t("settings.validation.reviewField", { field: label }),
     };
   }
