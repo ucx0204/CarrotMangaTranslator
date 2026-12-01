@@ -16,6 +16,16 @@ import {
   hash,
 } from "./mcpCompositeWorkflow.fixture";
 
+it("rejects duplicate phase IDs even when both phases fit the budget", () => {
+  const plan = compositePlan();
+  expect(() =>
+    McpCompositePrepareSchema.parse({
+      ...plan,
+      phases: [plan.phases[0], { kind: "review", id: plan.phases[0].id }],
+    }),
+  ).toThrow("Phase IDs must be distinct.");
+});
+
 it("identifies exhausted model budgets without partially consuming an admission", async () => {
   const f = compositeFixture();
   try {

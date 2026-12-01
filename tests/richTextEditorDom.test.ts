@@ -133,7 +133,7 @@ describe("rich text editor DOM", () => {
     renderRichTextEditorRuns(root, runs, { ...options, block: decoratedBlock });
     const shadow = (root.firstElementChild as HTMLElement).style.textShadow;
     const offsets = [
-      ...shadow.matchAll(/(-?[\d.]+)px (-?[\d.]+)px 0(?:px)?/g),
+      ...shadow.matchAll(/rgb\(255, 0, 0\) (-?[\d.]+)px (-?[\d.]+)px(?=,|$)/g),
     ].map(([, x, y]) => Math.hypot(Number(x), Number(y)));
     expect(offsets.length).toBeGreaterThan(0);
     expect(Math.max(...offsets)).toBeLessThanOrEqual(1.5);
@@ -182,7 +182,7 @@ describe("rich text editor DOM", () => {
     const glyph = styled.querySelector<HTMLElement>("[data-rich-text-glyph]");
     expect(glyph?.style.webkitTextStrokeColor).toBe("transparent");
     expect(glyph?.style.webkitTextStrokeWidth).toBe("0px");
-    expect(glyph?.style.textShadow).toContain("#ffffff");
+    expect(glyph?.style.textShadow).toContain("rgb(255, 255, 255)");
     expect(glyph?.style.textShadow).toContain("rgba(255, 136, 0, 0.65)");
     expect(extractRichTextEditorRuns(root)).toEqual(runs);
   });

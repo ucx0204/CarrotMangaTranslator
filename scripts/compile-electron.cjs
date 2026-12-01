@@ -248,7 +248,7 @@ async function main(args = process.argv.slice(2)) {
   const options = parseArguments(args);
   cleanElectronTypeScriptOutDirs();
   run(process.execPath, [
-    nodeBin("@typescript/native", "bin", "tsc"),
+    nodeBin("typescript-native-compiler", "bin", "tsc"),
     ...electronTypeScriptArguments(options),
   ]);
   copyElectronRuntimeSupportFiles();

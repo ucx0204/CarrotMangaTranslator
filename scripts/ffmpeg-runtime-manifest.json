@@ -1,25 +1,25 @@
 {
-  "version": "9.0.2",
+  "version": "9.1",
   "platforms": {
     "win32-x64": {
-      "archive": "ffmpeg-9.0.2-essentials_build.zip",
-      "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip",
-      "bytes": 114768076,
-      "sha256": "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba",
-      "entry": "ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe",
+      "archive": "ffmpeg-9.1-essentials_build.zip",
+      "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+      "bytes": 119467219,
+      "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+      "entry": "ffmpeg-9.1-essentials_build/bin/ffmpeg.exe",
       "binary": "ffmpeg.exe",
-      "binaryBytes": 105423872,
-      "binarySha256": "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec"
+      "binaryBytes": 110590976,
+      "binarySha256": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07"
     },
     "darwin-arm64": {
-      "archive": "ffmpeg-macos-arm64-9.0.2.zip",
-      "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2/ffmpeg.zip",
-      "bytes": 28395699,
-      "sha256": "c8ed4c4e6978a03c485edbfe4e0a5dc2380f8a30bba5150531b31b094492d924",
+      "archive": "ffmpeg-macos-arm64-9.1.zip",
+      "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip",
+      "bytes": 28623086,
+      "sha256": "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
       "entry": "ffmpeg",
       "binary": "ffmpeg",
-      "binaryBytes": 66332880,
-      "binarySha256": "2e11c6f90993cdb79fff84d3f90044d28316b310e75b3e030cfc9a54f2c9d384"
+      "binaryBytes": 66848272,
+      "binarySha256": "bc18dd239c4e699e080f0d92d3707004a160da54e12f8d4946e4145080143d40"
     }
   }
 }

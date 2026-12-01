@@ -140,7 +140,7 @@ describe("workspace pointer interactions", () => {
     });
     expect(
       document.querySelector<HTMLElement>(".overlay-block")?.style.transform,
-    ).toContain("translate3d(70px, 70px, 0)");
+    ).toContain("translate3d(70px, 70px, 0px)");
     expect(api.current.updateCurrentChapter).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(stage as HTMLElement, {

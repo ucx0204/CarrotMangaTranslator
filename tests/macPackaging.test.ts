@@ -254,11 +254,11 @@ describe("Apple Silicon Alpha packaging", () => {
       scripts: Record<string, string>;
     };
 
-    expect(packageJson.devDependencies.electron).toBe("44.5.1");
+    expect(packageJson.devDependencies.electron).toBe("45.5.0");
     expect(packageJson.scripts["prepare:ffmpeg"]).toBe(
       "node scripts/prepare-ffmpeg-runtime.cjs",
     );
-    expect(packageJson.dependencies.tar).toBe("^7.5.22");
+    expect(packageJson.dependencies.tar).toBe("^8.0.4");
     expect(packageJson.scripts["dist:mac:alpha"]).toBe(
       "node scripts/dist-mac-alpha.cjs",
     );

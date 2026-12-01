@@ -17,7 +17,7 @@ export async function codexChatProtocolFixture(mode = "normal") {
   const deletionRuntime: CodexAppServerClientStartRuntime = {
     resolveBinary: () => ({
       executablePath: "codex",
-      packageVersion: "0.167.0",
+      packageVersion: "0.172.0",
       source: "packaged" as const,
       packageName: "@openai/codex-win32-x64",
       triple: "x86_64-pc-windows-msvc",
@@ -43,7 +43,7 @@ export async function codexChatProtocolFixture(mode = "normal") {
     {
       resolveBinary: () => ({
         executablePath: "codex",
-        packageVersion: "0.167.0",
+        packageVersion: "0.172.0",
         source: "packaged",
         packageName: "@openai/codex-win32-x64",
         triple: "x86_64-pc-windows-msvc",
@@ -113,7 +113,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
  if(m.id === undefined) return;
  const reply = result => emit({id:m.id,result});
  const notification = (method,params) => emit({method,params:{threadId:'persistent',...params}});
- if(m.method==='initialize') return reply({userAgent:'codex/0.167.0'});
+ if(m.method==='initialize') return reply({userAgent:'codex/0.172.0'});
  if(m.method==='thread/delete') {
   if(mode==='missing'||mode==='delete-failure') return emit({id:m.id,error:{code:-32600,message:mode==='missing'?'no rollout found for thread id '+m.params.threadId:'disk permission denied'}});
   return reply({});

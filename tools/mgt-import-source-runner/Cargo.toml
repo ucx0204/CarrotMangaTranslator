@@ -6,13 +6,13 @@ license = "GPL-3.0-only"
 publish = false
 
 [dependencies]
-anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["derive"] }
-hayro = "0.8.0"
-memmap2 = "0.9.11"
-rars = "0.10.0"
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+hayro = "0.9.0"
+memmap2 = "0.9.12"
+rars = "0.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
+serde_json = "1.0.154"
 
 [dev-dependencies]
 tempfile = "3.27.0"

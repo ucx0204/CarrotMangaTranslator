@@ -79,7 +79,7 @@ function setup(
       email: null,
       planType: "plus",
       requiresOpenaiAuth: true,
-      appServerVersion: "0.167.0",
+      appServerVersion: "0.172.0",
       models,
     }),
     ...extra,

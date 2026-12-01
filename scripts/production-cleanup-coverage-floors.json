@@ -14,8 +14,8 @@
   },
   "toolchain": {
     "validatedNodeV8": ["22/12.4", "24/13.6", "26/14.6"],
-    "vitestVersion": "5.0.3",
-    "coverageV8Version": "5.0.3"
+    "vitestVersion": "5.1.2",
+    "coverageV8Version": "5.1.2"
   },
   "floors": {
     "src/main/amdRocmTargets.ts": {

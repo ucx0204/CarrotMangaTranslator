@@ -14,6 +14,7 @@ import {
 import type { RetouchCanvasContext } from "../src/renderer/src/lib/retouchCanvasContext";
 
 afterEach(() => {
+  document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -130,7 +131,7 @@ describe("retouch live overlay", () => {
     expect(canvas.hidden).toBe(false);
     expect(context.fill).toHaveBeenCalledTimes(1);
     expect(context.stroke).toHaveBeenCalledTimes(50);
-    expect(cursor.style.transform).toContain("translate3d(51px, 51px, 0)");
+    expect(cursor.style.transform).toContain("translate3d(51px, 51px, 0px)");
     clearRetouchLiveOverlay(stage);
   });
 
@@ -282,6 +283,7 @@ function makeStage(context: RetouchCanvasContext & MockContext): {
   const cursor = document.createElement("div");
   cursor.dataset.retouchLiveCursor = "";
   stage.append(canvas, cursor);
+  document.body.append(stage);
   return { canvas, cursor, stage };
 }
 

@@ -463,7 +463,7 @@ describe("production cleanup coverage floor gate", () => {
     expect(() => runGate(fixture, "win32")).toThrow(
       /tool versions do not match/u,
     );
-    fixture.manifest.toolchain.coverageV8Version = "5.0.3";
+    fixture.manifest.toolchain.coverageV8Version = "5.1.2";
     Reflect.set(fixture.manifest.toolchain, "skipFloorChecks", true);
     fixture.writeManifest();
     expect(() => runGate(fixture, "win32")).toThrow(
@@ -704,8 +704,8 @@ function createFixture(
     },
     toolchain: {
       validatedNodeV8: [CURRENT_NODE_V8_FAMILY],
-      vitestVersion: "5.0.3",
-      coverageV8Version: "5.0.3",
+      vitestVersion: "5.1.2",
+      coverageV8Version: "5.1.2",
     },
     floors: {
       [existingFile]: {

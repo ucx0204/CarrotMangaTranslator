@@ -41,7 +41,7 @@ it.runIf(process.platform === "win32" && existsSync(executable))(
     const runtime: CodexAppServerClientStartRuntime = {
       resolveBinary: () => ({
         executablePath: executable,
-        packageVersion: "0.167.0",
+        packageVersion: "0.172.0",
         source: "packaged",
         packageName: "@openai/codex-win32-x64",
         triple: "x86_64-pc-windows-msvc",

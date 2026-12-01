@@ -33,7 +33,7 @@ jobs:
         run: node scripts/verify-llama-runtime-cli.cjs
       - name: Preserve check diagnostics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-build-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -74,7 +74,7 @@ jobs:
       - name: Run test shard
         run: npm run check -- --phase=test --shard=${{ matrix.shard }}/4
       - name: Upload successful test shard
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-shard-${{ runner.os }}-${{ matrix.shard }}
           path: .tmp/check-shards/
@@ -84,7 +84,7 @@ jobs:
           retention-days: 2
       - name: Preserve check diagnostics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-test-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: |
@@ -122,7 +122,7 @@ jobs:
         with:
           phase: merge
       - name: Download all four test shards
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: test-shard-${{ runner.os }}-*
           path: .tmp/check-shards
@@ -131,7 +131,7 @@ jobs:
         run: npm run check -- --phase=merge
       - name: Preserve check diagnostics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-merge-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -171,7 +171,7 @@ jobs:
       - name: Test Flux Metal runtime
         run: npm run test:flux-metal
       - name: Set up font runtime smoke Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Verify published font runtime on Apple Silicon
@@ -180,7 +180,7 @@ jobs:
           node node_modules/electron/cli.js scripts/smoke-font-chapter-runtime.cjs out .tmp/font-chapter-native-smoke out/app-runtime python tests/fixtures/font-chapter-native-reference.json
       - name: Preserve check diagnostics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-build-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -224,7 +224,7 @@ jobs:
       - name: Run test shard
         run: npm run check -- --phase=test --shard=${{ matrix.shard }}/4
       - name: Upload successful test shard
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-shard-${{ runner.os }}-${{ matrix.shard }}
           path: .tmp/check-shards/
@@ -234,7 +234,7 @@ jobs:
           retention-days: 2
       - name: Preserve check diagnostics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-test-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: |
@@ -278,7 +278,7 @@ jobs:
         with:
           phase: merge
       - name: Download all four test shards
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: test-shard-${{ runner.os }}-*
           path: .tmp/check-shards
@@ -287,7 +287,7 @@ jobs:
         run: npm run check -- --phase=merge
       - name: Preserve check diagnostics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-merge-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

@@ -321,12 +321,12 @@ export function buildLegacyTranslatedTextImport(
 function importMessage(
   t: TFunction<"renderer"> | undefined,
   key: keyof typeof IMPORT_FALLBACKS,
-  values?: Record<string, string | number>,
+  values: Record<string, string | number> = {},
 ): string {
   if (t) {
     return t(`gatherText.import.${key}`, values);
   }
-  return Object.entries(values ?? {}).reduce(
+  return Object.entries(values).reduce(
     (message, [name, value]) =>
       message.replaceAll(`{{${name}}}`, String(value)),
     IMPORT_FALLBACKS[key] as string,

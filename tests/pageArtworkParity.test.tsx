@@ -411,10 +411,10 @@ describe("page artwork renderer parity", () => {
     );
     expect(effectLayers).toHaveLength(4);
     expect(effectLayers.map((layer) => layer.style.filter)).toEqual([
-      "drop-shadow(2.508px 4.2857px 5.926px rgba(18, 52, 86, 0.7))",
-      "drop-shadow(0px 0px 8.4657px rgba(68, 102, 204, 0.8))",
-      "drop-shadow(-3.344px 5.1429px 10.1589px rgba(136, 34, 68, 0.55))",
-      "drop-shadow(1.672px -2.5714px 4.2329px rgba(34, 119, 85, 0.65))",
+      "drop-shadow(rgba(18, 52, 86, 0.7) 2.508px 4.2857px 5.926px)",
+      "drop-shadow(rgba(68, 102, 204, 0.8) 0px 0px 8.4657px)",
+      "drop-shadow(rgba(136, 34, 68, 0.55) -3.344px 5.1429px 10.1589px)",
+      "drop-shadow(rgba(34, 119, 85, 0.65) 1.672px -2.5714px 4.2329px)",
     ]);
     expect(
       exported.container.querySelector(

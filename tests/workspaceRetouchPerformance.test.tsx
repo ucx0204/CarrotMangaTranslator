@@ -102,7 +102,7 @@ describe("workspace retouch pointer performance", () => {
     const cursor = stage.querySelector<HTMLElement>(
       "[data-retouch-live-cursor]",
     );
-    expect(cursor?.style.transform).toContain("translate3d(99px, 99px, 0)");
+    expect(cursor?.style.transform).toContain("translate3d(99px, 99px, 0px)");
     expect(cursor?.style.visibility).toBe("visible");
   });
 

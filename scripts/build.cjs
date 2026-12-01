@@ -124,7 +124,7 @@ if (skipTypecheck) {
   console.log("> reusing the successful general and Electron check typechecks");
 } else {
   run(process.execPath, [
-    nodeBin("@typescript/native", "bin", "tsc"),
+    nodeBin("typescript-native-compiler", "bin", "tsc"),
     "-p",
     "tsconfig.typecheck.json",
   ]);

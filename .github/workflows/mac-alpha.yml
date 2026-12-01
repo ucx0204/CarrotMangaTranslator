@@ -48,13 +48,13 @@ jobs:
           sysctl -n hw.memsize
 
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: npm
 
       - name: Set up npm
-        run: npm install --global npm@12.2.0
+        run: npm install --global npm@12.2.3
 
       - name: Install dependencies
         run: npm ci
@@ -193,7 +193,7 @@ jobs:
           node -e 'const fs=require("fs"); fs.writeFileSync("dist/mac-alpha-provenance.json", JSON.stringify({schemaVersion:1,repository:process.env.GITHUB_REPOSITORY,commit:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,artifacts:{dmg:process.argv[1],zip:process.argv[2]}},null,2)+"\n")' "$dmg_sha" "$zip_sha"
 
       - name: Upload Alpha build artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.release_meta.outputs.tag }}
           if-no-files-found: error
@@ -233,7 +233,7 @@ jobs:
       contents: write
     steps:
       - name: Download verified Alpha artifact
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.build_verify.outputs.tag }}
           path: release-artifact
