@@ -1,9 +1,24 @@
 import type { HardwareGpuSettings } from "../../shared/gpuSettings";
+import type { AppSettings } from "../../shared/settingsTypes";
 
 export type DirectMlDeviceRequest = HardwareGpuSettings & {
   /** Ordinals are only mapped when the worker uses CUDA's device namespace. */
   computeGpuBackend?: string;
+  ocrGpuCudaTag?: string;
 };
+
+export function layoutDeviceRequest(
+  hardware: HardwareGpuSettings | undefined,
+  ocr: Pick<AppSettings["ocr"], "device" | "gpuBackend" | "gpuCudaTag">,
+): DirectMlDeviceRequest {
+  return {
+    graphicsGpuPreference: hardware?.graphicsGpuPreference,
+    computeGpuIndex: hardware?.computeGpuIndex,
+    computeGpuBackend:
+      ocr.device === "cpu" ? "cpu" : (ocr.gpuBackend ?? "cuda"),
+    ocrGpuCudaTag: ocr.gpuCudaTag,
+  };
+}
 
 export type DirectMlAdapter = {
   deviceId: number;

@@ -642,7 +642,7 @@ describe("production cleanup coverage floor gate", () => {
     // Retained output failure diagnostics are measured separately from rotating session logs.
     // Partial backup recovery adds three native modules and the recovery choices view.
     // Selective restore adds two copy modules and the restore mode picker.
-    expect(scope.added).toHaveLength(1764);
+    expect(scope.added).toHaveLength(1767);
     expect(scope.deleted).toHaveLength(12);
   });
 });

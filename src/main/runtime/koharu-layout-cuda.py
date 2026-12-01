@@ -3,6 +3,7 @@ import base64
 import csv
 import hashlib
 import io
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,6 @@ import zipfile
 
 SOURCE_SHA = "b2f8807dfd00adc82233f4456e79a32fdc32d658ddb2a7a0182c523c638e52ea"
 SPARSE_SHA = "649ee56450d34f009b0912b335a0e16b60ea9d03ae2be14a6f1468e1662b302a"
-WHEEL_SHA = "cf494da233f3fc02bbeb2a3178e3ace7361b6b4fef7031b19c1e5aed5e9328ce"
 
 
 def digest(path):
@@ -46,10 +46,10 @@ def sparse_model(source, cache):
     return target
 
 
-def runtime(wheel):
-    if digest(wheel) != WHEEL_SHA:
+def runtime(wheel, expected_sha):
+    if digest(wheel) != expected_sha:
         raise ValueError("ONNX Runtime CUDA wheel verification failed")
-    package = wheel.parent / ("ort-" + WHEEL_SHA[:16])
+    package = wheel.parent / ("ort-" + expected_sha[:16])
     with zipfile.ZipFile(wheel) as archive:
         record = next(n for n in archive.namelist() if n.endswith(".dist-info/RECORD"))
         with archive.open(record) as manifest:
@@ -80,12 +80,33 @@ def runtime(wheel):
     return package
 
 
+def torch_libraries(package_dir):
+    # Embeddable Python ignores PYTHONPATH. Target installs, venvs and the
+    # Qwen portable interpreter must all resolve the same packages as their owner.
+    if package_dir:
+        sys.path.insert(0, package_dir)
+    spec = importlib.util.find_spec("torch")
+    if spec is None or not spec.origin:
+        raise RuntimeError("The managed CUDA runtime has no torch package")
+    return Path(spec.origin).parent / "lib"
+
+
+def cuda_profile(torchlib):
+    for major in (13, 12):
+        if all((torchlib / name).is_file() for name in (
+            f"cudart64_{major}.dll", f"cublas64_{major}.dll", "cudnn64_9.dll"
+        )):
+            abi = f"cp{sys.version_info.major}{sys.version_info.minor}{getattr(sys, 'abiflags', '')}"
+            return f"{abi}-cu{major}"
+    raise RuntimeError("The managed torch package has no compatible CUDA and cuDNN libraries")
+
+
 def start(config):
     wheel = Path(config["wheel"])
     model = sparse_model(Path(config["model"]), wheel.parent)
-    package = runtime(wheel)
+    torchlib = torch_libraries(config.get("packageDir"))
+    package = runtime(wheel, config["wheelSha256"])
     sys.path.insert(0, str(package))
-    torchlib = Path(sys.executable).parent / "Lib/site-packages/torch/lib"
     dll = os.add_dll_directory(str(torchlib))
     import onnxruntime as ort
     ort.preload_dlls(directory=str(torchlib))
@@ -129,4 +150,7 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    if sys.argv[1:2] == ["--probe"]:
+        print(cuda_profile(torch_libraries(sys.argv[2])))
+    else:
+        run()

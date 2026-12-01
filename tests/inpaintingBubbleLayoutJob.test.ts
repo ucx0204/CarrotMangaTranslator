@@ -187,7 +187,11 @@ describe("bubble-aware inpainting postprocess", () => {
     expect(createBubbleLayoutRunner).toHaveBeenCalledTimes(1);
     expect(createBubbleLayoutRunner).toHaveBeenCalledWith(
       expect.objectContaining({
-        directMl: { ...gpuSettings.hardware, computeGpuBackend: "cuda" },
+        directMl: {
+          ...gpuSettings.hardware,
+          computeGpuBackend: "cuda",
+          ocrGpuCudaTag: gpuSettings.ocr.gpuCudaTag,
+        },
       }),
     );
     expect(runPage.mock.calls[0]?.[0]).toEqual(

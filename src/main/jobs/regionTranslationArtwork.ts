@@ -17,7 +17,10 @@ import { acquireInpaintingEngine } from "../inpainting/inpaintingEnginePool";
 import { getAppPaths } from "../appPaths";
 import { getAppSettings } from "../settingsStore";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
-import { runBubbleLayoutMaskPrepass } from "./bubbleLayoutJob";
+import {
+  bubbleLayoutJobOptions,
+  runBubbleLayoutMaskPrepass,
+} from "./bubbleLayoutJob";
 import { applyInpaintingLayoutStates } from "../inpainting/inpaintingLayoutState";
 
 type RegionArtworkInput = {
@@ -177,12 +180,7 @@ async function eraseRegionWithConfiguredEngine(
   const runner = usesRegionInpainting(model)
     ? dependencies.createBubbleLayoutRunner({
         ...(model === "qwen-image-2.1" && { prepareQwenContext: true }),
-        dataRoot: appPaths.dataRoot,
-        decodeFallback,
-        directMl: {
-          ...settings.hardware,
-          computeGpuBackend: settings.ocr.gpuBackend,
-        },
+        ...bubbleLayoutJobOptions(settings, appPaths.dataRoot, decodeFallback),
       })
     : undefined;
   let lease:

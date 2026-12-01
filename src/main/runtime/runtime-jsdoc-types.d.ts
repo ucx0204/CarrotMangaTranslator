@@ -5,6 +5,7 @@ export type CommandSpec = {
 
 export type RuntimeOptions = {
   llamaRuntimePurpose?: "hunyuan";
+  ocrRuntimePurpose?: "cuda-libraries";
   modelProvider?: string;
   claudeModel?: string;
   claudeEffort?: string;

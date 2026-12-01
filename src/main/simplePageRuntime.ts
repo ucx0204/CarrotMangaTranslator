@@ -22,6 +22,7 @@ type EnsureOcrRuntime = (options: Record<string, unknown>) => Promise<{
   runtimeVariant?: string;
   packageDir?: string;
   pythonPath?: string;
+  usesTargetPackageDir?: boolean;
   prepared?: boolean;
 }>;
 

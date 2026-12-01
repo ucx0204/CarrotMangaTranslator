@@ -11,7 +11,10 @@ import { acquireInpaintingEngine } from "../inpainting/inpaintingEnginePool";
 import { acquireCodexInpaintingEngine } from "../inpainting/codexInpaintingEngine";
 import { inpaintPatternPage } from "../inpainting/patternPage";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
-import { runBubbleLayoutMaskPrepass } from "../jobs/bubbleLayoutJob";
+import {
+  bubbleLayoutJobOptions,
+  runBubbleLayoutMaskPrepass,
+} from "../jobs/bubbleLayoutJob";
 import { emitInpaintingMaskPreparation } from "../jobs/inpaintingJobProgress";
 import { runBubbleLayoutPostprocess } from "../inpainting/bubbleLayoutRunner";
 import { applyInpaintingLayoutStates } from "../inpainting/inpaintingLayoutState";
@@ -28,14 +31,13 @@ function workflowBubbleRunner(
   context: PageWorkflowRuntimeContext,
   runtime: typeof productionRuntime,
 ) {
-  return runtime.createProductionBubbleLayoutRunner({
-    dataRoot: context.paths.dataRoot,
-    decodeFallback: context.decodeImage,
-    directMl: {
-      ...context.settings.hardware,
-      computeGpuBackend: context.settings.ocr.gpuBackend,
-    },
-  });
+  return runtime.createProductionBubbleLayoutRunner(
+    bubbleLayoutJobOptions(
+      context.settings,
+      context.paths.dataRoot,
+      context.decodeImage,
+    ),
+  );
 }
 
 export function createWorkflowImages(

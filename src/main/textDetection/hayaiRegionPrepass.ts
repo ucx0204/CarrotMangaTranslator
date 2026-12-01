@@ -11,6 +11,7 @@ import {
 } from "./hayaiRegionGeometry";
 import { detectPageTextRegions } from "./pageTextRegionDetector";
 import { runLocalInference } from "../runtimeSupport/localInferenceSection";
+import { layoutDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 
 type PreparedHayaiRegions = {
   manifest: HayaiRegionManifest;
@@ -73,12 +74,11 @@ async function detectHayaiManifest(
     dataRoot: options.workingDir,
     imagePath: options.imagePath,
     signal: options.abortSignal,
-    directMl: {
-      graphicsGpuPreference: options.graphicsGpuPreference,
-      computeGpuIndex: options.computeGpuIndex,
-      computeGpuBackend:
-        options.ocrDevice === "gpu" ? options.ocrGpuBackend : undefined,
-    },
+    directMl: layoutDeviceRequest(options, {
+      device: options.ocrDevice,
+      gpuBackend: options.ocrGpuBackend,
+      gpuCudaTag: options.ocrGpuCudaTag,
+    }),
   });
   return buildHayaiRegionManifest(detection);
 }

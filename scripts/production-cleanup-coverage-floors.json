@@ -23252,6 +23252,50 @@
         "pct": 6.06
       }
     },
+    "src/main/bubbleLayout/cudaRuntime.ts": {
+      "lines": {
+        "covered": 21,
+        "total": 23,
+        "pct": 91.3
+      },
+      "statements": {
+        "covered": 22,
+        "total": 25,
+        "pct": 88
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 22,
+        "total": 27,
+        "pct": 81.48
+      }
+    },
+    "src/main/bubbleLayout/cudaWheel.ts": {
+      "lines": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      }
+    },
     "src/main/bubbleLayout/koharuMaskRefinement.ts": {
       "lines": {
         "total": 61,
@@ -40542,6 +40586,28 @@
         "total": 0,
         "covered": 0,
         "pct": 100
+      }
+    },
+    "src/main/runtime/ocr/cuda-library-runtime.cjs": {
+      "lines": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 7,
+        "total": 8,
+        "pct": 87.5
       }
     },
     "src/main/runtime/ocr/engine-profile.cjs": {

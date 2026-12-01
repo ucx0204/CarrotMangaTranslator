@@ -1,14 +1,9 @@
-import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { getAppPaths } from "../appPaths";
-import { queryNvidiaGpuInfo } from "../gpuInfo";
-import { getLogPath, logWarn } from "../logger";
-import {
-  installedQwenControlPython,
-  qwenKoffiPath,
-} from "../inpainting/qwenControlRuntime";
+import { getLogPath, logInfo, logWarn } from "../logger";
+import { qwenKoffiPath } from "../inpainting/qwenControlRuntime";
 import { QwenControlSession } from "../inpainting/qwenControlSession";
 import { InferenceUtilityProcess } from "../runtimeSupport/inferenceUtilityProcess";
 import { ensureRemoteFile } from "../runtimeSupport/modelDownloads";
@@ -17,6 +12,7 @@ import type {
   ComicPageDetectionResult,
 } from "./contracts";
 import type { SparseLayoutTransfer } from "./sparseLayoutWorker";
+import { resolveKoharuCudaRuntime } from "./cudaRuntime";
 
 const transfer = new InferenceUtilityProcess<
   SparseLayoutTransfer,
@@ -24,8 +20,6 @@ const transfer = new InferenceUtilityProcess<
 >(join(__dirname, "sparseLayoutWorker.js"), "KoharuLayout raster", () =>
   getLogPath(),
 );
-const wheelName = "onnxruntime_gpu-1.30.0-cp313-cp313-win_amd64.whl";
-const wheelSize = 160_479_611;
 const failed = new Set<string>();
 let active: Awaited<ReturnType<typeof createSession>>;
 let tail: Promise<unknown> = Promise.resolve();
@@ -42,33 +36,40 @@ async function createSession(
   signal: AbortSignal,
 ) {
   const root = dirname(dirname(dirname(dirname(request.modelPath))));
-  const executable = installedQwenControlPython(root);
-  if (!existsSync(executable)) return;
-  const gpu = await queryNvidiaGpuInfo(request.directMl?.computeGpuIndex);
-  if (!gpu?.nvidiaUuid || (gpu.computeCapability ?? 0) < 7.5) return;
-  const modelDir = join(dirname(request.modelPath), "cuda-ort-1.30.0");
+  const paths = getAppPaths();
+  const launch = await resolveKoharuCudaRuntime(
+    root,
+    request.directMl,
+    signal,
+    paths,
+  );
+  if (!launch) return;
+  const asset = launch.wheel;
+  const modelDir = join(
+    dirname(request.modelPath),
+    `cuda-ort-${asset.version}`,
+  );
   const wheel = await ensureRemoteFile({
     modelDir,
-    fileName: wheelName,
+    fileName: asset.fileName,
     label: "KoharuLayout CUDA",
-    url:
-      "https://files.pythonhosted.org/packages/7e/d3/50fba71f4174f25f1e677ffe4b2ebc9f6c2a2aa8093c12e82c93792fd4e8/" +
-      wheelName,
-    expectedSha256:
-      "cf494da233f3fc02bbeb2a3178e3ace7361b6b4fef7031b19c1e5aed5e9328ce",
-    minimumBytes: wheelSize,
-    maximumBytes: wheelSize,
-    expectedTotalBytes: wheelSize,
+    url: asset.url,
+    expectedSha256: asset.expectedSha256,
+    minimumBytes: asset.bytes,
+    maximumBytes: asset.bytes,
+    expectedTotalBytes: asset.bytes,
     signal,
   });
-  const runtime = getAppPaths().runtimeDir;
   const worker = new QwenControlSession({
     workerName: "KoharuLayout CUDA",
-    executable,
-    gpuUuid: gpu.nvidiaUuid,
-    env: { CARROT_QWEN_KOFFI: qwenKoffiPath(runtime), PYTHONNOUSERSITE: "1" },
+    executable: launch.executable,
+    gpuUuid: launch.gpuUuid,
+    env: {
+      CARROT_QWEN_KOFFI: qwenKoffiPath(paths.runtimeDir),
+      PYTHONNOUSERSITE: "1",
+    },
   });
-  return { worker, key, wheel, script: join(runtime, "koharu-layout-cuda.py") };
+  return { worker, key, wheel, launch, ready: false };
 }
 
 async function infer(
@@ -93,13 +94,23 @@ async function infer(
         output,
         model: request.modelPath,
         wheel: session.wheel,
+        wheelSha256: session.launch.wheel.expectedSha256,
+        packageDir: session.launch.packageDir,
       }),
     );
     const result = await session.worker.run(
-      ["-s", "-B", "-X", "utf8", session.script, config],
+      ["-I", "-B", "-X", "utf8", session.launch.script, config],
       signal,
     );
     if (result !== "ready") return;
+    if (!session.ready) {
+      session.ready = true;
+      logInfo("KoharuLayout execution provider ready", {
+        provider: "cuda",
+        requested: request.directMl,
+        wheel: session.launch.wheel.fileName,
+      });
+    }
     return (
       (await transfer.run(
         { phase: "decode", width, height, path: output },
@@ -126,6 +137,8 @@ export function tryCudaLayout(
   if (selected && selected !== "cuda" && selected !== "auto") return;
   const key = JSON.stringify([
     request.modelPath,
+    selected,
+    request.directMl?.ocrGpuCudaTag,
     request.directMl?.computeGpuIndex,
   ]);
   return enqueue(async () => {

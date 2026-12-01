@@ -21,6 +21,7 @@ import {
   runBubbleLayoutPostprocess,
   type BubbleLayoutPostprocessConfig,
   type BubbleLayoutRunner,
+  type BubbleLayoutRunnerFactoryOptions,
 } from "../inpainting/bubbleLayoutRunner";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import { isBubbleLayoutBlockEligible } from "../bubbleLayout/bubbleLayoutBlockEligibility";
@@ -30,12 +31,25 @@ import {
 } from "../inpainting/inpaintingLayoutState";
 import type { InpaintingJobContext } from "./inpaintingJobTypes";
 import type { InpaintingJobRuntime } from "./inpaintingJobRuntime";
+import { layoutDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 
 export type PreparedBubbleLayoutJob = {
   appSettings: AppSettings | null;
   config: BubbleLayoutPostprocessConfig | null;
   runner: BubbleLayoutRunner | null;
 };
+
+export function bubbleLayoutJobOptions(
+  settings: AppSettings,
+  dataRoot: string,
+  decodeFallback: BubbleLayoutRunnerFactoryOptions["decodeFallback"],
+): BubbleLayoutRunnerFactoryOptions {
+  return {
+    dataRoot,
+    decodeFallback,
+    directMl: layoutDeviceRequest(settings.hardware, settings.ocr),
+  };
+}
 
 export async function prepareBubbleLayoutJob({
   completionWorkflow,
@@ -72,15 +86,11 @@ export async function prepareBubbleLayoutJob({
     runner: runtime.createBubbleLayoutRunner({
       ...((appSettings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL) ===
         "qwen-image-2.1" && { prepareQwenContext: true }),
-      dataRoot: context.appPaths.dataRoot,
-      decodeFallback: context.decodeImage,
-      directMl: {
-        ...appSettings.hardware,
-        computeGpuBackend:
-          appSettings.ocr.device === "gpu"
-            ? (appSettings.ocr.gpuBackend ?? "cuda")
-            : undefined,
-      },
+      ...bubbleLayoutJobOptions(
+        appSettings,
+        context.appPaths.dataRoot,
+        context.decodeImage,
+      ),
     }),
   };
 }

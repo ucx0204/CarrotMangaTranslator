@@ -12,7 +12,10 @@ import type { ImageDecodeFallback } from "../regionCrop";
 import { throwIfAborted } from "../pipeline/failure";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
 import { applyInpaintingLayoutStates } from "../inpainting/inpaintingLayoutState";
-import { runBubbleLayoutMaskPrepass } from "./bubbleLayoutJob";
+import {
+  bubbleLayoutJobOptions,
+  runBubbleLayoutMaskPrepass,
+} from "./bubbleLayoutJob";
 
 export type TargetedSoundEffectInpaintingResult = {
   changedPageIds: string[];
@@ -121,12 +124,7 @@ async function prepareInpaintingEngine(
     if (usesRegionInpainting(model)) {
       runner = dependencies.createBubbleLayoutRunner({
         ...(model === "qwen-image-2.1" && { prepareQwenContext: true }),
-        dataRoot: paths.dataRoot,
-        decodeFallback,
-        directMl: {
-          ...settings.hardware,
-          computeGpuBackend: settings.ocr.gpuBackend,
-        },
+        ...bubbleLayoutJobOptions(settings, paths.dataRoot, decodeFallback),
       });
       await runner.preparePages?.(pages, signal);
     }
