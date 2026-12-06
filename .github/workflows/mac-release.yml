@@ -126,6 +126,11 @@ jobs:
       - name: Verify pinned model metadata
         run: npm run verify:hf-assets
 
+      - name: Set up Python for R31 runtime preparation
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
       - name: Prepare unsigned macOS build inputs
         env:
           MGT_RELEASE_CHANNEL: stable
@@ -136,6 +141,7 @@ jobs:
           node scripts/prepare-mac-icon.cjs
           npm run build:mac:runners
           npm run prepare:mac:runtime
+          python3 scripts/font-editorial/prepare_release_edition.py
           npm run build
 
       - name: Select signing mode
@@ -175,6 +181,7 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           MGT_MAC_BUILD_INPUTS_PREPARED: "1"
+          MGT_BUNDLE_EDITORIAL_FONT: "remote"
         run: npm run dist:mac
 
       - name: Remove notarization key

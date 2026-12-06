@@ -16,6 +16,7 @@ import {
   filterPagesByOcrText,
 } from "./pipeline/pageFiltering";
 import { formatGemmaVramMode } from "./pipeline/options";
+import { prepareChapterFontPages } from "./pipeline/storedChapterFontPages";
 import { prepareAnalysisRun } from "./pipeline/prepareAnalysisRun";
 import { prepareFontMatchingRuntimeForRun } from "./pipeline/fontMatchingRuntimeAssets";
 import { emitFinalizing } from "./pipeline/progressEvents";
@@ -381,21 +382,14 @@ async function completeWholePageRun(
   }
   const preparedPages = await preparePagesWithinEndpointSession(options);
   throwIfAborted(signal);
-  const sourceStyleFor =
-    await options.dependencies.fontMatching.chapter?.prepare(
-      preparedPages.entries.flatMap(({ prepared }) =>
-        prepared.kind === "translated"
-          ? [
-              {
-                page: prepared.page,
-                items: prepared.fontInferenceItems,
-                pageOptions: prepared.pageOptions,
-              },
-            ]
-          : [],
-      ),
-      signal,
-    );
+  const sourceStyleFor = await prepareChapterFontPages(
+    options.dependencies.fontMatching.chapter,
+    preparedPages.entries.map(({ prepared }) => prepared),
+    pages,
+    options.fontContinuityPages,
+    run,
+    signal,
+  );
   const chapterPages =
     sourceStyleFor && preparedPages.fontMatchingChapterCoordinator
       ? {

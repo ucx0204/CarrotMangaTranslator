@@ -52,6 +52,8 @@ function workflowFontPatch(
 ): Partial<Block> {
   const initial = block.workflowOrigin?.initialFontStyle;
   const patch: Partial<Block> = { fontFamily: output.fontFamily };
+  if (output.editorialUtteranceSizing || block.editorialUtteranceSizing)
+    patch.editorialUtteranceSizing = output.editorialUtteranceSizing;
   for (const key of [
     "bold",
     "italic",

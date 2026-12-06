@@ -463,6 +463,51 @@ describe("source-matched font-size cap", () => {
     expect(fallbacks.size).toBe(1);
   });
 
+  it("estimates an unmeasured drawn voice while preserving measured, manual and copied sizes", () => {
+    const voice = makeBlock({
+      id: "large-voice",
+      sourceText: "キャあああ",
+      translatedText: "꺄아아악!",
+      bbox: { x: 3, y: 560, w: 464, h: 805 },
+      bboxSpace: "pixels",
+      sourceDirection: "vertical",
+      fontRole: "dialogue",
+      textRole: "ordinary",
+      sourceFontFacePx: undefined,
+      fontSizeIntent: "source-match",
+      editorialUtteranceSizing: true,
+    });
+    const peer = makeMeasuredPeer("page-print", 27.5, {
+      sourceDirection: "vertical",
+      fontRole: "dialogue",
+    });
+    const size = (changes: Partial<typeof voice>) =>
+      resolvePageSourceFontFaceFallbacks([{ ...voice, ...changes }, peer], {
+        width: 1000,
+        height: 1500,
+      }).get(voice.id);
+    expect(size({})).toBeGreaterThan(75);
+    expect(
+      size({
+        bboxSpace: "normalized_1000",
+        bbox: { x: 3, y: 560 / 1.5, w: 464, h: 805 / 1.5 },
+      }),
+    ).toBeCloseTo(Number(size({})), 1);
+    expect(size({ editorialUtteranceSizing: undefined })).toBe(27.5);
+    expect(size({ sourceText: "う~" })).toBe(27.5);
+    expect(size({ translatedText: "Aaaah!" })).toBe(27.5);
+    expect(size({ fontSizeIntent: "manual" })).toBeUndefined();
+    expect(size({ sourceFontFaceFallbackPx: null })).toBeUndefined();
+    expect(size({ textRole: "sound" })).toBeUndefined();
+    expect(
+      size({
+        sourceFontFacePx: 14,
+        sourceFontSizeConfidence: 0.8,
+        sourceFontSizeMethod: "raster-core-v1",
+      }),
+    ).toBeUndefined();
+  });
+
   it("rescues a missing measurement in a narrow tall vertical-source box", () => {
     installCanvasMeasureMock();
     const target = makeBlock({

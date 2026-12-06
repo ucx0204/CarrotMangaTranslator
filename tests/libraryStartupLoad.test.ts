@@ -17,6 +17,47 @@ afterEach(async () => {
 });
 
 describe("library startup load", () => {
+  it("reads only the nearest two preceding chapter records in the same work's stored order", async () => {
+    const { libraryDir, workIds, chapterIds } = await createLibraryFixture(1);
+    const workId = workIds[0],
+      first = chapterIds[0];
+    const workDir = join(libraryDir, "works", workId);
+    const path = join(workDir, "work.json");
+    const work = JSON.parse(await readFile(path, "utf8"));
+    const chapter = JSON.parse(
+      await readFile(join(workDir, "chapters", first, "chapter.json"), "utf8"),
+    );
+    const second = randomUUID(),
+      missing = randomUUID(),
+      target = randomUUID();
+    await mkdir(join(workDir, "chapters", second));
+    await writeJson(join(workDir, "chapters", second, "chapter.json"), {
+      ...chapter,
+      id: second,
+    });
+    await writeJson(path, {
+      ...work,
+      chapterOrder: [first, second, missing, target],
+    });
+    vi.doMock("../src/main/appPaths", () => ({
+      getAppPaths: () => ({ libraryDir }),
+    }));
+    const { readPrecedingChapters } =
+      await import("../src/main/library/libraryReadFacade");
+    await expect(readPrecedingChapters(randomUUID(), target)).resolves.toEqual(
+      [],
+    );
+    await expect(readPrecedingChapters(workId, first)).resolves.toEqual([]);
+    await expect(readPrecedingChapters(workId, randomUUID())).resolves.toEqual(
+      [],
+    );
+    expect(
+      (await readPrecedingChapters(workId, missing)).map((c) => c.id),
+    ).toEqual([second, first]);
+    expect(
+      (await readPrecedingChapters(workId, target)).map((c) => c.id),
+    ).toEqual([second]);
+  });
   it("preserves unlisted work and chapter contents across startup cleanup", async () => {
     const { libraryDir, workIds, chapterIds } = await createLibraryFixture(1);
     const workDir = join(libraryDir, "works", workIds[0]);

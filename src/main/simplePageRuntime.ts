@@ -4,6 +4,7 @@ import type { OpenAICompatibleApiEndpoint } from "./openaiApiEndpoint";
 import type { CodexAppServerEndpoint } from "./codexAppServerEndpoint";
 import {
   loadRuntimeModuleFromDirectory,
+  resolveAppRuntimeDirectory,
   resolveAppRuntimeModulePath,
 } from "./runtimeModuleLoader";
 
@@ -115,6 +116,17 @@ function assertOptionalFunction(value: unknown, label: string): void {
   if (value !== undefined && typeof value !== "function") {
     throw new Error(`런타임 모듈이 올바르지 않습니다: ${label}`);
   }
+}
+
+export function decodeOriginalThroughRuntime(
+  filePath: string,
+  signal?: AbortSignal,
+) {
+  return decodeImageThroughRuntime(
+    resolveAppRuntimeDirectory(),
+    filePath,
+    signal,
+  );
 }
 
 export async function decodeImageThroughRuntime(

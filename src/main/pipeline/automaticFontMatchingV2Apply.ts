@@ -1,4 +1,5 @@
 import type { TranslationBlock } from "../../shared/textTypes";
+import { isEditorialVocalTurn } from "../../shared/editorialUtteranceSize";
 import {
   resolveAutomaticTextOutlineColor,
   resolveEffectiveTextOutlineWidthPx,
@@ -38,6 +39,14 @@ export function applyAutomaticFontDecisionV2(
         }
       : {}),
   };
+  if (
+    decision.sourceChapterStyle?.runtimeVersion.startsWith("editorial-") &&
+    isEditorialVocalTurn(applied)
+  ) {
+    applied.editorialUtteranceSizing = true;
+  } else {
+    delete applied.editorialUtteranceSizing;
+  }
   if (resolveEffectiveTextOutlineWidthPx(applied, applied.fontSizePx) <= 0) {
     return applied;
   }

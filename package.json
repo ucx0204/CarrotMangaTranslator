@@ -1,12 +1,13 @@
 {
   "name": "carrot-manga-translator",
-  "version": "3.9.3",
+  "version": "3.10.0",
   "description": "Open-source desktop OCR, AI translation, editing and inpainting tool for user-provided manga and comic images.",
   "license": "GPL-3.0-only",
   "type": "commonjs",
   "main": "./out/main/bootstrap.js",
   "scripts": {
     "dev": "node scripts/dev.cjs",
+    "dev:font-editorial": "python scripts/font-editorial/dev.py",
     "build": "node scripts/build.cjs",
     "dist:win": "node scripts/dist-win-thin.cjs",
     "dist:win:nvidia": "node scripts/dist-win-thin.cjs --with-flux-nvidia",

@@ -1,3 +1,4 @@
+import { prepareChapterFontPages } from "../pipeline/storedChapterFontPages";
 import { mergeWorkflowTypography } from "./pageWorkflowTypographyMerge";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import { prepareWorkflowTypographyPage } from "./pageWorkflowTypographyInput";
@@ -19,59 +20,34 @@ export function createWorkflowTypography(context: PageWorkflowRuntimeContext) {
   return {
     prepare: async (chapter: ChapterSnapshot, pageIds: string[]) => {
       preparedById.clear();
+      sourceStyleFor = undefined;
       coordinator = createAutomaticFontChapterCoordinatorV2();
+      const selectedIds = new Set(pageIds);
       const pages = chapter.pages.filter(
-        (page) => pageIds.includes(page.id) && page.blocks.length > 0,
+        (page) => selectedIds.has(page.id) && page.blocks.length > 0,
       );
       if (!pages.length || (!context.plan.autoFont && !context.plan.autoSize))
         return;
-      const runPaths = await context.runPaths(chapter.id);
-      await prepareFontMatchingRuntimeForRun(
-        {
-          autoFontMatching: context.plan.autoFont,
-          signal: context.signal,
-          jobId: context.runId,
-          emit: context.emit,
-        },
-        context.paths,
-        false,
-      );
-      const run = await prepareAnalysisRun({
-        jobId: context.runId,
-        emit: context.emit,
-        pages,
-        runPaths,
-        runtime: context.dependencies.runtime,
-        signal: context.signal,
-        skipOcrPrepass: true,
-        dependencies: context.dependencies,
-      });
-      await configureWholePageOutputOptions({
-        autoFontMatching: context.plan.autoFont,
-        aiFontSizeMatching: context.plan.autoSize,
-        chapterId: chapter.id,
-        workId: chapter.workId,
-        dependencies: context.dependencies,
-        naturalTextLayout: false,
-        run,
-      });
-      const inputs = pages.map((page, index) => {
-        const prepared = prepareWorkflowTypographyPage(
-          page,
-          index,
-          run.baseOptions,
-          context,
-        );
-        preparedById.set(page.id, prepared);
-        return {
-          page,
-          items: prepared.fontInferenceItems,
-          pageOptions: prepared.pageOptions,
-        };
-      });
+      const run = await prepareTypographyRun(context, chapter, pages);
+      for (const [index, page] of chapter.pages.entries()) {
+        if (selectedIds.has(page.id) && page.blocks.length)
+          preparedById.set(
+            page.id,
+            prepareWorkflowTypographyPage(
+              page,
+              index,
+              run.baseOptions,
+              context,
+            ),
+          );
+      }
       sourceStyleFor = context.plan.autoFont
-        ? await context.dependencies.fontMatching.chapter?.prepare(
-            inputs,
+        ? await prepareChapterFontPages(
+            context.dependencies.fontMatching.chapter,
+            preparedById.values(),
+            chapter.pages.filter((page) => selectedIds.has(page.id)),
+            chapter.pages,
+            run,
             context.signal,
           )
         : undefined;
@@ -88,4 +64,42 @@ export function createWorkflowTypography(context: PageWorkflowRuntimeContext) {
       return mergeWorkflowTypography(page, result.page, context.plan);
     },
   };
+}
+
+async function prepareTypographyRun(
+  context: PageWorkflowRuntimeContext,
+  chapter: ChapterSnapshot,
+  pages: MangaPage[],
+) {
+  const runPaths = await context.runPaths(chapter.id);
+  await prepareFontMatchingRuntimeForRun(
+    {
+      autoFontMatching: context.plan.autoFont,
+      signal: context.signal,
+      jobId: context.runId,
+      emit: context.emit,
+    },
+    context.paths,
+    false,
+  );
+  const run = await prepareAnalysisRun({
+    jobId: context.runId,
+    emit: context.emit,
+    pages,
+    runPaths,
+    runtime: context.dependencies.runtime,
+    signal: context.signal,
+    skipOcrPrepass: true,
+    dependencies: context.dependencies,
+  });
+  await configureWholePageOutputOptions({
+    autoFontMatching: context.plan.autoFont,
+    aiFontSizeMatching: context.plan.autoSize,
+    chapterId: chapter.id,
+    workId: chapter.workId,
+    dependencies: context.dependencies,
+    naturalTextLayout: false,
+    run,
+  });
+  return run;
 }

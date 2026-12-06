@@ -178,6 +178,12 @@ jobs:
         run: |
           python -m pip install torch==2.9.1 pillow==11.3.0
           node node_modules/electron/cli.js scripts/smoke-font-chapter-runtime.cjs out .tmp/font-chapter-native-smoke out/app-runtime python tests/fixtures/font-chapter-native-reference.json
+      - name: Verify published R31 model and native packaging inputs on Apple Silicon
+        env:
+          MGT_BUNDLE_EDITORIAL_FONT: "remote"
+        run: |
+          python scripts/font-editorial/prepare_release_edition.py --mac-python "$(command -v python)"
+          node -e "require('./electron-builder.config.cjs')"
       - name: Preserve check diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

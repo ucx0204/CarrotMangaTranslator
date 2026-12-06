@@ -1,4 +1,5 @@
-const { existsSync, readdirSync } = require("node:fs");
+const { existsSync, readdirSync, readFileSync } = require("node:fs");
+const { createHash } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
 const asar = require("@electron/asar");
@@ -87,6 +88,143 @@ const macExtraResources = [
     to: "app-runtime/koffi.node",
   },
 ];
+
+const editorialEdition = "font-editorial/v9-r2";
+const editorialSource = join(
+  __dirname,
+  "models",
+  isMacBuild ? "font-editorial/v9-r2-macos-arm64" : editorialEdition,
+);
+const editorialManifest = join(editorialSource, "edition.json");
+const editorialMode = process.env.MGT_BUNDLE_EDITORIAL_FONT;
+const bundleEditorialModels = editorialMode === "1";
+if (
+  editorialMode !== "0" &&
+  (existsSync(editorialManifest) ||
+    bundleEditorialModels ||
+    editorialMode === "remote")
+) {
+  const edition = JSON.parse(readFileSync(editorialManifest, "utf8"));
+  const names = Object.keys(edition.files);
+  const hasNativeLibraries = isMacBuild
+    ? names.some((name) =>
+        /^site\/onnxruntime\/capi\/onnxruntime_pybind11_state[\w.-]*\.so$/.test(
+          name,
+        ),
+      )
+    : edition.files["python/python.exe"] &&
+      edition.files["site/blas.bin"] &&
+      edition.files["site/blas.bin"] === edition.blas?.sha256;
+  if (
+    edition.platform !== (isMacBuild ? "darwin" : "win32") ||
+    edition.architecture !== (isMacBuild ? "arm64" : "x64") ||
+    edition.version !== "v9-r2" ||
+    !hasNativeLibraries ||
+    !edition.files["model/reletter-manifest.json"] ||
+    !edition.files["site/extras.zip"] ||
+    !names.every(
+      (name) =>
+        /^(?:(?:python|model)\/[\w-][\w.-]*|site\/(?:(?:[\w-]+|\.dylibs)\/)*[\w-][\w.-]*)$/.test(
+          name,
+        ) &&
+        /^[0-9a-f]{64}$/.test(edition.files[name]) &&
+        existsSync(join(editorialSource, name)),
+    )
+  ) {
+    throw new Error("Invalid editorial font edition inventory.");
+  }
+  (isMacBuild ? macExtraResources : windowsExtraResources).push(
+    {
+      from: editorialSource,
+      to: editorialEdition,
+      filter: [
+        "edition.json",
+        ...names.filter(
+          (name) =>
+            name.startsWith("python/") ||
+            (bundleEditorialModels && name.startsWith("model/")),
+        ),
+      ],
+    },
+    {
+      from: join(editorialSource, "site"),
+      to: "f9",
+      filter: names
+        .filter((name) => name.startsWith("site/"))
+        .map((name) => name.slice(5)),
+    },
+    {
+      from: "scripts/font-editorial",
+      to: "font-editorial-worker",
+      filter: [
+        "installed_worker.py",
+        "app_worker.py",
+        "chapter_print_cache.py",
+        "printed_series.py",
+        "print-sketch.npz",
+        "paired_impressions.py",
+        "paired-impressions.npz",
+        "contrasting_letters.py",
+        "contrasting-letters.npz",
+        "caption_evidence.py",
+        "caption-outlines.npz",
+        "explanation_context.py",
+        "explanation-layout.npz",
+        "explanation-strokes.onnx",
+        "ZenKakuGothicNew-Regular.ttf",
+        "ZenKakuGothicNew-OFL.txt",
+        "short_printed_lines.py",
+        "short-printed-lines.npz",
+        "chart_headings.py",
+        "chart-headings.npz",
+        "confirmed_types.py",
+        "rehearsed_types.py",
+        "series_print_palette.py",
+        "reviewed_print.py",
+        "representative_chapter.py",
+        "match_chapter.py",
+        "patches.py",
+        "aligned.py",
+        "rank.py",
+        "imprint.py",
+        "inference_options.py",
+        "thread_tuning.py",
+        "print_sampling.py",
+        "print_style.py",
+        "sequence_style.py",
+        "vision_style.py",
+        "series_style.py",
+        "palette_style.py",
+        "optical_style.py",
+        "impression_style.py",
+        "reletter_style.py",
+      ].filter((name) => bundleEditorialModels || name.endsWith(".py")),
+    },
+  );
+  const printAssets = {
+    "series-print-v1.npz":
+      "3ab5ab1fb86835a163b22e0931c09155d6a2820e53febb6bde1f9b84c5224181",
+    "ppocrv6-print-v1.onnx":
+      "91b315c958c9a4dc6b52f44b8d3b3e2cf71ae31c4067fa3b36082da2fa468940",
+  };
+  const fontAssets = join(__dirname, "models", "font-editorial");
+  if (
+    bundleEditorialModels &&
+    existsSync(join(fontAssets, "series-print-v1.npz"))
+  ) {
+    for (const [name, sha256] of Object.entries(printAssets)) {
+      const from = join(fontAssets, name);
+      if (
+        createHash("sha256").update(readFileSync(from)).digest("hex") !== sha256
+      )
+        throw new Error(`Invalid earlier print asset: ${name}`);
+      (isMacBuild ? macExtraResources : windowsExtraResources).push({
+        from,
+        to: `font-editorial/${name}`,
+      });
+    }
+  }
+}
 
 if (!thinInstaller && existsSync(join(__dirname, "tools", "python"))) {
   windowsExtraResources.push({

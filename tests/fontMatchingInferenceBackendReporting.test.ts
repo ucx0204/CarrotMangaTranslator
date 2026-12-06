@@ -30,21 +30,24 @@ describe("font matching inference backend reporting", () => {
     expect(reportWarning).not.toHaveBeenCalled();
   });
 
-  it("reports a GPU-to-WASM fallback", () => {
-    process.env.MANGA_TRANSLATOR_FONT_MATCHING_BACKEND = "webgpu";
-    const reportInfo = vi.fn();
-    const reportWarning = vi.fn();
+  it.each(["cpu", "webgpu"])(
+    "reports a %s-to-WASM fallback",
+    (requestedBackend) => {
+      process.env.MANGA_TRANSLATOR_FONT_MATCHING_BACKEND = requestedBackend;
+      const reportInfo = vi.fn();
+      const reportWarning = vi.fn();
 
-    reportFontMatchingInferenceBackend({
-      activeBackend: "wasm",
-      reportInfo,
-      reportWarning,
-    });
+      reportFontMatchingInferenceBackend({
+        activeBackend: "wasm",
+        reportInfo,
+        reportWarning,
+      });
 
-    expect(reportInfo).not.toHaveBeenCalled();
-    expect(reportWarning).toHaveBeenCalledWith(
-      "Font matching GPU backend was unavailable; using WASM fallback.",
-      { requestedBackend: "webgpu", activeBackend: "wasm" },
-    );
-  });
+      expect(reportInfo).not.toHaveBeenCalled();
+      expect(reportWarning).toHaveBeenCalledWith(
+        "Font matching native backend unavailable. Using WASM fallback.",
+        { requestedBackend, activeBackend: "wasm" },
+      );
+    },
+  );
 });

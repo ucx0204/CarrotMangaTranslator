@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   convertImageToPngFileThroughRuntime,
   decodeImageThroughRuntime,
+  decodeOriginalThroughRuntime,
   loadSimplePageRuntime,
   validateImageThroughRuntime,
 } from "../src/main/simplePageRuntime";
@@ -47,6 +48,13 @@ function writeRuntimeModule(source: string): string {
 }
 
 describe("simple page runtime loader", () => {
+  it("cancels an original-page fallback through the installed runtime", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      decodeOriginalThroughRuntime("missing-page.webp", controller.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
   it("keeps simple-page-translate exports limited to the public runtime API", () => {
     const runtime =
       require("../src/main/runtime/simple-page-translate.cjs") as Record<

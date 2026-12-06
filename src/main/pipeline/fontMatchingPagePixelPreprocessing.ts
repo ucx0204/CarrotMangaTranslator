@@ -786,113 +786,159 @@ function whiteCompositeGlyph(
   return { width, height, data };
 }
 
+function isGrayscaleRgb(pixels: Uint8Array): boolean {
+  for (let offset = 0; offset < pixels.length; offset += 3) {
+    if (
+      pixels[offset] !== pixels[offset + 1] ||
+      pixels[offset] !== pixels[offset + 2]
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function letterboxToSiglipChw(
   image: RgbImage,
   output: Float32Array,
   outputOffset: number,
   signal?: AbortSignal,
 ): void {
-  const scale = Math.min(
-    FONT_MATCHING_PIXEL_INPUT_SIZE / image.width,
-    FONT_MATCHING_PIXEL_INPUT_SIZE / image.height,
-  );
-  const targetWidth = Math.max(1, pythonRound(image.width * scale));
-  const targetHeight = Math.max(1, pythonRound(image.height * scale));
-  const resized = resizeLanczosRgb(image, targetWidth, targetHeight, signal);
-  const xOffset = Math.floor(
-    (FONT_MATCHING_PIXEL_INPUT_SIZE - targetWidth) / 2,
-  );
-  const yOffset = Math.floor(
-    (FONT_MATCHING_PIXEL_INPUT_SIZE - targetHeight) / 2,
-  );
-  const plane = FONT_MATCHING_PIXEL_INPUT_SIZE ** 2;
-  output.fill(1, outputOffset, outputOffset + plane * 3);
-  for (let y = 0; y < targetHeight; y += 1) {
-    for (let x = 0; x < targetWidth; x += 1) {
-      const source = (y * targetWidth + x) * 3;
-      const target =
-        (y + yOffset) * FONT_MATCHING_PIXEL_INPUT_SIZE + x + xOffset;
-      output[outputOffset + target] = normalizeSiglip(resized[source] ?? 255);
-      output[outputOffset + plane + target] = normalizeSiglip(
-        resized[source + 1] ?? 255,
-      );
-      output[outputOffset + plane * 2 + target] = normalizeSiglip(
-        resized[source + 2] ?? 255,
+  const size = FONT_MATCHING_PIXEL_INPUT_SIZE;
+  const plane = size * size;
+  const scale = Math.min(size / image.width, size / image.height);
+  const width = Math.max(1, pythonRound(image.width * scale));
+  const height = Math.max(1, pythonRound(image.height * scale));
+  const margin =
+    Math.floor((size - height) / 2) * size + Math.floor((size - width) / 2);
+  const channels = isGrayscaleRgb(image.data) ? 1 : 3;
+  output.fill(1, outputOffset, outputOffset + plane * channels);
+  if (image.width === width && image.height === height) {
+    for (let channel = 0; channel < channels; channel += 1) {
+      const start = outputOffset + channel * plane + margin;
+      writeUnscaledPlane(image, channel, output, start, signal);
+    }
+  } else {
+    const across = buildResampleWeights(image.width, width);
+    const down = buildResampleWeights(image.height, height);
+    const horizontal = new Float32Array(width * image.height);
+    for (let channel = 0; channel < channels; channel += 1) {
+      resampleAcross(image, channel, across, horizontal, signal);
+      resampleDown(
+        horizontal,
+        width,
+        down,
+        output,
+        outputOffset + channel * plane + margin,
+        signal,
       );
     }
   }
+  if (channels === 1) {
+    output.copyWithin(outputOffset + plane, outputOffset, outputOffset + plane);
+    output.copyWithin(
+      outputOffset + 2 * plane,
+      outputOffset,
+      outputOffset + plane,
+    );
+  }
 }
 
-// eslint-disable-next-line complexity -- separable RGB resampling shares one bounded loop
-function resizeLanczosRgb(
+function writeUnscaledPlane(
   image: RgbImage,
-  targetWidth: number,
-  targetHeight: number,
+  channel: number,
+  output: Float32Array,
+  start: number,
   signal?: AbortSignal,
-): Float32Array {
-  if (image.width === targetWidth && image.height === targetHeight) {
-    return Float32Array.from(image.data);
-  }
-  const horizontal = new Float32Array(targetWidth * image.height * 3);
-  const horizontalWeights = buildResampleWeights(image.width, targetWidth);
+): void {
   for (let y = 0; y < image.height; y += 1) {
-    if ((y & 0x1f) === 0) throwIfAborted(signal);
-    for (let x = 0; x < targetWidth; x += 1) {
-      const weights = horizontalWeights[x] ?? [];
-      const target = (y * targetWidth + x) * 3;
-      for (const { index, weight } of weights) {
-        const source = (y * image.width + index) * 3;
-        horizontal[target] += (image.data[source] ?? 0) * weight;
-        horizontal[target + 1] += (image.data[source + 1] ?? 0) * weight;
-        horizontal[target + 2] += (image.data[source + 2] ?? 0) * weight;
-      }
-    }
-  }
-  const output = new Float32Array(targetWidth * targetHeight * 3);
-  const verticalWeights = buildResampleWeights(image.height, targetHeight);
-  for (let y = 0; y < targetHeight; y += 1) {
     throwIfAborted(signal);
-    const weights = verticalWeights[y] ?? [];
-    for (let x = 0; x < targetWidth; x += 1) {
-      const target = (y * targetWidth + x) * 3;
-      for (const { index, weight } of weights) {
-        const source = (index * targetWidth + x) * 3;
-        output[target] += horizontal[source] * weight;
-        output[target + 1] += horizontal[source + 1] * weight;
-        output[target + 2] += horizontal[source + 2] * weight;
-      }
+    const target = start + y * FONT_MATCHING_PIXEL_INPUT_SIZE;
+    const source = y * image.width * 3 + channel;
+    for (let x = 0; x < image.width; x += 1) {
+      output[target + x] = normalizeSiglip(image.data[source + x * 3]);
     }
   }
-  return output;
 }
 
-type ResampleWeight = Readonly<{ index: number; weight: number }>;
+function resampleAcross(
+  image: RgbImage,
+  channel: number,
+  kernels: ResampleKernel[],
+  horizontal: Float32Array,
+  signal?: AbortSignal,
+): void {
+  for (let y = 0; y < image.height; y += 1) {
+    if ((y & 31) === 0) throwIfAborted(signal);
+    const row = y * image.width * 3 + channel;
+    for (let x = 0; x < kernels.length; x += 1) {
+      const { first, taps } = kernels[x];
+      let source = row + first * 3;
+      let sum = 0;
+      for (let tap = 0; tap < taps.length; tap += 1) {
+        // Model inputs use float32 rounding after every addition.
+        sum = Math.fround(sum + image.data[source] * taps[tap]);
+        source += 3;
+      }
+      horizontal[y * kernels.length + x] = sum;
+    }
+  }
+}
+
+function resampleDown(
+  horizontal: Float32Array,
+  width: number,
+  kernels: ResampleKernel[],
+  output: Float32Array,
+  start: number,
+  signal?: AbortSignal,
+): void {
+  const sums = new Float32Array(width);
+  for (let y = 0; y < kernels.length; y += 1) {
+    throwIfAborted(signal);
+    const { first, taps } = kernels[y];
+    sums.fill(0);
+    for (let tap = 0; tap < taps.length; tap += 1) {
+      const source = (first + tap) * width;
+      const weight = taps[tap];
+      for (let x = 0; x < width; x += 1) {
+        sums[x] += horizontal[source + x] * weight;
+      }
+    }
+    const target = start + y * FONT_MATCHING_PIXEL_INPUT_SIZE;
+    for (let x = 0; x < width; x += 1) {
+      output[target + x] = normalizeSiglip(sums[x]);
+    }
+  }
+}
+
+type ResampleKernel = Readonly<{ first: number; taps: Float64Array }>;
 
 function buildResampleWeights(
   sourceSize: number,
   targetSize: number,
-): ResampleWeight[][] {
+): ResampleKernel[] {
   const scale = sourceSize / targetSize;
   const filterScale = Math.max(1, scale);
   const support = LANCZOS_RADIUS * filterScale;
-  return Array.from({ length: targetSize }, (_unused, target) => {
+  return Array.from({ length: targetSize }, (_, target) => {
     const center = (target + 0.5) * scale - 0.5;
     const start = Math.ceil(center - support);
     const end = Math.floor(center + support);
-    const accumulated = new Map<number, number>();
+    const first = clampInteger(start, 0, sourceSize - 1);
+    const last = clampInteger(end, 0, sourceSize - 1);
+    const taps = new Float64Array(last - first + 1);
     for (let source = start; source <= end; source += 1) {
-      const clamped = clampInteger(source, 0, sourceSize - 1);
-      const weight = lanczos((center - source) / filterScale);
-      accumulated.set(clamped, (accumulated.get(clamped) ?? 0) + weight);
+      const offset = clampInteger(source, first, last) - first;
+      taps[offset] += lanczos((center - source) / filterScale);
     }
-    const total = [...accumulated.values()].reduce(
-      (sum, weight) => sum + weight,
-      0,
-    );
-    return [...accumulated].map(([index, weight]) => ({
-      index,
-      weight: total === 0 ? 0 : weight / total,
-    }));
+    const total = taps.reduce((sum, weight) => sum + weight, 0);
+    if (total === 0) {
+      taps.fill(0);
+    } else {
+      for (let tap = 0; tap < taps.length; tap += 1) taps[tap] /= total;
+    }
+    return { first, taps };
   });
 }
 

@@ -187,8 +187,9 @@ async function handleInit(
         "Cross-script proxy and R33 candidate catalogs do not match.",
       );
     }
-    expressionModel = await loadFontExpressionModel();
-    textureModel = await loadFontTextureModel();
+    const auxiliaryThreads = runtimeModel.executionBackend === "cpu" ? 1 : 2;
+    expressionModel = await loadFontExpressionModel(auxiliaryThreads);
+    textureModel = await loadFontTextureModel(auxiliaryThreads);
     post({
       type: "ready",
       id: message.id,

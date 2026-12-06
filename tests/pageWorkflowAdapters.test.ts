@@ -15,6 +15,9 @@ import { workflowConfigurationKeys } from "../src/main/pageWorkflow/pageWorkflow
 import { translateWorkflowPage } from "../src/main/pageWorkflow/pageWorkflowTranslation";
 import { mergeWorkflowTypography } from "../src/main/pageWorkflow/pageWorkflowTypographyMerge";
 import { prepareWorkflowTypographyPage } from "../src/main/pageWorkflow/pageWorkflowTypographyInput";
+import { createWorkflowTypography } from "../src/main/pageWorkflow/pageWorkflowTypography";
+import * as fontAssets from "../src/main/pipeline/fontMatchingRuntimeAssets";
+import type { FontChapterC18Port } from "../src/main/pipeline/fontChapterC18Types";
 import { preparePageResult } from "../src/main/pipeline/pageResultBuilder";
 import { estimateSourceFontSizeForItem } from "../src/main/pipeline/sourceFontSizeEstimator";
 import { successTranslationResult } from "./helpers/wholePageTranslationResults";
@@ -72,6 +75,54 @@ async function fixture() {
 }
 
 describe("independent Hayai workflow adapters", () => {
+  it.each([true, false])(
+    "keeps typography writes within the selection with auto-font %s",
+    async (autoFont) => {
+      const f = await fixture();
+      const assets = vi
+        .spyOn(fontAssets, "prepareFontMatchingRuntimeForRun")
+        .mockResolvedValue(undefined);
+      try {
+        const prepare = vi.fn<FontChapterC18Port["prepare"]>(
+          async () => undefined,
+        );
+        f.context.dependencies.fontMatching.chapter = { prepare };
+        f.context.plan = { ...f.context.plan, autoFont, autoSize: !autoFont };
+        const pages = ["前のページ", "対象です", "", "後のページ"].map(
+          (sourceText, i) => ({
+            ...makePage({ blockPatch: { sourceText, translatedText: "대사" } }),
+            id: String(i),
+          }),
+        );
+        const snapshot = {
+          ...makeChapter(pages[0]),
+          pages,
+          pageOrder: pages.map((p) => p.id),
+        };
+        const workflow = createWorkflowTypography(f.context);
+        await workflow.prepare(snapshot, [pages[1].id]);
+        expect(prepare).toHaveBeenCalledTimes(autoFont ? 1 : 0);
+        if (autoFont)
+          expect(
+            prepare.mock.calls[0][0].map((e) => [
+              e.page.id,
+              e.pageOptions.pageIndex,
+            ]),
+          ).toEqual([
+            ["0", 0],
+            ["1", 1],
+            ["3", 3],
+          ]);
+        expect(await workflow.apply(pages[0])).toBe(pages[0]);
+        expect(await workflow.apply(pages[3])).toBe(pages[3]);
+        expect(await workflow.apply(pages[1])).not.toBe(pages[1]);
+        await workflow.prepare(snapshot, []);
+        expect(await workflow.apply(pages[1])).toBe(pages[1]);
+      } finally {
+        assets.mockRestore();
+      }
+    },
+  );
   it("matches the legacy kept-block OCR geometry and raster size inputs", async () => {
     const f = await fixture();
     f.page.blocks[0] = {
@@ -646,20 +697,28 @@ describe("independent Hayai workflow adapters", () => {
           fontFamily: "Automatic",
           fontSizePx: 48,
           fontSizeIntent: "source-match" as const,
+          editorialUtteranceSizing: true as const,
         },
       ],
     };
-    expect(mergeWorkflowTypography(page, auto, plan).blocks[0]).toMatchObject({
+    const preserved = mergeWorkflowTypography(page, auto, plan).blocks[0];
+    expect(preserved.editorialUtteranceSizing).toBeUndefined();
+    expect(preserved).toMatchObject({
       fontFamily: "Manual",
       fontSizePx: 24,
       fontSizeIntent: "manual",
     });
+    const reapply: typeof plan = { ...plan, overwrite: ["typography"] };
+    const applied = mergeWorkflowTypography(page, auto, reapply);
+    expect(applied.blocks[0]).toMatchObject({
+      fontFamily: "Automatic",
+      fontSizePx: 48,
+      editorialUtteranceSizing: true,
+    });
     expect(
-      mergeWorkflowTypography(page, auto, {
-        ...plan,
-        overwrite: ["typography"],
-      }).blocks[0],
-    ).toMatchObject({ fontFamily: "Automatic", fontSizePx: 48 });
+      mergeWorkflowTypography(applied, page, reapply).blocks[0]
+        .editorialUtteranceSizing,
+    ).toBeUndefined();
   });
 
   it("natural layout preserves existing balloon placement and manual line breaks", async () => {

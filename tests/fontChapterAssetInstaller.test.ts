@@ -36,7 +36,7 @@ function record(path: string, data: Buffer) {
     sha256: createHash("sha256").update(data).digest("hex"),
   };
 }
-async function fixture() {
+async function fixture(inventoryName = "python-inventory.json") {
   const dataRoot = await mkdtemp(join(tmpdir(), "fc23-test-"));
   roots.push(dataRoot);
   const model = Buffer.from("sealed model");
@@ -48,14 +48,11 @@ async function fixture() {
   );
   const manifest = {
     assetDirectory: "models/c23/test",
-    files: [
-      record("model.onnx", model),
-      record("python-inventory.json", inventory),
-    ],
+    files: [record("model.onnx", model), record(inventoryName, inventory)],
   };
   const zip = new AdmZip();
   zip.addFile("model.onnx", model);
-  zip.addFile("python-inventory.json", inventory);
+  zip.addFile(inventoryName, inventory);
   zip.addFile("python-packages/native.bin", dependency);
   const archivePath = join(dataRoot, "fixture.zip");
   await writeFile(archivePath, zip.toBuffer());
@@ -71,6 +68,24 @@ async function fixture() {
 }
 
 describe("font chapter asset installation", () => {
+  it("reuses verified editorial files and repairs a same-size damaged dependency", async () => {
+    const inventoryPath = "model-inventory.json";
+    const options = await fixture(inventoryPath);
+    const request = {
+      ...options,
+      label: "Kanana Editorial Font R31",
+      manifest: { ...options.manifest, inventoryPath },
+    };
+    const target = await installFontChapterAssets(request);
+    await installFontChapterAssets(request);
+    expect(download).toHaveBeenCalledTimes(1);
+    const file = join(target, "python-packages", "native.bin");
+    const original = await readFile(file);
+    await writeFile(file, Buffer.alloc(original.length));
+    await installFontChapterAssets(request);
+    expect(download).toHaveBeenCalledTimes(2);
+    expect(await readFile(file)).toEqual(original);
+  });
   it("propagates cancellation during cached-file verification without starting a repair download", async () => {
     const options = await fixture();
     await installFontChapterAssets(options);

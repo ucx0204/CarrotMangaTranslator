@@ -22,7 +22,9 @@ import type {
 import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
 
 /** Code-owned small model, verified before handing bytes to the shared native gateway. */
-export async function loadFontExpressionModel(): Promise<Ort.InferenceSession> {
+export async function loadFontExpressionModel(
+  intraOpNumThreads: 1 | 2 = 2,
+): Promise<Ort.InferenceSession> {
   const bytes = Buffer.from(artifact.onnxBase64, "base64");
   const digest = createHash("sha256").update(bytes).digest("hex");
   if (
@@ -38,7 +40,7 @@ export async function loadFontExpressionModel(): Promise<Ort.InferenceSession> {
     executionProviders: ["cpu"],
     executionMode: "sequential",
     graphOptimizationLevel: "all",
-    intraOpNumThreads: 2,
+    intraOpNumThreads,
     interOpNumThreads: 1,
   });
 }

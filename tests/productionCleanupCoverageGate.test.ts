@@ -642,7 +642,11 @@ describe("production cleanup coverage floor gate", () => {
     // Retained output failure diagnostics are measured separately from rotating session logs.
     // Partial backup recovery adds three native modules and the recovery choices view.
     // Selective restore adds two copy modules and the restore mode picker.
-    expect(scope.added).toHaveLength(1767);
+    // Development font matching adds the chapter resolver and source crop recovery.
+    // The installed chapter runtime and the reader for earlier typography have their own coverage floors.
+    // Source-size estimation for editorial vocal turns has its own measured floor.
+    // Native and WASM font inference share a measured thread-policy module.
+    expect(scope.added).toHaveLength(1775);
     expect(scope.deleted).toHaveLength(12);
   });
 });

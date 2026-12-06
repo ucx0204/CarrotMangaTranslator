@@ -6,7 +6,7 @@
 
 **한국어** · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-**[v3.9.3 다운로드](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.9.3)** · [릴리스 노트](docs/release-notes/v3.9.3.md) · [오류·제안](https://github.com/ucx0204/CarrotMangaTranslator/issues)
+**[v3.10.0 다운로드](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.10.0)** · [릴리스 노트](docs/release-notes/v3.10.0.md) · [오류·제안](https://github.com/ucx0204/CarrotMangaTranslator/issues)
 
 Windows 10/11 · Apple Silicon macOS 14+ · [GPL-3.0-only](LICENSE)
 
@@ -338,6 +338,8 @@ HayaiOCR의 **기존 버전**과 PaddleOCR에서는 화·페이지를 선택하�
 </details>
 
 ## 폰트·서식·블록 재사용
+
+R31이 포함된 앱은 일반 번역에서 일본어 대사를 한글로 폰트 맞춤할 때 모델을 한 번 내려받습니다. 다운로드 크기는 약 662 MiB이며 이후에는 설치한 모델을 재사용합니다. Powered by Kanana. 모델 구성과 이용 조건은 [R31 모델 배포 페이지](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/font-editorial-r31-20261206-r1)에서 확인할 수 있습니다.
 
 ### 기본 서식과 프리셋
 

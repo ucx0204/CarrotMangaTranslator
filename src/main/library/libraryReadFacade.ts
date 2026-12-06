@@ -8,8 +8,11 @@ import {
 } from "../libraryStore/libraryAccess";
 import {
   findChapterLocation,
+  readChapterFile,
+  readWorkFile,
   type ChapterRunPaths,
 } from "../libraryStore/libraryFiles";
+import { hydrateChapter } from "../libraryStore/chapterSnapshots";
 import { getWorksRoot } from "../libraryStore/libraryPaths";
 import { withLibraryNavigationRead } from "./lock";
 import {
@@ -49,6 +52,24 @@ export async function openChapter(
   return withLibraryNavigationRead(() =>
     openChapterUnlocked(chapterId, expectedWorkId),
   );
+}
+
+/** Read the preceding episodes in the user's work order without loading checkpoint images. */
+export function readPrecedingChapters(workId: string, chapterId: string) {
+  return withLibraryNavigationRead(async () => {
+    const work = await readWorkFile(workId);
+    const index = work?.chapterOrder.indexOf(chapterId) ?? -1;
+    if (!work || index <= 0) return [];
+    const ids = work.chapterOrder
+      .slice(Math.max(0, index - 2), index)
+      .reverse();
+    const chapters = await Promise.all(
+      ids.map((id) => readChapterFile(workId, id)),
+    );
+    return chapters.flatMap((chapter) =>
+      chapter ? [hydrateChapter(chapter)] : [],
+    );
+  });
 }
 
 export async function resolvePagesForRun(

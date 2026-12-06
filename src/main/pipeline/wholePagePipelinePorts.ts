@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { AppSettings } from "../../shared/settingsTypes";
 import { getAppPaths, type AppPaths } from "../appPaths";
 import {
+  readPrecedingChapters,
   readWorkTypographyProfile,
   saveChapterStoryMemory,
   saveWorkStyleGuide,
@@ -26,7 +27,7 @@ import { FONT_MATCHING_ACTIVE_CATALOG_FILE } from "./fontMatchingRuntimeArtifact
 import { resolveFontMatchingArtifactDirSync } from "./fontMatchingRuntimePaths";
 import { createLocalFontMatchingPageInferencePort } from "./localInferenceRuntimePort";
 import type { FontMatchingPageInferencePort } from "./fontMatchingPagePixelInferenceTypes";
-import { createFontChapterC18Port } from "./fontChapterC18";
+import { createTranslationChapterFontPort } from "./editorialFontChapter";
 import type { FontChapterC18Port } from "./fontChapterC18Types";
 import type { editTranslatedPageWithCodex } from "../codexImageEditing";
 
@@ -104,7 +105,11 @@ export function createDefaultWholePagePipelineDependencies(
     paths,
     settings: { getAppSettings },
     fontMatching: {
-      chapter: createFontChapterC18Port(paths),
+      chapter: createTranslationChapterFontPort(
+        paths,
+        undefined,
+        readPrecedingChapters,
+      ),
       loadCandidates: (targetLanguage) => {
         const locale = resolveUiLocale(targetLanguage);
         if (!locale) return [];

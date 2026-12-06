@@ -12,6 +12,7 @@ export {
   loadTranslationCheckpoint,
   listLibrary,
   openChapter,
+  readPrecedingChapters,
   resolvePagesForRun,
 } from "./library/libraryReadFacade";
 export {

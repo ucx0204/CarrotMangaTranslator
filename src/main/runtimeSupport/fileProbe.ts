@@ -293,9 +293,12 @@ async function verifyRemoteFileHash(
   return true;
 }
 
-export async function sha256File(filePath: string): Promise<string> {
+export async function sha256File(
+  filePath: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const hash = createHash("sha256");
-  for await (const chunk of createReadStream(filePath)) {
+  for await (const chunk of createReadStream(filePath, { signal })) {
     hash.update(chunk as Buffer);
   }
   return hash.digest("hex");

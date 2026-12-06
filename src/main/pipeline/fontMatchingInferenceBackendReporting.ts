@@ -21,7 +21,7 @@ export function reportFontMatchingInferenceBackend({
     return;
   }
   reportWarning?.(
-    "Font matching GPU backend was unavailable; using WASM fallback.",
+    "Font matching native backend unavailable. Using WASM fallback.",
     detail,
   );
 }

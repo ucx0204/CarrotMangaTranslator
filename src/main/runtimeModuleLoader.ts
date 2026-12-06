@@ -44,7 +44,7 @@ export function loadAppRuntimeModule(moduleId: AppRuntimeModuleId): unknown {
   );
 }
 
-function resolveAppRuntimeDirectory(): string {
+export function resolveAppRuntimeDirectory(): string {
   return selectAppRuntimeDirectory({
     isVitest: Boolean(process.env.VITEST),
     resourcesPath: process.resourcesPath,

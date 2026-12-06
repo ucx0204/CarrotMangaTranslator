@@ -42,6 +42,7 @@ export async function installFontChapterAssets(options: {
   manifest: FontChapterAssetManifest;
   archive: FontChapterAssetFile;
   url: string;
+  label?: string;
   signal?: AbortSignal;
   onProgress?: (progress: RuntimeAssetProgress) => void;
 }): Promise<string> {
@@ -68,7 +69,7 @@ async function installExclusive(
     modelDir: join(paths.dataRoot, "cache", "font-chapter-assets"),
     url: options.url,
     fileName: options.archive.path,
-    label: "Font matching C23",
+    label: options.label ?? "Font matching C23",
     expectedSha256: options.archive.sha256,
     minimumBytes: options.archive.bytes,
     maximumBytes: options.archive.bytes,

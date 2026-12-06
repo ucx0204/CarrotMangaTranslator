@@ -143,6 +143,8 @@ export type TranslationBlock = {
   sourceFontSizeConfidence?: number;
   /** Auditable producer revision for the optional source-face measurement. */
   sourceFontSizeMethod?: "raster-core-v1";
+  /** General translation recognized a vocal turn with its chapter font matcher. */
+  editorialUtteranceSizing?: true;
   lineHeight: number;
   letterSpacing?: number;
   /** Horizontal glyph scale (장평). 1 = natural width. Undefined means 1. */

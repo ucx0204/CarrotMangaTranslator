@@ -87,6 +87,8 @@ recent-dialog-paths.json
 /.mgt-instance-release-*/
 /font-chapter-c18/
 /cache/font-chapter-c18/
+/cache/editorial-font-context/
+/cache/font-editorial/
 /cache/font-chapter-assets/
 /cache/linked-workspace-startup-v1.json
 /image-redactions.json

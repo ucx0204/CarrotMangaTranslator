@@ -1,0 +1,13 @@
+{
+  "tag": "font-editorial-r31-20261206-r1",
+  "archive": {
+    "path": "Kanana-editorial-font-r31-models.zip",
+    "bytes": 694342925,
+    "sha256": "7e2c71c982e001b283508baa35f6a6af622fe088c3d5d017d8e90346fbc10303"
+  },
+  "inventory": {
+    "path": "model-inventory.json",
+    "bytes": 8335,
+    "sha256": "916b1089da707e71810cad89742f611b2af9e058efcd5495ab45d3b4a45c825c"
+  }
+}

@@ -1,4 +1,5 @@
 import { resolveFontWeight } from "../../../shared/blockFontWeight";
+import { editorialUtteranceFacePx } from "../../../shared/editorialUtteranceSize";
 import type { BBox, TranslationBlock } from "../../../shared/textTypes";
 import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
 import { parseRichText } from "../../../shared/richTextMarkup";
@@ -130,7 +131,13 @@ export function resolvePageSourceFontFaceFallbacks(
     const fallback = median(
       selected.map((peer) => Number(peer.sourceFontFacePx)),
     );
-    if (fallback !== null) fallbacks.set(block.id, fallback);
+    if (fallback !== null)
+      fallbacks.set(
+        block.id,
+        hasUsableSourceFaceMeasurement(block)
+          ? fallback
+          : editorialUtteranceFacePx(block, pageSize, fallback),
+      );
   }
   return fallbacks;
 }

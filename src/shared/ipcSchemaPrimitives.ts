@@ -340,6 +340,7 @@ export const TranslationBlockObjectSchema = z
       blockFormatValueSchemas.FontSizePxSchema.nullable().optional(),
     sourceFontSizeConfidence: z.number().min(0).max(1).optional(),
     sourceFontSizeMethod: z.literal("raster-core-v1").optional(),
+    editorialUtteranceSizing: z.literal(true).optional(),
     lineHeight: blockFormatValueSchemas.LineHeightSchema,
     letterSpacing: blockFormatValueSchemas.LetterSpacingSchema.optional(),
     fontWidthScale: blockFormatValueSchemas.FontWidthScaleSchema.optional(),

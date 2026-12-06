@@ -242,7 +242,7 @@ export type OrtWasmAssets = Readonly<{
   wasmModulePath: string;
 }>;
 
-export type FontMatchingExecutionBackend = "wasm" | "dml" | "webgpu";
+export type FontMatchingExecutionBackend = "wasm" | "cpu" | "dml" | "webgpu";
 
 type FontMatchingSessionBundle = Readonly<{
   encoder: FontMatchingOnnxSession;
@@ -2067,11 +2067,11 @@ async function createFontMatchingSessions({
     const [encoder, ranker] = await Promise.all([
       onnxRuntimeNode.InferenceSession.create(
         encoderBytes,
-        nativeGpuSessionOptions(backend),
+        nativeFontSessionOptions(backend),
       ),
       onnxRuntimeNode.InferenceSession.create(
         rankerBytes,
-        nativeGpuSessionOptions(backend),
+        nativeFontSessionOptions(backend),
       ),
     ]);
     return {
@@ -2082,7 +2082,7 @@ async function createFontMatchingSessions({
         new onnxRuntimeNode.Tensor("float32", data, [...dims]),
     };
   } catch (_error) {
-    // error-policy-allow: unsupported GPU adapters/drivers fail safely to the
+    // error-policy-allow: unavailable native execution providers fall back to the
     // sealed WASM runtime instead of disabling automatic font matching.
     return createWasmSessions(encoderBytes, rankerBytes, wasmAssets);
   }
@@ -2115,11 +2115,14 @@ export function wasmSessionOptions(): FontMatchingWasmSessionOptions {
   };
 }
 
-export function nativeGpuSessionOptions(
+export function nativeFontSessionOptions(
   backend: Exclude<FontMatchingExecutionBackend, "wasm">,
 ): Parameters<typeof onnxRuntimeNode.InferenceSession.create>[1] {
   return {
     executionProviders: [backend],
+    ...(backend === "cpu"
+      ? { intraOpNumThreads: 1, interOpNumThreads: 1 }
+      : {}),
     executionMode: "sequential",
     enableMemPattern: false,
     graphOptimizationLevel: "all",
@@ -2132,7 +2135,7 @@ export function resolveFontMatchingExecutionBackend(
 ): FontMatchingExecutionBackend {
   const configured =
     env.MANGA_TRANSLATOR_FONT_MATCHING_BACKEND?.trim().toLowerCase();
-  if (configured === "wasm") return "wasm";
+  if (configured === "cpu" || configured === "wasm") return configured;
   if (configured === "dml" && platform === "win32") return "dml";
   if (configured === "webgpu") return "webgpu";
   return platform === "win32" ? "dml" : "wasm";

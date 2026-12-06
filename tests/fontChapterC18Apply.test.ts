@@ -112,4 +112,31 @@ describe("C18 through the real automatic decision/application boundaries", () =>
       }),
     ).not.toBe(identity);
   });
+  it("enables the voice-size fallback only for a vocal turn cast by the editorial chapter reader", () => {
+    const { decision } = run();
+    if (!decision) throw new Error("The chapter must have a font decision");
+    const voice = {
+      ...makeBlock(),
+      sourceText: "キャあああ",
+      translatedText: "꺄아아악!",
+    };
+    const editorial = {
+      ...decision,
+      sourceChapterStyle: {
+        ...style,
+        runtimeVersion: "editorial-reletter-v9" as const,
+      },
+    };
+    const cast = applyAutomaticFontDecisionV2(voice, editorial);
+    expect(cast.editorialUtteranceSizing).toBe(true);
+    expect(
+      applyAutomaticFontDecisionV2(cast, decision).editorialUtteranceSizing,
+    ).toBeUndefined();
+    expect(
+      applyAutomaticFontDecisionV2(
+        { ...cast, sourceText: "そうなの？" },
+        editorial,
+      ).editorialUtteranceSizing,
+    ).toBeUndefined();
+  });
 });

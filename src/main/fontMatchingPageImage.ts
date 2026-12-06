@@ -1,5 +1,7 @@
 import type { MangaPage } from "../shared/libraryTypes";
 import { readFile } from "node:fs/promises";
+import type { ImageDecodeFallback } from "./regionCrop";
+import { decodeOriginalThroughRuntime } from "./simplePageRuntime";
 import type { FontMatchingRasterPage } from "./pipeline/fontMatchingPagePixelPreprocessing";
 
 /**
@@ -16,12 +18,19 @@ import type { FontMatchingRasterPage } from "./pipeline/fontMatchingPagePixelPre
 export async function loadFontMatchingPageRaster(
   page: MangaPage,
   signal?: AbortSignal,
+  decodeFallback: ImageDecodeFallback = decodeOriginalThroughRuntime,
 ): Promise<FontMatchingRasterPage> {
   throwIfAborted(signal);
   const { nativeImage } = require("electron") as typeof import("electron");
   let image = nativeImage.createFromPath(page.imagePath);
   if (image.isEmpty())
     image = nativeImage.createFromBuffer(await readFile(page.imagePath));
+  if (image.isEmpty()) {
+    throwIfAborted(signal);
+    const png = await decodeFallback(page.imagePath, signal);
+    throwIfAborted(signal);
+    if (png?.length) image = nativeImage.createFromBuffer(png);
+  }
   if (image.isEmpty()) {
     throw new Error("Font matching could not decode the original page image.");
   }

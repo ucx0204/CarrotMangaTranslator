@@ -2,6 +2,7 @@ import type { ComicPageDetectionResult } from "../bubbleLayout/contracts";
 import { ensureKoharuLayoutAssets } from "../bubbleLayout/assets";
 import { detectKoharuPageLayout } from "../bubbleLayout/detector";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
+import { decodeOriginalThroughRuntime } from "../simplePageRuntime";
 
 export type PageTextRegionDetectionOptions = {
   dataRoot: string;
@@ -28,5 +29,7 @@ export async function detectPageTextRegions(
     modelPath: assets.modelPath,
     signal: options.signal,
     directMl: options.directMl,
+    decodeFallback: (file) =>
+      decodeOriginalThroughRuntime(file, options.signal),
   });
 }

@@ -96,9 +96,17 @@ jobs:
       - name: Verify built-in Hugging Face assets
         run: npm run verify:hf-assets
 
+      - name: Prepare R31 font runtime
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - run: python scripts/font-editorial/prepare_release_edition.py
+
       - name: Build Windows release
         env:
           MGT_THIN_INSTALLER: "1"
+          MGT_BUNDLE_EDITORIAL_FONT: "remote"
           MGT_ALLOW_MISSING_FLUX_RUNNER: "1"
         run: npm run dist:win
 
