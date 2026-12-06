@@ -213,7 +213,16 @@ jobs:
             npm run dist:mac
             exit 0
           fi
-          test -z "$(git status --porcelain --untracked-files=normal)"
+          # The tagged icon generator writes this untracked file from the tracked PNG.
+          # Exclude that generated product in this disposable checkout only.
+          test -s build/icon.icns
+          test -z "$(git ls-files -- build/icon.icns)"
+          echo '/build/icon.icns' >> "$(git rev-parse --git-path info/exclude)"
+          changes="$(git status --porcelain --untracked-files=normal)"
+          if [[ -n "$changes" ]]; then
+            echo "$changes" >&2
+            exit 1
+          fi
           # The tagged command builds both archives before running its own verifier.
           # Only its known nested-ZIP discovery error can reach the independent check.
           if ! npm run dist:mac 2>&1 | tee "$RUNNER_TEMP/v3100-build.log"; then
