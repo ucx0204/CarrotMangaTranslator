@@ -36,6 +36,8 @@ jobs:
           MGT_THIN_INSTALLER: "1"
           MGT_ALLOW_MISSING_FLUX_RUNNER: "1"
         run: |
+          npm run build:import-source-runner
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx --no-install electron-builder --config electron-builder.config.cjs --win --x64 --dir --publish never
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-packaged-runtime.cjs dist/win-unpacked
