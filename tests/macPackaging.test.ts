@@ -182,7 +182,7 @@ const { createDiskImageAttachCommand, createZipExtractCommand } =
   };
 const { resolveMacArtifactSet, verifyUnpackedApplication } =
   require("../scripts/mac-package-verification/runner.cjs") as {
-    resolveMacArtifactSet: (files: string[]) => {
+    resolveMacArtifactSet: (directory: string) => {
       diskImage: string;
       zipArchive: string;
     };
@@ -887,15 +887,32 @@ describe("Apple Silicon Alpha packaging", () => {
       "runtime-smokes",
       "signature",
     ]);
-    expect(
-      resolveMacArtifactSet(["notes.txt", "release.dmg", "release.zip"]),
-    ).toEqual({
-      diskImage: "release.dmg",
-      zipArchive: "release.zip",
-    });
-    expect(() => resolveMacArtifactSet(["one.dmg", "two.dmg"])).toThrow(
-      "Expected one arm64 DMG and ZIP",
-    );
+  });
+
+  it("requires one top-level release archive and ignores ZIPs inside the packaged app", () => {
+    const dist = mkdtempSync(join(tmpdir(), "mgt-mac-artifact-"));
+    try {
+      const site = join(
+        dist,
+        "mac-arm64",
+        "CarrotMangaTranslator.app",
+        "Contents",
+        "Resources",
+        "f9",
+      );
+      mkdirSync(site, { recursive: true });
+      writeFileSync(join(site, "extras.zip"), "runtime");
+      const diskImage = join(dist, "release.dmg");
+      const zipArchive = join(dist, "release.zip");
+      writeFileSync(diskImage, "dmg");
+      expect(() => resolveMacArtifactSet(dist)).toThrow("DMG=1 ZIP=0");
+      writeFileSync(zipArchive, "zip");
+      expect(resolveMacArtifactSet(dist)).toEqual({ diskImage, zipArchive });
+      writeFileSync(join(dist, "duplicate.zip"), "extra archive");
+      expect(() => resolveMacArtifactSet(dist)).toThrow("DMG=1 ZIP=2");
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
   });
 
   it("runs real WebP, yauzl ZIP, and multi-hop TAR smokes for every macOS artifact", () => {

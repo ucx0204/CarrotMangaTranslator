@@ -1,5 +1,10 @@
 const { createHash } = require("node:crypto");
-const { createReadStream, rmSync, writeFileSync } = require("node:fs");
+const {
+  createReadStream,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} = require("node:fs");
 const { basename, join, relative } = require("node:path");
 const { verifyMacRuntimeSmokes } = require("../verify-mac-runtime-smokes.cjs");
 const { verifyApplicationDirectorySmoke } = require("./app-smoke.cjs");
@@ -7,7 +12,6 @@ const {
   assertElectronFrameworkExecutable,
   assertElectronHelperExecutables,
   findAppBundles,
-  listFiles,
   resolveMacChecksumFileName,
   run,
 } = require("./core.cjs");
@@ -92,8 +96,11 @@ async function verifyUnpackedApplication(
   verification.verifySignature(appPath);
 }
 
-/** @param {string[]} files */
-function resolveMacArtifactSet(files) {
+/** @param {string} directory */
+function resolveMacArtifactSet(directory) {
+  const files = readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(directory, entry.name));
   const diskImages = files.filter((filePath) => filePath.endsWith(".dmg"));
   const zipArchives = files.filter((filePath) => filePath.endsWith(".zip"));
   if (diskImages.length !== 1 || zipArchives.length !== 1) {
@@ -116,7 +123,7 @@ async function main() {
   const appPath = apps[0];
   await verifyUnpackedApplication(appPath);
 
-  const { diskImage, zipArchive } = resolveMacArtifactSet(listFiles(distDir));
+  const { diskImage, zipArchive } = resolveMacArtifactSet(distDir);
   run("hdiutil", ["verify", diskImage], { timeout: 120_000 });
   if (process.env.MGT_MAC_SIGNING_MODE === "developer-id") {
     run("xcrun", ["stapler", "validate", diskImage]);
