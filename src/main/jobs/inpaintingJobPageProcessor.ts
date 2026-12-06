@@ -3,7 +3,10 @@ import type { InpaintingWindowMask } from "../inpainting/inpaintingEngine";
 import type { JobEvent } from "../../shared/jobTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
-import { runBubbleLayoutPostprocess } from "../inpainting/bubbleLayoutRunner";
+import {
+  InvalidBubbleLayoutGeometryError,
+  runBubbleLayoutPostprocess,
+} from "../inpainting/bubbleLayoutRunner";
 import {
   applyInpaintingLayoutStates,
   type InpaintingBlockLayoutState,
@@ -119,6 +122,19 @@ export async function processInpaintingPage({
         state,
         target,
         timing,
+      }).catch((error: unknown) => {
+        if (
+          !continueOnNoChanges ||
+          !(error instanceof InvalidBubbleLayoutGeometryError)
+        )
+          throw error;
+        abortController.signal.throwIfAborted();
+        runtime.logError("Invalid bubble geometry on batch inpainting page", {
+          jobId: id,
+          pageId: page.id,
+          error: error.message,
+        });
+        return { page, blocksErased: 0 };
       });
   abortController.signal.throwIfAborted();
   return finishProcessedInpaintingPage({
@@ -146,17 +162,11 @@ function finishProcessedInpaintingPage({
   state,
   target,
   timing,
-}: {
-  continueOnNoChanges?: boolean;
-  emit: (event: JobEvent) => void;
-  id: string;
-  page: MangaPage;
-  pageCount: number;
-  pageIndex: number;
+}: Omit<
+  ProcessInpaintingPageOptions,
+  "abortController" | "context" | "runtime"
+> & {
   result: ProcessedInpaintingPageResult;
-  state: InpaintingJobState;
-  target: InpaintingTarget;
-  timing: PageProcessingTimingCollector;
 }): ProcessedInpaintingPageResult {
   if (result.blocksErased <= 0) {
     if (!continueOnNoChanges) throw new Error(tMain("inpainting.noChanges"));

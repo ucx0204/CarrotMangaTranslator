@@ -15,6 +15,8 @@ import type { BubbleLayout } from "../src/shared/bubbleLayout";
 import type { ChapterSnapshot, MangaPage } from "../src/shared/libraryTypes";
 
 import { runBubbleLayoutMaskPrepass } from "../src/main/jobs/bubbleLayoutJob";
+import { runInpaintingSelectionsSequentially } from "../src/renderer/src/hooks/inpaintingSelectionFlow";
+import { createInpaintingRuntimeHarness } from "./inpaintingSelectionJobFixtures";
 
 const CHAPTER_ID = "11111111-1111-4111-8111-111111111111";
 const PAGE_ID = "22222222-2222-4222-8222-222222222222";
@@ -23,6 +25,78 @@ const SECOND_BLOCK_ID = "block-2";
 const TRANSACTION_ID = "33333333-3333-4333-8333-333333333333";
 
 describe("partial bubble-aware inpainting postprocess", () => {
+  it.each(["best-effort", "required"] as const)(
+    "preserves a page with invalid %s geometry and finishes later pages and chapters",
+    async (failureMode) => {
+      const first = makePage();
+      first.inpaintedImagePath = "C:\\library\\previous.png";
+      first.translationCompletion = {
+        workflow: "bubble-layout",
+        status: "pending",
+      };
+      const second = {
+        ...makePage(),
+        id: "44444444-4444-4444-8444-444444444444",
+      };
+      const third = {
+        ...makePage(),
+        id: "55555555-5555-4555-8555-555555555555",
+      };
+      const nextId = "66666666-6666-4666-8666-666666666666";
+      const chapters = new Map([
+        [
+          CHAPTER_ID,
+          {
+            ...makeChapter(first),
+            pageOrder: [first.id, second.id],
+            pages: [first, second],
+          },
+        ],
+        [nextId, { ...makeChapter(third), id: nextId }],
+      ]);
+      const runPage = vi.fn<BubbleLayoutRunner["runPage"]>(async (request) => {
+        const [patch] = makeLayoutPatches();
+        if (!patch) throw Error("expected patch");
+        if (request.page.id === first.id && request.failureMode === failureMode)
+          patch.bubbleLayout.regions = [];
+        return { patches: [patch] };
+      });
+      const { runtime } = createInpaintingRuntimeHarness(chapters);
+      runtime.createBubbleLayoutRunner = () => ({ runPage });
+      const { startInpaintingJob } =
+        await import("../src/main/jobs/inpaintingJobs");
+      const context = makeContext();
+      const result = await runInpaintingSelectionsSequentially({
+        workId: "work-1",
+        selections: [
+          { chapterId: CHAPTER_ID, mode: "all" },
+          { chapterId: nextId, mode: "all" },
+        ],
+        postprocess: { bubbleLayout: { enabled: true, policy: "balanced" } },
+        startInpainting: (request) =>
+          startInpaintingJob(context, request, runtime),
+      });
+      expect(result, result.error).toMatchObject({
+        status: "partial",
+        pagesIncomplete: 1,
+        blocksIncomplete: 1,
+        pagesChanged: 2,
+        blocksErased: 2,
+      });
+      expect(chapters.get(CHAPTER_ID)?.pages[0]).toEqual(first);
+      for (const page of [
+        chapters.get(CHAPTER_ID)?.pages[1],
+        chapters.get(nextId)?.pages[0],
+      ]) {
+        expect(page?.blocks[0]?.bubbleLayout).toEqual(makeBubbleLayout());
+        expect(page?.inpaintedImagePath).toBeTruthy();
+      }
+      expect(runtime.logError).toHaveBeenCalledWith(
+        "Invalid bubble geometry on batch inpainting page",
+        expect.objectContaining({ pageId: first.id }),
+      );
+    },
+  );
   it.each(["disabled", "erase-original"] as const)(
     "keeps FLUX mask detection when final layout is %s without changing typography",
     async (mode) => {

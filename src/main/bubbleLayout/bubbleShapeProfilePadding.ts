@@ -7,7 +7,10 @@ import {
   resolveBubbleLayoutPaddingRatio,
   type BubbleLayoutEnvelope,
 } from "../../shared/bubbleLayoutPadding";
-import { intersectBubbleRegionLineBand } from "../../shared/bubbleShapeSlotPrimitives";
+import {
+  BUBBLE_SLOT_COORDINATE_EPSILON,
+  intersectBubbleRegionLineBand,
+} from "../../shared/bubbleShapeSlotPrimitives";
 
 export function padBubbleShapeProfile(
   layout: BubbleLayout,
@@ -62,7 +65,7 @@ function constrainPaddedRegion(
       if (!safe) return [];
       let inlineStart = Math.max(span.inlineStart, safe.inlineStart);
       let inlineEnd = Math.min(span.inlineEnd, safe.inlineEnd);
-      if (inlineEnd <= inlineStart) {
+      if (inlineEnd <= inlineStart + BUBBLE_SLOT_COORDINATE_EPSILON) {
         const width = Math.min(
           span.inlineEnd - span.inlineStart,
           safe.inlineEnd - safe.inlineStart,

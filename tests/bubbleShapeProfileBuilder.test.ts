@@ -3,8 +3,36 @@ import { buildBubbleShapeProfile } from "../src/main/bubbleLayout/bubbleShapePro
 import type { RefinedBubbleRegion } from "../src/main/bubbleLayout/bubbleMaskTypes";
 import { buildBubbleLayoutConstraintMask } from "../src/main/inpainting/bubbleLayoutConstraintMask";
 import type { TranslationBlock } from "../src/shared/textTypes";
+import { isUsableBubbleLayout } from "../src/shared/bubbleLayout";
 
 describe("bubble shape profile builder", () => {
+  it("keeps a positive text width where a padded vertical band grazes a curved edge", () => {
+    const region = rectangularRegion(10, 15, 67, 87);
+    for (let y = 0; y < region.height; y++) {
+      for (let x = 0; x < region.width; x++) {
+        const dx = (2 * x + 1 - region.width) / region.width;
+        const dy = (2 * y + 1 - region.height) / region.height;
+        region.mask[y * region.width + x] = Number(
+          Math.abs(dx + 0.5 * Math.sin(7 * dy)) < 0.25,
+        );
+      }
+    }
+    region.area = region.mask.reduce((sum, value) => sum + value, 0);
+    const result = buildBubbleShapeProfile({
+      regions: [region],
+      pageWidth: 600,
+      pageHeight: 800,
+      renderDirection: "vertical",
+      sourceDirection: "vertical",
+      confidence: 0.9,
+      modelId: "test",
+      sourceImageRevision: "revision",
+      regionGapPx: 2,
+      insetPx: 2,
+      paddingRatio: 0.2,
+    });
+    expect(isUsableBubbleLayout(result?.bubbleLayout)).toBe(true);
+  });
   it.each(["horizontal", "vertical"] as const)(
     "retains every owned pixel at curved seams and split runs for %s erasure",
     (direction) => {

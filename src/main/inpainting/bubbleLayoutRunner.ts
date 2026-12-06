@@ -29,6 +29,8 @@ import {
 
 type RenderBboxSpace = NonNullable<TranslationBlock["renderBboxSpace"]>;
 
+export class InvalidBubbleLayoutGeometryError extends Error {}
+
 export type BubbleLayoutRunnerRequest = {
   targetBlockIds?: readonly string[];
   /**
@@ -356,7 +358,9 @@ function applyRunnerBubblePatch(
     patch.bubbleLayout !== null &&
     !isUsableBubbleLayout(patch.bubbleLayout)
   ) {
-    throw new Error("말풍선 배치 결과의 영역 정보가 올바르지 않습니다.");
+    throw new InvalidBubbleLayoutGeometryError(
+      "말풍선 배치 결과의 영역 정보가 올바르지 않습니다.",
+    );
   }
   after.bubbleLayout =
     patch.bubbleLayout === null ? null : structuredClone(patch.bubbleLayout);
@@ -374,7 +378,9 @@ function assertRunnerRenderBbox(
   const limitX = state.renderBboxSpace === "pixels" ? page.width : 1000;
   const limitY = state.renderBboxSpace === "pixels" ? page.height : 1000;
   if (!isFinitePositiveBbox(bbox) || !isBboxInside(bbox, limitX, limitY)) {
-    throw new Error("말풍선 배치 결과의 렌더링 영역이 올바르지 않습니다.");
+    throw new InvalidBubbleLayoutGeometryError(
+      "말풍선 배치 결과의 렌더링 영역이 올바르지 않습니다.",
+    );
   }
 }
 
