@@ -445,9 +445,6 @@ function verifyEditorialRuntimeFiles() {
 function verifyNsisUpdaterFiles() {
   const configPath = join(resourcesDir, "app-update.yml");
   const helperPath = join(resourcesDir, "elevate.exe");
-  // Explicit unpacked-directory checks also support electron-builder --dir.
-  if (process.argv[2] && !existsSync(configPath) && !existsSync(helperPath))
-    return 0;
   const actual = require("yaml").parse(readFileSync(configPath, "utf8"));
   const [expected] = require("../electron-builder.config.cjs").publish;
   deepStrictEqual(

@@ -1,4 +1,5 @@
 const { existsSync, readdirSync, readFileSync } = require("node:fs");
+const { copyFile, writeFile } = require("node:fs/promises");
 const { createHash } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
@@ -386,6 +387,36 @@ async function verifyFastZipPayload(context) {
  * @param {import("app-builder-lib").AfterPackContext} context
  */
 async function verifyPlatformPayload(context) {
+  if (
+    context.electronPlatformName === "win32" &&
+    context.targets.every((target) => target.name === "dir")
+  ) {
+    // NSIS adds these when sealing the installer. Directory builds invoke the
+    // same in-app updater but have no installer target to supply its resources.
+    const {
+      getAppUpdatePublishConfiguration,
+    } = require("app-builder-lib/out/publish/PublishManager");
+    const {
+      getNsisElevatePath,
+    } = require("app-builder-lib/out/toolsets/windows");
+    const { serializeToYaml } = require("builder-util");
+    const { packager, arch } = context;
+    const feed = await getAppUpdatePublishConfiguration(
+      packager,
+      null,
+      arch,
+      true,
+    );
+    if (!feed)
+      throw new Error("A Windows directory build requires an update feed");
+    const resources = packager.getResourcesDir(context.appOutDir);
+    const helper = await getNsisElevatePath(
+      packager.config.toolsets?.nsis,
+      packager.config.nsis?.customNsisBinary,
+    );
+    await copyFile(helper, join(resources, "elevate.exe"));
+    await writeFile(join(resources, "app-update.yml"), serializeToYaml(feed));
+  }
   await verifyFastZipPayload(context);
   const resourcesDir =
     context.electronPlatformName === "darwin"

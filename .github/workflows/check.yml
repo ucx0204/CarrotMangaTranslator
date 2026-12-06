@@ -5,7 +5,12 @@ on:
       - master
       - main
   pull_request: null
-  workflow_dispatch: null
+  workflow_dispatch:
+    inputs:
+      previous_windows_tag:
+        description: "Optional published Windows version to update from using its own updater (e.g. v3.9.3)"
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -26,6 +31,31 @@ jobs:
           phase: build
       - name: Run static, build and Electron checks
         run: npm run check -- --phase=build
+      - name: Verify updates are available in a standalone Windows directory build
+        env:
+          MGT_THIN_INSTALLER: "1"
+          MGT_ALLOW_MISSING_FLUX_RUNNER: "1"
+        run: |
+          npx --no-install electron-builder --config electron-builder.config.cjs --win --x64 --dir --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-packaged-runtime.cjs dist/win-unpacked
+      - name: Upgrade from the selected public installer through its production feed
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.previous_windows_tag != '' }}
+        shell: pwsh
+        env:
+          PREVIOUS_TAG: ${{ inputs.previous_windows_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:PREVIOUS_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid previous version' }
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()))
+          $name = "CarrotMangaTranslator-Setup-$env:PREVIOUS_TAG.exe"
+          gh release download $env:PREVIOUS_TAG --repo $env:GITHUB_REPOSITORY --pattern $name --pattern SHA256SUMS-windows.txt --dir $dir.FullName
+          if ($LASTEXITCODE) { throw 'Could not download the published baseline' }
+          $previous = Join-Path $dir.FullName $name
+          $expected = (Get-FileHash -LiteralPath $previous).Hash.ToLowerInvariant() + "  $name"
+          if ((Get-Content -Raw -LiteralPath (Join-Path $dir.FullName 'SHA256SUMS-windows.txt')).Trim() -cne $expected) { throw 'Baseline checksum mismatch' }
+          & .github/scripts/verify-update-upgrade.ps1 -PreviousInstaller $previous -PreviousVersion ($env:PREVIOUS_TAG.Substring(1)) -UsePublishedFeed
       - name: Test Windows native DLL and kernel path contracts
         run: cargo test --locked --manifest-path tools/runner-runtime-policy/Cargo.toml
       - name: Validate published Windows CUDA, AMD and Vulkan command lines
@@ -40,6 +70,7 @@ jobs:
             .tmp/check-timings.json
             .tmp/check-logs/
             .tmp/check-results/
+            .tmp/update-upgrade-evidence.json
             coverage/coverage-summary.json
             .tmp/llama-runtime-cli/report.json
             .tmp/llama-runtime-cli/*-help.log
