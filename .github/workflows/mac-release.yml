@@ -12,6 +12,10 @@ on:
         required: true
         default: false
         type: boolean
+      use_v3100_verifier:
+        description: "Build the published v3.10.0 source with its corrected archive verifier"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,6 +42,23 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Select immutable v3.10.0 application source
+        if: ${{ inputs.use_v3100_verifier }}
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          app=a180e41275410f6910c01ccef6a74a35726ed54d
+          verifier=ed7ec9543afefe40abc9776ed79177965c329637
+          test "$RELEASE_TAG" = v3.10.0
+          test "$(git rev-parse 'refs/tags/v3.10.0^{commit}')" = "$app"
+          git merge-base --is-ancestor "$app" "$verifier"
+          git merge-base --is-ancestor "$verifier" "$GITHUB_SHA"
+          git diff --exit-code "$app" "$verifier" -- . ':!scripts/mac-package-verification/runner.cjs' ':!tests/macPackaging.test.ts'
+          git switch --detach "$app"
+          echo "MGT_MAC_VERIFIER_COMMIT=$verifier" >> "$GITHUB_ENV"
 
       - name: Confirm Apple Silicon runner
         shell: bash
@@ -89,13 +110,15 @@ jobs:
           fi
           echo "tag=$INPUT_TAG_NAME" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          app_commit="$(git rev-parse HEAD)"
+          echo "app_commit=$app_commit" >> "$GITHUB_OUTPUT"
           if [[ "$VERIFY_ONLY" == "true" ]]; then
             echo "Verification only: no tag or release will be created or modified."
             exit 0
           fi
           tag_commit="$(git rev-list -n 1 "$INPUT_TAG_NAME")"
-          if [[ -z "$tag_commit" || "$tag_commit" != "$GITHUB_SHA" ]]; then
-            echo "Release tag '$INPUT_TAG_NAME' must exist and point to $GITHUB_SHA; got '${tag_commit:-missing}'." >&2
+          if [[ -z "$tag_commit" || "$tag_commit" != "$app_commit" ]]; then
+            echo "Release tag '$INPUT_TAG_NAME' must point to the checked-out application commit $app_commit; got '${tag_commit:-missing}'." >&2
             exit 1
           fi
           if [[ "$(gh release view "$INPUT_TAG_NAME" --json isDraft --jq '.isDraft')" != "false" ]]; then
@@ -143,6 +166,15 @@ jobs:
           npm run prepare:mac:runtime
           python3 scripts/font-editorial/prepare_release_edition.py
           npm run build
+
+      - name: Install the verified v3.10.0 archive checker
+        if: ${{ inputs.use_v3100_verifier }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          verifier_path=scripts/mac-package-verification/runner.cjs
+          git show "$MGT_MAC_VERIFIER_COMMIT:$verifier_path" > "$verifier_path"
+          test "$(git diff --name-only HEAD)" = "$verifier_path"
 
       - name: Select signing mode
         shell: bash
@@ -206,12 +238,15 @@ jobs:
 
       - name: Generate macOS provenance
         shell: bash
+        env:
+          APP_COMMIT: ${{ steps.release_meta.outputs.app_commit }}
         run: |
           set -euo pipefail
           version="${{ steps.release_meta.outputs.version }}"
           dmg_sha="$(shasum -a 256 "dist/CarrotMangaTranslator-${version}-macOS-arm64.dmg" | awk '{print $1}')"
           zip_sha="$(shasum -a 256 "dist/CarrotMangaTranslator-${version}-macOS-arm64.zip" | awk '{print $1}')"
-          node -e 'const fs=require("fs"); fs.writeFileSync("dist/macOS-arm64-provenance.json", JSON.stringify({schemaVersion:1,repository:process.env.GITHUB_REPOSITORY,commit:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,artifacts:{dmg:process.argv[1],zip:process.argv[2]}},null,2)+"\n")' "$dmg_sha" "$zip_sha"
+          test "$(git rev-parse HEAD)" = "$APP_COMMIT"
+          node -e 'const fs=require("fs"); fs.writeFileSync("dist/macOS-arm64-provenance.json", JSON.stringify({schemaVersion:1,repository:process.env.GITHUB_REPOSITORY,commit:process.env.APP_COMMIT,verifierCommit:process.env.MGT_MAC_VERIFIER_COMMIT||process.env.GITHUB_SHA,workflowCommit:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,artifacts:{dmg:process.argv[1],zip:process.argv[2]}},null,2)+"\n")' "$dmg_sha" "$zip_sha"
 
       - name: Upload verified macOS build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -273,6 +308,8 @@ jobs:
           test -s "$dmg_path"
           test -s "$zip_path"
           test -s "$provenance_path"
+          tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')"
+          jq -e --arg commit "$tag_sha" --arg workflow "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" '.commit == $commit and .workflowCommit == $workflow and (.runId|tostring) == $run' "$provenance_path" >/dev/null
           (cd "$artifact_dir" && shasum -a 256 -c SHA256SUMS-macOS-arm64.txt)
           verify_dir="$(mktemp -d)"
           for asset_path in "$dmg_path" "$zip_path" "${checksum_paths[0]}" "$provenance_path"; do
