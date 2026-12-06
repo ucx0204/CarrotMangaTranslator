@@ -399,7 +399,7 @@ async function verifyPlatformPayload(context) {
     const {
       getNsisElevatePath,
     } = require("app-builder-lib/out/toolsets/windows");
-    const { serializeToYaml } = require("builder-util");
+    const { stringify } = require("yaml");
     const { packager, arch } = context;
     const feed = await getAppUpdatePublishConfiguration(
       packager,
@@ -415,7 +415,7 @@ async function verifyPlatformPayload(context) {
       packager.config.nsis?.customNsisBinary,
     );
     await copyFile(helper, join(resources, "elevate.exe"));
-    await writeFile(join(resources, "app-update.yml"), serializeToYaml(feed));
+    await writeFile(join(resources, "app-update.yml"), stringify(feed));
   }
   await verifyFastZipPayload(context);
   const resourcesDir =
