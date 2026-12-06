@@ -33,6 +33,38 @@ const grandchildScript = join(
 );
 
 describe("process-tree termination", () => {
+  it.each([true, false])(
+    "checks actual exit for a single-process Windows worker (exits=%s)",
+    async (exits) => {
+      const original = Object.getOwnPropertyDescriptor(process, "platform");
+      if (!original) throw new Error("Missing process platform descriptor");
+      Object.defineProperty(process, "platform", { value: "win32" });
+      const child = new ChildProcess();
+      Reflect.set(child, "pid", 54321);
+      child.kill = vi.fn(() => {
+        if (exits)
+          setImmediate(() => {
+            Reflect.set(child, "signalCode", "SIGKILL");
+            child.emit("exit", null, "SIGKILL");
+          });
+        return true;
+      });
+      try {
+        const termination = forceTerminateChildProcessTree(child, {
+          windowsSingleProcess: true,
+          timeoutMs: 100,
+        });
+        if (exits)
+          await expect(termination).resolves.toMatchObject({
+            method: "windows-direct-child",
+          });
+        else await expect(termination).rejects.toThrow("did not exit");
+        expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+      } finally {
+        Object.defineProperty(process, "platform", original);
+      }
+    },
+  );
   it.each([
     { taskkillCode: 128, workerCode: 0, succeeds: true },
     { taskkillCode: 128, workerCode: 1, succeeds: false },

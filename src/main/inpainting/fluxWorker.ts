@@ -75,6 +75,10 @@ export class FluxWorker {
       env: buildFluxWorkerEnv(launch),
       workerName: "Flux 인페인팅 런타임",
       requestTimeoutMs: options.requestTimeoutMs,
+      // The native CUDA runner loads diffusion in-process. Give it time to release GPU resources.
+      ...(process.platform === "win32" && launch.backend === "cuda-native"
+        ? { shutdownTimeoutMs: 10_000, windowsSingleProcess: true }
+        : {}),
       buildExitError: (code, stderr) =>
         this.buildRuntimeExitError(code, stderr),
       buildNotRunningError: (stderr) =>

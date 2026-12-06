@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FluxWorker } from "../src/main/inpainting/fluxWorker";
@@ -20,9 +20,16 @@ const input = readline.createInterface({
 input.on("line", (line) => {
   const request = JSON.parse(line);
   if (request.type === "shutdown") {
+    if (mode === "slow-cuda-release") {
+      setTimeout(() => {
+        require("node:fs").writeFileSync(process.argv[1] + ".released", "released");
+        process.exit(0);
+      }, 2000);
+      return;
+    }
     process.exit(0);
   }
-  if (mode === "success") {
+  if (mode === "success" || mode === "slow-cuda-release") {
     process.stdout.write(JSON.stringify({
       id: request.id,
       ok: true,
@@ -146,6 +153,19 @@ afterEach(async () => {
 });
 
 describe("inpainting worker JSON-lines protocol", () => {
+  it.runIf(process.platform === "win32")(
+    "waits for native CUDA resource release past the common worker grace",
+    async () => {
+      const worker = createFluxWorker(
+        "slow-cuda-release",
+        2_000,
+        "cuda-native",
+      );
+      await worker.inpaint(FLUX_REQUEST);
+      await worker.dispose();
+      expect(existsSync(workerFixturePath + ".released")).toBe(true);
+    },
+  );
   it.each([true, false])(
     "preserves the per-crop bubble hint %s",
     async (speechBubble) => {

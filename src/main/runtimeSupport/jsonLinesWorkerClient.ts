@@ -29,6 +29,8 @@ type JsonLinesWorkerClientOptions = {
   requestTimeoutMs?: number;
   /** Per-stage deadline for a graceful exit and for forced tree termination. */
   shutdownTimeoutMs?: number;
+  /** For a native Windows worker that owns its model in the spawned process and starts no children. */
+  windowsSingleProcess?: boolean;
   buildExitError: (code: number | null, stderr: string) => Error;
   buildNotRunningError: (stderr: string) => Error;
   sanitizeStderr: (text: string) => string;
@@ -122,19 +124,7 @@ export class JsonLinesWorkerClient<
     this.requestTimeoutMs = normalizeRequestTimeout(
       options.requestTimeoutMs ?? DEFAULT_WORKER_REQUEST_TIMEOUT_MS,
     );
-    this.runtime = resolveClientRuntime({
-      ...(options.shutdownTimeoutMs === undefined
-        ? {}
-        : {
-            shutdownGraceMs: options.shutdownTimeoutMs,
-            forceTerminateProcessTree: async (child) => {
-              await forceTerminateChildProcessTree(child, {
-                timeoutMs: options.shutdownTimeoutMs,
-              });
-            },
-          }),
-      ...options.runtime,
-    });
+    this.runtime = resolveClientRuntime(options);
     this.child = this.runtime.spawnWorker(options);
     this.childExitReceipt = createChildExitReceipt(this.child);
     observeProcessErrors(
@@ -656,16 +646,29 @@ function normalizeRequestTimeout(timeoutMs: number): number {
 }
 
 function resolveClientRuntime(
-  overrides: Partial<JsonLinesWorkerClientRuntime> | undefined,
+  options: JsonLinesWorkerClientOptions,
 ): JsonLinesWorkerClientRuntime {
-  const runtime = { ...defaultClientRuntime, ...overrides };
+  const runtime: JsonLinesWorkerClientRuntime = {
+    ...defaultClientRuntime,
+    shutdownGraceMs: options.shutdownTimeoutMs ?? JSON_WORKER_SHUTDOWN_GRACE_MS,
+    forceTerminateProcessTree: async (child) => {
+      await forceTerminateChildProcessTree(child, {
+        timeoutMs: options.shutdownTimeoutMs,
+        windowsSingleProcess: options.windowsSingleProcess,
+      });
+    },
+    ...options.runtime,
+  };
   return {
     ...runtime,
     shutdownGraceMs: normalizeShutdownGrace(runtime.shutdownGraceMs),
   };
 }
 
-const defaultClientRuntime: JsonLinesWorkerClientRuntime = {
+const defaultClientRuntime: Omit<
+  JsonLinesWorkerClientRuntime,
+  "forceTerminateProcessTree" | "shutdownGraceMs"
+> = {
   spawnWorker: ({ executable, args, env }) =>
     spawn(executable, args, {
       windowsHide: true,
@@ -677,10 +680,6 @@ const defaultClientRuntime: JsonLinesWorkerClientRuntime = {
   schedule: (callback, delayMs) => setTimeout(callback, delayMs),
   clearScheduled: (timer) =>
     clearTimeout(timer as ReturnType<typeof setTimeout>),
-  forceTerminateProcessTree: async (child) => {
-    await forceTerminateChildProcessTree(child);
-  },
-  shutdownGraceMs: JSON_WORKER_SHUTDOWN_GRACE_MS,
 };
 
 function normalizeShutdownGrace(timeoutMs: number): number {

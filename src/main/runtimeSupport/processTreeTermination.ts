@@ -11,7 +11,8 @@ export type ProcessTreeTerminationDetail = {
     | "already-exited"
     | "posix-process-group"
     | "posix-direct-fallback"
-    | "windows-taskkill";
+    | "windows-taskkill"
+    | "windows-direct-child";
 };
 
 export type ChildExitResult = {
@@ -83,7 +84,7 @@ export function createChildExitReceipt(child: ChildProcess): {
 
 export async function forceTerminateChildProcessTree(
   child: ChildProcess,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; windowsSingleProcess?: boolean } = {},
 ): Promise<ProcessTreeTerminationDetail> {
   const platform = process.platform;
   const timeoutMs = normalizeTimeout(
@@ -98,6 +99,14 @@ export async function forceTerminateChildProcessTree(
   if (platform === "win32") {
     if (hasChildExited(child)) {
       return { pid, platform, method: "already-exited" };
+    }
+    if (options.windowsSingleProcess) {
+      tryDirectSigkill(child);
+      if (!(await waitForChildExit(child, timeoutMs)))
+        throw new Error(
+          `Windows worker ${pid} did not exit within ${timeoutMs}ms.`,
+        );
+      return { pid, platform, method: "windows-direct-child" };
     }
     await terminateWindowsProcessTree(child, pid, timeoutMs);
     return { pid, platform, method: "windows-taskkill" };
