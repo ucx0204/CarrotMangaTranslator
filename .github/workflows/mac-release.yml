@@ -167,15 +167,6 @@ jobs:
           python3 scripts/font-editorial/prepare_release_edition.py
           npm run build
 
-      - name: Install the verified v3.10.0 archive checker
-        if: ${{ inputs.use_v3100_verifier }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          verifier_path=scripts/mac-package-verification/runner.cjs
-          git show "$MGT_MAC_VERIFIER_COMMIT:$verifier_path" > "$verifier_path"
-          test "$(git diff --name-only HEAD)" = "$verifier_path"
-
       - name: Select signing mode
         shell: bash
         env:
@@ -214,12 +205,44 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           MGT_MAC_BUILD_INPUTS_PREPARED: "1"
           MGT_BUNDLE_EDITORIAL_FONT: "remote"
-        run: npm run dist:mac
+          USE_V3100_VERIFIER: ${{ inputs.use_v3100_verifier }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$USE_V3100_VERIFIER" != true ]]; then
+            npm run dist:mac
+            exit 0
+          fi
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          # The tagged command builds both archives before running its own verifier.
+          # Only its known nested-ZIP discovery error can reach the independent check.
+          if ! npm run dist:mac 2>&1 | tee "$RUNNER_TEMP/v3100-build.log"; then
+            grep -Fxq 'Error: Expected one arm64 DMG and ZIP, found DMG=1 ZIP=2' "$RUNNER_TEMP/v3100-build.log"
+          fi
 
       - name: Remove notarization key
         if: always()
         shell: bash
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Verify the tagged archives with the v3.10.0 archive checker
+        if: ${{ inputs.use_v3100_verifier }}
+        shell: bash
+        env:
+          APP_COMMIT: ${{ steps.release_meta.outputs.app_commit }}
+          MGT_RELEASE_CHANNEL: stable
+          MANGA_TRANSLATOR_BUILD_CHANNEL: stable
+          MGT_TARGET_PLATFORM: darwin
+          MGT_MAC_RUNTIME_ROOT: ${{ github.workspace }}/.tmp/mac-runtime
+        run: |
+          set -euo pipefail
+          node -e 'const p=JSON.parse(require("@electron/asar").extractFile("dist/mac-arm64/CarrotMangaTranslator.app/Contents/Resources/app.asar","package.json")); if(p.buildCommit!==process.env.APP_COMMIT || p.buildDirty!==false) throw Error("Packaged application differs from the clean tagged source")'
+          shasum -a 256 dist/CarrotMangaTranslator-3.10.0-macOS-arm64.{dmg,zip} > "$RUNNER_TEMP/v3100-built.sha256"
+          verifier_path=scripts/mac-package-verification/runner.cjs
+          git show "$MGT_MAC_VERIFIER_COMMIT:$verifier_path" > "$verifier_path"
+          test "$(git diff --name-only HEAD)" = "$verifier_path"
+          node scripts/verify-mac-package.cjs
+          shasum -a 256 -c "$RUNNER_TEMP/v3100-built.sha256"
 
       - name: Confirm stable release artifacts
         shell: bash
