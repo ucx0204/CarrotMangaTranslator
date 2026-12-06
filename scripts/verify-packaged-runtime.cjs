@@ -408,11 +408,13 @@ function verifyEditorialRuntimeFiles() {
   let files = 0;
   let bytes = 0;
   for (const { from, to, filter } of win.extraResources) {
-    if (!destinations.has(to)) continue;
+    if (!to || !destinations.has(to)) continue;
+    if (!from || !Array.isArray(filter))
+      throw new Error(`Missing explicit editorial runtime inputs for ${to}`);
     const destination = join(resourcesDir, to);
     deepStrictEqual(
       collectRelativeFiles(destination),
-      filter.toSorted(),
+      [...filter].sort(),
       `Unexpected packaged editorial runtime inventory in ${to}`,
     );
     for (const name of filter) {
