@@ -53,10 +53,8 @@ export async function getKoharuLayoutSession(options: {
   }
   assertModelCleanupComplete();
   const modelPath = resolve(options.modelPath);
-  // The fused 1920px graph can trigger DXGI_ERROR_DEVICE_HUNG on Windows.
-  // Keep automatic detection on CPU and leave VRAM available for inpainting.
-  const providers: readonly KoharuExecutionProvider[] =
-    options.providerPreference ?? ["cpu"];
+  const providers =
+    options.providerPreference ?? defaultKoharuProviders(options.directMl);
   const errors: unknown[] = [];
   for (const provider of providers) {
     const directMl = options.directMl ?? {};
@@ -173,6 +171,14 @@ async function releaseKoharuLayoutSession(
   );
   sessionRunTails.delete(session);
   await releaseNativeSessionOnce(session);
+}
+
+function defaultKoharuProviders(
+  device?: DirectMlDeviceRequest,
+): readonly KoharuExecutionProvider[] {
+  return process.platform === "win32" && device?.computeGpuBackend !== "cpu"
+    ? ["dml", "cpu"]
+    : ["cpu"];
 }
 
 export function resolveKoharuCpuThreadCount(): number {
@@ -328,6 +334,8 @@ async function createNativeSession(
     ],
     executionMode: "sequential",
     graphOptimizationLevel: "all",
+    // Large fused DML partitions in the 1920px graph can hang the device.
+    ...(adapter && { extra: { ep: { dml: { disable_graph_fusion: "1" } } } }),
     intraOpNumThreads: provider === "cpu" ? resolveKoharuCpuThreadCount() : 1,
     interOpNumThreads: 1,
     enableMemPattern: provider === "cpu",

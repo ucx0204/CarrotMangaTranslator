@@ -40512,12 +40512,6 @@
         "pct": 86.66
       }
     },
-    "src/main/pipeline/unprocessedChapterFontPages.ts": {
-      "lines": { "covered": 42, "total": 42, "pct": 100 },
-      "statements": { "covered": 47, "total": 48, "pct": 97.91 },
-      "functions": { "covered": 6, "total": 6, "pct": 100 },
-      "branches": { "covered": 30, "total": 33, "pct": 90.9 }
-    },
     "src/main/pipeline/wholePageCheckpointFlow.ts": {
       "lines": {
         "covered": 18,

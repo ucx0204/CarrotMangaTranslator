@@ -548,22 +548,32 @@ describe("KoharuLayout native ONNX runtime", () => {
     await expect(disposeCachedKoharuLayoutSessions()).resolves.toBe(false);
   });
 
-  it("runs the automatic HighRes session on CPU", async () => {
-    const { disposeCachedKoharuLayoutSessions, getKoharuLayoutSession } =
-      await import("../src/main/bubbleLayout/session");
-
-    await getKoharuLayoutSession({
-      modelPath: resolve("models", "default-provider-koharu.onnx"),
-    });
-
-    expect(runtimeMocks.createSession).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        executionProviders: ["cpu"],
-      }),
-    );
-    await expect(disposeCachedKoharuLayoutSessions()).resolves.toBe(true);
-  });
+  it.each(["cpu", "rocm-transformers", "auto"])(
+    "honours the HighRes device preference %s",
+    async (computeGpuBackend) => {
+      const { disposeCachedKoharuLayoutSessions, getKoharuLayoutSession } =
+        await import("../src/main/bubbleLayout/session");
+      const useDml =
+        process.platform === "win32" && computeGpuBackend !== "cpu";
+      const result = await getKoharuLayoutSession({
+        modelPath: resolve("models", "default-provider-koharu.onnx"),
+        directMl: { computeGpuBackend },
+      });
+      expect(result.provider).toBe(useDml ? "dml" : "cpu");
+      expect(runtimeMocks.createSession).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining(
+          useDml
+            ? {
+                executionProviders: [{ name: "dml", deviceId: 0 }],
+                extra: { ep: { dml: { disable_graph_fusion: "1" } } },
+              }
+            : { executionProviders: ["cpu"] },
+        ),
+      );
+      await expect(disposeCachedKoharuLayoutSessions()).resolves.toBe(true);
+    },
+  );
 });
 
 describe("KoharuLayout DirectML adapter routing", () => {

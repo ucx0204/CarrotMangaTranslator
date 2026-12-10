@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { getAppPaths } from "../appPaths";
 import { getLogPath, logInfo, logWarn } from "../logger";
-import { qwenKoffiPath } from "../inpainting/qwenControlRuntime";
-import { QwenControlSession } from "../inpainting/qwenControlSession";
+import { JsonLinesWorkerClient } from "../runtimeSupport/jsonLinesWorkerClient";
 import { InferenceUtilityProcess } from "../runtimeSupport/inferenceUtilityProcess";
 import { ensureRemoteFile } from "../runtimeSupport/modelDownloads";
 import type {
@@ -60,14 +59,23 @@ async function createSession(
     expectedTotalBytes: asset.bytes,
     signal,
   });
-  const worker = new QwenControlSession({
+  const worker = new JsonLinesWorkerClient<{ config: string }>({
     workerName: "KoharuLayout CUDA",
     executable: launch.executable,
-    gpuUuid: launch.gpuUuid,
+    args: ["-I", "-B", "-X", "utf8", launch.script, "--session"],
     env: {
-      CARROT_QWEN_KOFFI: qwenKoffiPath(paths.runtimeDir),
+      ...process.env,
+      CUDA_VISIBLE_DEVICES: launch.gpuUuid,
       PYTHONNOUSERSITE: "1",
     },
+    shutdownTimeoutMs: 10_000,
+    buildExitError: (code, stderr) =>
+      new Error(`KoharuLayout CUDA (${code}): ${stderr}`),
+    buildNotRunningError: (stderr) => new Error(`KoharuLayout CUDA: ${stderr}`),
+    sanitizeStderr: (value) => value,
+    onStderr: () => {},
+    onTerminationError: (error) =>
+      logWarn("KoharuLayout CUDA shutdown failed", { error }),
   });
   return { worker, key, wheel, launch, ready: false };
 }
@@ -98,11 +106,10 @@ async function infer(
         packageDir: session.launch.packageDir,
       }),
     );
-    const result = await session.worker.run(
-      ["-I", "-B", "-X", "utf8", session.launch.script, config],
-      signal,
-    );
-    if (result !== "ready") return;
+    const { response } = session.worker.startRequest({ config }, signal);
+    const result = await response;
+    if (!result.ok)
+      throw new Error(result.error || "KoharuLayout CUDA inference failed");
     if (!session.ready) {
       session.ready = true;
       logInfo("KoharuLayout execution provider ready", {
@@ -156,7 +163,7 @@ export function tryCudaLayout(
       active = undefined;
       running.throwIfAborted();
       failed.add(key);
-      logWarn("KoharuLayout CUDA unavailable; using the original CPU graph", {
+      logWarn("KoharuLayout CUDA unavailable; trying native ONNX inference", {
         error,
       });
     }

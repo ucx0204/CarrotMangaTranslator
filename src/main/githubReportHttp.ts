@@ -47,7 +47,7 @@ export class GitHubReportHttp {
     });
   }
 
-  async raw(url: string): Promise<string> {
+  async raw(url: string): Promise<Buffer> {
     const parsed = new URL(url);
     if (
       parsed.origin !== "https://gist.githubusercontent.com" ||
@@ -55,7 +55,8 @@ export class GitHubReportHttp {
       parsed.password
     )
       throw new Error("Unexpected Gist download location.");
-    return (await this.send(url, {})).text();
+    // Hash the downloaded bytes, including any leading UTF-8 BOM.
+    return Buffer.from(await (await this.send(url, {})).arrayBuffer());
   }
 
   private async json(url: string, init: RequestInit): Promise<unknown> {

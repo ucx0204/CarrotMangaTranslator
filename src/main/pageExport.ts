@@ -171,7 +171,13 @@ class ManagedPageExportRenderSession implements PageExportRenderSession {
   };
 
   readonly preparePage = async (page: MangaPage): Promise<void> => {
-    await this.render(page, false, STRICT_SAFE_PNG_CAPTURE_OPTIONS, false);
+    // Workflow measurements use original page coordinates and never capture a bitmap.
+    await this.render(
+      page,
+      false,
+      { format: "png", resolutionMode: "original" },
+      false,
+    );
   };
 
   readonly renderTransparentPage = (

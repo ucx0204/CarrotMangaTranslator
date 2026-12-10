@@ -380,6 +380,7 @@ describe("complete GitHub reports", () => {
   });
 
   it("verifies raw content if the Gist response is truncated without forwarding the token", async () => {
+    let rawBytes = new TextEncoder().encode("\uFEFFFULL");
     const request = vi.fn<typeof fetch>(async (url) =>
       String(url).includes("api.github.com")
         ? json({
@@ -394,7 +395,7 @@ describe("complete GitHub reports", () => {
               },
             },
           })
-        : new Response("FULL"),
+        : new Response(rawBytes),
     );
     await uploadReportGist({
       http: new GitHubReportHttp(request),
@@ -402,11 +403,22 @@ describe("complete GitHub reports", () => {
       marker: "test",
       state: { id: "ab" },
       save: async () => {},
-      files: { "log.txt": { content: "FULL" } },
+      files: { "log.txt": { content: "\uFEFFFULL" } },
     });
     expect(
       required(required(request.mock.calls[1])[1]).headers,
     ).not.toHaveProperty("Authorization");
+    rawBytes = Uint8Array.of(0xff);
+    await expect(
+      uploadReportGist({
+        http: new GitHubReportHttp(request),
+        account,
+        marker: "test",
+        state: { id: "ab" },
+        save: async () => {},
+        files: { "log.txt": { content: "\uFFFD" } },
+      }),
+    ).rejects.toThrow("verification failed");
     await expect(
       new GitHubReportHttp(request).raw("https://attacker.example/log"),
     ).rejects.toThrow("Unexpected");

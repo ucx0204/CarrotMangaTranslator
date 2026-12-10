@@ -69,6 +69,53 @@ describe("Koharu inpainting public surface", () => {
     expect(typeof prepareKoharuInpaintingEngine).toBe("function");
   });
 
+  it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
+    "launches the pinned sm_75 LaMa worker with its CUDA 12 libraries",
+    async () => {
+      const runtimeDir = createTempDir("koharu-cuda12-");
+      const downloads =
+        await import("../src/main/runtimeSupport/modelDownloads");
+      const cuda =
+        await import("../src/main/inpainting/fluxAssets/cudaRuntime");
+      const runner = vi
+        .spyOn(downloads, "ensureRemoteFile")
+        .mockResolvedValue(join(runtimeDir, "runner.exe"));
+      const libs = vi.spyOn(cuda, "ensureFluxCudaRuntime").mockResolvedValue();
+      try {
+        const launch = await ensureKoharuWorkerLaunch({
+          runtimeDir,
+          model: "lama-manga",
+          modelFiles: { model: "lama-manga", weightsPath: "model.safetensors" },
+          backend: "cuda-native",
+          cuda12Compatibility: true,
+        });
+        expect(runner).toHaveBeenCalledWith(
+          expect.objectContaining({
+            expectedSha256:
+              "8fa9e363fe81f6e3bae0088c592b4d67d6a032d251c6d0363fbace9b8e6b0a25",
+            minimumBytes: 26742784,
+            maximumBytes: 26742784,
+          }),
+        );
+        expect(libs).toHaveBeenCalledWith(
+          expect.objectContaining({ runtimeDir }),
+        );
+        expect(launch.args).toEqual([
+          "--model",
+          "lama-manga",
+          "--weights",
+          "model.safetensors",
+          "--backend",
+          "cuda-native",
+          "--cuda-runtime-dir",
+          join(runtimeDir, "mgt-flux-cuda12.9"),
+        ]);
+      } finally {
+        runner.mockRestore();
+        libs.mockRestore();
+      }
+    },
+  );
   it("uses the managed LibTorch runtime contract for Koharu CUDA", async () => {
     const runtimeDir = createTempDir("mgt-koharu-runtime-");
     const fluxRuntimeDir = createTempDir("mgt-koharu-flux-runtime-");

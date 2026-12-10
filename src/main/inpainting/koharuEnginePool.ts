@@ -101,6 +101,7 @@ export async function acquireKoharuInpaintingEngine(
       };
     } catch (error) {
       if (error instanceof ModelCleanupError) throw error;
+      options.signal?.throwIfAborted();
       errors.push(
         `${backend}: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -125,24 +126,44 @@ async function prepareKoharuEngineCandidate(
   options: AcquireKoharuEngineOptions,
   backend: ResolvedKoharuBackend,
 ): Promise<KoharuInpaintingEngine> {
-  let engine: KoharuInpaintingEngine | null = null;
-  try {
-    engine = await prepareKoharuInpaintingEngine({
+  const prepare = async (cuda12Compatibility = false) => {
+    const engine = await prepareKoharuInpaintingEngine({
       ...paths,
       model: options.model,
       backend,
       computeGpuIndex: options.computeGpuIndex,
       signal: options.signal,
       onProgress: options.onProgress,
+      cuda12Compatibility,
     });
-    await smokeTestKoharuEngine(engine, options.signal);
-    return engine;
-  } catch (error) {
-    if (engine) {
-      const failedEngine = engine;
-      await releaseModelResource(failedEngine, () => failedEngine.dispose());
+    try {
+      await smokeTestKoharuEngine(engine, options.signal);
+      return engine;
+    } catch (error) {
+      await releaseModelResource(engine, () => engine.dispose());
+      throw error;
     }
-    throw error;
+  };
+  try {
+    return await prepare();
+  } catch (error) {
+    options.signal?.throwIfAborted();
+    if (
+      error instanceof ModelCleanupError ||
+      process.platform !== "win32" ||
+      process.arch !== "x64" ||
+      backend !== "cuda-native" ||
+      options.model !== "lama-manga" ||
+      !/requested GPU is unavailable in the installed LibTorch runtime|no kernel image is available/i.test(
+        String(error),
+      )
+    )
+      throw error;
+    logInpaintingRuntimeWarn(
+      "LaMa LibTorch CUDA unavailable; trying CUDA 12.9",
+      { error },
+    );
+    return prepare(true);
   }
 }
 

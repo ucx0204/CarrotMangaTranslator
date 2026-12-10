@@ -69,17 +69,21 @@ it("bounds storage and honours cancellation and inference errors", async () => {
   expect(infer).toHaveBeenCalledTimes(4);
 });
 
-it("isolates CUDA adapter results and reuses CPU results only for a CPU-only request", async () => {
-  const { infer, run, req } = await fixture();
-  const gpu = await infer();
-  gpu.executionProvider = "cuda";
-  infer.mockClear();
-  infer.mockResolvedValueOnce(gpu);
-  expect((await run(req)).executionProvider).toBe("cuda");
-  expect((await run(req)).executionProvider).toBe("cuda");
-  expect(
-    (await run({ ...req, providerPreference: ["cpu"] })).executionProvider,
-  ).toBe("cpu");
-  expect((await run(req)).executionProvider).toBe("cuda");
-  expect(infer).toHaveBeenCalledTimes(2);
-});
+it.each(["cuda", "dml"] as const)(
+  "isolates %s adapter results from CPU-only requests",
+  async (provider) => {
+    const { infer, run, req } = await fixture();
+    const gpu = await infer();
+    gpu.executionProvider = provider;
+    await run({ ...req, providerPreference: ["cpu"] });
+    infer.mockClear();
+    infer.mockResolvedValueOnce(gpu);
+    expect((await run(req)).executionProvider).toBe(provider);
+    expect((await run(req)).executionProvider).toBe(provider);
+    expect(
+      (await run({ ...req, providerPreference: ["cpu"] })).executionProvider,
+    ).toBe("cpu");
+    expect((await run(req)).executionProvider).toBe(provider);
+    expect(infer).toHaveBeenCalledTimes(1);
+  },
+);

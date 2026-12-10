@@ -55,7 +55,6 @@ export function createTranslationChapterFontPort(
   const runtime = resolveEditorialFontRuntime(paths);
   if (!runtime) return existing;
   return {
-    readsUnprocessedPages: true,
     async prepare(entries, signal) {
       const { pages, needsExisting, pageSounds, scope } = editorialInputs(
         entries,

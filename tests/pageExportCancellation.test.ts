@@ -93,7 +93,7 @@ afterEach(async () => {
   await rm(rootDir, { recursive: true, force: true });
 });
 
-async function makeSession() {
+async function makeSession(sourceSize = size) {
   const { createPageExportRenderSession } =
     await import("../src/main/pageExport");
   const { createPageExportHtmlSource } =
@@ -102,7 +102,7 @@ async function makeSession() {
     dataRoot: rootDir,
     probeImageSize: (_path, signal) => {
       probeSignal = signal;
-      return reply("image-probe", size);
+      return reply("image-probe", sourceSize);
     },
     resolveImageUrl: () => {
       if (stalled === "image-decode") throw new Error("use image decoder");
@@ -201,6 +201,22 @@ it("prepares actual layout without screenshot capture and keeps the session reus
   expect(windows[0].destroy).toHaveBeenCalledOnce();
 });
 
+it.each([3496, 6992])(
+  "prepares %i × 4961 pages at original scale for workflow rules",
+  async (width) => {
+    const dimensions = { width, height: 4961 };
+    const session = await makeSession(dimensions);
+    windows[0].webContents.executeJavaScript.mockResolvedValue(dimensions);
+    expect(session.preparePage).toBeDefined();
+    await session.preparePage?.({ ...makePage(), ...dimensions });
+    expect(windows[0].webContents.debugger.sendCommand).not.toHaveBeenCalled();
+    await expect(
+      session.renderPage({ ...makePage(), ...dimensions }),
+    ).rejects.toThrow();
+    session.close();
+  },
+);
+
 it("retries a crashed output renderer once, propagates a second crash, and can save the next page", async () => {
   const session = await makeSession();
   stalled = "render-readiness";
@@ -247,7 +263,7 @@ it("shares a native batch renderer while preserving page cancellation and final 
     await import("../src/main/runtimeSupport/modelWorkload");
   const { acquirePageExportRenderSession } =
     await import("../src/main/pageExportWorkload");
-  const create = vi.fn(makeSession);
+  const create = vi.fn(() => makeSession());
   const options = { dataRoot: rootDir, decodeFallback: async () => null };
   await withModelWorkload(
     "page-renderer",

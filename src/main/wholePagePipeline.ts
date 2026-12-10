@@ -387,7 +387,7 @@ async function completeWholePageRun(
     preparedPages.entries.map(({ prepared }) => prepared),
     pages,
     options.fontContinuityPages,
-    run,
+    run.baseOptions,
     signal,
   );
   const chapterPages =

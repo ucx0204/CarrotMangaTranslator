@@ -646,7 +646,8 @@ describe("production cleanup coverage floor gate", () => {
     // The installed chapter runtime and the reader for earlier typography have their own coverage floors.
     // Source-size estimation for editorial vocal turns has its own measured floor.
     // Native and WASM font inference share a measured thread-policy module.
-    expect(scope.added).toHaveLength(1775);
+    // Partial translation no longer has a worker that OCRs unselected font context pages.
+    expect(scope.added).toHaveLength(1774);
     expect(scope.deleted).toHaveLength(12);
   });
 });

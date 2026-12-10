@@ -8,6 +8,7 @@ import {
   disposeCachedKoharuInpaintingEngine,
   resolveKoharuBackendCandidates,
 } from "../src/main/inpainting/koharuEnginePool";
+import * as engines from "../src/main/inpainting/koharuEngine";
 import { buildKoharuWorkerEnv } from "../src/main/inpainting/koharuWorker";
 import type { DetectedGpuInfo } from "../src/main/gpuInfoTypes";
 import type { KoharuInpaintingBackend } from "../src/shared/inpaintingSettingsTypes";
@@ -33,26 +34,30 @@ const devices: Array<
   ["Intel integrated graphics", "unknown", null, null, "cpu"],
 ];
 
+function testPaths(root: string): AppPaths {
+  return {
+    isPackaged: false,
+    repoRoot: root,
+    executableDir: root,
+    resourcesDir: root,
+    dataRoot: root,
+    settingsPath: join(root, "settings.json"),
+    libraryDir: join(root, "library"),
+    fontsDir: join(root, "fonts"),
+    logsDir: join(root, "logs"),
+    logFile: join(root, "logs", "app.log"),
+    runtimeDir: join(root, "runtime"),
+    toolsDir: join(root, "tools"),
+    ocrRuntimeDir: join(root, "ocr"),
+    llamaRuntimeDir: join(root, "llama"),
+    llamaServerPath: join(root, "llama", "server"),
+  };
+}
+
 describe("Koharu backend contracts across GPU vendors and generations", () => {
   it("rejects cancelled acquisition before downloading or starting a worker and leaves no cached engine", async () => {
     const root = await mkdtemp(join(tmpdir(), "koharu-cancelled-acquisition-"));
-    const appPaths: AppPaths = {
-      isPackaged: false,
-      repoRoot: root,
-      executableDir: root,
-      resourcesDir: root,
-      dataRoot: root,
-      settingsPath: join(root, "settings.json"),
-      libraryDir: join(root, "library"),
-      fontsDir: join(root, "fonts"),
-      logsDir: join(root, "logs"),
-      logFile: join(root, "logs", "app.log"),
-      runtimeDir: join(root, "runtime"),
-      toolsDir: join(root, "tools"),
-      ocrRuntimeDir: join(root, "ocr"),
-      llamaRuntimeDir: join(root, "llama"),
-      llamaServerPath: join(root, "llama", "server"),
-    };
+    const appPaths = testPaths(root);
     vi.stubEnv("MANGA_TRANSLATOR_LOG_PATH", appPaths.logFile);
     const controller = new AbortController();
     controller.abort(new Error("Koharu acquisition cancelled before startup"));
@@ -88,6 +93,62 @@ describe("Koharu backend contracts across GPU vendors and generations", () => {
     }
   });
 
+  it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
+    "releases unavailable LibTorch before testing and caching CUDA 12 LaMa",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "koharu-cuda-retry-"));
+      const paths = testPaths(root);
+      vi.stubEnv("MANGA_TRANSLATOR_LOG_PATH", paths.logFile);
+      const release = vi.fn(async () => {});
+      const prepare = vi
+        .spyOn(engines, "prepareKoharuInpaintingEngine")
+        .mockImplementation(async (options) => {
+          if (options.cuda12Compatibility)
+            expect(release).toHaveBeenCalledOnce();
+          return {
+            model: options.model,
+            backend: options.backend,
+            runtimePath: root,
+            runRootDir: root,
+            dispose: release,
+            inpaint: async () => {
+              if (!options.cuda12Compatibility)
+                throw new Error(
+                  "requested GPU is unavailable in the installed LibTorch runtime",
+                );
+            },
+          };
+        });
+      try {
+        const options = {
+          appPaths: paths,
+          model: "lama-manga",
+          backend: "cuda-native",
+          computeGpuIndex: 1,
+        } as const;
+        for (let i = 0; i < 2; i++) {
+          const lease = await acquireKoharuInpaintingEngine(options);
+          expect(lease.engine.backend).toBe("cuda-native");
+          lease.release();
+        }
+        expect(
+          prepare.mock.calls.map(([o]) => [
+            o.backend,
+            o.cuda12Compatibility,
+            o.computeGpuIndex,
+          ]),
+        ).toEqual([
+          ["cuda-native", false, 1],
+          ["cuda-native", true, 1],
+        ]);
+      } finally {
+        await disposeCachedKoharuInpaintingEngine("test");
+        prepare.mockRestore();
+        vi.unstubAllEnvs();
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
   // These are code-level routing tests, not hardware inference claims.
   it.each(devices)(
     "routes %s without model-name-specific workarounds",

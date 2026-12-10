@@ -13,10 +13,6 @@ import type {
   FontChapterC18Page,
   FontChapterC18Port,
 } from "./fontChapterC18Types";
-import type { AnalysisRun } from "./prepareAnalysisRun";
-import { readUnprocessedChapterFontPages } from "./unprocessedChapterFontPages";
-import { supportsChapterFontLanguagePair } from "../../shared/fontChapterSourcePolicy";
-
 /** The persisted OCR and region geometry used by both selected and read-only chapter pages. */
 export function storedChapterFontPage(
   page: MangaPage,
@@ -42,11 +38,10 @@ export async function prepareChapterFontPages(
   results: Iterable<PreparedPageBuildResult>,
   selected: readonly MangaPage[],
   chapter: readonly MangaPage[] | undefined,
-  run: AnalysisRun,
+  base: TranslationOptions,
   signal: AbortSignal,
 ) {
   if (!port) return undefined;
-  const base = run.baseOptions;
   const targets = Array.from(results).flatMap((result) =>
     result.kind === "translated"
       ? [
@@ -62,15 +57,9 @@ export async function prepareChapterFontPages(
     return port.prepare(targets, signal);
   const selectedIds = new Set(selected.map((page) => page.id));
   const fresh = new Map(targets.map((entry) => [entry.page.id, entry]));
-  const unread =
-    port.readsUnprocessedPages &&
-    supportsChapterFontLanguagePair(base.sourceLanguage, base.targetLanguage)
-      ? await readUnprocessedChapterFontPages(chapter, selectedIds, run, signal)
-      : new Map<string, FontChapterC18Page>();
   const result: FontChapterC18Page[] = [];
-  const available = new Map([...unread, ...fresh]);
   for (const [index, page] of chapter.entries()) {
-    const entry = available.get(page.id);
+    const entry = fresh.get(page.id);
     if (entry) {
       result.push(entry);
       fresh.delete(page.id);

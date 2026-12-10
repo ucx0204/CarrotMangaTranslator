@@ -1,4 +1,6 @@
 import { prepareNativeInferenceLaunch } from "../runtimeSupport/nativeInferenceLaunch";
+import { ensureFluxCudaRuntime } from "./fluxAssets/cudaRuntime";
+import { FLUX_CUDA_RUNTIME_DIR } from "./fluxAssets/constants";
 import { mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type {
@@ -49,6 +51,7 @@ export type KoharuModelFiles =
 type KoharuWorkerLaunchOptions = {
   runtimeDir: string;
   cudaRuntimeDir?: string;
+  cuda12Compatibility?: boolean;
   computeGpuIndex?: number;
   model: KoharuInpaintingModel;
   modelFiles: KoharuModelFiles;
@@ -139,6 +142,7 @@ export async function ensureKoharuWorkerLaunch(
 ): Promise<KoharuWorkerLaunchSpec> {
   assertKoharuBackendPlatform(options.backend);
   await mkdir(options.runtimeDir, { recursive: true });
+  if (options.cuda12Compatibility) return ensureKoharuCuda12Launch(options);
   const managedRunner = await ensureManagedKoharuRunner(options);
   const backend =
     options.backend === "zluda-native" ? "rocm-native" : options.backend;
@@ -195,6 +199,61 @@ export async function ensureKoharuWorkerLaunch(
     label: `Koharu ${options.model}`,
     args,
     env,
+  };
+}
+
+/** The last CUDA 12.9 Candle runner embeds sm_75 PTX and speaks the same LaMa worker protocol. */
+async function ensureKoharuCuda12Launch(
+  options: KoharuWorkerLaunchOptions,
+): Promise<KoharuWorkerLaunchSpec> {
+  if (
+    process.platform !== "win32" ||
+    process.arch !== "x64" ||
+    options.backend !== "cuda-native" ||
+    options.model !== "lama-manga"
+  )
+    throw new Error("Unsupported Koharu CUDA 12 compatibility request");
+  const revision = "39e997ffa957d15b9e12a1131fe041703ad6cd30";
+  const fileName = "mgt-koharu-inpaint-runner.exe";
+  const executable = await ensureRemoteFile({
+    modelDir: join(options.runtimeDir, "cuda12-sm75", revision),
+    fileName,
+    label: "Koharu LaMa CUDA 12.9",
+    url: `https://raw.githubusercontent.com/ucx0204/CarrotMangaTranslator/${revision}/tools/mgt-koharu-inpaint-runner/${fileName}`,
+    expectedSha256:
+      "8fa9e363fe81f6e3bae0088c592b4d67d6a032d251c6d0363fbace9b8e6b0a25",
+    minimumBytes: 26_742_784,
+    maximumBytes: 26_742_784,
+    expectedTotalBytes: 26_742_784,
+    signal: options.signal,
+    onProgress: options.onProgress,
+  });
+  const runtimeDir = options.cudaRuntimeDir ?? options.runtimeDir;
+  await ensureFluxCudaRuntime({
+    runtimeDir,
+    signal: options.signal,
+    onProgress: options.onProgress,
+  });
+  const libraries = join(runtimeDir, FLUX_CUDA_RUNTIME_DIR);
+  return {
+    backend: options.backend,
+    executable,
+    runtimePath: executable,
+    label: "Koharu LaMa CUDA 12.9",
+    args: [
+      "--model",
+      options.model,
+      "--weights",
+      options.modelFiles.weightsPath,
+      "--backend",
+      options.backend,
+      "--cuda-runtime-dir",
+      libraries,
+    ],
+    env: {
+      PATH: libraries,
+      KOHARU_DATA_ROOT: join(options.runtimeDir, "koharu-data"),
+    },
   };
 }
 

@@ -38,8 +38,6 @@ export type FontChapterC18Page = Readonly<{
 }>;
 
 export type FontChapterC18Port = {
-  /** The local editorial reader can compare printed text on unprocessed sibling pages. */
-  readsUnprocessedPages?: true;
   prepare: (
     pages: readonly FontChapterC18Page[],
     signal: AbortSignal,

@@ -46,6 +46,7 @@ export function resolveKoharuInpaintMaxPixels(options: {
 export async function prepareKoharuInpaintingEngine(options: {
   runtimeDir: string;
   cudaRuntimeDir?: string;
+  cuda12Compatibility?: boolean;
   modelDir: string;
   model: KoharuInpaintingModel;
   backend: KoharuInpaintingBackend;
@@ -63,6 +64,7 @@ export async function prepareKoharuInpaintingEngine(options: {
   const launch = await ensureKoharuWorkerLaunch({
     runtimeDir: options.runtimeDir,
     cudaRuntimeDir: options.cudaRuntimeDir,
+    cuda12Compatibility: options.cuda12Compatibility,
     model: options.model,
     modelFiles,
     backend: options.backend,

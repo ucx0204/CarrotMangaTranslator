@@ -10,9 +10,13 @@ import {
 } from "../src/main/bubbleLayout/cudaDetector";
 import { resolveKoharuCudaRuntime } from "../src/main/bubbleLayout/cudaRuntime";
 import { koharuCudaWheel } from "../src/main/bubbleLayout/cudaWheel";
+import * as cudaRuntime from "../src/main/bubbleLayout/cudaRuntime";
+import * as downloads from "../src/main/runtimeSupport/modelDownloads";
+import { InferenceUtilityProcess } from "../src/main/runtimeSupport/inferenceUtilityProcess";
 import { layoutDeviceRequest } from "../src/main/runtimeSupport/directMlAdapterPolicy";
 
-const { probe, ensure, query } = vi.hoisted(() => ({
+const { probe, ensure, query, spawn } = vi.hoisted(() => ({
+  spawn: vi.fn(),
   probe: vi.fn(),
   ensure: vi.fn(),
   query: vi.fn(),
@@ -20,6 +24,7 @@ const { probe, ensure, query } = vi.hoisted(() => ({
 vi.mock("electron", () => ({ app: { isPackaged: false } }));
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
+  spawn,
   execFile: Object.assign(vi.fn(), {
     [Symbol.for("nodejs.util.promisify.custom")]: probe,
   }),
@@ -118,6 +123,83 @@ it.skipIf(process.platform !== "win32").each([false, true])(
         packageDir,
       });
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
+  "runs a detector worker on the selected GPU without querying the Qwen VRAM budget",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "koharu-detector-worker-"));
+    const modelPath = join(
+      root,
+      "models",
+      "bubble-layout",
+      "koharu-layout-rfdetr-highres-1920",
+      "model.onnx",
+    );
+    vi.stubEnv("MANGA_TRANSLATOR_LOG_PATH", join(root, "app.log"));
+    const launch = vi
+      .spyOn(cudaRuntime, "resolveKoharuCudaRuntime")
+      .mockResolvedValue({
+        executable: "managed-python",
+        script: "detector.py",
+        packageDir: undefined,
+        gpuUuid: "GPU-layout",
+        wheel: koharuCudaWheel("cp312-cu12"),
+      });
+    const asset = vi
+      .spyOn(downloads, "ensureRemoteFile")
+      .mockResolvedValue("model.whl");
+    const result = {
+      executionProvider: "cuda",
+      imageWidth: 1,
+      imageHeight: 1,
+      detections: [],
+    };
+    const raster = vi
+      .spyOn(InferenceUtilityProcess.prototype, "run")
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(result);
+    const real =
+      await vi.importActual<typeof import("node:child_process")>(
+        "node:child_process",
+      );
+    spawn.mockImplementationOnce((_executable, _args, options) =>
+      real.spawn(
+        process.execPath,
+        [
+          "-e",
+          `
+    require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
+      const req=JSON.parse(line);
+      if(req.type==="shutdown") return process.exit(0);
+      const config=JSON.parse(require("node:fs").readFileSync(req.config,"utf8"));
+      console.log(JSON.stringify({id:req.id,ok:process.env.CUDA_VISIBLE_DEVICES==="GPU-layout" && config.wheel==="model.whl"}));
+    });`,
+        ],
+        options,
+      ),
+    );
+    try {
+      expect(
+        await tryCudaLayout({
+          modelPath,
+          width: 1,
+          height: 1,
+          bitmap: new Uint8Array(4),
+          directMl: { computeGpuBackend: "cuda" },
+        }),
+      ).toEqual(result);
+      expect(spawn).toHaveBeenCalledOnce();
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      await disposeCudaLayout();
+      raster.mockRestore();
+      asset.mockRestore();
+      launch.mockRestore();
+      vi.unstubAllEnvs();
       await rm(root, { recursive: true, force: true });
     }
   },

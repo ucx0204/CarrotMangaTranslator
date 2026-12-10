@@ -43,8 +43,7 @@ export function cacheNativeLayoutResults(
     if (!supportsCachedProvider(providers)) return infer(input, signal);
     const key = await inputFingerprint(input);
     signal?.throwIfAborted();
-    const gpuKey = adapterKey(key, input);
-    const hitKey = !providers && cache.has(gpuKey) ? gpuKey : key;
+    const hitKey = requestedProviderKey(key, input);
     const hit = cache.get(hitKey);
     if (hit) {
       cache.delete(hitKey);
@@ -58,7 +57,10 @@ export function cacheNativeLayoutResults(
     if (!cacheable(result, byteLimit)) return result;
     const data = await pack(serialize(result), { level: 1 });
     signal?.throwIfAborted();
-    remember(result.executionProvider === "cuda" ? gpuKey : key, data);
+    remember(hitKey, data);
+    // A CPU fallback can serve CPU-only callers. A GPU request must match its own adapter.
+    if (result.executionProvider === "cpu" && hitKey !== key)
+      remember(key, data);
     return result;
   };
 }
@@ -76,12 +78,18 @@ function cacheable(result: ComicPageDetectionResult, byteLimit: number) {
   );
   return (
     (result.executionProvider === "cpu" ||
-      result.executionProvider === "cuda") &&
+      result.executionProvider === "cuda" ||
+      result.executionProvider === "dml") &&
     size <= byteLimit
   );
 }
 
-function adapterKey(key: string, input: NativeLayoutRequest) {
+function requestedProviderKey(key: string, input: NativeLayoutRequest) {
+  if (
+    input.providerPreference?.[0] === "cpu" ||
+    input.directMl?.computeGpuBackend === "cpu"
+  )
+    return key;
   return key + JSON.stringify(input.directMl ?? {});
 }
 

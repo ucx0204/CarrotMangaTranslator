@@ -47,7 +47,7 @@ export function createWorkflowTypography(context: PageWorkflowRuntimeContext) {
             preparedById.values(),
             chapter.pages.filter((page) => selectedIds.has(page.id)),
             chapter.pages,
-            run,
+            run.baseOptions,
             context.signal,
           )
         : undefined;
