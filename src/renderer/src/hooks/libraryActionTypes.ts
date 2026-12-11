@@ -8,6 +8,7 @@ import type { ConfirmDialogState } from "./useConfirmDialog";
 import type { InpaintingMaskStroke } from "../../../shared/inpaintingTypes";
 import type { ChapterBulkDeleteController } from "./chapterBulkDeleteTypes";
 import type { LibraryResultActions } from "../lib/libraryResultMenuItems";
+import type { ChapterGroupMove } from "../lib/chapterBulkSelection";
 
 type AskConfirm = (
   title: string,
@@ -72,7 +73,7 @@ export type LibraryReorderActions = {
   } | null;
   reorderChapterInLibrary: (
     workId: string,
-    sourceChapterId: string,
+    source: string | ChapterGroupMove,
     targetChapterId: string,
   ) => void;
   reorderPageInChapter: (sourcePageId: string, targetPageId: string) => void;

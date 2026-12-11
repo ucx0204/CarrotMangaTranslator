@@ -36,9 +36,40 @@
   display: grid;
   grid-auto-rows: max-content;
   align-content: start;
-  gap: var(--sp-1);
   min-height: 0;
   padding: 2px;
+}
+
+.dropRow {
+  position: relative;
+  padding-block: calc(var(--sp-1) / 2);
+}
+
+.dropRow[draggable="true"] .row {
+  cursor: grab;
+  user-select: none;
+}
+
+.dropRow[data-drop-edge]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--accent-hi);
+  pointer-events: none;
+}
+
+.dropRow[data-drop-edge="before"]::after {
+  top: 0;
+}
+.dropRow[data-drop-edge="after"]::after {
+  bottom: 0;
+}
+
+.count[data-moving="true"] {
+  color: var(--accent-hi);
+  font-weight: 600;
+  background: var(--bg-panel);
 }
 
 .row {

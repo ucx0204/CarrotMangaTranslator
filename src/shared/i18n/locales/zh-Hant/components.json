@@ -3590,7 +3590,8 @@
     "recoveryHint": "保留對話與附件，檢查操作紀錄後繼續。"
   },
   "chapterBulkDelete": {
-    "title": "選擇章節刪除",
+    "moving": "正在移動 {{count}} 個章節",
+    "moveHint": "拖曳已勾選的列，或按 Alt 和上下方向鍵來移動選取的章節。",
     "listLabel": "{{title}} 的章節列表",
     "selection": "已選擇 {{count}}/{{total}} 章節 · {{pages}} 頁",
     "selectChapter": "選擇 {{title}}",

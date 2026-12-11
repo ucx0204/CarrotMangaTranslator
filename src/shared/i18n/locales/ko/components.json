@@ -3590,7 +3590,8 @@
     "recoveryHint": "대화와 첨부를 유지하고 작업 기록을 확인한 뒤 이어갑니다."
   },
   "chapterBulkDelete": {
-    "title": "화 골라서 삭제",
+    "moving": "{{count}}개 화 이동",
+    "moveHint": "선택한 행을 끌거나 Alt 키와 위아래 방향키를 함께 눌러 선택한 화를 옮깁니다.",
     "listLabel": "{{title}}의 화 목록",
     "selection": "{{total}}화 중 {{count}}화 선택 · {{pages}}페이지",
     "selectChapter": "{{title}} 선택",

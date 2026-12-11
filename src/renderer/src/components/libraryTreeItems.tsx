@@ -1,5 +1,8 @@
 import { buildWorkContextCommand } from "../lib/workContextCommand";
-import type { LibraryContextActions } from "../hooks/libraryActionTypes";
+import type {
+  LibraryContextActions,
+  LibraryReorderActions,
+} from "../hooks/libraryActionTypes";
 import { ChapterBulkDeleteSelection } from "./ChapterBulkDeleteSelection";
 import { ActionMenu } from "./ui/ActionMenu";
 import React from "react";
@@ -74,6 +77,7 @@ type LibraryWorkGroupProps = {
   expanded: boolean;
   jobActive: boolean;
   onOpenChapter: (chapterId: string) => void;
+  onReorderChapter: LibraryReorderActions["reorderChapterInLibrary"];
   onRenameChapter: (chapterId: string) => void;
   onRenameWork: (workId: string) => void;
   onToggleExpanded: (workId: string) => void;
@@ -81,21 +85,13 @@ type LibraryWorkGroupProps = {
 };
 
 /** A work heading that discloses its chapters; reorder stays within a work. */
-export function LibraryWorkGroup({
-  contextActions,
-  currentChapterId,
-  dragEnabled,
-  expanded,
-  jobActive,
-  onOpenChapter,
-  onRenameChapter,
-  onRenameWork,
-  onToggleExpanded,
-  work,
-}: LibraryWorkGroupProps): React.JSX.Element {
+export function LibraryWorkGroup(
+  props: LibraryWorkGroupProps,
+): React.JSX.Element {
+  const { contextActions, currentChapterId, expanded, work } = props;
   const selection = contextActions?.selection;
   const selecting = selection?.work?.id === work.id;
-  const actionsBlocked = jobActive || Boolean(selection?.busy);
+  const actionsBlocked = props.jobActive || Boolean(selection?.busy);
   const listId = `library-work-${React.useId()}`;
   const heading = (
     <LibraryWorkHeader
@@ -103,7 +99,7 @@ export function LibraryWorkGroup({
       expanded={expanded || selecting}
       selecting={selecting}
       controlsId={listId}
-      onToggleExpanded={onToggleExpanded}
+      onToggleExpanded={props.onToggleExpanded}
       issueCount={
         <WorkResultIssueCount results={contextActions?.results} work={work} />
       }
@@ -111,7 +107,7 @@ export function LibraryWorkGroup({
         <LibraryWorkMenu
           work={work}
           contextActions={contextActions}
-          onRenameWork={onRenameWork}
+          onRenameWork={props.onRenameWork}
           disabled={actionsBlocked}
         />
       }
@@ -125,7 +121,8 @@ export function LibraryWorkGroup({
           id={listId}
           controller={{ ...selection, work: selection.work }}
           currentChapterId={currentChapterId}
-          jobActive={jobActive}
+          jobActive={props.jobActive}
+          onReorderChapter={props.onReorderChapter}
         />
       ) : (
         <>
@@ -142,10 +139,10 @@ export function LibraryWorkGroup({
                     workId={work.id}
                     chapter={chapter}
                     active={chapter.id === currentChapterId}
-                    disabled={!dragEnabled}
-                    jobActive={jobActive}
-                    onOpenChapter={onOpenChapter}
-                    onRenameChapter={onRenameChapter}
+                    disabled={!props.dragEnabled}
+                    jobActive={props.jobActive}
+                    onOpenChapter={props.onOpenChapter}
+                    onRenameChapter={props.onRenameChapter}
                     onDeleteChapter={contextActions?.deleteTarget}
                     results={contextActions?.results}
                   />

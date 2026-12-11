@@ -1,4 +1,7 @@
-import type { LibraryContextActions } from "../hooks/libraryActionTypes";
+import type {
+  LibraryContextActions,
+  LibraryReorderActions,
+} from "../hooks/libraryActionTypes";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
@@ -43,11 +46,7 @@ type LibraryTreeProps = {
   contextActions?: LibraryContextActions;
   onRenameWork: (workId: string) => void;
   onRenameChapter: (chapterId: string) => void;
-  onReorderChapter: (
-    workId: string,
-    sourceChapterId: string,
-    targetChapterId: string,
-  ) => void;
+  onReorderChapter: LibraryReorderActions["reorderChapterInLibrary"];
   onToggleOtherPanel: () => void;
 };
 
@@ -274,6 +273,7 @@ function LibraryWorksList({
   dragEnabled,
   jobActive,
   onOpenChapter,
+  onReorderChapter,
   onRenameChapter,
   onRenameWork,
   searchActive,
@@ -286,6 +286,7 @@ function LibraryWorksList({
   dragEnabled: boolean;
   jobActive: boolean;
   onOpenChapter: LibraryTreeProps["onOpenChapter"];
+  onReorderChapter: LibraryTreeProps["onReorderChapter"];
   onRenameChapter: LibraryTreeProps["onRenameChapter"];
   onRenameWork: LibraryTreeProps["onRenameWork"];
   searchActive: boolean;
@@ -306,6 +307,7 @@ function LibraryWorksList({
             expanded={disclosure.isExpanded(work.id)}
             jobActive={jobActive}
             onOpenChapter={onOpenChapter}
+            onReorderChapter={onReorderChapter}
             onRenameChapter={onRenameChapter}
             onRenameWork={onRenameWork}
             onToggleExpanded={disclosure.toggleWork}

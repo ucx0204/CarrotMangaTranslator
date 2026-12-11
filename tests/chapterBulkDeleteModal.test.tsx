@@ -18,6 +18,7 @@ import { LibraryEditModals } from "../src/renderer/src/components/LibraryEditMod
 import { useChapterBulkDelete } from "../src/renderer/src/hooks/useChapterBulkDelete";
 import { useConfirmDialog } from "../src/renderer/src/hooks/useConfirmDialog";
 import { useLibraryRenameActions } from "../src/renderer/src/hooks/useLibraryRenameActions";
+import { useReorderChaptersAction } from "../src/renderer/src/hooks/useReorderChaptersAction";
 import type {
   ChapterSnapshot,
   DeleteChaptersRequest,
@@ -138,11 +139,14 @@ it("defaults each new rename dialog to moving result folders", async () => {
 
 function Harness({
   currentChapter = null,
+  jobActive = false,
 }: {
   currentChapter?: ChapterSnapshot | null;
+  jobActive?: boolean;
 }) {
   const [library, setLibrary] = React.useState(() => makeLibrary(5));
   const confirm = useConfirmDialog();
+  const reorder = useReorderChaptersAction({ library, setLibrary, pushStatus });
   const controller = useChapterBulkDelete({
     askConfirm: confirm.askConfirm,
     clearCurrentChapter,
@@ -160,7 +164,8 @@ function Harness({
         <ChapterBulkDeleteSelection
           controller={{ ...controller, work: controller.work }}
           currentChapterId={currentChapter?.id ?? null}
-          jobActive={false}
+          jobActive={jobActive}
+          onReorderChapter={reorder}
         />
       ) : null}
       {confirm.confirmDialog ? (
@@ -180,8 +185,141 @@ function checkbox(title: string): HTMLInputElement {
 
 async function openDialog(): Promise<HTMLElement> {
   fireEvent.click(screen.getByText("열기"));
-  return screen.findByRole("region", { name: "화 골라서 삭제" });
+  return screen.findByRole("region", { name: "화 선택" });
 }
+
+describe("chapter selection reorder", () => {
+  const transfer = {
+    setData: vi.fn(),
+    setDragImage: vi.fn(),
+    dropEffect: "",
+    effectAllowed: "",
+  };
+  function dragRow(n: number) {
+    const row = checkbox(n + "권").closest<HTMLElement>("[draggable]");
+    if (!row) throw new Error("Missing chapter row");
+    return row;
+  }
+  function dragEvent(row: HTMLElement, name: string, y: number) {
+    const event = new MouseEvent(name, {
+      bubbles: true,
+      cancelable: true,
+      clientY: y,
+    });
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    fireEvent(row, event);
+  }
+  function checkedOrder() {
+    return screen
+      .getAllByRole("checkbox", { checked: true })
+      .map((input) => input.getAttribute("aria-label"));
+  }
+  it.each([
+    ["before", 1, -1, [2, 4, 1, 3, 5]],
+    ["after", 5, 1, [1, 3, 5, 2, 4]],
+  ] as const)(
+    "drops the checked chapters %s the target in one save",
+    async (edge, target, y, order) => {
+      const reorderChapters = vi.fn(async (_workId: string, ids: string[]) => {
+        const library = makeLibrary(5);
+        const work = library.works[0];
+        work.chapterOrder = ids;
+        work.chapters.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        return library;
+      });
+      window.mangaApi = createTestMangaGatewayStub({ reorderChapters });
+      render(<Harness />);
+      await openDialog();
+      fireEvent.click(checkbox("4권"));
+      fireEvent.click(checkbox("2권"));
+      expect(reorderChapters).not.toHaveBeenCalled();
+      dragEvent(dragRow(4), "dragstart", 0);
+      dragEvent(dragRow(target), "dragover", y);
+      expect(screen.getByText("2개 화 이동")).toBeTruthy();
+      expect(dragRow(target).dataset.dropEdge).toBe(edge);
+      dragEvent(dragRow(target), "drop", y);
+      await waitFor(() =>
+        expect(reorderChapters).toHaveBeenCalledExactlyOnceWith(
+          WORK,
+          order.map(chapterId),
+        ),
+      );
+      expect(
+        screen
+          .getAllByRole("checkbox")
+          .map((el) => el.getAttribute("aria-label")),
+      ).toEqual(order.map((n) => n + "권 선택"));
+      expect(checkedOrder()).toEqual(["2권 선택", "4권 선택"]);
+      expect(screen.queryByText("2개 화 이동")).toBeNull();
+    },
+  );
+  it("ignores unchecked drags, a cancelled drag, and drops within the selection", async () => {
+    const reorderChapters = vi.fn();
+    window.mangaApi = createTestMangaGatewayStub({ reorderChapters });
+    const view = render(<Harness />);
+    await openDialog();
+    fireEvent.click(checkbox("2권"));
+    fireEvent.click(checkbox("4권"));
+    dragEvent(dragRow(1), "dragstart", 0);
+    dragEvent(dragRow(5), "drop", 1);
+    dragEvent(dragRow(2), "dragstart", 0);
+    dragEvent(dragRow(4), "drop", 0);
+    dragEvent(dragRow(2), "dragend", 0);
+    dragEvent(dragRow(5), "drop", 1);
+    expect(screen.queryByText("2개 화 이동")).toBeNull();
+    view.rerender(<Harness jobActive />);
+    expect(dragRow(2).draggable).toBe(false);
+    fireEvent.keyDown(checkbox("2권"), { key: "ArrowUp", altKey: true });
+    expect(reorderChapters).not.toHaveBeenCalled();
+    expect(checkedOrder()).toEqual(["2권 선택", "4권 선택"]);
+  });
+  it("rolls back consecutive failed moves to the last confirmed order", async () => {
+    let rejectFirst: (error: Error) => void = () => {};
+    const first = new Promise<LibraryIndex>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const reorderChapters = vi
+      .fn()
+      .mockReturnValueOnce(first)
+      .mockRejectedValue(new Error("second write failed"));
+    window.mangaApi = createTestMangaGatewayStub({ reorderChapters });
+    render(<Harness />);
+    await openDialog();
+    fireEvent.click(checkbox("2권"));
+    fireEvent.click(checkbox("4권"));
+    fireEvent.keyDown(checkbox("2권"), { key: "ArrowUp", altKey: true });
+    fireEvent.keyDown(checkbox("4권"), { key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(reorderChapters).toHaveBeenCalledTimes(1));
+    rejectFirst(new Error("first write failed"));
+    await waitFor(() => expect(pushStatus).toHaveBeenCalledTimes(2));
+    expect(reorderChapters.mock.calls.map((call) => call[1])).toEqual([
+      [2, 4, 1, 3, 5].map(chapterId),
+      [1, 2, 4, 3, 5].map(chapterId),
+    ]);
+    expect(
+      screen
+        .getAllByRole("checkbox")
+        .map((el) => el.getAttribute("aria-label")),
+    ).toEqual([1, 2, 3, 4, 5].map((n) => n + "권 선택"));
+    expect(checkedOrder()).toEqual(["2권 선택", "4권 선택"]);
+  });
+  it("restores the previous order and selection when a keyboard group move fails to save", async () => {
+    const reorderChapters = vi.fn().mockRejectedValue(new Error("disk full"));
+    window.mangaApi = createTestMangaGatewayStub({ reorderChapters });
+    render(<Harness />);
+    await openDialog();
+    fireEvent.click(checkbox("2권"));
+    fireEvent.click(checkbox("4권"));
+    fireEvent.keyDown(checkbox("2권"), { key: "ArrowUp", altKey: true });
+    await waitFor(() => expect(pushStatus).toHaveBeenCalledOnce());
+    expect(reorderChapters).toHaveBeenCalledExactlyOnceWith(
+      WORK,
+      [2, 4, 1, 3, 5].map(chapterId),
+    );
+    expect(screen.getAllByRole("checkbox")[0]).toBe(checkbox("1권"));
+    expect(checkedOrder()).toEqual(["2권 선택", "4권 선택"]);
+  });
+});
 
 describe("chapter bulk delete", () => {
   it("opens the selected work context even when no chapter is open", () => {
@@ -196,12 +334,12 @@ describe("chapter bulk delete", () => {
     fireEvent.click(screen.getByRole("button", { name: "누적 작품 작업" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "화 선택" }));
     const picker = await screen.findByRole("region", {
-      name: "화 골라서 삭제",
+      name: "화 선택",
     });
     expect(screen.queryByRole("dialog")).toBe(null);
     expect(within(picker).getAllByRole("checkbox")).toHaveLength(5);
     fireEvent.click(within(picker).getByRole("button", { name: "취소" }));
-    expect(screen.queryByRole("region", { name: "화 골라서 삭제" })).toBe(null);
+    expect(screen.queryByRole("region", { name: "화 선택" })).toBe(null);
     expect(deleteChapters).not.toHaveBeenCalled();
   });
 
@@ -293,9 +431,7 @@ describe("chapter bulk delete", () => {
     expect(within(confirm).getByText("1권, 2권, 3권 외 1화")).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "4화 삭제" }));
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "화 골라서 삭제" })).toBe(
-        null,
-      ),
+      expect(screen.queryByRole("region", { name: "화 선택" })).toBe(null),
     );
     expect(saveNow).toHaveBeenCalledOnce();
     expect(deleteChapters).toHaveBeenCalledWith({

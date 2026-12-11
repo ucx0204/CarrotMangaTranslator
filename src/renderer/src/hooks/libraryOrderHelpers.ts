@@ -2,6 +2,7 @@ import { reorderRecordsByIdOrder } from "../lib/appHelpers";
 import type {
   ChapterSnapshot,
   LibraryIndex,
+  LibraryWorkSummary,
 } from "../../../shared/libraryTypes";
 
 export function isSameStringOrder(left: string[], right: string[]): boolean {
@@ -30,26 +31,31 @@ export function reorderChapterSummaries(
   };
 }
 
-export function rollbackChapterSummaries(
+export function reconcileChapterOrder(
   library: LibraryIndex,
-  workId: string,
   optimisticOrder: string[],
-  previousOrder: string[],
+  confirmed: LibraryWorkSummary,
 ): LibraryIndex {
+  const work = library.works.find((candidate) => candidate.id === confirmed.id);
+  if (!work || !isSameStringOrder(work.chapterOrder, optimisticOrder))
+    return library;
+  // Chapter progress and other works can change while the order is being saved.
+  const latest = new Map(work.chapters.map((chapter) => [chapter.id, chapter]));
+  const updated = {
+    ...work,
+    chapterOrder: confirmed.chapterOrder,
+    chapters: confirmed.chapters.map(
+      (chapter) => latest.get(chapter.id) ?? chapter,
+    ),
+    updatedAt:
+      work.updatedAt > confirmed.updatedAt
+        ? work.updatedAt
+        : confirmed.updatedAt,
+  };
   return {
     ...library,
     works: library.works.map((candidate) =>
-      candidate.id === workId &&
-      isSameStringOrder(candidate.chapterOrder, optimisticOrder)
-        ? {
-            ...candidate,
-            chapterOrder: previousOrder,
-            chapters: reorderRecordsByIdOrder(
-              candidate.chapters,
-              previousOrder,
-            ),
-          }
-        : candidate,
+      candidate === work ? updated : candidate,
     ),
   };
 }

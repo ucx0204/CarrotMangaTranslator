@@ -41,3 +41,23 @@ export function presentSelection(
 ): string[] {
   return orderedIds.filter((id) => selection.has(id));
 }
+
+export type ChapterGroupMove = {
+  chapterIds: readonly string[];
+  edge: "before" | "after";
+};
+
+export function moveChapterSelection(
+  order: string[],
+  { chapterIds, edge }: ChapterGroupMove,
+  targetId: string,
+): string[] {
+  const selected = new Set(chapterIds);
+  const group = presentSelection(selected, order);
+  const rest = order.filter((id) => !selected.has(id));
+  const target = rest.indexOf(targetId);
+  if (target < 0 || !group.length || group.length !== selected.size)
+    return order;
+  rest.splice(target + (edge === "after" ? 1 : 0), 0, ...group);
+  return rest;
+}

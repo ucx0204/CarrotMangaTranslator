@@ -3590,7 +3590,8 @@
     "recoveryHint": "会話と添付を保持し、作業記録を確認してから続けます。"
   },
   "chapterBulkDelete": {
-    "title": "話を選んで削除",
+    "moving": "{{count}}話を移動中",
+    "moveHint": "チェックした行をドラッグするか、Alt キーと上下の矢印キーを押して、選択した話を移動します。",
     "listLabel": "{{title}}の話一覧",
     "selection": "{{total}}話中{{count}}話を選択 · {{pages}}ページ",
     "selectChapter": "{{title}}を選択",

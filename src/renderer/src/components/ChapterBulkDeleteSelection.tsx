@@ -5,67 +5,67 @@ import type {
   LibraryWorkSummary,
 } from "../../../shared/libraryTypes";
 import type { ChapterBulkDeleteController } from "../hooks/chapterBulkDeleteTypes";
+import type { LibraryReorderActions } from "../hooks/libraryActionTypes";
+import { useChapterSelectionDrag } from "./useChapterSelectionDrag";
 import { resolveChapterStatusLabel } from "../lib/chapterStatusLabel";
 import { Button } from "./ui/Button";
 import { InlineMessage } from "./ui/InlineMessage";
 import { SelectionCard } from "./ui/SelectionCard";
 import styles from "./ChapterBulkDeleteSelection.module.css";
 
-/** Picks chapters of one work to delete while the work and its terms stay. */
+/** Select chapters of one work for reordering or deletion. */
 export function ChapterBulkDeleteSelection({
   id,
   heading,
   controller,
   currentChapterId,
   jobActive,
+  onReorderChapter,
 }: {
   id?: string;
   heading?: React.ReactNode;
   controller: ChapterBulkDeleteController & { work: LibraryWorkSummary };
   currentChapterId: string | null;
   jobActive: boolean;
+  onReorderChapter: LibraryReorderActions["reorderChapterInLibrary"];
 }): React.JSX.Element {
   const { t } = useTranslation("components");
   const { work, busy, selectedIds } = controller;
-  const count = selectedIds.length;
+  const canMove =
+    !busy && !jobActive && selectedIds.length < work.chapters.length;
   const selected = new Set(selectedIds);
   const failed = failedIds(controller);
+  const hintId = React.useId();
+  const drag = useChapterSelectionDrag(
+    work,
+    selectedIds,
+    busy || jobActive,
+    onReorderChapter,
+  );
   return (
     <section
       id={id}
       className={styles.body}
-      aria-label={t("chapterBulkDelete.title")}
+      aria-label={t("library.selectChapters")}
     >
       <div className={styles.selectionControls}>
         {heading}
-        <div className={styles.toolbarActions}>
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={busy || jobActive || count === 0}
-            onClick={() => void controller.submit()}
-          >
-            {busy
-              ? t("chapterBulkDelete.deleting")
-              : t("chapterBulkDelete.delete", { count })}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={controller.close}
-          >
-            {t("common.cancel")}
-          </Button>
-        </div>
+        <SelectionActions controller={controller} jobActive={jobActive} />
         {jobActive ? (
           <p className={styles.footerNote}>
             {t("chapterBulkDelete.jobActive")}
           </p>
         ) : null}
-        <BulkDeleteToolbar controller={controller} />
+        <BulkDeleteToolbar
+          controller={controller}
+          moving={drag.moving}
+          countRef={drag.countRef}
+        />
       </div>
       <BulkDeleteNotices controller={controller} />
+      <span id={hintId} className="visually-hidden">
+        {t("chapterBulkDelete.moveHint")}
+      </span>
       <div
         className={styles.list}
         role="group"
@@ -73,18 +73,58 @@ export function ChapterBulkDeleteSelection({
         aria-busy={busy || undefined}
       >
         {work.chapters.map((chapter) => (
-          <ChapterRow
+          <div
             key={chapter.id}
-            chapter={chapter}
-            checked={selected.has(chapter.id)}
-            current={chapter.id === currentChapterId}
-            disabled={busy || jobActive}
-            failed={failed.has(chapter.id)}
-            onToggle={controller.toggle}
-          />
+            className={styles.dropRow}
+            {...drag.rowProps(chapter.id)}
+          >
+            <ChapterRow
+              chapter={chapter}
+              checked={selected.has(chapter.id)}
+              current={chapter.id === currentChapterId}
+              disabled={busy || jobActive}
+              failed={failed.has(chapter.id)}
+              onToggle={controller.toggle}
+              hintId={canMove && selected.has(chapter.id) ? hintId : undefined}
+            />
+          </div>
         ))}
       </div>
     </section>
+  );
+}
+
+function SelectionActions({
+  controller,
+  jobActive,
+}: {
+  controller: ChapterBulkDeleteController;
+  jobActive: boolean;
+}) {
+  const { t } = useTranslation("components");
+  const { busy, selectedIds } = controller;
+  const count = selectedIds.length;
+  return (
+    <div className={styles.toolbarActions}>
+      <Button
+        size="sm"
+        variant="danger"
+        disabled={busy || jobActive || count === 0}
+        onClick={() => void controller.submit()}
+      >
+        {busy
+          ? t("chapterBulkDelete.deleting")
+          : t("chapterBulkDelete.delete", { count })}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={busy}
+        onClick={controller.close}
+      >
+        {t("common.cancel")}
+      </Button>
+    </div>
   );
 }
 
@@ -120,8 +160,12 @@ function BulkDeleteNotices({
 
 function BulkDeleteToolbar({
   controller,
+  moving,
+  countRef,
 }: {
   controller: ChapterBulkDeleteController & { work: LibraryWorkSummary };
+  moving: boolean;
+  countRef: React.Ref<HTMLSpanElement>;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
   const { busy, selectedIds, work } = controller;
@@ -132,12 +176,19 @@ function BulkDeleteToolbar({
     work.chapters.length > 0 && selectedIds.length === work.chapters.length;
   return (
     <div className={styles.toolbar}>
-      <span className={styles.count} aria-live="polite">
-        {t("chapterBulkDelete.selection", {
-          count: selectedIds.length,
-          total: work.chapters.length,
-          pages,
-        })}
+      <span
+        className={styles.count}
+        aria-live="polite"
+        ref={countRef}
+        data-moving={moving || undefined}
+      >
+        {moving
+          ? t("chapterBulkDelete.moving", { count: selectedIds.length })
+          : t("chapterBulkDelete.selection", {
+              count: selectedIds.length,
+              total: work.chapters.length,
+              pages,
+            })}
       </span>
       <div className={styles.toolbarActions}>
         <Button
@@ -168,6 +219,7 @@ function ChapterRow({
   disabled,
   failed,
   onToggle,
+  hintId,
 }: {
   chapter: LibraryChapterSummary;
   checked: boolean;
@@ -175,6 +227,7 @@ function ChapterRow({
   disabled: boolean;
   failed: boolean;
   onToggle: ChapterBulkDeleteController["toggle"];
+  hintId?: string;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
   const shiftRef = React.useRef(false);
@@ -183,6 +236,7 @@ function ChapterRow({
       className={styles.row}
       variant="row"
       inputType="checkbox"
+      inputAriaDescribedBy={hintId}
       checked={checked}
       disabled={disabled}
       inputAriaLabel={t("chapterBulkDelete.selectChapter", {

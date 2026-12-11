@@ -1,5 +1,8 @@
 import { CompactPageNavigation } from "./CompactPageNavigation";
-import type { LibraryContextActions } from "../hooks/libraryActionTypes";
+import type {
+  LibraryContextActions,
+  LibraryReorderActions,
+} from "../hooks/libraryActionTypes";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -66,11 +69,7 @@ type AppSidebarProps = {
   };
   onRenameWork: (workId: string) => void;
   onRenameChapter: (chapterId: string) => void;
-  onReorderChapter: (
-    workId: string,
-    sourceChapterId: string,
-    targetChapterId: string,
-  ) => void;
+  onReorderChapter: LibraryReorderActions["reorderChapterInLibrary"];
   onSelectPage: (pageId: string) => void;
   onRetranslatePage: (pageId: string) => void;
   onRemovePage: (pageId: string) => void;
