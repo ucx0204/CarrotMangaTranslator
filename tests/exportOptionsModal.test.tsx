@@ -47,6 +47,8 @@ beforeEach(() => {
         ? "fixed-folder"
         : "new-timestamped-folder",
     collisionPolicy: request.collisionPolicy,
+    hasProtectedOutputNames:
+      "destinationMode" in request && request.destinationMode === "fixed",
     issues: [],
     targets: [],
   }));
@@ -206,11 +208,29 @@ describe("ExportOptionsModal", () => {
     expect(
       await screen.findByText("같은 이름의 파일이 있으면 출력 취소"),
     ).toBeTruthy();
+    const protectedNames = "직접 지정한 출력명이 겹치면 출력 취소";
+    expect(screen.queryByText(protectedNames)).toBeNull();
     chooseCustomSelectOption("같은 이름의 파일", "교체");
     expect(await screen.findByText("같은 이름의 파일 교체")).toBeTruthy();
+    expect(screen.getByText(protectedNames)).toBeTruthy();
     chooseCustomSelectOption("같은 이름의 파일", "건너뛰기");
     expect(await screen.findByText("같은 이름의 파일 건너뛰기")).toBeTruthy();
+    expect(screen.getByText(protectedNames)).toBeTruthy();
     expect(screen.queryByText("기존 파일 덮어쓰지 않음")).toBeNull();
+  });
+
+  it("shows the replacement policy for a legacy fixed-folder preflight without collision metadata", async () => {
+    preflightPageImages.mockResolvedValueOnce({
+      workTitle: "테스트 작품",
+      chapterCount: 1,
+      pageCount: 1,
+      sampleRelativePath: "p2.png",
+      outputPolicy: "fixed-folder",
+      issues: [],
+      targets: [],
+    });
+    await renderModal(false);
+    expect(screen.getByText("같은 이름의 파일 교체")).toBeTruthy();
   });
 
   it("closes only after a successful export start", async () => {

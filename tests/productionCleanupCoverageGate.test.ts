@@ -600,7 +600,8 @@ describe("production cleanup coverage floor gate", () => {
     // Intel device routing retains the measured runtime, hardware and capability floors.
     // Renderer recovery uses the original graphics-bootstrap and Electron storage floors.
     // Adding works uses the shared title collision policy.
-    expect(scope.existing).toHaveLength(892);
+    // Chapter group moves reuse the library order helpers and their original baseline.
+    expect(scope.existing).toHaveLength(893);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -647,7 +648,8 @@ describe("production cleanup coverage floor gate", () => {
     // Source-size estimation for editorial vocal turns has its own measured floor.
     // Native and WASM font inference share a measured thread-policy module.
     // Partial translation no longer has a worker that OCRs unselected font context pages.
-    expect(scope.added).toHaveLength(1774);
+    // Dragging the checked chapters has a measured renderer hook.
+    expect(scope.added).toHaveLength(1775);
     expect(scope.deleted).toHaveLength(12);
   });
 });

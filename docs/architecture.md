@@ -1,5 +1,15 @@
 # 코드 경계와 품질 규칙
 
+## 2026-12-11 화 묶음 이동 커버리지
+
+`libraryOrderHelpers.ts`의 기존 기준은 원본 Windows 측정 파일
+`production-cleanup-coverage-baseline-node22.json`에서 복원했다. 이 파일의 SHA-256은
+`production-cleanup-coverage-floors.json`의 `sourceArtifactSha256`과 일치한다.
+새 `useChapterSelectionDrag.ts`의 최초 기준은 Windows, Node 26.14.0에서 실행한
+`chapterBulkDeleteModal`·`chapterBulkSelection` 테스트의 V8 측정값이다.
+보고서 `.tmp/release-3.10.2-selection-coverage/coverage-summary.json`의 SHA-256은
+`5d4f0fbc7a6828837b2cf3c1f7b0ff6d0f85245d5a20f9a3de5a02daba9b9323`이다.
+
 ## 2026-11-09 기존 변경 커밋 전 검증
 
 대화 삭제의 provider 판별은 `deleteChatRecords`가 소유하고, native 삭제 port에는

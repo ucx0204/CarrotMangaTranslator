@@ -15396,6 +15396,28 @@
         "pct": 100
       }
     },
+    "src/renderer/src/hooks/libraryOrderHelpers.ts": {
+      "lines": {
+        "total": 7,
+        "covered": 3,
+        "pct": 42.85
+      },
+      "statements": {
+        "total": 7,
+        "covered": 3,
+        "pct": 42.85
+      },
+      "functions": {
+        "total": 7,
+        "covered": 3,
+        "pct": 42.85
+      },
+      "branches": {
+        "total": 8,
+        "covered": 2,
+        "pct": 25
+      }
+    },
     "src/renderer/src/hooks/translationActionHooks.ts": {
       "lines": {
         "covered": 80,
@@ -50058,6 +50080,28 @@
         "total": 33,
         "covered": 24,
         "pct": 72.72
+      }
+    },
+    "src/renderer/src/components/useChapterSelectionDrag.ts": {
+      "lines": {
+        "total": 45,
+        "covered": 42,
+        "pct": 93.33
+      },
+      "statements": {
+        "total": 52,
+        "covered": 47,
+        "pct": 90.38
+      },
+      "functions": {
+        "total": 14,
+        "covered": 13,
+        "pct": 92.85
+      },
+      "branches": {
+        "total": 55,
+        "covered": 42,
+        "pct": 76.36
       }
     },
     "src/renderer/src/components/useConditionalBatchApplication.ts": {
