@@ -22,13 +22,12 @@ export function PageWorkflowModal(
 ) {
   const { t } = useTranslation("components");
   const state = usePageWorkflowModalState(props);
-  const [confirmed, setConfirmed] = React.useState(false);
+  const { confirmed, setConfirmed } = useOverwriteConfirmation(state);
   const [saveDefault, setSaveDefault] = React.useState(false);
   const starting = React.useRef(false);
   const changePlan: typeof state.setPlan = (next) => {
     state.setPlan(next);
     state.setResume(null);
-    setConfirmed(false);
   };
   const startIssue = state.request
     ? (props.pageWorkflowStartIssue?.(state.request) ?? null)
@@ -37,6 +36,7 @@ export function PageWorkflowModal(
     if (
       !state.request ||
       starting.current ||
+      (state.plan.overwrite.length > 0 && !confirmed) ||
       startIssue ||
       !props.onStartPageWorkflow
     )
@@ -96,6 +96,25 @@ export function PageWorkflowModal(
       />
     </Modal>
   );
+}
+
+function useOverwriteConfirmation(
+  state: Pick<
+    ReturnType<typeof usePageWorkflowModalState>,
+    "plan" | "selection"
+  >,
+) {
+  const [acknowledged, setAcknowledged] = React.useState<typeof state | null>(
+    null,
+  );
+  const confirmed =
+    acknowledged?.plan === state.plan &&
+    acknowledged.selection === state.selection;
+  const setConfirmed = (checked: boolean) =>
+    setAcknowledged(
+      checked ? { plan: state.plan, selection: state.selection } : null,
+    );
+  return { confirmed, setConfirmed };
 }
 
 function WorkflowFooter({

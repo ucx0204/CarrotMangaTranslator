@@ -752,6 +752,12 @@
       "warningCount": "{{count}} warnings",
       "chapterCount": "{{count}} chapters",
       "pageCount": "{{count}} pages",
+      "collisions": {
+        "replace": "Replace files with matching names",
+        "skip": "Skip files with matching names",
+        "cancel": "Cancel on a matching filename"
+      },
+      "protectedNames": "A conflict with a custom output name cancels the export",
       "noOverwrite": "Never overwrites existing files",
       "sample": "Filename example",
       "noIssues": "No incomplete or running pages were found.",

@@ -188,6 +188,23 @@ const pageImageExportResultSchema = z.discriminatedUnion("status", [
     .strict(),
   z.object({ status: z.literal("cancelled") }).strict(),
 ]);
+const pageExportIssueSchema = z
+  .object({
+    code: z.enum(PAGE_IMAGE_EXPORT_PREFLIGHT_ISSUE_CODES),
+    severity: z.enum(["warning", "info"]),
+    chapterId: stringArg,
+    chapterTitle: z.string().min(1).max(300),
+    pageId: stringArg,
+    pageName: z.string().min(1).max(300),
+  })
+  .strict();
+const pageExportTargetSchema = z
+  .object({
+    chapterId: stringArg,
+    pageId: stringArg,
+    revision: z.string().regex(/^page-v1:[0-9a-f]{16}$/),
+  })
+  .strict();
 const pageImageExportPreflightResultSchema = z
   .object({
     workTitle: z.string().min(1).max(300),
@@ -195,31 +212,10 @@ const pageImageExportPreflightResultSchema = z
     pageCount: nonNegativeInteger,
     sampleRelativePath: z.string().min(1).max(800),
     outputPolicy: z.enum(["new-timestamped-folder", "fixed-folder"]),
-    issues: z
-      .array(
-        z
-          .object({
-            code: z.enum(PAGE_IMAGE_EXPORT_PREFLIGHT_ISSUE_CODES),
-            severity: z.enum(["warning", "info"]),
-            chapterId: stringArg,
-            chapterTitle: z.string().min(1).max(300),
-            pageId: stringArg,
-            pageName: z.string().min(1).max(300),
-          })
-          .strict(),
-      )
-      .max(MAX_PAGE_EXPORT_PAGES * 4),
-    targets: z
-      .array(
-        z
-          .object({
-            chapterId: stringArg,
-            pageId: stringArg,
-            revision: z.string().regex(/^page-v1:[0-9a-f]{16}$/),
-          })
-          .strict(),
-      )
-      .max(MAX_PAGE_EXPORT_PAGES),
+    collisionPolicy: PageImageExportRequestSchema.shape.collisionPolicy,
+    hasProtectedOutputNames: z.boolean().optional(),
+    issues: z.array(pageExportIssueSchema).max(MAX_PAGE_EXPORT_PAGES * 4),
+    targets: z.array(pageExportTargetSchema).max(MAX_PAGE_EXPORT_PAGES),
   })
   .strict();
 const disposeInpaintingResultSchema = z

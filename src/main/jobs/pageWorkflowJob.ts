@@ -196,7 +196,10 @@ async function runWorkflowJob({
         runId: run.id,
         ...run.request,
         signal: abortController.signal,
-        configurationKeys: workflowConfigurationKeys(settings),
+        configurationKeys: workflowConfigurationKeys(
+          settings,
+          run.request.plan,
+        ),
       },
       {
         ...runtime,

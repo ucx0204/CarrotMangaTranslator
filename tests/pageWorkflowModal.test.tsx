@@ -251,6 +251,65 @@ describe("Hayai page work modal", () => {
     }
   });
 
+  it.each(["pages", "plan"])(
+    "keeps manual %s changes made while a saved run is loading",
+    async (edit) => {
+      const restore = installChapterPages(["p1", "p2", "p3"]);
+      const runId = "11111111-1111-4111-8111-111111111111";
+      const saved = {
+        resumeRunId: runId,
+        plan: createPageWorkflowPlan(["erase"]),
+        selection: [{ chapterId: chapter.id, pageIds: ["p1"] }],
+      };
+      chapter.pages[0].pageWorkflow = {
+        runId,
+        planKey: "saved",
+        steps: {},
+        findings: [],
+      };
+      let finish!: (value: typeof saved) => void;
+      getRun.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      try {
+        const { onStart } = show();
+        fireEvent.click(
+          screen.getByRole("combobox", { name: "이전 페이지 작업 이어하기" }),
+        );
+        fireEvent.click(
+          await screen.findByRole("option", { name: /이전 작업 1/ }),
+        );
+        if (edit === "pages") {
+          fireEvent.click(screen.getByRole("button", { name: "전체 해제" }));
+          fireEvent.click(screen.getByRole("checkbox", { name: "p3.png" }));
+        } else {
+          fireEvent.click(
+            screen.getByRole("checkbox", { name: "2. 원문 읽기 · OCR" }),
+          );
+        }
+        await act(async () => finish(saved));
+        const start = screen.getByRole<HTMLButtonElement>("button", {
+          name: "작업 시작",
+        });
+        await waitFor(() => expect(start.disabled).toBe(false));
+        fireEvent.click(start);
+        const request = onStart.mock.calls[0][0];
+        expect(request.resumeRunId).toBeUndefined();
+        expect(request.plan.stages).toEqual(
+          edit === "pages" ? ["detect"] : ["detect", "ocr"],
+        );
+        expect(request.selection[0].pageIds).toEqual(
+          edit === "pages" ? ["p3"] : ["p1", "p2", "p3"],
+        );
+      } finally {
+        restore();
+      }
+    },
+  );
+
   it("refuses a foreign imported run without replacing the current target selection", async () => {
     const runId = "11111111-1111-4111-8111-111111111111";
     chapter.pages[0].pageWorkflow = {
@@ -727,6 +786,39 @@ describe("Hayai page work modal", () => {
     fireEvent.click(start);
     expect(f.onStart.mock.calls[0][0].plan.overwrite).toEqual(["detect"]);
   });
+  it("requires fresh confirmation after adding a page to an acknowledged overwrite", async () => {
+    const restore = installChapterPages(["p1", "p2"]);
+    try {
+      const { onStart } = show({
+        ...createPageWorkflowPlan(["detect"]),
+        overwrite: ["detect"],
+      });
+      const second = screen.getByRole("checkbox", { name: "p2.png" });
+      const confirm = screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "기존 값 변경 확인: 블록 검출",
+      });
+      const start = screen.getByRole<HTMLButtonElement>("button", {
+        name: "작업 시작",
+      });
+      fireEvent.click(second);
+      fireEvent.click(confirm);
+      await waitFor(() => expect(start.disabled).toBe(false));
+      fireEvent.click(second);
+      expect(confirm.checked).toBe(false);
+      fireEvent.click(start);
+      expect(onStart).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
+      await waitFor(() => expect(start.disabled).toBe(false));
+      fireEvent.click(start);
+      expect(onStart.mock.calls[0][0].selection[0].pageIds).toEqual([
+        "p1",
+        "p2",
+      ]);
+    } finally {
+      restore();
+    }
+  });
+
   it("requires explicit overwrite acknowledgement and clears it when changing stages", async () => {
     show({ ...createPageWorkflowPlan(["detect"]), overwrite: ["detect"] });
     const start = screen.getByRole("button", { name: "작업 시작" });

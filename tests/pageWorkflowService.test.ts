@@ -292,6 +292,38 @@ describe("Hayai page workflow commits", () => {
     expect(h.page().inpaintedImagePath).not.toBe("clean.png");
   });
 
+  it.each(["ocr", "source-rules"] as const)(
+    "holds erasure on the page where %s prevented translation",
+    async (prerequisite) => {
+      const h = harness(
+        [prerequisite, "translate", "erase"],
+        async (stage, _chapter, page) => {
+          if (stage === prerequisite && page.id !== "second")
+            throw new Error("page failed");
+          return stage === "erase"
+            ? { ...page, inpaintedImagePath: "clean.png" }
+            : page;
+        },
+      );
+      h.addPage({ ...makePage(), id: "second" });
+      const result = await executePageWorkflow(h.input, h.port);
+      expect(result.status).toBe("partial");
+      expect(result.chapters[0].pages.map((p) => p.inpaintedImagePath)).toEqual(
+        [undefined, "clean.png"],
+      );
+      expect(h.page().pageWorkflow?.steps.erase).toBeUndefined();
+    },
+  );
+
+  it("can erase independently of failed OCR in a preparation-only plan", async () => {
+    const h = harness(["ocr", "erase"], async (stage, _chapter, page) => {
+      if (stage === "ocr") throw new Error("page failed");
+      return { ...page, inpaintedImagePath: "clean.png" };
+    });
+    await executePageWorkflow(h.input, h.port);
+    expect(h.page().inpaintedImagePath).toBe("clean.png");
+  });
+
   it("still allows standalone erasure without a translation", async () => {
     const h = harness(["erase"], async (_stage, _chapter, page) => ({
       ...page,

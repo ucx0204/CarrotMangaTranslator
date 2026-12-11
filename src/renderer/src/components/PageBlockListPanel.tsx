@@ -160,7 +160,7 @@ function usePageBlockListView({
   const selectBlock = usePageBlockListSelection({
     onChangeSelection: onChangeSelection ?? NOOP_SELECTION_CHANGE,
     onSelectBlock,
-    orderedBlocks,
+    orderedBlocks: visibleBlocks,
     selectedBlockId,
     selectedBlockIds,
     selectedIds,

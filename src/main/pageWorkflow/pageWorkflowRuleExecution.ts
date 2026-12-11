@@ -40,7 +40,8 @@ export async function applyWorkflowRuleStage(
       ? REVIEW_RULES.filter(
           (id) =>
             id !== "emptyTranslation" ||
-            context.plan.stages.includes("translate"),
+            context.plan.stages.includes("translate") ||
+            context.plan.stages.length === 1,
         ).map((id) => createConditionalBatchRecipeDraft(id))
       : (context.rules[stage] ?? []);
   if (!schemes.length) return page;

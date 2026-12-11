@@ -136,7 +136,8 @@ async function executeWorkflowChapter(
         .map((page) => page.id)
         .filter(
           (id) =>
-            acquiredIds.has(id) && !hasFailedDependency(issues, id, stage),
+            acquiredIds.has(id) &&
+            !hasFailedDependency(issues, id, stage, input.plan),
         );
       if (reportCompletedStage(input, port, chapter, pageIds, stage)) continue;
       const execute = () =>
@@ -208,6 +209,7 @@ function hasFailedDependency(
   issues: PageWorkflowIssue[],
   pageId: string,
   stage: PageWorkflowStage,
+  plan: PageWorkflowPlan,
 ) {
   return issues.some((issue) => {
     if (issue.pageId !== pageId) return false;
@@ -216,6 +218,8 @@ function hasFailedDependency(
     if (stage === "erase")
       return (
         issue.stage === "detect" ||
+        (plan.stages.includes("translate") &&
+          (issue.stage === "ocr" || issue.stage === "source-rules")) ||
         issue.stage === "translate" ||
         issue.stage === "format-rules"
       );

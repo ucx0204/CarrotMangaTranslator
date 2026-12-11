@@ -11,6 +11,7 @@ import {
 } from "../../shared/pageRevision";
 import type { PageImageExportPreflightResult } from "../../shared/pageImageExportTypes";
 import type { PageImageExportPreflightIssue } from "../../shared/pageImageExportTypes";
+import { resolvePageImageExportWriteOptions } from "./pageImageExportOptions";
 import { buildPageImageExportRelativePath } from "./pageImageExportNaming";
 
 type ResolvedExportPage = {
@@ -85,6 +86,8 @@ export async function preflightPageImageExport(
       buildPageExportIssues(chapter.chapter, page, request.omitText === true),
     ),
   );
+  const options = resolvePageImageExportWriteOptions(request);
+  const fixed = options.destinationMode === "fixed";
   return {
     workTitle: resolved.workTitle,
     chapterCount: resolved.chapters.length,
@@ -98,10 +101,13 @@ export async function preflightPageImageExport(
       sourceFileName: firstPage.page.sourceFileName,
       outputFormat: request.outputFormat ?? "source",
     }),
-    outputPolicy:
-      "destinationMode" in request && request.destinationMode === "fixed"
-        ? "fixed-folder"
-        : "new-timestamped-folder",
+    outputPolicy: fixed ? "fixed-folder" : "new-timestamped-folder",
+    ...(fixed && {
+      collisionPolicy: options.collisionPolicy,
+      hasProtectedOutputNames: resolved.chapters.some(({ pages }) =>
+        pages.some(({ page }) => Boolean(page.outputBaseName)),
+      ),
+    }),
     issues,
     targets: resolved.chapters.flatMap(({ chapter, pages }) =>
       pages.map(({ page }) => createPageJobTargetSnapshot(chapter.id, page)),

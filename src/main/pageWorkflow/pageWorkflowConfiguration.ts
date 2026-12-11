@@ -1,10 +1,12 @@
 import { hashStableValue } from "../../shared/blockFingerprint";
 import type { AppSettings } from "../../shared/settingsTypes";
+import type { PageWorkflowPlan } from "../../shared/pageWorkflowTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
 
 /** Persist only fingerprints, never credentials or a copy of application settings. */
 export function workflowConfigurationKeys(
   settings: AppSettings,
+  plan?: PageWorkflowPlan,
 ): Partial<Record<PageWorkflowStage, string>> {
   const model =
     settings.modelProvider === "gemma"
@@ -24,6 +26,9 @@ export function workflowConfigurationKeys(
               extraBodyJson: settings.api.extraBodyJson,
             };
   return {
+    ...(plan?.stages.length === 1 && plan.stages[0] === "review"
+      ? { review: "standalone-review-with-empty-translations-v2" }
+      : {}),
     detect: hashStableValue([
       settings.ocr.pipeline,
       settings.blockFormatDefaults,

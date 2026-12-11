@@ -242,6 +242,20 @@ describe("durable page workflow plans", () => {
     ).toBe(12);
   });
 
+  it("invalidates old standalone review receipts without invalidating preparation-only reviews", () => {
+    const settings = resolveDefaultAppSettings({});
+    expect(
+      workflowConfigurationKeys(settings, createPageWorkflowPlan(["review"]))
+        .review,
+    ).toBeDefined();
+    expect(
+      workflowConfigurationKeys(
+        settings,
+        createPageWorkflowPlan(["ocr", "review"]),
+      ).review,
+    ).toBeUndefined();
+  });
+
   it("reconsiders only settings-dependent stages and ignores authentication/UI changes", () => {
     const settings = resolveDefaultAppSettings({});
     const before = workflowConfigurationKeys(settings);

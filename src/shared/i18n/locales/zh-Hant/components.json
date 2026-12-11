@@ -752,6 +752,12 @@
       "warningCount": "{{count}}個警告",
       "chapterCount": "{{count}}話",
       "pageCount": "{{count}}頁",
+      "collisions": {
+        "replace": "取代同名檔案",
+        "skip": "略過同名檔案",
+        "cancel": "遇到同名檔案時取消匯出"
+      },
+      "protectedNames": "自訂輸出檔名衝突時取消匯出",
       "noOverwrite": "不覆寫現有檔案",
       "sample": "檔名範例",
       "noIssues": "未發現未完成或處理中的頁面。",

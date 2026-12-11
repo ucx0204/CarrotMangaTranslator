@@ -1,3 +1,4 @@
+import { preflightPageImageExport } from "../src/main/jobs/pageImageExportSelection";
 import { it, expect, vi, type Mock } from "vitest";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -125,6 +126,26 @@ export function registerPageOrganizationExportCases({
       );
     },
   );
+
+  it("preflights the effective write policy and flags protected output names", async () => {
+    const page = { ...makePage("page-1", "001.png"), outputBaseName: "custom" };
+    const chapter = makeChapter("chapter-1", "One", [page]);
+    const harness = makeDependencies(makeLibrary([chapter]), [chapter], {});
+    const result = await preflightPageImageExport(
+      {
+        workId: "work-1",
+        selections: [{ chapterId: chapter.id, mode: "all" }],
+        destinationMode: "fixed",
+        collisionPolicy: "skip",
+      },
+      harness.dependencies.repository,
+    );
+    expect(result).toMatchObject({
+      outputPolicy: "fixed-folder",
+      collisionPolicy: "skip",
+      hasProtectedOutputNames: true,
+    });
+  });
 
   it("rejects existing exact output names even when overwrite is requested", async () => {
     const outputParentDir = await makeTempDir();

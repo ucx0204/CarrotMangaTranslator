@@ -752,6 +752,12 @@
       "warningCount": "{{count}}个警告",
       "chapterCount": "{{count}}章",
       "pageCount": "{{count}}页",
+      "collisions": {
+        "replace": "替换同名文件",
+        "skip": "跳过同名文件",
+        "cancel": "遇到同名文件时取消导出"
+      },
+      "protectedNames": "自定义输出文件名冲突时取消导出",
       "noOverwrite": "不覆盖现有文件",
       "sample": "文件名示例",
       "noIssues": "未发现未完成或正在处理的页面。",

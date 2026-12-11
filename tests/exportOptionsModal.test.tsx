@@ -37,15 +37,19 @@ const preflightPageImages =
   >();
 
 beforeEach(() => {
-  preflightPageImages.mockResolvedValue({
+  preflightPageImages.mockImplementation(async (request) => ({
     workTitle: "테스트 작품",
     chapterCount: 1,
     pageCount: 1,
     sampleRelativePath: "001-1화\\002-p2.png",
-    outputPolicy: "new-timestamped-folder",
+    outputPolicy:
+      "destinationMode" in request && request.destinationMode === "fixed"
+        ? "fixed-folder"
+        : "new-timestamped-folder",
+    collisionPolicy: request.collisionPolicy,
     issues: [],
     targets: [],
-  });
+  }));
   window.mangaApi = createTestMangaGatewayStub({
     getPageImageDataUrl: vi.fn(() => Promise.resolve("mgt-image://token")),
     openChapter: (chapterId: string) => openChapter(chapterId),
@@ -193,6 +197,20 @@ describe("ExportOptionsModal", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("shows the selected collision policy for fixed-folder exports", async () => {
+    await renderModal(false);
+    expect(screen.getByText("기존 파일 덮어쓰지 않음")).toBeTruthy();
+    chooseCustomSelectOption("저장 위치 방식", "선택한 폴더에 바로 저장");
+    expect(
+      await screen.findByText("같은 이름의 파일이 있으면 출력 취소"),
+    ).toBeTruthy();
+    chooseCustomSelectOption("같은 이름의 파일", "교체");
+    expect(await screen.findByText("같은 이름의 파일 교체")).toBeTruthy();
+    chooseCustomSelectOption("같은 이름의 파일", "건너뛰기");
+    expect(await screen.findByText("같은 이름의 파일 건너뛰기")).toBeTruthy();
+    expect(screen.queryByText("기존 파일 덮어쓰지 않음")).toBeNull();
   });
 
   it("closes only after a successful export start", async () => {

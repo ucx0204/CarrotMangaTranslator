@@ -114,7 +114,17 @@ function ReadyExportPreflight({
         <span>
           {t("exportOptions.preflight.pageCount", { count: result.pageCount })}
         </span>
-        <span>{t("exportOptions.preflight.noOverwrite")}</span>
+        <span>
+          {result.outputPolicy === "fixed-folder"
+            ? t(
+                `exportOptions.preflight.collisions.${result.collisionPolicy ?? "replace"}`,
+              )
+            : t("exportOptions.preflight.noOverwrite")}
+        </span>
+        {result.hasProtectedOutputNames &&
+          result.collisionPolicy !== "cancel" && (
+            <span>{t("exportOptions.preflight.protectedNames")}</span>
+          )}
       </div>
       <div className="export-preflight-sample">
         <span>{t("exportOptions.preflight.sample")}</span>

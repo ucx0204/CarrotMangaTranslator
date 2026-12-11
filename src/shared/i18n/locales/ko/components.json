@@ -752,6 +752,12 @@
       "warningCount": "경고 {{count}}개",
       "chapterCount": "{{count}}개 화",
       "pageCount": "{{count}}페이지",
+      "collisions": {
+        "replace": "같은 이름의 파일 교체",
+        "skip": "같은 이름의 파일 건너뛰기",
+        "cancel": "같은 이름의 파일이 있으면 출력 취소"
+      },
+      "protectedNames": "직접 지정한 출력명이 겹치면 출력 취소",
       "noOverwrite": "기존 파일 덮어쓰지 않음",
       "sample": "파일명 예시",
       "noIssues": "누락되거나 처리 중인 페이지가 없습니다.",

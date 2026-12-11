@@ -103,6 +103,54 @@ describe("WebImportModal", () => {
     expect(screen.getByText("2.png")).not.toBeNull();
   });
 
+  it("binds candidates and submission to the scanned URL", async () => {
+    const prepare = vi.fn<typeof window.mangaApi.prepareWebImport>();
+    const discard = vi.fn(async () => ({ completed: true }));
+    window.mangaApi = createTestMangaGatewayStub({
+      onWebImportProgress: () => () => undefined,
+      scanWebImport: async ({ url }) => ({
+        status: "ready",
+        result: {
+          ...RESULT,
+          sessionId: url,
+          candidates: [{ ...RESULT.candidates[0], id: url + "#1" }],
+        },
+      }),
+      discardWebImportSession: discard,
+      prepareWebImport: prepare,
+    });
+    render(<WebImportModal onCancel={vi.fn()} onPrepared={vi.fn()} />);
+    const change = (value: string) =>
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "웹 페이지 링크" }),
+        { target: { value } },
+      );
+    const scan = () =>
+      fireEvent.click(screen.getByRole("button", { name: "이미지 불러오기" }));
+    const next = { name: "선택한 이미지로 계속" };
+    change("https://example.com/a");
+    scan();
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /1번 이미지/ }),
+    );
+    change("https://example.com/b");
+    expect(screen.queryByRole("button", next)).toBeNull();
+    expect(screen.queryByText("1.png")).toBeNull();
+    change("https://example.com/a");
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /1번 이미지/ })
+        .checked,
+    ).toBe(false);
+    change("https://example.com/b");
+    scan();
+    fireEvent.click(await screen.findByRole("button", next));
+    expect(discard).toHaveBeenCalledWith("https://example.com/a");
+    expect(prepare).toHaveBeenCalledWith({
+      sessionId: "https://example.com/b",
+      selectedCandidateIds: ["https://example.com/b#1"],
+    });
+  });
+
   it("completes a scan when mounted under React StrictMode", async () => {
     window.mangaApi = createTestMangaGatewayStub({
       onWebImportProgress: () => () => undefined,

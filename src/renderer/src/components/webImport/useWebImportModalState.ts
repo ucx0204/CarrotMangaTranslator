@@ -21,7 +21,9 @@ export function useWebImportModalState({
   const { t } = useTranslation("components");
   const [url, setUrl] = useState("");
   const [filter, setFilter] = useWorkspacePreference("webImportSizeFilter");
-  const [result, setResult] = useState<WebImportScanResult | null>(null);
+  const [scanResult, setResult] = useState<ScannedWebPage | null>(null);
+  const result =
+    scanResult?.url === normalizePublicUrlInput(url) ? scanResult.result : null;
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
   const { error, setError, report } = useAsyncErrorState(
     t("webImport.errors.scanFailed"),
@@ -40,7 +42,7 @@ export function useWebImportModalState({
   );
 
   useUnmountCancellation(requestRef, mountedRef);
-  useSessionDisposal(result);
+  useSessionDisposal(scanResult?.result ?? null);
   const scan = useWebImportScanAction({
     mountedRef,
     requestRef,
@@ -90,6 +92,8 @@ export function useWebImportModalState({
   };
 }
 
+type ScannedWebPage = { url: string; result: WebImportScanResult };
+
 type WebImportStateSetter<T> = React.Dispatch<React.SetStateAction<T>>;
 
 function useWebImportScanAction({
@@ -109,7 +113,7 @@ function useWebImportScanAction({
   report: (error: unknown, message?: string) => void;
   setError: WebImportStateSetter<string>;
   setExcluded: WebImportStateSetter<Set<string>>;
-  setResult: WebImportStateSetter<WebImportScanResult | null>;
+  setResult: WebImportStateSetter<ScannedWebPage | null>;
   setScanning: WebImportStateSetter<boolean>;
   setUrl: WebImportStateSetter<string>;
   t: ReturnType<typeof useTranslation<"components">>["t"];
@@ -141,7 +145,7 @@ function useWebImportScanAction({
       if (response.status === "rejected") {
         setError(t(`webImport.errors.${response.reason}`));
       } else {
-        setResult(response.result);
+        setResult({ url: normalized, result: response.result });
         setExcluded(new Set());
       }
     } catch (caught) {
@@ -179,7 +183,7 @@ function startWebImportScanState({
   normalized: string;
   setError: WebImportStateSetter<string>;
   setExcluded: WebImportStateSetter<Set<string>>;
-  setResult: WebImportStateSetter<WebImportScanResult | null>;
+  setResult: WebImportStateSetter<ScannedWebPage | null>;
   setScanning: WebImportStateSetter<boolean>;
   setUrl: WebImportStateSetter<string>;
 }): void {

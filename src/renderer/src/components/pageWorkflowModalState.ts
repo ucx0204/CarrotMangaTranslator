@@ -1,5 +1,5 @@
 import { preflightPageWorkflow } from "../../../shared/pageWorkflowPolicy";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TranslationOptionsModalProps } from "./translationOptionsModalTypes";
 import { initialPageWorkflowPlan } from "../../../shared/pageWorkflowSettings";
 import {
@@ -38,7 +38,12 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
     setSelectionResetKey((key) => key + 1);
   };
   const [rules, setRules] = useState(createEmptyConditionalBatchSnapshot);
-  const [resume, setResume] = useState<PageWorkflowRequest | null>(null);
+  const [resume, setResumeRequest] = useState<PageWorkflowRequest | null>(null);
+  const resumeLoadVersion = useRef(0);
+  const setResume = (next: PageWorkflowRequest | null) => {
+    resumeLoadVersion.current++;
+    setResumeRequest(next);
+  };
   const state = useWorkflowPreflight(props, plan, selection, resume);
   const { setError } = state;
   const resumeIds = useMemo(
@@ -78,6 +83,7 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
     resume,
     setResume,
     resumeIds,
+    resumeLoadVersion,
   };
 }
 

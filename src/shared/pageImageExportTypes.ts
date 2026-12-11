@@ -66,6 +66,8 @@ export type PageImageExportPreflightResult = {
   pageCount: number;
   sampleRelativePath: string;
   outputPolicy: "new-timestamped-folder" | "fixed-folder";
+  collisionPolicy?: PageImageExportRequest["collisionPolicy"];
+  hasProtectedOutputNames?: boolean;
   issues: PageImageExportPreflightIssue[];
   targets: PageJobTargetSnapshot[];
 };

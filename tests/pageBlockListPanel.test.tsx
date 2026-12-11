@@ -205,6 +205,37 @@ describe("page block list", () => {
     expect(container.querySelectorAll("[data-page-block-id]")).toHaveLength(3);
   });
 
+  it("selects only visible review rows for a Shift range in either direction", () => {
+    const page = makePage();
+    page.blocks = ["first", "hidden", "last"].map((id, i) =>
+      makeBlock(id, i * 260, 100, {
+        reviewStatus: i === 1 ? "reviewed" : "needs_review",
+      }),
+    );
+    const change = vi.fn();
+    const { container } = render(
+      <PageBlockListPanel
+        page={page}
+        disabled={false}
+        readingDirection="ltr"
+        selectedBlockId={null}
+        onChangeSelection={change}
+        onSelectBlock={vi.fn()}
+        onUpdateBlock={vi.fn()}
+        onOpenEditor={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "검토 필요만" }));
+    const rows = container.querySelectorAll("[data-page-block-id]");
+    expect(rows).toHaveLength(2);
+    fireEvent.click(rows[0]);
+    fireEvent.click(rows[1], { shiftKey: true });
+    expect(change).toHaveBeenLastCalledWith(["first", "last"], "last");
+    fireEvent.click(rows[1]);
+    fireEvent.click(rows[0], { shiftKey: true });
+    expect(change).toHaveBeenLastCalledWith(["first", "last"], "first");
+  });
+
   it("keeps formatting controls out of the page block list", () => {
     render(
       <PageBlockListPanel

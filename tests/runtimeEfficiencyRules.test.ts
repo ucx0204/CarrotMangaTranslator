@@ -44,7 +44,10 @@ it.each([false, true])(
       preparePage,
       close,
       renderPage,
-      applyWorkflowRules: async ({ chapter }) => ({ chapter, findings: [] }),
+      applyWorkflowRules: async ({ chapter, schemes }) => {
+        expect(schemes.map((scheme) => scheme.name)).toContain("빈 번역 찾기");
+        return { chapter, findings: [] };
+      },
     }));
     if (fail) preparePage.mockRejectedValueOnce(new Error("renderer failed"));
     const run = runtime.group("review", async () => {

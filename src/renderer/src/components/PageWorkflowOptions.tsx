@@ -72,13 +72,13 @@ function useWorkflowResumeSelection(
   props: Props["props"],
   state: Props["state"],
 ) {
-  const latest = React.useRef(0);
+  const latest = state.resumeLoadVersion;
   const [error, setError] = React.useState("");
   React.useEffect(
     () => () => {
       latest.current++;
     },
-    [props.chapter.id],
+    [latest, props.chapter.id],
   );
   const select = (id: string) => {
     const requestId = ++latest.current;

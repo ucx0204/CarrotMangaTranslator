@@ -752,6 +752,12 @@
       "warningCount": "警告 {{count}}件",
       "chapterCount": "{{count}}話",
       "pageCount": "{{count}}ページ",
+      "collisions": {
+        "replace": "同名のファイルを置き換え",
+        "skip": "同名のファイルをスキップ",
+        "cancel": "同名のファイルがあれば出力を中止"
+      },
+      "protectedNames": "指定した出力名が重複すると出力を中止",
       "noOverwrite": "既存ファイルは上書きしません",
       "sample": "ファイル名の例",
       "noIssues": "未完了または処理中のページはありません。",
