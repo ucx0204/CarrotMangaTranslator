@@ -5,9 +5,41 @@ import { SIDEBAR_WIDTH_RANGE } from "../lib/workspacePreferences";
 import { IconButton } from "./ui/IconButton";
 import { ResizeHandle } from "./ui/ResizeHandle";
 import { measureSidebarWidth, useSidebarWidth } from "./useSidebarWidth";
+import {
+  measureLibrarySplitPercent,
+  type SidebarPanelLayout,
+} from "./useSidebarPanelLayout";
 
 /** Keeps the reset chip clear of the window's top and bottom edges. */
 const RESET_EDGE_INSET_PX = 20;
+
+export function SidebarSplitHandle({
+  layout,
+}: {
+  layout: SidebarPanelLayout;
+}): React.JSX.Element {
+  const { t } = useTranslation("components");
+  return (
+    <ResizeHandle
+      orientation="horizontal"
+      className="sidebar-split-handle"
+      label={t("sidebar.resizeSplit")}
+      title={t("sidebar.resizeSplitHint")}
+      valueNow={
+        layout.librarySplit === null
+          ? undefined
+          : Math.round(layout.librarySplit * 100)
+      }
+      valueMin={0}
+      valueMax={100}
+      measureValue={measureLibrarySplitPercent}
+      onResizeStart={layout.onSplitResizeStart}
+      onResize={layout.onSplitResize}
+      onResizeEnd={layout.onSplitResizeEnd}
+      onReset={layout.resetSplit}
+    />
+  );
+}
 
 /**
  * Drag handle on the left rail's edge, rendered directly inside the app shell.

@@ -206,8 +206,8 @@
     },
     "importSource": {
       "label": "添加新原稿",
-      "hint": "图像 · 文件夹 · ZIP",
-      "keywords": "import source 添加 新原稿 翻译源"
+      "hint": "图像 · 文件夹 · 压缩包 · PDF · 链接",
+      "keywords": "import source 添加 新原稿 翻译源 ZIP CBZ RAR CBR URL link 网址"
     },
     "batchTranslate": {
       "label": "添加多个章节",

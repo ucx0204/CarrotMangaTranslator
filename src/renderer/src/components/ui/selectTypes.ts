@@ -3,6 +3,8 @@ import type React from "react";
 export type SelectOption = {
   value: string;
   label: React.ReactNode;
+  /** Short text for a compact trigger. The menu keeps the full option label. */
+  triggerLabel?: string;
   tooltip?: string;
   group?: string;
   searchText?: string;

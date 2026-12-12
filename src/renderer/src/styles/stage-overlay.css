@@ -958,7 +958,8 @@
 
 .empty-state {
   position: relative;
-  width: min(640px, calc(100% - var(--sp-8) - var(--sp-8)));
+  width: fit-content;
+  max-width: min(640px, calc(100% - var(--sp-8) - var(--sp-8)));
   color: var(--text-dim);
   text-align: left;
 }
@@ -1051,6 +1052,9 @@
 }
 
 .empty-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-6);
   margin: 0;
   color: var(--text-muted);
   font-size: var(--font-sm);

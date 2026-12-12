@@ -1,4 +1,5 @@
 .command-palette-body {
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--sp-3);
 }
 
@@ -8,9 +9,12 @@
 
 .command-palette-list {
   display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
-  max-height: 340px;
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .command-palette-item {
@@ -40,10 +44,12 @@
 }
 
 .command-palette-hint {
-  flex: 0 0 auto;
+  min-width: 0;
   color: var(--text-muted);
   font-size: var(--font-sm);
-  white-space: nowrap;
+  text-align: end;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .command-palette-empty {
@@ -113,22 +119,24 @@
 
 .shortcut-binding-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(150px, auto) auto auto;
+  grid-template-columns: minmax(0, 1fr) 45% auto auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 
 .shortcut-binding-label {
   color: var(--shortcut-binding-label-color);
   font-size: var(--font-sm);
+  overflow-wrap: anywhere;
 }
 
 .shortcut-binding-combo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
-  padding: 4px 10px;
+  min-width: 0;
+  min-height: var(--ctl-h);
+  padding: var(--sp-1) var(--sp-4);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
   background: var(--bg-raised);
@@ -137,6 +145,7 @@
 
 .shortcut-binding-combos {
   display: inline-flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
@@ -161,12 +170,6 @@
 .shortcut-binding-empty {
   color: var(--text-dim);
   font-size: var(--font-sm);
-}
-
-.shortcut-binding-action {
-  padding: 4px 10px;
-  font-size: var(--font-sm);
-  white-space: nowrap;
 }
 
 .shortcut-binding-conflict {
@@ -257,7 +260,7 @@
 }
 
 .toast.info {
-  border-left-color: var(--accent-bd);
+  border-left-color: var(--info-bd);
 }
 
 .toast-icon {
@@ -278,7 +281,7 @@
 }
 
 .toast.info .toast-icon {
-  color: var(--accent-bd);
+  color: var(--info-text);
 }
 
 .toast-body {
@@ -294,7 +297,7 @@
 
 .toast-action {
   justify-self: start;
-  min-height: 0;
+  min-height: var(--sp-8);
   padding: 3px 9px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
@@ -314,8 +317,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: var(--sp-8);
+  height: var(--sp-8);
   padding: 0;
   border: 0;
   border-radius: var(--r-sm);
@@ -333,6 +336,9 @@
   margin: 0;
   color: var(--text-head);
   font-size: 28px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .empty-state p {
@@ -343,7 +349,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-start;
-  gap: 10px;
+  gap: var(--sp-4);
 }
 
 .empty-actions > button {
@@ -442,7 +448,7 @@
 
 .source-choice-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr));
   gap: var(--sp-3);
 }
 
@@ -450,6 +456,8 @@
   display: grid;
   min-width: 0;
   gap: var(--sp-1);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .source-choice {
@@ -483,9 +491,14 @@
   color: var(--accent-hi);
 }
 
-@media (max-width: 640px) {
-  .source-choice-grid {
-    grid-template-columns: minmax(0, 1fr);
+.source-choice:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+@media (max-height: 520px) {
+  .source-choice {
+    min-height: 56px;
+    padding: var(--sp-2) var(--sp-3);
   }
 }
 

@@ -121,3 +121,16 @@
   color: var(--selected-text);
   box-shadow: inset 0 0 0 1px var(--selected-edge);
 }
+
+.iconButton:is([aria-pressed="true"], [aria-checked="true"]):hover:not(
+    :disabled
+  ) {
+  background: var(--selected-surface-hover);
+  color: var(--selected-text);
+}
+
+.iconButton[aria-pressed]:not([aria-pressed="false"], .canvas):hover:not(
+    :disabled
+  ) {
+  border-color: var(--selected-edge);
+}

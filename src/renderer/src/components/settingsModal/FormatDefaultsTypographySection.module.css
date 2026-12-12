@@ -1,0 +1,24 @@
+/* Only presets have an auto-fit field in the third column. */
+@container (width > 440px) {
+  .typography .defaultRow {
+    grid-template-columns: minmax(0, 1fr) 132px;
+  }
+}
+
+.typography .toolbar {
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.toolbar > div,
+.toolbar button {
+  flex: 1 1 auto;
+}
+
+.toolbar button {
+  border: 1px solid transparent;
+}
+
+.toolbar button[aria-pressed="true"] {
+  border-color: var(--selected-edge);
+}

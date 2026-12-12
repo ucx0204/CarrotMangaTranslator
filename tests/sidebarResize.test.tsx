@@ -16,7 +16,10 @@ import {
 } from "../src/renderer/src/lib/workspacePreferences";
 import { ResizeHandle } from "../src/renderer/src/components/ui/ResizeHandle";
 import { useSidebarPanelLayout } from "../src/renderer/src/components/useSidebarPanelLayout";
-import { SidebarWidthResizer } from "../src/renderer/src/components/SidebarWidthResizer";
+import {
+  SidebarSplitHandle,
+  SidebarWidthResizer,
+} from "../src/renderer/src/components/SidebarWidthResizer";
 
 afterEach(() => {
   cleanup();
@@ -153,9 +156,65 @@ describe("sidebar width resizer", () => {
     fireEvent.doubleClick(screen.getByRole("separator"));
     expect(shell.style.getPropertyValue("--app-sidebar-user-width")).toBe("");
   });
+
+  it("keeps the reset button still while hovered or dragging the edge", () => {
+    window.localStorage.setItem(
+      WORKSPACE_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ sidebarWidth: 400 }),
+    );
+    const shell = renderInShell();
+    const zone = requireElement<HTMLElement>(shell, ".sidebar-width-resizer");
+    const handle = screen.getByRole("separator");
+    vi.spyOn(zone, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 8, 900),
+    );
+    const resetPosition = () =>
+      zone.style.getPropertyValue("--sidebar-width-reset-y");
+    fireEvent.pointerMove(handle, { clientY: 300 });
+    fireEvent.pointerMove(screen.getByRole("button"), { clientY: 310 });
+    expect(resetPosition()).toBe("300px");
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 400 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 425, clientY: 450 });
+    expect(handle.getAttribute("aria-valuenow")).toBe("425");
+    expect(resetPosition()).toBe("300px");
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientY: 450 });
+    expect(resetPosition()).toBe("450px");
+  });
 });
 
 describe("sidebar split drag", () => {
+  it("announces the saved split as a rounded percentage until reset", () => {
+    window.localStorage.setItem(
+      WORKSPACE_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ sidebarLibrarySplit: 0.376 }),
+    );
+    function SplitPanels(): React.JSX.Element {
+      const layout = useSidebarPanelLayout();
+      return (
+        <>
+          <section aria-label="Library" />
+          <SidebarSplitHandle layout={layout} />
+          <section aria-label="Pages" />
+        </>
+      );
+    }
+    render(<SplitPanels />);
+    const handle = screen.getByRole("separator");
+    expect(handle.getAttribute("aria-valuenow")).toBe("38");
+    vi.spyOn(
+      screen.getByLabelText("Library"),
+      "getBoundingClientRect",
+    ).mockReturnValue(new DOMRect(0, 0, 400, 300));
+    vi.spyOn(
+      screen.getByLabelText("Pages"),
+      "getBoundingClientRect",
+    ).mockReturnValue(new DOMRect(0, 300, 400, 200));
+    fireEvent.doubleClick(handle);
+    expect(handle.getAttribute("aria-valuenow")).toBe("60");
+  });
+
   it("maps the dragged library height onto flex shares within panel minimums", () => {
     mockComputedStyle({
       paddingTop: "20px",

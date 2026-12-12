@@ -1,8 +1,8 @@
 import React from "react";
 import {
-  IconChevronDown,
+  IconArrowDown,
+  IconArrowUp,
   IconChevronRight,
-  IconChevronUp,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { TranslationBlock } from "../../../shared/textTypes";
@@ -174,7 +174,7 @@ function PageBlockListRowHeader({
           onMoveEarlier(block.id);
         }}
       >
-        <IconChevronUp size={15} aria-hidden="true" />
+        <IconArrowUp size={16} aria-hidden="true" />
       </IconButton>
       <IconButton
         className="page-block-order-button"
@@ -187,7 +187,7 @@ function PageBlockListRowHeader({
           onMoveLater(block.id);
         }}
       >
-        <IconChevronDown size={15} aria-hidden="true" />
+        <IconArrowDown size={16} aria-hidden="true" />
       </IconButton>
       <IconButton
         className="page-block-detail-button"
@@ -199,7 +199,7 @@ function PageBlockListRowHeader({
           onOpenEditor(block.id);
         }}
       >
-        <IconChevronRight size={16} aria-hidden="true" />
+        <IconChevronRight size={18} aria-hidden="true" />
       </IconButton>
     </header>
   );

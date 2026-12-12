@@ -24,4 +24,19 @@ describe("editor format toolbar responsive layout", () => {
     expect(css).toContain(".editor-direction-toggle");
     expect(css).not.toContain(".dir-toggle button");
   });
+
+  it("centres alignment icons beside the taller direction picker on a narrow rail", () => {
+    expect(css).toMatch(
+      /@container editor-panel \(max-width: 360px\)[\s\S]*?\.format-toolbar\s*{[^}]*align-items:\s*center;/,
+    );
+  });
+
+  it("reserves the full pointer target around the colour swatch", () => {
+    expect(css).toMatch(
+      /\.color-picker-button\s*{[^}]*grid-template-columns: var\(--sp-8\) minmax\(0, 1fr\)/,
+    );
+    expect(css).toMatch(
+      /\.color-swatch-trigger\s*{[^}]*width: var\(--sp-8\);\s*height: var\(--sp-8\);/,
+    );
+  });
 });

@@ -146,7 +146,6 @@ function HardwareRecommendationAction({
           content={`${t(matches ? "settings.hardware.recommendedMatch" : "settings.hardware.recommendedDifferent")} ${t("settings.hardware.resetGemmaHint")}`}
         >
           <Button
-            size="sm"
             onClick={() => {
               setApplying(true);
               setError(false);

@@ -16,6 +16,14 @@ import {
 import { BlockStylePresetTabs } from "./BlockStylePresetTabs";
 import { Button } from "../ui/Button";
 
+// Reveal the selected preset horizontally without pulling the format
+// editor down to the preset bar when it opens in a short window.
+const PRESET_SCROLL_OPTIONS = {
+  container: "nearest",
+  block: "nearest",
+  inline: "nearest",
+} as const;
+
 export function BlockStylePresetManager({
   activePresetId = null,
   defaults,
@@ -176,7 +184,7 @@ function useBlockStylePresetManagerModel({
         "[data-style-preset-tab]",
       ) ?? [],
     ).find((candidate) => candidate.dataset.stylePresetTab === targetId);
-    activeTab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    activeTab?.scrollIntoView?.(PRESET_SCROLL_OPTIONS);
   }, [activePresetId, expandedGroupId]);
   const addPreset = (): void => {
     if (presets.length >= MAX_BLOCK_STYLE_PRESETS) return;

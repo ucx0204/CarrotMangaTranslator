@@ -44,7 +44,10 @@ export function Select(props: SelectProps): React.JSX.Element {
         ariaLabel={props.ariaLabel}
         disabled={props.disabled}
         displayValue={
-          selected?.label ?? props.placeholder ?? t("select.placeholder")
+          selected?.triggerLabel ??
+          selected?.label ??
+          props.placeholder ??
+          t("select.placeholder")
         }
         displayTooltip={selected?.tooltip}
         hasSearch={hasSearch}

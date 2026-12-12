@@ -35,9 +35,7 @@ export function CommandPalette({
   );
 
   React.useEffect(() => {
-    if (!open) {
-      return;
-    }
+    if (!open) return;
     setQuery("");
     setActiveIndex(0);
     const id = window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -82,6 +80,9 @@ export function CommandPalette({
     <Modal
       title={t("commandPalette.title")}
       size="md"
+      fillHeight
+      maxHeight="468px"
+      bodyLayout="fill"
       onClose={onClose}
       bodyClassName="command-palette-body"
     >

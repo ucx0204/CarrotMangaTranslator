@@ -14,7 +14,7 @@
   gap: var(--sp-5);
   padding: var(--sp-4) var(--sp-6);
   border-bottom: 1px solid var(--border-soft);
-  background: var(--bg-raised);
+  background: transparent;
   flex: 0 0 auto;
 }
 
@@ -33,7 +33,7 @@
 .style-guide-analysis-info p {
   margin: 0;
   font-size: var(--font-sm);
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 
 .style-guide-analysis-actions {
@@ -45,14 +45,16 @@
 
 .style-guide-analysis-controls {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--sp-4);
   flex: 0 0 auto;
 }
 
 .style-guide-analysis-engine {
-  display: grid;
-  gap: 5px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
   min-width: 210px;
 }
 

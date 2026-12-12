@@ -27,6 +27,29 @@ describe("workspace chrome CSS", () => {
     "utf8",
   );
 
+  it("lets visible editor tabs fill the row and keeps long page actions intact", () => {
+    const tabs = rule(panelsCss, ".editor-panel-tabs {");
+    expect(tabs).toContain("grid-auto-flow: column");
+    expect(tabs).toContain("grid-auto-columns: minmax(0, 1fr)");
+    expect(tabs).not.toContain("grid-template-columns");
+    expect(
+      rule(panelsCss, ".current-page-actions button > span:last-child"),
+    ).toContain("white-space: normal");
+  });
+
+  it("fits all eight tools above the SFX launcher at 200% zoom", () => {
+    const compact = foundationsCss.slice(
+      foundationsCss.indexOf("@media (max-height: 520px)"),
+    );
+    expect(rule(compact, ".stage-toolbar:not(.collapsed) {")).toContain(
+      "--stage-tool-height: clamp(24px, calc((100vh - 148px) / 8), 34px)",
+    );
+    expect(
+      rule(compact, ".stage-toolbar:not(.collapsed) .stage-toolbar-control,"),
+    ).toContain("height: var(--stage-tool-height)");
+    expect(rule(compact, ".stage-toolbar-flyout {")).toContain("bottom: 0");
+  });
+
   it("locks fitted pages instead of creating an invisible scroll area", () => {
     expect(rule(shellCss, ".workspace.is-fit-scroll-locked")).toContain(
       "overflow: hidden",

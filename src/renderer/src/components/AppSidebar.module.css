@@ -1,0 +1,29 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.toolbarIcons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.addSource[aria-haspopup] {
+  min-height: var(--ctl-h);
+}
+
+@container sidebar (max-width: 240px) {
+  .addSource[aria-haspopup] {
+    gap: var(--sp-1);
+    padding-inline: var(--sp-1);
+  }
+
+  .addIcon {
+    display: none;
+  }
+}

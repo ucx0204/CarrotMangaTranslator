@@ -89,7 +89,18 @@ describe("application palette contract", () => {
         background,
       ).toBeGreaterThanOrEqual(3);
     }
-    for (const background of ["--accent", "--accent-hover", "--danger"]) {
+    expect(
+      contrast(
+        color("--editor-paper-placeholder"),
+        color("--editor-paper-surface"),
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    for (const background of [
+      "--accent",
+      "--accent-hover",
+      "--danger",
+      "--danger-hover",
+    ]) {
       expect(
         contrast(color("--accent-text"), color(background)),
         background,

@@ -67,6 +67,7 @@ function useSessionCommands(
         ? void chapter.operationActivity.cancel()
         : chapter.bridgeActions.cancelJob(),
     currentChapter: chapter.core.currentChapter,
+    hasLibraryWorks: chapter.core.library.works.length > 0,
     jobActive:
       chapter.derivedState.modelResourceBusy ||
       chapter.uiState.translationFlowActive ||

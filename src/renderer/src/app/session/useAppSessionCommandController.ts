@@ -11,6 +11,7 @@ type UseAppSessionCommandControllerArgs = {
   selectSampledTool?: (tool: "clone" | "heal") => void;
   cancelJob: () => void;
   currentChapter: ChapterSnapshot | null;
+  hasLibraryWorks: boolean;
   jobActive: boolean;
   /** A running job the current translation provider cannot run beside. */
   translationBlocked?: boolean;
@@ -45,6 +46,7 @@ export function useAppSessionCommandController({
   startRegionTranslation,
   cancelJob,
   currentChapter,
+  hasLibraryWorks,
   jobActive,
   translationBlocked,
   aiUnavailable,
@@ -77,6 +79,7 @@ export function useAppSessionCommandController({
     startRegionTranslation,
     cancelJob,
     currentChapter,
+    hasLibraryWorks,
     jobActive,
     translationUnavailable:
       Boolean(aiUnavailable) || (translationBlocked ?? jobActive),

@@ -205,7 +205,6 @@ export function AppUpdateSettings(): React.JSX.Element | null {
         </div>
         {state.supported ? (
           <Button
-            size="sm"
             disabled={PENDING_PHASES.includes(state.phase)}
             onClick={commands["check-app-update"].run}
           >

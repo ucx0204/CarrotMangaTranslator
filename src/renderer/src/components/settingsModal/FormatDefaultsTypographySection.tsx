@@ -13,6 +13,7 @@ import {
   BlockTypographyToolButton,
 } from "../blockFormat/BlockTypographyPrimitives";
 import { BlockFormatSectionHeading as DirectSectionHeading } from "../blockFormat/BlockFormatPrimitives";
+import styles from "./FormatDefaultsTypographySection.module.css";
 import {
   AlignCenterIcon,
   AlignLeftIcon,
@@ -51,7 +52,7 @@ export function FormatDefaultsTypographySection({
 }: DefaultsTypographyProps): React.JSX.Element {
   const { t } = useTranslation("components");
   return (
-    <section className="gather-direct-editor-section">
+    <section className={`gather-direct-editor-section ${styles.typography}`}>
       <DirectSectionHeading title={t("gatherText.typographySection")} />
       <DefaultsTypographyTypeRow
         presetGroups={presetGroups}
@@ -80,7 +81,9 @@ function DefaultsTypographyTypeRow({
       ...(presetGroups ? { autoFitText: false } : {}),
     });
   return (
-    <div className="gather-direct-editor-type-row">
+    <div
+      className={`gather-direct-editor-type-row ${presetGroups ? "" : styles.defaultRow}`}
+    >
       <PresetGroupControl availability={presetGroups} groupId="font">
         <BlockTypographyFontPicker
           fontFamily={value.fontFamily}
@@ -151,7 +154,7 @@ function DefaultsTypographyToolbar({
     content: <span>{t(option.labelKey)}</span>,
   }));
   return (
-    <div className="gather-direct-style-toolbar">
+    <div className={`gather-direct-style-toolbar ${styles.toolbar}`}>
       <PresetToolbarGroup availability={presetGroups} groupId="emphasis">
         <div className="gather-direct-toolbar-group">
           {(["bold", "italic"] as const).map((field) => (

@@ -186,21 +186,8 @@ function ShortcutBindingRow({
           </span>
         )}
       </Button>
-      <Button
-        type="button"
-        className="shortcut-binding-action"
-        onClick={onReset}
-        variant="bare"
-      >
-        {t("settings.shortcuts.reset")}
-      </Button>
-      <Button
-        type="button"
-        className="shortcut-binding-action"
-        onClick={onClear}
-        disabled={combos.length === 0}
-        variant="bare"
-      >
+      <Button onClick={onReset}>{t("settings.shortcuts.reset")}</Button>
+      <Button onClick={onClear} disabled={combos.length === 0}>
         {t("settings.shortcuts.clear")}
       </Button>
     </div>

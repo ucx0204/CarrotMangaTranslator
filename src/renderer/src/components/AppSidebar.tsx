@@ -1,4 +1,5 @@
 import { CompactPageNavigation } from "./CompactPageNavigation";
+import styles from "./AppSidebar.module.css";
 import type {
   LibraryContextActions,
   LibraryReorderActions,
@@ -21,8 +22,7 @@ import { LibraryTree } from "./LibraryTree";
 import { PageList } from "./PageList";
 import { ActionMenu } from "./ui/ActionMenu";
 import { IconButton } from "./ui/IconButton";
-import { ResizeHandle } from "./ui/ResizeHandle";
-import { SidebarWidthResizer } from "./SidebarWidthResizer";
+import { SidebarSplitHandle, SidebarWidthResizer } from "./SidebarWidthResizer";
 import { MacAlphaBadge } from "./MacAlphaBadge";
 import {
   resolveAppCommandLabel,
@@ -32,7 +32,6 @@ import {
 } from "../lib/appCommandTypes";
 import { useContextRailExpansion } from "./useContextRailExpansion";
 import {
-  measureLibrarySplitPercent,
   useSidebarPanelLayout,
   type SidebarPanelLayout,
 } from "./useSidebarPanelLayout";
@@ -202,34 +201,6 @@ function LibrarySidebarContent({
   );
 }
 
-function SidebarSplitHandle({
-  layout,
-}: {
-  layout: SidebarPanelLayout;
-}): React.JSX.Element {
-  const { t } = useTranslation("components");
-  return (
-    <ResizeHandle
-      orientation="horizontal"
-      className="sidebar-split-handle"
-      label={t("sidebar.resizeSplit")}
-      title={t("sidebar.resizeSplitHint")}
-      valueNow={
-        layout.librarySplit === null
-          ? undefined
-          : Math.round(layout.librarySplit * 100)
-      }
-      valueMin={0}
-      valueMax={100}
-      measureValue={measureLibrarySplitPercent}
-      onResizeStart={layout.onSplitResizeStart}
-      onResize={layout.onSplitResize}
-      onResizeEnd={layout.onSplitResizeEnd}
-      onReset={layout.resetSplit}
-    />
-  );
-}
-
 function currentChapterPages(chapter: ChapterSnapshot | null): {
   chapterId: string | null;
   pages: ChapterSnapshot["pages"];
@@ -294,10 +265,13 @@ function SidebarToolbar({
   const settingsLabel = label("open-settings", t("common.settings"));
   const chatLabel = label("open-chat", t("chat.open"));
   return (
-    <section className="toolbar">
+    <section className={styles.toolbar}>
       <ActionMenu
         label={t("sidebar.addSource")}
-        triggerIcon={<IconPlus size={16} aria-hidden="true" />}
+        triggerClassName={styles.addSource}
+        triggerIcon={
+          <IconPlus className={styles.addIcon} size={16} aria-hidden="true" />
+        }
         disabled={jobActive}
         items={[
           {
@@ -310,7 +284,7 @@ function SidebarToolbar({
           },
         ]}
       />
-      <div className="toolbar-icons">
+      <div className={styles.toolbarIcons}>
         {chatAvailable && onOpenChat ? (
           <IconButton label={chatLabel} onClick={onOpenChat}>
             <IconMessageCircle size={18} aria-hidden="true" />

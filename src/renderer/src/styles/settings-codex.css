@@ -104,12 +104,10 @@
 .tavily-usage-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px 14px;
+  gap: var(--sp-3) var(--sp-5);
   align-items: center;
-  padding: 14px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--bg-sunken) 72%, transparent);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--border-soft);
 }
 
 .tavily-usage-card > div {
@@ -126,6 +124,7 @@
 .tavily-usage-card p,
 .tavily-usage-card small {
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .tavily-usage-card > .codex-account-error {

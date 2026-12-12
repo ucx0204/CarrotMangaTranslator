@@ -107,9 +107,18 @@ function PresetManagerHeader({
   onClose: () => void;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
+  const backRef = React.useRef<HTMLButtonElement>(null);
+  React.useLayoutEffect(() => {
+    const opener = document.activeElement;
+    backRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
   return (
     <header className="style-preset-manager-screen-header">
       <Button
+        ref={backRef}
         type="button"
         className="style-preset-manager-back"
         onClick={onClose}

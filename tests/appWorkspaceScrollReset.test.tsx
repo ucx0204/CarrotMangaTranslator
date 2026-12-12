@@ -12,6 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MangaPage } from "../src/shared/libraryTypes";
 import { AppWorkspace } from "../src/renderer/src/components/AppWorkspace";
+import { ShortcutBindingsContext } from "../src/renderer/src/lib/shortcuts/shortcutBindingsContext";
 import {
   FontsContext,
   type FontsContextValue,
@@ -46,6 +47,33 @@ afterEach(() => {
 });
 
 describe("AppWorkspace scroll reset", () => {
+  it("shows only configured shortcuts that work without an open page", () => {
+    const props = makeWorkspaceProps({
+      refs: makeWorkspaceRefs(),
+      selectedPage: makePage("page-1"),
+      selectedPageImageDataUrl: PAGE_1_IMAGE,
+      selectedPageImagePageId: null,
+    });
+    const empty = (combo: string) =>
+      withFonts(
+        <ShortcutBindingsContext.Provider
+          value={{
+            "toggle-command-palette": combo,
+            "toggle-shortcut-help": "",
+          }}
+        >
+          <AppWorkspace {...props} selectedPage={null} />
+        </ShortcutBindingsContext.Provider>,
+      );
+    const view = render(empty("alt+p"));
+    expect(screen.queryByText("페이지 이동")).toBeNull();
+    expect(screen.queryByText("단축키")).toBeNull();
+    expect(screen.getByText("명령 팔레트")).toBeTruthy();
+    expect(screen.getByText("P", { selector: "kbd" })).toBeTruthy();
+    view.rerender(empty(""));
+    expect(view.container.querySelector(".empty-hints")).toBeNull();
+  });
+
   it("points an existing library to opening a chapter without resetting its workspace", () => {
     const props = makeWorkspaceProps({
       refs: makeWorkspaceRefs(),

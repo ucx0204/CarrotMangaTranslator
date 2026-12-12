@@ -102,6 +102,12 @@
   border-color: var(--danger-bd);
 }
 
+.danger:disabled {
+  border-color: var(--control-border);
+  background: var(--control-bg);
+  color: var(--text-dim);
+}
+
 .secondary {
   background: var(--control-bg);
   border-color: var(--control-border);

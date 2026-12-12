@@ -29,7 +29,9 @@
  * as three separate boxes.
  */
 .scrubber {
-  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  /* Preserve room for both the value and its unit in narrow, paired fields. */
+  --step-width: clamp(24px, calc(50% - 42px), 30px);
+  grid-template-columns: var(--step-width) minmax(0, 1fr) var(--step-width);
 }
 
 /*
@@ -89,7 +91,7 @@
 
 .button:disabled {
   background: transparent;
-  opacity: 0.3;
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -184,6 +186,13 @@
   line-height: 1;
   pointer-events: none;
   transform: none;
+}
+
+.scrubber .withUnit .unit,
+.scrubber .unitBalance {
+  font-size: var(--font-xs);
+  min-width: 1.25em;
+  text-align: center;
 }
 
 .withUnit .unit {

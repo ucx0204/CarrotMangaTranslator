@@ -48,6 +48,25 @@ it("keeps an action menu outside clipping containers and restores trigger focus"
   expect(screen.queryByRole("menu")).toBeNull();
 });
 
+it("dismisses the toolbar tooltip when Escape returns focus from the menu", () => {
+  const { container } = render(
+    <ActionMenu
+      label="더 보기"
+      iconOnly
+      tooltipPlacement="bottom"
+      items={[{ label: "작업 가져오기", run: vi.fn() }]}
+    />,
+  );
+  const trigger = screen.getByRole("button", { name: "더 보기" });
+  fireEvent.pointerEnter(trigger);
+  const tooltip = screen.getByRole("tooltip", { name: "더 보기" });
+  expect(container.contains(tooltip)).toBe(false);
+  fireEvent.click(trigger);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  expect(document.activeElement).toBe(trigger);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
 it("navigates the real editor toolbar without activating tools and skips disabled buttons", () => {
   const select = vi.fn();
   render(

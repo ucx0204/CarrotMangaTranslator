@@ -382,6 +382,7 @@ function useInpaintingControllerFixture(
 ) {
   const commandRegistry = useAppSessionCommandController({
     ...uiState,
+    hasLibraryWorks: true,
     redactionPreparation: { currentPageId: null, open: vi.fn() },
     startRegionTranslation: vi.fn(),
     cancelJob: spies.cancelJob,

@@ -564,6 +564,12 @@
   gap: var(--sp-5) var(--sp-6);
 }
 
+@media (min-width: 800px) {
+  .export-render-field-grid:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .export-number-field {
   min-width: 0;
 }
@@ -962,13 +968,23 @@
 }
 
 .translate-page-thumb.selected .translate-page-thumb-img {
-  border-color: var(--accent);
+  border-color: var(--selected-edge);
   border-width: 2px;
 }
 
 .translate-page-thumb.current .translate-page-thumb-img {
   outline: 2px solid var(--accent-hi);
   outline-offset: 2px;
+}
+
+.translate-page-thumb.current .translate-page-thumb-cap {
+  color: var(--accent-hi);
+}
+
+.translate-page-thumb.current .translate-page-thumb-no,
+.translate-page-thumb.current .translate-page-thumb-name {
+  color: inherit;
+  font-weight: 700;
 }
 
 .translate-page-thumb[data-selection-state="resume"] .translate-page-thumb-img {

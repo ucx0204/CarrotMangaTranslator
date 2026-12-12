@@ -25,6 +25,7 @@ type UseAppCommandsOptions = {
   startRegionTranslation?: () => void;
   selectSampledTool?: (tool: "clone" | "heal") => void;
   currentChapter: ChapterSnapshot | null;
+  hasLibraryWorks: boolean;
   jobActive: boolean;
   /** AI is unavailable, or a running job blocks the current provider. */
   translationUnavailable?: boolean;
@@ -67,6 +68,7 @@ export function useAppCommands(
         selectSampledTool: options.selectSampledTool,
         cancelJob: options.cancelJob,
         currentChapter: options.currentChapter,
+        hasLibraryWorks: options.hasLibraryWorks,
         jobActive: options.jobActive,
         translationUnavailable: options.translationUnavailable,
         openErrorReport: options.openErrorReport,
@@ -100,6 +102,7 @@ export function useAppCommands(
       options.selectSampledTool,
       options.cancelJob,
       options.currentChapter,
+      options.hasLibraryWorks,
       options.jobActive,
       options.translationUnavailable,
       options.openErrorReport,
@@ -328,6 +331,7 @@ type GlobalCommandId =
   | "show-shortcuts";
 
 function buildGlobalCommands({
+  hasLibraryWorks,
   openImportPreview,
   openShareImportPreview,
   openSettings,
@@ -366,8 +370,8 @@ function buildGlobalCommands({
       id: "open-share-export",
       label: t("commands.exportShare.label"),
       keywords: t("commands.exportShare.keywords"),
-      paletteVisible: true,
-      run: openShareExport,
+      paletteVisible: hasLibraryWorks,
+      run: hasLibraryWorks ? openShareExport : () => undefined,
     },
     "open-settings": {
       id: "open-settings",

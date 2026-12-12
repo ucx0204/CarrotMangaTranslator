@@ -24,8 +24,16 @@
   --control-bg: var(--palette-neutral-800);
   --control-bg-hover: var(--palette-neutral-750);
   --control-bg-pressed: var(--palette-neutral-850);
-  --control-border: var(--palette-neutral-700);
-  --control-border-hover: var(--palette-neutral-600);
+  --control-border: color-mix(
+    in srgb,
+    var(--palette-neutral-600) 55%,
+    var(--palette-neutral-700)
+  );
+  --control-border-hover: color-mix(
+    in srgb,
+    var(--palette-neutral-500) 45%,
+    var(--palette-neutral-600)
+  );
   --control-highlight: rgb(from var(--palette-paper) r g b / 8%);
   --control-thumb: var(--palette-neutral-100);
   --scroll-thumb: var(--palette-neutral-600);
@@ -103,7 +111,7 @@
   /* Quiet inline tags (current chapter, review state): tint, no pill border. */
   --tag-surface: rgb(from var(--palette-paper) r g b / 6%);
   --accent-hover: var(--palette-accent-550);
-  --danger-hover: var(--palette-danger-500);
+  --danger-hover: color-mix(in srgb, var(--danger) 55%, var(--danger-bd));
   --accent-soft: rgb(from var(--palette-accent-600) r g b / 17%);
   --accent-text: var(--palette-paper);
   --info-soft: color-mix(in srgb, var(--palette-info-500) 12%, var(--bg-panel));
@@ -439,8 +447,8 @@ input[type="radio"] {
   border-radius: 50%;
 }
 
-input[type="checkbox"]:hover:not(:disabled),
-input[type="radio"]:hover:not(:disabled) {
+input[type="checkbox"]:hover:not(:disabled, :checked, :indeterminate),
+input[type="radio"]:hover:not(:disabled, :checked) {
   border-color: color-mix(in srgb, var(--control-border-hover) 62%, white);
   background: color-mix(in srgb, var(--control-bg-hover) 78%, white);
 }
@@ -453,6 +461,11 @@ input[type="radio"]:checked {
   box-shadow:
     inset 0 1px 0 rgb(from var(--palette-paper) r g b / 15%),
     0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+input[type="checkbox"]:is(:checked, :indeterminate):hover:not(:disabled),
+input[type="radio"]:checked:hover:not(:disabled) {
+  background: var(--accent-hover);
 }
 
 /* Border-drawn tick so it scales with the box and needs no icon asset. */
@@ -674,8 +687,9 @@ input[type="radio"]:disabled {
 }
 
 .stage-toolbar-section + .stage-toolbar-section {
-  margin-top: 7px;
-  padding-top: 7px;
+  /* Three gaps here line up with the four narrower gaps on the quick rail. */
+  margin-top: var(--sp-3);
+  padding-top: calc(var(--sp-3) + 1px);
 }
 
 .stage-toolbar-section + .stage-toolbar-section::before {
@@ -774,6 +788,8 @@ input[type="radio"]:disabled {
 
 @media (max-height: 520px) {
   .stage-toolbar:not(.collapsed) {
+    /* Reserve the collapse control, group gaps and the separate SFX launcher. */
+    --stage-tool-height: clamp(24px, calc((100vh - 148px) / 8), 34px);
     top: 6px;
   }
 
@@ -787,7 +803,7 @@ input[type="radio"]:disabled {
   .stage-toolbar:not(.collapsed) .stage-toolbar-control > button,
   .stage-toolbar:not(.collapsed) .stage-toolbar-group-control {
     width: 34px;
-    height: 34px;
+    height: var(--stage-tool-height);
   }
 
   .stage-toolbar:not(.collapsed)
@@ -807,6 +823,12 @@ input[type="radio"]:disabled {
   .stage-toolbar:not(.collapsed)
     .stage-toolbar-control:has(.stage-toolbar-toggle) {
     height: 28px;
+  }
+
+  .stage-toolbar-flyout {
+    top: auto;
+    bottom: 0;
+    transform-origin: left bottom;
   }
 
   .stage-toolbar-flyout-control,

@@ -241,6 +241,14 @@ const context: CurrentViewContext = {
   blockIds: [],
 };
 
+it("keeps the assistant visible when the selected conversation has no title", async () => {
+  const { session } = setup();
+  session.title = "";
+  render(<ChatPanel enabled />);
+  const history = await screen.findByRole("combobox", { name: "이전 대화" });
+  await waitFor(() => expect(history.textContent).toBe("Codex"));
+});
+
 it("replaces the whole conversation on repeated history switches without retaining old transcripts", async () => {
   const f = setup(DEFAULT_MODELS, {
     listChats: async () => [first, second],
@@ -275,7 +283,7 @@ it("replaces the whole conversation on repeated history switches without retaini
       await screen.findByRole("option", { name: `Codex · ${next.title}` }),
     );
     await waitFor(() =>
-      expect(screen.getByRole("combobox").textContent).toContain(next.title),
+      expect(screen.getByRole("combobox").textContent).toBe(next.title),
     );
     expect(screen.getAllByRole("log")).toHaveLength(1);
     expect(screen.getAllByRole("textbox", { name: "메시지" })).toHaveLength(1);

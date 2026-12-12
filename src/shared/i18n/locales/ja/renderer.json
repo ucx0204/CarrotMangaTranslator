@@ -206,8 +206,8 @@
     },
     "importSource": {
       "label": "新しい原稿を追加",
-      "hint": "画像・フォルダー・ZIP",
-      "keywords": "import source 新しい原稿 追加 翻訳元"
+      "hint": "画像・フォルダー・圧縮ファイル・PDF・リンク",
+      "keywords": "import source 新しい原稿 追加 翻訳元 ZIP CBZ RAR CBR URL link ウェブ"
     },
     "batchTranslate": {
       "label": "複数話を追加",

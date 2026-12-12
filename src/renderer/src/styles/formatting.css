@@ -234,7 +234,7 @@
 
 .rich-editor-toolbar {
   justify-content: flex-end;
-  gap: 5px;
+  gap: var(--sp-2);
 }
 
 .rich-special-character-trigger {
@@ -292,10 +292,10 @@
   width: 100%;
   min-height: 88px;
   max-height: 420px;
-  padding: 8px 10px;
+  padding: var(--sp-3) var(--ctl-pad-x);
   overflow: auto;
   resize: vertical;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--r-md);
   background: var(--bg-sunken);
   color: var(--text);
@@ -309,8 +309,8 @@
 
 .rich-editor-surface:focus,
 .rich-editor-code:focus {
-  border-color: color-mix(in srgb, var(--accent) 72%, var(--border-strong));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 /* The editor renderer is stroke-free so Chromium can paint this native
@@ -402,7 +402,7 @@
   .format-toolbar {
     display: grid;
     grid-template-columns: max-content max-content;
-    align-items: end;
+    align-items: center;
     justify-content: start;
     gap: var(--sp-2);
   }
@@ -644,16 +644,16 @@
 }
 
 .color-picker-button {
-  /* Its ring surrounds an 18px swatch and a text-height HEX input. */
+  /* Expand the target around the swatch without shifting the HEX input. */
   --focus-ring-host-inset: 10px;
   position: relative;
   min-width: 0;
   min-height: var(--ctl-h);
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-columns: var(--sp-8) minmax(0, 1fr);
   align-items: center;
-  gap: var(--sp-2);
-  padding: 0 9px;
+  gap: 3px;
+  padding: 0 9px 0 var(--sp-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   background: var(--bg-sunken);
@@ -670,8 +670,8 @@
 }
 
 .color-swatch-trigger {
-  width: 18px;
-  height: 18px;
+  width: var(--sp-8);
+  height: var(--sp-8);
   border-radius: 50%;
 }
 
@@ -900,11 +900,19 @@
 }
 
 .job-pill {
-  border-radius: 999px;
-  padding: 8px 10px;
+  border-radius: var(--r-md);
+  padding: var(--sp-3) var(--sp-4);
   background: var(--job-pill-background);
   color: var(--job-pill-color);
-  font-size: 13px;
+  font-size: var(--font-md);
+  overflow-wrap: anywhere;
+}
+
+.job-pill.idle {
+  padding: var(--sp-1) 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-dim);
 }
 
 .job-pill.running,

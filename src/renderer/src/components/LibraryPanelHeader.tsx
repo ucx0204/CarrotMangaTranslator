@@ -7,6 +7,7 @@ import { SidebarSectionCollapseButton } from "./SidebarSectionCollapseButton";
 export function LibraryPanelHeader({
   searchDisabled,
   collapsed,
+  hasWorks,
   disclosureActions,
   otherPanelCollapsed,
   onSearchChange,
@@ -17,6 +18,7 @@ export function LibraryPanelHeader({
 }: {
   collapsed: boolean;
   searchDisabled: boolean;
+  hasWorks: boolean;
   disclosureActions: React.ReactNode;
   otherPanelCollapsed: boolean;
   onSearchChange: (query: string) => void;
@@ -29,7 +31,7 @@ export function LibraryPanelHeader({
   return (
     <div className="panel-header library-panel-header">
       <h2>{t("library.title")}</h2>
-      {!collapsed ? (
+      {!collapsed && (hasWorks || searchQuery) ? (
         <>
           <label
             className="library-search-shell"

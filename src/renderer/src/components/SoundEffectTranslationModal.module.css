@@ -141,15 +141,20 @@
   cursor: pointer;
 }
 
-.pageButton:hover {
+.pageButton:not(.pageButtonActive):hover {
   border-color: var(--border-hover);
   background: var(--bg-hover);
 }
 
 .pageButtonActive {
-  border-color: var(--accent-bd);
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-color: var(--selected-edge);
+  background: var(--selected-surface);
+  color: var(--selected-text);
+}
+
+.pageButtonActive:hover:not(:disabled) {
+  border-color: var(--selected-edge);
+  background: var(--selected-surface-hover);
 }
 
 .pageButton :global(.page-thumbnail) {

@@ -2,6 +2,9 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { isBlockEditingTool, isRetouchTool } from "../lib/stageTool";
 import { formatCombo } from "../lib/shortcuts/comboFromEvent";
+import { effectiveCombo } from "../lib/shortcuts/shortcutBindingResolution";
+import { ShortcutBindingsContext } from "../lib/shortcuts/shortcutBindingsContext";
+import styles from "./WorkspaceContent.module.css";
 import type { AppWorkspaceProps } from "./appWorkspaceTypes";
 import { ImageStage, type ImageStageProps } from "./ImageStage";
 import { Button } from "./ui/Button";
@@ -212,17 +215,35 @@ function EmptyWorkspace({
           )}
         </Button>
       </div>
-      <p className="empty-hints">
-        <kbd>←</kbd> <kbd>→</kbd> {t("workspace.empty.hints.pageNavigation")} ·{" "}
-        {formatCombo("ctrl+k").map((key, index) => (
-          <React.Fragment key={`${key}-${index}`}>
-            {index > 0 ? "+" : null}
-            <kbd>{key}</kbd>
-          </React.Fragment>
-        ))}{" "}
-        {t("workspace.empty.hints.commandPalette")} · <kbd>?</kbd>{" "}
-        {t("workspace.empty.hints.shortcuts")}
-      </p>
+      <EmptyWorkspaceHints />
     </Section>
+  );
+}
+
+function EmptyWorkspaceHints(): React.JSX.Element | null {
+  const { t } = useTranslation("components");
+  const overrides = React.useContext(ShortcutBindingsContext);
+  const hints = [
+    {
+      label: t("workspace.empty.hints.commandPalette"),
+      keys: formatCombo(effectiveCombo("toggle-command-palette", overrides)),
+    },
+    {
+      label: t("workspace.empty.hints.shortcuts"),
+      keys: formatCombo(effectiveCombo("toggle-shortcut-help", overrides)),
+    },
+  ].filter(({ keys }) => keys.length > 0);
+  if (!hints.length) return null;
+  return (
+    <p className="empty-hints">
+      {hints.map(({ label, keys }) => (
+        <span className={styles.hint} key={label}>
+          {keys.map((key, index) => (
+            <kbd key={`${key}-${index}`}>{key}</kbd>
+          ))}
+          <span>{label}</span>
+        </span>
+      ))}
+    </p>
   );
 }

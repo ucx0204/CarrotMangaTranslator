@@ -346,10 +346,10 @@
 .patternDragHandle {
   display: grid;
   place-items: center;
-  width: 12px;
-  margin-left: -4px;
+  flex: 0 0 var(--sp-8);
+  width: var(--sp-8);
+  min-height: var(--sp-8);
   cursor: grab;
-  opacity: 0.45;
 }
 
 .patternDragHandle:active {
@@ -358,7 +358,7 @@
 
 .patternChip small {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--font-xs);
   white-space: nowrap;
 }
 
@@ -368,7 +368,7 @@
   border-radius: 3px;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent-hi);
-  font-size: 10px;
+  font-size: var(--font-xs);
   font-style: normal;
   white-space: nowrap;
 }

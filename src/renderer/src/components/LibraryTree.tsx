@@ -107,6 +107,7 @@ function LibraryTreeView(props: LibraryTreeProps): React.JSX.Element {
     >
       <LibraryPanelHeader
         collapsed={collapsed}
+        hasWorks={library.works.length > 0}
         disclosureActions={
           <LibraryBulkDisclosureButtons
             disclosure={disclosure}

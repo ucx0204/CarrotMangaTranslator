@@ -41,7 +41,6 @@ function McpServerSection({ status, error, busy, run }: Props) {
   return (
     <Section
       title={t("mcp.title")}
-      density="compact"
       bodyClassName={styles.body}
       actions={<McpServerActions status={status} busy={busy} run={run} />}
     >
@@ -317,7 +316,6 @@ function McpStartupOptions({
         />
         <Button
           variant="ghost"
-          size="sm"
           disabled={busy}
           onClick={() => void run(() => mcpGateway.openMcpHelp("chatgpt"))}
         >

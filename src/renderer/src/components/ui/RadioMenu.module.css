@@ -58,6 +58,12 @@
   box-shadow: none;
 }
 
+.item[aria-checked="true"]:hover:not(:disabled) {
+  border-color: var(--selected-edge);
+  background: var(--selected-surface-hover);
+  color: var(--selected-text);
+}
+
 .check {
   display: grid;
   place-items: center;

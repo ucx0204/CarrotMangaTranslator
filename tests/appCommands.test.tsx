@@ -24,6 +24,41 @@ beforeEach(() => {
 });
 
 describe("chapter display commands", () => {
+  it("only offers work export for a populated library, even with no chapter open", () => {
+    const options = { ...makeCommandOptions(), currentChapter: null };
+    const { result, rerender } = renderHook(
+      (hasLibraryWorks: boolean) =>
+        useAppCommands({ ...options, hasLibraryWorks }),
+      { initialProps: false },
+    );
+    expect(result.current.byId["open-share-export"].paletteVisible).toBe(false);
+    act(() => result.current.run("open-share-export"));
+    expect(options.openShareExport).not.toHaveBeenCalled();
+    rerender(true);
+    expect(result.current.byId["open-share-export"].paletteVisible).toBe(true);
+    act(() => result.current.run("open-share-export"));
+    expect(options.openShareExport).toHaveBeenCalledOnce();
+  });
+
+  it("finds the shared source picker by input type", () => {
+    const options = makeCommandOptions();
+    const { result } = renderHook(() => useAppCommands(options));
+    render(
+      <CommandPalette
+        open
+        commands={result.current.paletteCommands}
+        onClose={vi.fn()}
+      />,
+    );
+    const input = screen.getByRole("textbox", { name: "명령 검색" });
+    for (const value of ["pdf", "링크", "CBZ", "URL", "ZIP"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.getByRole("option", { name: /새 원본 추가/ })).toBeTruthy();
+    }
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(options.openTranslationSource).toHaveBeenCalledOnce();
+  });
+
   it("registers the same add-pages command for a current chapter and blocks it while occupied", () => {
     const openAddChapterPages = vi.fn();
     const options = { ...makeCommandOptions(), openAddChapterPages };
@@ -169,6 +204,7 @@ describe("chapter display commands", () => {
 
 function makeCommandOptions() {
   return {
+    hasLibraryWorks: true,
     currentChapter: makeChapter(),
     jobActive: false,
     runAnalysis: vi.fn(),

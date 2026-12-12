@@ -1,7 +1,7 @@
 /* The work title is the disclosure control; it fills the row beside rename. */
 .workDisclosure {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   align-items: center;
   gap: var(--sp-1);
   min-width: 0;

@@ -101,19 +101,20 @@
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   display: grid;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
 }
 
 .page-block-list-index {
   display: grid;
   place-items: center;
-  min-width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--bg-raised);
+  min-width: var(--sp-8);
+  height: var(--sp-8);
+  padding-inline: var(--sp-1);
+  border-radius: var(--r-sm);
+  background: var(--tag-surface);
   color: var(--text-head);
-  font-size: var(--font-xs);
-  font-weight: 750;
+  font-size: var(--font-sm);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 

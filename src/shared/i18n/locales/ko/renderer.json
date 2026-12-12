@@ -206,8 +206,8 @@
     },
     "importSource": {
       "label": "새 원본 추가",
-      "hint": "이미지·폴더·ZIP",
-      "keywords": "import source 새 원본 추가 번역 소스"
+      "hint": "이미지·폴더·압축파일·PDF·링크",
+      "keywords": "import source 새 원본 추가 번역 소스 압축 파일 ZIP CBZ RAR CBR URL link 웹 주소"
     },
     "batchTranslate": {
       "label": "여러 화 추가",

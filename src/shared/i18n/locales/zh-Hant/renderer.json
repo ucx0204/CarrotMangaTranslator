@@ -206,8 +206,8 @@
     },
     "importSource": {
       "label": "新增原稿",
-      "hint": "圖像 · 資料夾 · ZIP",
-      "keywords": "import source 新增 原稿 翻譯來源"
+      "hint": "圖像 · 資料夾 · 壓縮檔 · PDF · 連結",
+      "keywords": "import source 新增 原稿 翻譯來源 ZIP CBZ RAR CBR URL link 網址"
     },
     "batchTranslate": {
       "label": "新增多個章節",

@@ -240,9 +240,7 @@
 }
 
 .linked-workspace-empty {
-  padding: 26px 16px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r-lg);
+  padding: var(--sp-8) var(--sp-6);
   color: var(--text-muted);
   font-size: var(--font-sm);
   text-align: center;

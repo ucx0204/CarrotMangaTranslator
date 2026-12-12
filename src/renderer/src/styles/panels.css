@@ -1,17 +1,3 @@
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-.toolbar-icons {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-
 .run-panel,
 .library-panel,
 .page-list,
@@ -164,15 +150,10 @@
   min-width: 0;
 }
 
-.current-page-actions button {
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.current-page-actions button > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.current-page-actions button > span:last-child {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .current-page-action-tooltip {
@@ -188,6 +169,7 @@
 
 .library-panel {
   flex: 1 1 280px;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
 }
 
@@ -290,7 +272,8 @@
 
 .editor-panel-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 3px;
   padding: 3px;
   border: 1px solid var(--border-soft);
@@ -322,6 +305,11 @@
   color: var(--selected-text);
   box-shadow: none;
   font-weight: 600;
+}
+
+.editor-panel-tabs button[aria-selected="true"]:hover:not(:disabled) {
+  border-color: var(--selected-edge);
+  background: var(--selected-surface-hover);
 }
 
 .editor-panel-tabs button:focus-visible {
@@ -499,7 +487,7 @@
   min-width: 0;
   min-height: 28px;
   padding: 3px 6px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-muted);
@@ -520,6 +508,12 @@
   color: var(--selected-text);
   box-shadow: none;
   border-color: var(--selected-edge);
+}
+
+:is(.transform-mode-tabs, .transform-mini-segments)
+  button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--selected-surface-hover);
+  color: var(--selected-text);
 }
 
 .transform-mode-tabs button:disabled,
@@ -822,7 +816,7 @@
 
 .library-panel-header {
   justify-content: flex-start;
-  gap: 12px;
+  gap: var(--sp-3);
 }
 
 .library-panel-header > h2 {
@@ -901,6 +895,28 @@
   outline: none;
   transform-origin: top right;
   animation: ui-surface-enter var(--motion-surface) var(--ease-enter) both;
+}
+
+/* Follow the resizable rail. Keep search ahead of the commands in tab order. */
+@container sidebar (max-width: 300px) {
+  .library-panel-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .library-search-shell {
+    grid-column: 2 / -1;
+  }
+
+  .library-sort {
+    justify-self: start;
+  }
+
+  .library-sort-menu {
+    right: auto;
+    left: 0;
+    transform-origin: top left;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1021,6 +1037,7 @@
 
 /* Work titles hang one step left of their chapters (LibraryTree). */
 .library-scroll {
+  grid-template-columns: minmax(0, 1fr);
   --scroll-focus-gutter: calc(var(--focus-ring-reach) + var(--sp-1));
 }
 
@@ -1160,15 +1177,11 @@
 @media (max-height: 800px) {
   .current-page-actions-section {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-2);
-  }
-  .current-page-actions-title {
-    flex: 0 0 auto;
-    margin: 0;
   }
   .current-page-actions {
-    flex: 1;
-    min-width: 0;
+    /* Drop both actions to the next line when their labels need the room. */
+    flex: 1 1 max-content;
   }
 }

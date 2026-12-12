@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BlockStylePresetManager } from "../src/renderer/src/components/settingsModal/BlockStylePresetManager";
 import {
   FontsContext,
@@ -43,6 +43,20 @@ afterEach(() => {
 });
 
 describe("block style preset manager", () => {
+  it("does not restore focus to a launcher removed while managing presets", () => {
+    const launcher = render(<button>환경 설정 열기</button>);
+    const opener = screen.getByRole("button", { name: "환경 설정 열기" });
+    render(<ManagerHarness initialPresets={[]} />);
+    opener.focus();
+    const restore = vi.spyOn(opener, "focus");
+    fireEvent.click(screen.getByRole("button", { name: "프리셋 관리" }));
+    const back = screen.getByRole("button", { name: "편집 화면으로" });
+    expect(document.activeElement).toBe(back);
+    launcher.unmount();
+    fireEvent.click(back);
+    expect(restore).not.toHaveBeenCalled();
+  });
+
   it("keeps management inside the existing settings surface", () => {
     const { container } = render(<ManagerHarness initialPresets={[]} />);
 

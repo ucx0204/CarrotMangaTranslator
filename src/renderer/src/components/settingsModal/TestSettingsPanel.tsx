@@ -34,7 +34,6 @@ export function TestSettingsPanel({
             type="button"
             onClick={() => void runModelTest()}
             disabled={controlsBusy || !canSubmit || jobActive}
-            size="sm"
           >
             {testState.status === "running"
               ? t("settings.test.running")

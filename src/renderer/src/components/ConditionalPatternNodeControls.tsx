@@ -319,7 +319,7 @@ function PatternDragHandle({
       onDragStart={onDragStart}
       variant="bare"
     >
-      <IconGripVertical size={12} />
+      <IconGripVertical size={16} />
     </UiButton>
   );
 }

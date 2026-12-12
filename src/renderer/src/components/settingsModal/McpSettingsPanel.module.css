@@ -12,7 +12,7 @@
 .body,
 .identity {
   display: grid;
-  gap: var(--sp-3);
+  gap: var(--sp-5);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -34,10 +34,8 @@
   justify-content: flex-start;
 }
 .addressRow {
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--bg-sunken);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  padding-block: var(--sp-5);
+  border-block: 1px solid var(--border-soft);
 }
 .address {
   min-width: 0;
@@ -151,12 +149,15 @@
   box-shadow: none;
   font-weight: 600;
 }
-.clientTab:hover {
+.clientTab:hover:not([aria-selected="true"]) {
   color: var(--text);
   background: var(--bg-hover);
 }
+.clientTab[aria-selected="true"]:hover {
+  background: var(--selected-surface-hover);
+}
 .clientTab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 .commandRow {

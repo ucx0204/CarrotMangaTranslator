@@ -43,7 +43,7 @@
   /* Translation editor field under dark lettering, like the page it lands on. */
   --editor-paper-surface: var(--palette-paper);
   --editor-paper-text: var(--palette-neutral-950);
-  --editor-paper-placeholder: var(--palette-neutral-500);
+  --editor-paper-placeholder: var(--palette-neutral-600);
   --action-danger-text: var(--danger-text);
   --review-warning-text: var(--warning-text);
   --job-error-accent: var(--danger-text);

@@ -348,6 +348,7 @@ describe("export modal props", () => {
 function useExportHarness(chapter: ChapterSnapshot | null, jobActive = false) {
   const uiState = useAppSessionUiState();
   const commands = useAppSessionCommandController({
+    hasLibraryWorks: true,
     ...uiState,
     redactionPreparation: { currentPageId: null, open: vi.fn() },
     startRegionTranslation: vi.fn(),

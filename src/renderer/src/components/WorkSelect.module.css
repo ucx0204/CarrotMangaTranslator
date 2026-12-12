@@ -33,3 +33,9 @@
   color: var(--selected-text);
   box-shadow: none;
 }
+
+.sortButton[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--selected-edge);
+  background: var(--selected-surface-hover);
+  color: var(--selected-text);
+}

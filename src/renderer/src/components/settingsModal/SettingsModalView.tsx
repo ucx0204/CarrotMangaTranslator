@@ -24,7 +24,7 @@ import { GeneralSettingsPanel } from "./GeneralSettingsPanel";
 import type { SettingsTabId } from "../settingsModalTypes";
 import type { SettingsSubmissionIssue } from "./settingsSubmissionIssue";
 import { Button } from "../ui/Button";
-import { Section } from "../ui/Section";
+import { Section, SectionHeader } from "../ui/Section";
 import { InfoIcon } from "../ui/icons";
 import { LinkedWorkspaceSettingsPanel } from "./LinkedWorkspaceSettingsPanel";
 import { InternetResearchSettingsPanel } from "./InternetResearchSettingsPanel";
@@ -84,9 +84,10 @@ export function SettingsModalView(
   return (
     <Modal
       width="min(920px, 100%)"
+      maxHeight="800px"
       fillHeight
       title={t("settings.title")}
-      bodyClassName="settings-modal-body"
+      bodyLayout="flex"
       onClose={onCancel}
       closeDisabled={controlsBusy}
       footer={
@@ -103,8 +104,8 @@ export function SettingsModalView(
         />
       }
     >
+      {props.defaultsPreviewActive ? <SettingsDefaultsNotice /> : null}
       <div className="settings-layout">
-        {props.defaultsPreviewActive ? <SettingsDefaultsNotice /> : null}
         <SettingsTabs
           activeTab={activeTab}
           activeLlmTab={activeLlmTab}
@@ -160,6 +161,7 @@ function SettingsModalTabPanel({
   );
   return (
     <div
+      key={ids.panelId}
       className={[
         "settings-tabpanel",
         "modal-section",
@@ -172,9 +174,7 @@ function SettingsModalTabPanel({
       aria-labelledby={ids.tabId}
     >
       {activeTab === "format" ? (
-        <header className="settings-panel-header">
-          <h2>{formatPanelTitle}</h2>
-        </header>
+        <SectionHeader title={formatPanelTitle} />
       ) : null}
       <SettingsModalTabContent
         activeTab={activeTab}

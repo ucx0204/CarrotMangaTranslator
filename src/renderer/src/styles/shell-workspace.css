@@ -1,7 +1,9 @@
 .app-shell {
-  --app-sidebar-width: 400px;
+  /* Keep 340px at the compact rail boundary and regain 400px at 1600px. */
+  --app-default-rail-width: clamp(340px, calc(75vw - 800px), 400px);
+  --app-sidebar-width: var(--app-default-rail-width);
   --app-sidebar-track: var(--app-sidebar-width);
-  --app-right-rail-width: 400px;
+  --app-right-rail-width: var(--app-default-rail-width);
   --app-right-rail-track: var(--app-right-rail-width);
   display: grid;
   grid-template-columns: var(--app-sidebar-track) minmax(0, 1fr) var(
@@ -88,6 +90,7 @@
 }
 
 .sidebar {
+  container: sidebar / inline-size;
   grid-column: 1;
   grid-row: 1;
   position: relative;
@@ -189,6 +192,7 @@
 .library-panel-content,
 .page-list-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -201,6 +205,7 @@
 }
 
 .sidebar-section-collapse-button {
+  grid-column: -2 / -1;
   margin-left: auto;
   flex: 0 0 auto;
 }
@@ -445,7 +450,7 @@
 .right-quick-controls-frame:not(.collapsed) > .right-quick-rail-toggle {
   position: relative;
   height: 39px;
-  margin-top: 7px;
+  margin-top: var(--sp-2);
   padding-top: 7px;
 }
 
@@ -473,6 +478,7 @@
 
 .chapter-quick-controls-frame {
   width: 42px;
+  padding-bottom: 3px;
 }
 
 .right-quick-bottom-frame .workspace-view-dock,
@@ -555,8 +561,8 @@
 }
 
 .chapter-quick-group + .chapter-quick-group {
-  margin-top: 7px;
-  padding-top: 7px;
+  margin-top: var(--sp-2);
+  padding-top: calc(var(--sp-2) + 1px);
 }
 
 .chapter-quick-group + .chapter-quick-group::before {
@@ -913,11 +919,6 @@
 }
 
 @media (max-width: 1519px) {
-  .app-shell {
-    --app-sidebar-width: 340px;
-    --app-right-rail-width: 340px;
-  }
-
   .app-shell:has(> .sidebar.has-chapter:not(.is-context-expanded)) {
     --app-sidebar-track: 52px;
   }

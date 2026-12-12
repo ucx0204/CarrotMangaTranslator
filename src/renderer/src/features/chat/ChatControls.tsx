@@ -39,11 +39,14 @@ export function ChatHistoryControls({
         options={chat.history.map((entry) => ({
           value: entry.id,
           label: `${CHAT_RUNTIME_LABELS[entry.runtime]} · ${entry.title}`,
+          triggerLabel: entry.title || CHAT_RUNTIME_LABELS[entry.runtime],
+          tooltip: `${CHAT_RUNTIME_LABELS[entry.runtime]} · ${entry.title}`,
         }))}
         onValueChange={(id) => void chat.select(id)}
         disabled={chat.busy}
       />
       <IconButton
+        size="sm"
         label={t("chat.delete")}
         variant="danger"
         onClick={() => void chat.deleteSession()}
@@ -52,6 +55,7 @@ export function ChatHistoryControls({
         <IconTrash size={18} />
       </IconButton>
       <IconButton
+        size="sm"
         label={t("chat.new")}
         onClick={() => void chat.select(undefined, chat.session?.runtime)}
         disabled={chat.busy}
@@ -59,6 +63,7 @@ export function ChatHistoryControls({
         <IconPlus size={18} />
       </IconButton>
       <IconButton
+        size="sm"
         label={t("chat.compact")}
         onClick={() => void chat.compact()}
         disabled={chat.busy || running || !chat.session?.nativeThreadId}

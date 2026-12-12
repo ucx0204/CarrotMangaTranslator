@@ -54,6 +54,9 @@
   z-index: var(--layer-select-menu);
   width: 248px;
   max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--sp-3);
   border: 1px solid var(--border-hover);
   border-radius: var(--r-lg);
@@ -86,11 +89,19 @@
 
 .hueSlider {
   position: relative;
-  height: 14px;
-  border-radius: 999px;
-  background-image: var(--color-picker-hue-track);
+  height: var(--sp-8);
+  border-radius: var(--r-pill);
   cursor: ew-resize;
   touch-action: none;
+}
+
+.hueSlider::before {
+  content: "";
+  position: absolute;
+  inset: 5px 0;
+  border-radius: inherit;
+  background-image: var(--color-picker-hue-track);
+  pointer-events: none;
 }
 
 .saturationArea:focus-visible,

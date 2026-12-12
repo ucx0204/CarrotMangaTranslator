@@ -23,7 +23,6 @@ export function SidebarSectionCollapseButton({
   );
   return (
     <IconButton
-      size="sm"
       className="sidebar-section-collapse-button"
       label={label}
       aria-controls={controls}

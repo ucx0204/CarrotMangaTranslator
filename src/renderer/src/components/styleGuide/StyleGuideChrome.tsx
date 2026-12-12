@@ -189,7 +189,7 @@ export function StyleGuideAnalysisActions({
         </div>
         <div className="style-guide-analysis-actions">
           <Button
-            variant="primary"
+            variant="secondary"
             disabled={disabled}
             aria-busy={analyzing}
             onClick={() => onAnalyze()}

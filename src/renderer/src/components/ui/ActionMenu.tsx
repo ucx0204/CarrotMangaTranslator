@@ -27,6 +27,7 @@ export type ActionMenuProps = {
   icon?: React.ReactNode;
   /** Leading icon for a labelled trigger. */
   triggerIcon?: React.ReactNode;
+  triggerClassName?: string;
   align?: "start" | "end";
   tooltipPlacement?: "bottom" | "left" | "right" | "top";
   showTooltip?: boolean;
@@ -40,6 +41,7 @@ export function ActionMenu({
   iconOnly,
   icon,
   triggerIcon,
+  triggerClassName,
   align,
   tooltipPlacement = "left",
   showTooltip = true,
@@ -67,6 +69,7 @@ export function ActionMenu({
   });
   const trigger = {
     ref: triggerRef,
+    className: triggerClassName,
     disabled,
     onClick: toggle,
     "aria-haspopup": "menu" as const,
@@ -140,7 +143,11 @@ function ActionMenuTrigger({
       </IconButton>
     );
     return showTooltip ? (
-      <ControlTooltip content={label} placement={tooltipPlacement}>
+      <ControlTooltip
+        content={label}
+        placement={tooltipPlacement}
+        floating={tooltipPlacement === "bottom"}
+      >
         {button}
       </ControlTooltip>
     ) : (

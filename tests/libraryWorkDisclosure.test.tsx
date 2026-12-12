@@ -26,6 +26,19 @@ afterEach(() => {
 });
 
 describe("library work disclosure", () => {
+  it("keeps search available for zero matches but hides unused tools before import", () => {
+    const view = renderTree({ library: { workOrder: [], works: [] } });
+    expect(screen.queryByRole("textbox", { name: "보관함 검색" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /정렬:/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "모든 작품 접기" })).toBeNull();
+    expect(screen.getByRole("button", { name: "페이지 접기" })).toBeTruthy();
+    rerender(view, { library: makeLibrary() });
+    search("미등록 작품");
+    expect(screen.getByText("검색 결과가 없습니다.")).toBeTruthy();
+    search("");
+    expect(isExpanded("Alpha")).toBe(true);
+  });
+
   it("allows keyboard drag cancellation after expanding a folded work", async () => {
     seedCollapsed(["work-a"]);
     const onReorderChapter = vi.fn();

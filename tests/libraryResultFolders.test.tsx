@@ -515,6 +515,7 @@ function installGateway(overrides: Record<string, unknown>): void {
 }
 
 const COMMAND_OPTIONS = {
+  hasLibraryWorks: true,
   jobActive: false,
   runAnalysis: vi.fn(),
   openTranslateOptions: vi.fn(),

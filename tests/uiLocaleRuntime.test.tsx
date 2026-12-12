@@ -35,6 +35,19 @@ afterEach(async () => {
 });
 
 describe("renderer UI locale runtime", () => {
+  it("uses English singular and plural counts consistently on both rails", () => {
+    const t = appI18n.getFixedT("en", "components");
+    for (const key of ["pageList.blockCount", "pageBlocks.count"]) {
+      expect(t(key, { count: 1 })).toBe("1 block");
+      expect(t(key, { count: 0 })).toBe("0 blocks");
+      expect(t(key, { count: 2 })).toBe("2 blocks");
+    }
+    expect(t("common.pageCount", { count: 1 })).toBe("1 page");
+    expect(t("common.pageCount", { count: 15 })).toBe("15 pages");
+    expect(t("pageBlocks.reviewProgress", { count: 1 })).toBe("1 needs review");
+    expect(t("pageBlocks.reviewProgress", { count: 2 })).toBe("2 need review");
+  });
+
   it("updates every subscribed window immediately after a locale event", async () => {
     window.mangaApi = createTestMangaGatewayStub({
       onUiLocaleChanged: (callback: (locale: UiLocale) => void) => {

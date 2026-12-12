@@ -2,6 +2,7 @@
 
 import React from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -303,6 +304,63 @@ describe("settings draft safety", () => {
       within(settingsTabs).getByRole("tab", { name: "일반" }),
     ).toHaveProperty("ariaSelected", "true");
     expect(screen.queryByRole("heading", { name: "번역 엔진" })).toBeNull();
+  });
+
+  it("falls back to vertical navigation without media queries", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    try {
+      renderSettings();
+      const navigation = screen.getByRole("tablist", { name: "설정 영역" });
+      expect(navigation.getAttribute("aria-orientation")).toBe("vertical");
+      fireEvent.click(within(navigation).getByRole("tab", { name: "일반" }));
+      expect(screen.getByRole("tabpanel", { name: "일반" })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the format controls and the last tab reachable in horizontal navigation", () => {
+    const query = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal("matchMedia", () => query);
+    try {
+      renderSettings();
+      const navigation = screen.getByRole("tablist", { name: "설정 영역" });
+      expect(navigation.getAttribute("aria-orientation")).toBe("horizontal");
+      const previous = screen.getByRole("button", { name: "이전 페이지" });
+      expect(previous).toHaveProperty("disabled", true);
+      fireEvent.click(previous);
+      expect(screen.getByRole("tabpanel", { name: "일반" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "기본 서식" }));
+      const format = within(navigation).getByRole("tab", { name: "기본 서식" });
+      expect(document.activeElement).toBe(format);
+      const panel = screen.getByRole("tabpanel", { name: "기본 서식" });
+      expect(
+        within(panel).getByRole("region", { name: "적용 미리보기" }),
+      ).toBeTruthy();
+      const manage = within(panel).getByRole("button", { name: "프리셋 관리" });
+      manage.focus();
+      fireEvent.click(manage);
+      const back = within(panel).getByRole("button", { name: "편집 화면으로" });
+      expect(document.activeElement).toBe(back);
+      fireEvent.click(back);
+      expect(document.activeElement).toBe(manage);
+      format.focus();
+      fireEvent.keyDown(format, { key: "End" });
+      const last = within(navigation).getAllByRole("tab").at(-1);
+      expect(document.activeElement).toBe(last);
+      expect(last?.getAttribute("aria-selected")).toBe("true");
+      expect(
+        screen.getByRole("button", { name: "다음 페이지" }),
+      ).toHaveProperty("disabled", true);
+      query.matches = false;
+      act(() => {
+        query.dispatchEvent(new Event("change"));
+      });
+      expect(navigation.getAttribute("aria-orientation")).toBe("vertical");
+      expect(document.activeElement).toBe(last);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps pending preferences available when switching to immediate MCP management", () => {

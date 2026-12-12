@@ -206,8 +206,8 @@
     },
     "importSource": {
       "label": "Add new source",
-      "hint": "Images · folder · ZIP",
-      "keywords": "import source images folder zip"
+      "hint": "Images · folder · archive · PDF · link",
+      "keywords": "import source images folder ZIP CBZ RAR CBR URL web"
     },
     "batchTranslate": {
       "label": "Add multiple chapters",
