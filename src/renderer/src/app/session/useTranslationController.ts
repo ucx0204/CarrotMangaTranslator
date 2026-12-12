@@ -182,6 +182,7 @@ function useTranslationActionController(
   clearRetouchHistory: () => void,
 ) {
   const prepareRegionTranslation = useRegionTranslationPreparation({
+    modelProvider: chapter.settingsDialog.settings?.modelProvider,
     pushStatus: chapter.statusLog.pushStatus,
   });
   const uiDefaults = chapter.settingsDialog.settings?.ui ?? {};

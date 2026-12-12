@@ -515,7 +515,7 @@
     }
   },
   "regionTranslation": {
-    "disposeInpainting": "Closing the Flux inpainting runtime for translation.",
+    "disposeInpainting": "Releasing inpainting models for Gemma translation.",
     "cancelledSelection": "Region translation selection cancelled.",
     "dragPrompt": "Drag over the area to translate.",
     "tooSmall": "The selected area is too small.",
@@ -530,6 +530,7 @@
   },
   "translation": {
     "errors": {
+      "activityBusy": "Another job is using the same resource. Check the activity center and retry when that job finishes.",
       "retranslatePageMissing": "Could not find the page to retranslate.",
       "pagesMissing": "Could not find pages to translate.",
       "jobFailedTitle": "Translation failed",

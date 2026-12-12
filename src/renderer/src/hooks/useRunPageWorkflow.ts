@@ -5,7 +5,7 @@ import type { LibraryIndex } from "../../../shared/libraryTypes";
 import { pageWorkflowGateway } from "../api/pageWorkflowGateway";
 import type { UseTranslationActionsOptions } from "./translationActionTypes";
 import type { NotificationPort } from "../lib/notificationPort";
-import { formatErrorMessage } from "../lib/errorPresentation";
+import { formatTranslationActionError } from "./translationActionUtils";
 import { pageWorkflowNeedsExclusiveModel } from "../../../shared/pageWorkflowPolicy";
 
 /**
@@ -82,7 +82,8 @@ export function useRunPageWorkflow(
       starting.current = true;
       options.setFlowActive(true, "shared");
       try {
-        await options.beforeTranslate?.();
+        if (pageWorkflowNeedsExclusiveModel(request, options.settings))
+          await options.beforeTranslate?.();
         await options.saveNow();
         const before = options.currentChapterRef.current;
         const pending = pageWorkflowGateway.startPageWorkflow(request);
@@ -105,7 +106,7 @@ export function useRunPageWorkflow(
         );
       } catch (error) {
         notifications.error(
-          formatErrorMessage(error, "페이지 작업에 실패했습니다."),
+          formatTranslationActionError(error, "페이지 작업에 실패했습니다."),
         );
       } finally {
         starting.current = false;

@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { ChapterSnapshot } from "../../../shared/libraryTypes";
 import { analysisGateway as mangaGateway } from "../api/analysisGateway";
-import { formatErrorMessage } from "../lib/errorPresentation";
 import { markOpenChapterRunning } from "../lib/translationChapterSync";
 import type { NotificationPort } from "../lib/notificationPort";
 import type { ChapterRunSelection } from "../lib/translationSelection";
@@ -24,6 +23,7 @@ import type {
 } from "./translationActionTypes";
 import {
   failAnalysisJob,
+  formatTranslationActionError,
   makeStartAnalysisRequest,
   refreshLibraryWithWarning,
   reportRefreshLibraryFailure,
@@ -399,7 +399,10 @@ function handleAnalysisJobError(
       context.setJobState,
       context.pushStatus,
       context.t("translation.errors.jobFailedTitle"),
-      formatErrorMessage(error, context.t("translation.errors.startFailed")),
+      formatTranslationActionError(
+        error,
+        context.t("translation.errors.startFailed"),
+      ),
     );
   }
   return "failed";

@@ -16144,6 +16144,28 @@
         "pct": 100
       }
     },
+    "src/renderer/src/hooks/useRegionTranslationPreparation.ts": {
+      "lines": {
+        "covered": 0,
+        "total": 4,
+        "pct": 0
+      },
+      "statements": {
+        "covered": 0,
+        "total": 4,
+        "pct": 0
+      },
+      "functions": {
+        "covered": 0,
+        "total": 2,
+        "pct": 0
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/renderer/src/hooks/useRemovePageAction.ts": {
       "lines": {
         "covered": 0,

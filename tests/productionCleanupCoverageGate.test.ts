@@ -601,7 +601,8 @@ describe("production cleanup coverage floor gate", () => {
     // Renderer recovery uses the original graphics-bootstrap and Electron storage floors.
     // Adding works uses the shared title collision policy.
     // Chapter group moves reuse the library order helpers and their original baseline.
-    expect(scope.existing).toHaveLength(893);
+    // Issue #207 adds the original measured translation preparation hook floor.
+    expect(scope.existing).toHaveLength(894);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.

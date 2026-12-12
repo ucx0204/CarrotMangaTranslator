@@ -515,7 +515,7 @@
     }
   },
   "regionTranslation": {
-    "disposeInpainting": "번역을 위해 Flux 인페인팅 런타임을 정리합니다.",
+    "disposeInpainting": "Gemma 번역을 위해 원문 지우기 모델을 정리합니다.",
     "cancelledSelection": "영역 번역 선택을 취소했습니다.",
     "dragPrompt": "번역할 영역을 드래그하세요.",
     "tooSmall": "선택 영역이 너무 작습니다.",
@@ -530,6 +530,7 @@
   },
   "translation": {
     "errors": {
+      "activityBusy": "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 해당 작업이 끝난 뒤 다시 시도하세요.",
       "retranslatePageMissing": "다시 번역할 페이지를 찾지 못했습니다.",
       "pagesMissing": "번역할 페이지를 찾지 못했습니다.",
       "jobFailedTitle": "번역 작업 실패",

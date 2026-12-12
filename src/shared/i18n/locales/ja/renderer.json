@@ -515,7 +515,7 @@
     }
   },
   "regionTranslation": {
-    "disposeInpainting": "翻訳のためFluxインペインティングランタイムを終了します。",
+    "disposeInpainting": "Gemmaでの翻訳に備えてインペインティングモデルを解放します。",
     "cancelledSelection": "範囲翻訳の選択をキャンセルしました。",
     "dragPrompt": "翻訳する範囲をドラッグしてください。",
     "tooSmall": "選択範囲が小さすぎます。",
@@ -530,6 +530,7 @@
   },
   "translation": {
     "errors": {
+      "activityBusy": "別の処理が同じリソースを使用中です。アクティビティセンターで処理の終了を確認してから、もう一度お試しください。",
       "retranslatePageMissing": "再翻訳するページが見つかりませんでした。",
       "pagesMissing": "翻訳するページが見つかりませんでした。",
       "jobFailedTitle": "翻訳処理失敗",

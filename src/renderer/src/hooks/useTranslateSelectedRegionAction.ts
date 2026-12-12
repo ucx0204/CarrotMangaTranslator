@@ -6,11 +6,11 @@ import type { TFunction } from "i18next";
 import type { BBox } from "../../../shared/textTypes";
 import { isUsableRegionBbox } from "../../../shared/region";
 import { analysisGateway } from "../api/analysisGateway";
-import { formatErrorMessage } from "../lib/errorPresentation";
 import type { NotificationPort } from "../lib/notificationPort";
 import type { UseTranslationActionsOptions } from "./translationActionTypes";
 import {
   failAnalysisJob,
+  formatTranslationActionError,
   handleTranslateRegionResult,
   mergeTranslatedRegionResult,
   refreshLibraryWithWarning,
@@ -163,14 +163,16 @@ async function translateSelectedRegion(
     );
     return result.status === "completed";
   } catch (error) {
-    context.notificationPort.error(
-      formatErrorMessage(error, context.t("regionTranslation.startFailed")),
+    const message = formatTranslationActionError(
+      error,
+      context.t("regionTranslation.startFailed"),
     );
+    context.notificationPort.error(message);
     failAnalysisJob(
       context.setJobState,
       context.pushStatus,
       context.t("regionTranslation.failedTitle"),
-      formatErrorMessage(error, context.t("regionTranslation.startFailed")),
+      message,
     );
     return false;
   }

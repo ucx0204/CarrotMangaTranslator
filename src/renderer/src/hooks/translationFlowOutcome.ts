@@ -3,6 +3,7 @@ import type { MutableRefObject } from "react";
 import type { JobFailureGuidance } from "../../../shared/jobTypes";
 import type { NotificationPort } from "../lib/notificationPort";
 import { formatJobFailureGuidance } from "../lib/appHelpers";
+import { formatTranslationActionError } from "./translationActionUtils";
 import {
   setFlowTerminal,
   type RunAnalysisOutcome,
@@ -48,10 +49,10 @@ export function failTranslationFlow(
   error: unknown,
   context: TranslationFlowOutcomeContext,
 ): "failed" {
-  console.error(error);
   const fallback = context.t("translation.errors.jobFailedTitle");
-  const message =
+  const detail =
     error instanceof Error && error.message.trim() ? error.message : fallback;
+  const message = formatTranslationActionError(error, detail);
   setFlowTerminal(context, "failed", fallback, message);
   context.notificationPort.error(message);
   return "failed";

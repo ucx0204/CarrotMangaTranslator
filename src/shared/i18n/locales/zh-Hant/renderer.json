@@ -515,7 +515,7 @@
     }
   },
   "regionTranslation": {
-    "disposeInpainting": "正在為翻譯關閉 Flux 影像修補執行環境。",
+    "disposeInpainting": "正在為 Gemma 翻譯釋放影像修補模型。",
     "cancelledSelection": "已取消區域翻譯選取。",
     "dragPrompt": "請拖曳選取要翻譯的區域。",
     "tooSmall": "所選區域太小。",
@@ -530,6 +530,7 @@
   },
   "translation": {
     "errors": {
+      "activityBusy": "其他工作正在使用相同的資源。請在工作中心確認該工作已結束後再試一次。",
       "retranslatePageMissing": "找不到要重新翻譯的頁面。",
       "pagesMissing": "找不到要翻譯的頁面。",
       "jobFailedTitle": "翻譯工作失敗",

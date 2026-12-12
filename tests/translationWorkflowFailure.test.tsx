@@ -6,8 +6,16 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 import type { NotificationPort } from "../src/renderer/src/lib/notificationPort";
+import { AppActivityGate } from "../src/main/appActivityGate";
+import { resolveDefaultAppSettings } from "../src/main/appSettings";
+import { translationActivityResources } from "../src/main/jobs/jobActivityResources";
+import { modelRuntimeResource } from "../src/shared/appActivityTypes";
+import { createPageWorkflowPlan } from "../src/shared/pageWorkflowTypes";
+import { useRegionTranslationPreparation } from "../src/renderer/src/hooks/useRegionTranslationPreparation";
 
 const startAnalysis = vi.fn();
+const disposeInpaintingEngine = vi.fn();
+const startPageWorkflow = vi.fn();
 const startInpainting = vi.fn();
 const startSoundEffectTranslation = vi.fn();
 const openChapter = vi.fn();
@@ -21,9 +29,13 @@ const notificationMocks: NotificationPort = {
 
 beforeEach(() => {
   startAnalysis.mockReset();
+  disposeInpaintingEngine.mockReset();
+  startPageWorkflow.mockReset();
   startInpainting.mockReset();
   openChapter.mockReset();
   window.mangaApi = createTestMangaGatewayStub({
+    disposeInpaintingEngine,
+    startPageWorkflow,
     finishPageTimingSession,
     openChapter,
     startAnalysis,
@@ -40,7 +52,167 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("translation start admission", () => {
+  it.each(["openai-api", "openai-codex", "claude-code"] as const)(
+    "starts %s alongside an existing shared job without requesting exclusive cleanup",
+    async (modelProvider) => {
+      const gate = new AppActivityGate();
+      const first = gate.acquire({
+        id: "first",
+        category: "job",
+        kind: "gemma-analysis",
+        mutatesLibrary: true,
+        blocksQuit: true,
+        resources: [modelRuntimeResource(false)],
+      });
+      const settings = { ...resolveDefaultAppSettings({}), modelProvider };
+      disposeInpaintingEngine.mockImplementation(async () => {
+        gate.assertAvailable([modelRuntimeResource(true)]);
+        return { disposed: false };
+      });
+      startAnalysis.mockImplementation(async () => {
+        gate.assertAvailable(translationActivityResources(settings));
+        return { status: "completed" };
+      });
+      const options = makeOptions();
+      const { result } = renderHook(() =>
+        useTranslationActions(
+          {
+            ...options,
+            settings,
+            modelResourceBusy: true,
+            beforeTranslate: useRegionTranslationPreparation({
+              modelProvider: settings.modelProvider,
+              pushStatus: options.pushStatus,
+            }),
+          },
+          notificationMocks,
+        ),
+      );
+      await act(async () => {
+        expect(await result.current.runAnalysis("pending")).toBe("completed");
+      });
+      expect(disposeInpaintingEngine).not.toHaveBeenCalled();
+      expect(startAnalysis).toHaveBeenCalledOnce();
+      expect(gate.activities.map(({ id }) => id)).toEqual(["first"]);
+      first.release();
+    },
+  );
+
+  it("preserves local cleanup and stops before analysis if cleanup fails", async () => {
+    const options = makeOptions();
+    disposeInpaintingEngine.mockRejectedValue(
+      new Error("native cleanup failed"),
+    );
+    const { result } = renderHook(() =>
+      useTranslationActions(
+        {
+          ...options,
+          beforeTranslate: useRegionTranslationPreparation({
+            modelProvider: "gemma",
+            pushStatus: options.pushStatus,
+          }),
+        },
+        notificationMocks,
+      ),
+    );
+    await act(async () => {
+      expect(await result.current.runAnalysis("pending")).toBe("failed");
+    });
+    expect(disposeInpaintingEngine).toHaveBeenCalledOnce();
+    expect(startAnalysis).not.toHaveBeenCalled();
+    expect(options.pushStatus).toHaveBeenCalledWith(
+      "번역 작업을 시작하지 못했습니다.",
+      "chapter-1",
+    );
+  });
+
+  it("skips cleanup for a shared page plan even with Gemma selected, and keeps it for local translation", async () => {
+    const options = makeOptions();
+    const beforeTranslate = vi.fn(async () => {});
+    const settings = resolveDefaultAppSettings({});
+    settings.modelProvider = "gemma";
+    startPageWorkflow.mockResolvedValue({
+      status: "completed",
+      chapters: [],
+      issues: [],
+    });
+    const { result } = renderHook(() =>
+      useTranslationActions(
+        { ...options, beforeTranslate, settings },
+        notificationMocks,
+      ),
+    );
+    const selection = [{ chapterId: "chapter-1", pageIds: ["page-1"] }];
+    await act(async () => {
+      await result.current.runPageWorkflow({
+        selection,
+        plan: createPageWorkflowPlan(["detect"]),
+      });
+      expect(beforeTranslate).not.toHaveBeenCalled();
+      await result.current.runPageWorkflow({
+        selection,
+        plan: createPageWorkflowPlan(["translate"]),
+      });
+    });
+    expect(beforeTranslate).toHaveBeenCalledOnce();
+    expect(startPageWorkflow).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { code: "APP_ACTIVITY_BUSY" },
+    new Error(
+      "Error invoking remote method 'start-analysis': [APP_ACTIVITY_BUSY] private-path",
+    ),
+  ])(
+    "explains a conflict at start without exposing IPC details (%#)",
+    async (error) => {
+      const options = makeOptions();
+      startAnalysis.mockRejectedValue(error);
+      const { result } = renderHook(() =>
+        useTranslationActions(options, notificationMocks),
+      );
+      await act(async () => {
+        expect(await result.current.runAnalysis("pending")).toBe("failed");
+      });
+      const detail =
+        "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 해당 작업이 끝난 뒤 다시 시도하세요.";
+      expect(options.pushStatus).toHaveBeenCalledWith(detail, "chapter-1");
+      expect(options.setJobState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "failed", detail }),
+      );
+    },
+  );
+});
+
 describe("translation failure propagation", () => {
+  it.each([
+    [
+      new Error("[APP_ACTIVITY_BUSY] private details"),
+      "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 해당 작업이 끝난 뒤 다시 시도하세요.",
+    ],
+    [null, "번역 작업 실패"],
+  ] as const)(
+    "uses safe feedback when a multi-step flow cannot start (%#)",
+    async (error, detail) => {
+      const options = makeOptions();
+      openChapter.mockResolvedValue(makeChapter());
+      startAnalysis.mockRejectedValue(error);
+      const { result } = renderHook(() =>
+        useTranslationActions(options, notificationMocks),
+      );
+      await act(async () => {
+        await result.current.runTranslationFlow({
+          selection: [{ chapterId: "chapter-1", mode: "pending" }],
+          workflowMode: "cumulative",
+          blockMode: "auto",
+          eraseOriginalWorkflow: true,
+        });
+      });
+      expect(startInpainting).not.toHaveBeenCalled();
+      expect(notificationMocks.error).toHaveBeenCalledWith(detail);
+    },
+  );
   it.each(["all", "page-set", "empty", "inpainting-failure", "cancelled"])(
     "limits postprocessing to persisted successes and preserves stop rules: %s",
     async (scenario) => {

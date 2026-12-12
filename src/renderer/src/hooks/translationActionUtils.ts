@@ -11,6 +11,7 @@ import type { CumulativeContextDetail } from "../../../shared/settingsTypes";
 import type { PageTimingSessionRef } from "../../../shared/pageProcessingTiming";
 import { analysisGateway as mangaGateway } from "../api/analysisGateway";
 import { formatErrorMessage } from "../lib/errorPresentation";
+import { appI18n } from "../appI18n";
 import type { LiveChapterMergeOptions } from "../lib/chapterSync";
 import { formatJobFailureGuidance } from "../lib/appHelpers";
 import { summarizeWarnings } from "../lib/jobProgressFormatting";
@@ -33,7 +34,19 @@ export function formatTranslationActionError(
   error: unknown,
   fallback: string,
 ): string {
-  return formatErrorMessage(error, fallback);
+  // Electron wraps IPC errors and can drop their custom code property.
+  const busy =
+    (typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "APP_ACTIVITY_BUSY") ||
+    (error instanceof Error && error.message.includes("[APP_ACTIVITY_BUSY]"));
+  return formatErrorMessage(
+    error,
+    busy
+      ? appI18n.getFixedT(null, "renderer")("translation.errors.activityBusy")
+      : fallback,
+  );
 }
 
 export function failAnalysisJob(
