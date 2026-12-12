@@ -143,11 +143,11 @@ export async function projectFontMatchingRuntimeArtifactStatus({
   );
   if (!parsed) return disabled("invalid_contract");
   // Sealed 1.27.0 artifacts retain their original provenance. Their encoder
-  // and ranker passed output parity on the 1.30.0 CPU/WASM runtimes; other
+  // and ranker passed output parity on the 1.31.1 CPU/WASM runtimes; other
   // version pairs still require an explicit compatibility validation.
   if (
     parsed.runtimeVersion !== onnxRuntimeVersion &&
-    !(parsed.runtimeVersion === "1.27.0" && onnxRuntimeVersion === "1.30.0")
+    !(parsed.runtimeVersion === "1.27.0" && onnxRuntimeVersion === "1.31.1")
   ) {
     return disabled("runtime_version_mismatch");
   }

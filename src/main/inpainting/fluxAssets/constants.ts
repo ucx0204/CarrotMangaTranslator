@@ -159,7 +159,7 @@ export const FLUX_CPU_TORCH_INDEX_URL = "https://download.pytorch.org/whl/cpu";
 
 export const FLUX_PYTHON_DEFAULT_MODE = "klein-edit-composite";
 
-export const FLUX_EMBED_PYTHON_VERSION = "3.14.8";
+export const FLUX_EMBED_PYTHON_VERSION = "3.14.11";
 export const FLUX_ROCM_EMBED_PYTHON_VERSION = "3.12.7";
 
 export const FLUX_ROCM_PREBUILT_RUNTIME_FILE = `mgt-flux-rocm-win-x64-rocm${FLUX_ROCM_WINDOWS_VERSION}-py${FLUX_ROCM_EMBED_PYTHON_VERSION}-sdcpp.zip`;

@@ -28,7 +28,7 @@ const {
   resolveOcrEngineLabel,
 } = require("./runtime-device.cjs");
 
-const DEFAULT_OCR_TRANSFORMERS_TOKENIZERS_PACKAGE = "tokenizers==0.23.0rc0";
+const DEFAULT_OCR_TRANSFORMERS_TOKENIZERS_PACKAGE = "tokenizers==0.23.3";
 
 /** @param {RuntimeOptions} [options] @returns {string[][]} */
 function resolveOcrPipInstallBatches(options = {}) {
@@ -88,7 +88,7 @@ function resolveHayaiInstallBatches(options) {
   if (resolveOcrGpuBackend(options) === "xpu") {
     return [
       [
-        "torch==2.14.1+xpu",
+        "torch==2.15.0+xpu",
         "torchvision==0.29.1+xpu",
         "--index-url",
         "https://download.pytorch.org/whl/xpu",
@@ -239,8 +239,11 @@ function resolveCudaTransformersTorchPackages(options) {
 
 /** @param {"torch" | "torchvision"} packageName @param {RuntimeOptions} options @returns {string} */
 function resolvePinnedTorchBaseVersion(packageName, options) {
-  if (isHayaiOcrPipeline(options))
-    return packageName === "torch" ? "2.14.1" : "0.29.1";
+  if (isHayaiOcrPipeline(options)) {
+    if (packageName === "torchvision") return "0.29.1";
+    // The cu126/cu130 channels still ship 2.14.1 for Windows CPython 3.14.
+    return isOcrGpuRequested(options) ? "2.14.1" : "2.15.0";
+  }
   const pattern = new RegExp(
     `(?:^|/)${packageName}-([^/+]+)(?:%2B|\\+)rocm`,
     "i",

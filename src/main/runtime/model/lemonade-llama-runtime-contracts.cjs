@@ -1,26 +1,26 @@
 // @ts-check
 
-// Both model families use audited b1338 assets; gfx103X has no hipBLASLt kernel subtree.
+// Both model families use audited b1405 assets; gfx103X has no hipBLASLt kernel subtree.
 const LEMONADE_CONTRACT = Object.freeze({
-  release: "b1338",
+  release: "b1405",
   hipblasltKernelExemptTargets: Object.freeze(["gfx103X"]),
   sha256ByTarget: Object.freeze({
-    gfx103X: "7963fe1bdf2c70b48a886ea3c3bb416bedc5b1d89db6f9ac5771e1982140aef3",
-    gfx1150: "81b8bd5a86bdc09e8ab655e890f4c8f93a673aa258265d976a950296a35da9f5",
-    gfx110X: "fb62564b905a7066b7c6c900b0cd20fe4ada5dc0ca007e10288066d8e10b710a",
-    gfx1151: "1531edd5d913da4323454244c7ea5820f3951f3f3569e075b348ab5328d814a5",
-    gfx908: "ef47c37a456debe29f316aa17b822d710573dbace851eca7bc918810f8c90089",
-    gfx90a: "8b8e8e22f04505a118f0b81970e6299b695051ea6eab713d86bd3d8c1e5a9200",
-    gfx120X: "574d0096e99d386ac7c9176ac601dc2f8ea78fd82af27cb3699cd50d54d92a23",
+    gfx103X: "9bf5bf002667d5c24d82bbe4a3fa8aa907d6d28a818b5c7e72d4042f1c8c3981",
+    gfx1150: "33f3ec557df10c7baafd3d9c4f177b6d3dbcbe5bf9fdc6b09736044a2186d9d2",
+    gfx110X: "c9c49efda72dc79c01372c4c28ebae2c05f6a1bfbdaad1c02dad0aaf802c467a",
+    gfx1151: "b098bc316944c0880f6dc429ca03addd971f2772053b4c1d75d161231d99b105",
+    gfx908: "7246e46c3bb289e92843d9dfdcf634933e7f43be0cebaeb4998ba5ac913d270c",
+    gfx90a: "8d8b1ff3c4cb4cadb328b5f18fbc78e949337bc2eb7702e252be9b2eb6b53b15",
+    gfx120X: "0beed5b90a086dd475be20b92a2e0ced2294d9caa45f3868fbc34a6e1cb18272",
   }),
   bytesByTarget: Object.freeze({
-    gfx103X: 152829227,
-    gfx1150: 97098453,
-    gfx110X: 172438846,
-    gfx1151: 101889331,
-    gfx908: 102506274,
-    gfx90a: 216941934,
-    gfx120X: 496335963,
+    gfx103X: 537734007,
+    gfx1150: 200660045,
+    gfx110X: 559350354,
+    gfx1151: 203857901,
+    gfx908: 235661881,
+    gfx90a: 346934909,
+    gfx120X: 698427411,
   }),
 });
 

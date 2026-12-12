@@ -278,7 +278,7 @@ describeWindows(
             expect.stringContaining("torch-2.9.1%2Brocm7.2.1"),
           ]),
         );
-        expect(batches[4]).toContain("paddleocr==3.7.0");
+        expect(batches[4]).toContain("paddleocr==3.8.0");
       } finally {
         restoreEnv("MANGA_TRANSLATOR_OCR_ROCM_PADDLE_PACKAGE", previousPackage);
         restoreEnv("MANGA_TRANSLATOR_OCR_ROCM_PADDLE_INDEX_URL", previousIndex);
@@ -301,8 +301,8 @@ describeWindows(
         expect(flat).toContain("rocm_sdk_libraries_custom-7.2.1");
         expect(flat).not.toContain("rocm-7.2.1.tar.gz");
         expect(flat).toContain("torch-2.9.1%2Brocm7.2.1");
-        expect(flat).toContain("paddleocr==3.7.0");
-        expect(flat).toContain("transformers==5.13.1");
+        expect(flat).toContain("paddleocr==3.8.0");
+        expect(flat).toContain("transformers==5.27.1");
       } finally {
         restoreEnv("MANGA_TRANSLATOR_OCR_ROCM_SKIP_META_PACKAGE", previousSkip);
       }
@@ -373,7 +373,7 @@ describeWindows(
           "legacy-paddle-package==1.2.3",
         );
         expect(transformersBatches[1]).toContain("torch==2.9.1+cu126");
-        expect(transformersBatches[2]).toContain("transformers==5.13.1");
+        expect(transformersBatches[2]).toContain("transformers==5.27.1");
       } finally {
         restoreEnv("MANGA_TRANSLATOR_OCR_PIP_PACKAGES", previousGeneric);
         restoreEnv("MANGA_TRANSLATOR_OCR_GPU_PIP_PACKAGES", previousGpu);

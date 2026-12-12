@@ -40,6 +40,7 @@ function backendLibraryNames(backend) {
     return [
       "libggml-metal.dylib",
       "libggml-metal.0.dylib",
+      "libggml-metal.1.dylib",
       "ggml-metal.metal",
       "default.metallib",
     ];

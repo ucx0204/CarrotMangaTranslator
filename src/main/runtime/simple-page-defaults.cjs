@@ -22,10 +22,10 @@ const DEFAULT_API_EXTRA_BODY_JSON = "";
 const DEFAULT_API_CUSTOM_HEADERS_JSON = "";
 const DEFAULT_OCR_CPU_PIP_PACKAGES = [
   "paddlepaddle==3.3.1",
-  "paddleocr[doc-parser]==3.7.0",
+  "paddleocr[doc-parser]==3.8.0",
 ];
 const DEFAULT_OCR_GPU_PADDLE_PACKAGE = "paddlepaddle-gpu==3.3.1";
-const DEFAULT_OCR_GPU_EXTRA_PACKAGES = ["paddleocr[doc-parser]==3.7.0"];
+const DEFAULT_OCR_GPU_EXTRA_PACKAGES = ["paddleocr[doc-parser]==3.8.0"];
 const DEFAULT_OCR_GPU_CUDA_TAG = "cu126";
 const AMD_ROCM_721_SDK_WHEEL_PACKAGES = [
   "https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/rocm_sdk_core-7.2.1-py3-none-win_amd64.whl",
@@ -56,14 +56,14 @@ const AMD_ROCM_721_TORCH_DEP_PACKAGES = [
   "pillow",
 ];
 const DEFAULT_OCR_AMD_TRANSFORMERS_PACKAGES = [
-  "paddleocr==3.7.0",
-  "transformers==5.13.1",
+  "paddleocr==3.8.0",
+  "transformers==5.27.1",
   "safetensors>=0.6.2",
 ];
 const DEFAULT_HAYAI_OCR_PACKAGES = [
-  "transformers==5.18.0",
+  "transformers==5.27.1",
   "safetensors==0.8.0",
-  "tokenizers==0.23.2",
+  "tokenizers==0.23.3",
 ];
 const OCR_INSTALL_MARKER_FILE = "install-complete.json";
 const MAX_LOG_PREVIEW_LENGTH = 8000;

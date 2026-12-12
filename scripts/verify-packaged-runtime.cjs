@@ -84,10 +84,10 @@ const PACKAGED_MAIN_RUNTIME_SMOKE_MARKER = "packaged-main-runtime-smoke.json";
 const onnxNodeResourceRoot = join(resourcesDir, "o");
 const onnxNodeResourceBinDir = join(onnxNodeResourceRoot, "b");
 const onnxNodeStagedRoot = join(root, "out", "app-runtime", "o");
+// onnxruntime-node 1.31.1 ships these four binaries for Windows x64.
 const expectedOnnxNodeBinaries = [
   "DirectML.dll",
   "dxcompiler.dll",
-  "dxil.dll",
   "onnxruntime.dll",
   "onnxruntime_binding.node",
 ];
@@ -95,14 +95,14 @@ const onnxWasmModulePath = join(
   resourcesDir,
   "app-runtime",
   "onnxruntime-web",
-  "1.30.0",
+  "1.31.1",
   "ort-wasm-simd-threaded.mjs",
 );
 const onnxWasmBinaryPath = join(
   resourcesDir,
   "app-runtime",
   "onnxruntime-web",
-  "1.30.0",
+  "1.31.1",
   "ort-wasm-simd-threaded.wasm",
 );
 const onnxWasmBinaryFixturePath = join(
@@ -113,7 +113,7 @@ const onnxWasmBinaryFixturePath = join(
   "ort-wasm-simd-threaded.wasm",
 );
 // Must match ONNXRUNTIME_WEB_WASM_BINARY_BYTES in bubbleLayout/constants.ts.
-const expectedOnnxWasmBinaryBytes = 14_239_897;
+const expectedOnnxWasmBinaryBytes = 14_848_852;
 const allowedElectronLocales = new Set([
   "en-GB.pak",
   "en-US.pak",
@@ -152,7 +152,8 @@ const allowedElectronLocales = new Set([
 // Includes the sparse layout manifest, CUDA worker and persistent print worker.
 // Hayai ships its Intel XPU lock and shared CUDA library discovery module.
 // NSIS adds two verified updater files to the unpacked app.
-const MAX_PACKAGED_FILES = 381;
+// ORT 1.31.1 adds two LoRA adapter modules and drops its own dxil.dll.
+const MAX_PACKAGED_FILES = 382;
 const MAX_PACKAGED_BYTES = 1080 * 1024 * 1024;
 
 for (const name of ["c", "claude"]) {
@@ -501,6 +502,11 @@ function assertPackagedOnnxNodeInventory() {
   }
   const expectedFiles = collectRelativeFiles(onnxNodeStagedRoot);
   const packagedFiles = collectRelativeFiles(onnxNodeResourceRoot);
+  for (const name of ["lora-adapter.js", "lora-adapter-impl.js"]) {
+    if (!existsSync(join(onnxNodeResourceRoot, "c", name))) {
+      throw new Error(`Packaged onnxruntime-common module is missing: ${name}`);
+    }
+  }
   if (JSON.stringify(packagedFiles) !== JSON.stringify(expectedFiles)) {
     throw new Error(
       `Unexpected packaged onnxruntime-node inventory: ${packagedFiles.join(", ")}`,

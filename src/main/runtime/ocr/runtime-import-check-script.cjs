@@ -22,8 +22,8 @@ function buildOcrRuntimeImportCheckScript(options = {}) {
         ...buildTransformersImportPrelude(options),
         "assert not missing, 'Missing HayaiOCR XPU package(s): ' + ', '.join(missing)",
         "import torch, torchvision, tokenizers",
-        "assert torch.__version__ == '2.14.1+xpu' and torchvision.__version__ == '0.29.1+xpu', 'Unexpected Intel XPU PyTorch build'",
-        "assert tokenizers.__version__ == '0.23.2'",
+        "assert torch.__version__ == '2.15.0+xpu' and torchvision.__version__ == '0.29.1+xpu', 'Unexpected Intel XPU PyTorch build'",
+        "assert tokenizers.__version__ == '0.23.3'",
         ...buildTransformersApiCheckLines(options),
         "assert torch.xpu.is_available(), 'Intel XPU is unavailable. Select HayaiOCR CPU or update the Intel graphics driver.'",
         "index = int(os.environ.get('MGT_HAYAI_XPU_INDEX', 0))",
@@ -56,7 +56,7 @@ function buildRocmImportCheckScript(options) {
     "x = torch.ones((1,), device='cuda')",
     "torch.cuda.synchronize()",
     "import tokenizers",
-    `assert tokenizers.__version__.replace('-', '') == '${isHayaiOcrPipeline(options) ? "0.23.2" : "0.23.0rc0"}', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
+    `assert tokenizers.__version__.replace('-', '') == '0.23.3', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
     ...buildTransformersApiCheckLines(options),
     "print('torch', torch.__version__)",
     "print('hip', torch.version.hip)",
@@ -86,7 +86,7 @@ function buildCudaTransformersImportCheckScript(options) {
     "x = torch.ones((1,), device='cuda')",
     "torch.cuda.synchronize()",
     "import tokenizers",
-    `assert tokenizers.__version__.replace('-', '') == '${isHayaiOcrPipeline(options) ? "0.23.2" : "0.23.0rc0"}', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
+    `assert tokenizers.__version__.replace('-', '') == '0.23.3', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
     ...buildTransformersApiCheckLines(options),
     "print('torch', torch.__version__)",
     "print('cuda', torch.version.cuda)",
@@ -100,7 +100,7 @@ function buildCudaTransformersImportCheckScript(options) {
 
 /** @param {RuntimeOptions} options @returns {string} */
 function buildCpuTransformersImportCheckScript(options) {
-  const torchVersion = "2.14.1";
+  const torchVersion = "2.15.0";
   const visionVersion = "0.29.1";
   return [
     ...buildTransformersImportPrelude(options),
@@ -114,7 +114,7 @@ function buildCpuTransformersImportCheckScript(options) {
     "_torchvision_version = str(torchvision.__version__).lower()",
     `assert _torchvision_version in ('${visionVersion}', '${visionVersion}+cpu'), 'Unexpected CPU TorchVision build: expected ${visionVersion} or ${visionVersion}+cpu, got ' + _torchvision_version`,
     "import tokenizers",
-    `assert tokenizers.__version__.replace('-', '') == '0.23.2', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
+    `assert tokenizers.__version__.replace('-', '') == '0.23.3', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
     "import transformers",
     "_auto_model = transformers.AutoModel",
     "_auto_processor = transformers.AutoProcessor",

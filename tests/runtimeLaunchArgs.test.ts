@@ -586,7 +586,7 @@ describe("runtime launch argument contracts", () => {
       enablePerf: true,
       llamaRuntimeProfile: "rocm",
       serverPath:
-        "C:/app-data/tools/beellama-v0.4.7-hip-radeon/llama-server.exe",
+        "C:/app-data/tools/beellama-v0.5.1-hip-radeon/llama-server.exe",
       useDraft: true,
       draftModelRepo: DEFAULT_DRAFT_REPO,
       draftModelFile: DEFAULT_DRAFT_FILE,

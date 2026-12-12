@@ -254,11 +254,11 @@ describe("Apple Silicon Alpha packaging", () => {
       scripts: Record<string, string>;
     };
 
-    expect(packageJson.devDependencies.electron).toBe("45.5.0");
+    expect(packageJson.devDependencies.electron).toBe("45.7.0");
     expect(packageJson.scripts["prepare:ffmpeg"]).toBe(
       "node scripts/prepare-ffmpeg-runtime.cjs",
     );
-    expect(packageJson.dependencies.tar).toBe("^8.0.4");
+    expect(packageJson.dependencies.tar).toBe("^8.1.7");
     expect(packageJson.scripts["dist:mac:alpha"]).toBe(
       "node scripts/dist-mac-alpha.cjs",
     );
@@ -270,30 +270,30 @@ describe("Apple Silicon Alpha packaging", () => {
       arch: "arm64",
       minimumSystemVersion: "14.0",
       python: {
-        version: "3.12.13",
+        version: "3.12.16",
         sha256:
-          "5a30271f8d345a5b02b0c9e4e31e0f1e1455a8e4a04fba95cd9762472abc3b17",
+          "d23c2f686408b109ed02e3ad3aa23cbd7dcc2da2cc98b52a7992f1b368a74d97",
       },
-      ocrPackages: ["paddlepaddle==3.3.1", "paddleocr[doc-parser]==3.7.0"],
+      ocrPackages: ["paddlepaddle==3.3.1", "paddleocr[doc-parser]==3.8.0"],
       ocrRequirements: {
         file: "requirements-mac-arm64.lock",
         sha256:
-          "125dfc5b881bab917b926d2f72a66a01fdf8e8f87870deff14e1dfe407bb2f85",
-        packageCount: 95,
+          "13852138fb520ecb8141ec34ebc0f55e1649cdbd36599153082795c0bf32873f",
+        packageCount: 101,
         pythonVersion: "3.12",
         platform: "macosx_14_0_arm64",
       },
     });
     expect(MAC_RUNTIME_MANIFEST.llamaRuntimes).toEqual([
       expect.objectContaining({
-        id: "llama-b11146-metal-arm64",
+        id: "llama-b12977-metal-arm64",
         sha256:
-          "1ad3f9eff80edb9dbef4259ad564d1720612ef7eea48fa4afed0e54f5f3d5711",
+          "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
       }),
       expect.objectContaining({
-        id: "beellama-v0.4.7-metal-arm64",
+        id: "beellama-v0.5.1-metal-arm64",
         sha256:
-          "20085c6da04585c36e06233b78b8172f95b5bd9e4797856761e9502dc1a46b4d",
+          "14bc9a4afd7dd64280d4ac536a3fc81fa360fefcd7e317e4e8b9472debcba583",
       }),
     ]);
     for (const manifest of [

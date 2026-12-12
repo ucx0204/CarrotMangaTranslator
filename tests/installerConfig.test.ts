@@ -139,11 +139,11 @@ describe("Windows installer clean uninstall option", () => {
         },
         {
           from: "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
-          to: "app-runtime/onnxruntime-web/1.30.0/ort-wasm-simd-threaded.mjs",
+          to: "app-runtime/onnxruntime-web/1.31.1/ort-wasm-simd-threaded.mjs",
         },
         {
           from: "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
-          to: "app-runtime/onnxruntime-web/1.30.0/ort-wasm-simd-threaded.wasm",
+          to: "app-runtime/onnxruntime-web/1.31.1/ort-wasm-simd-threaded.wasm",
         },
         {
           from: "out/app-runtime/o",
@@ -241,9 +241,9 @@ describe("Windows installer clean uninstall option", () => {
     ]) {
       expect(packageJson.dependencies).toHaveProperty(runtimePackage);
     }
-    expect(packageJson.dependencies["onnxruntime-web"]).toBe("1.30.0");
-    expect(packageJson.dependencies["onnxruntime-node"]).toBe("1.30.0");
-    expect(packageJson.dependencies["@openai/codex"]).toBe("0.172.0");
+    expect(packageJson.dependencies["onnxruntime-web"]).toBe("1.31.1");
+    expect(packageJson.dependencies["onnxruntime-node"]).toBe("1.31.1");
+    expect(packageJson.dependencies["@openai/codex"]).toBe("0.177.3");
     expect(packageJson.devDependencies).not.toHaveProperty("@openai/codex");
     expect(packageJson.overrides["onnxruntime-node"]?.["adm-zip"]).toBe(
       "^0.6.1",
@@ -278,14 +278,16 @@ describe("Windows installer clean uninstall option", () => {
       "utf8",
     );
 
-    // The base app includes the Intel OCR lock and Hayai CUDA library lookup.
+    // ORT 1.31.1 adds two LoRA modules and removes one native DLL.
     // The installer gets two additional slots for its verified NSIS updater files.
     expect(packagedRuntimeVerifier).toContain(
       "const MAX_PACKAGED_BYTES = 1080 * 1024 * 1024;",
     );
     expect(packagedRuntimeVerifier).toContain(
-      "const MAX_PACKAGED_FILES = 381;",
+      "const MAX_PACKAGED_FILES = 382;",
     );
+    expect(packagedRuntimeVerifier).toContain('"lora-adapter-impl.js"');
+    expect(packagedRuntimeVerifier).not.toContain('"dxil.dll"');
     expect(packagedRuntimeVerifier).toContain(
       "const mainRuntimeSmokeMessage = runPackagedMainRuntimeSmoke();",
     );

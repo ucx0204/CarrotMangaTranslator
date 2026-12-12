@@ -16,19 +16,19 @@ import {
 } from "./llamaRuntimeProfile";
 
 const BEELLAMA_LLAMA_RUNTIME_DIR_CUDA12 = "beellama-v0.4.7-cuda12.4";
-const BEELLAMA_LLAMA_RUNTIME_DIR_CUDA13 = "beellama-v0.4.7-cuda13.3";
-const BEELLAMA_LLAMA_RUNTIME_DIR_HIP_RADEON = "beellama-v0.4.7-hip-radeon";
-const MAINLINE_LLAMA_RUNTIME_DIR_CUDA12 = "llama-b11146-cuda12.4";
-const MAINLINE_LLAMA_RUNTIME_DIR_CUDA13 = "llama-b11146-cuda13.4";
-const LEMONADE_LLAMA_RUNTIME_ROCM_RELEASE = "b1338";
-const SPEED_LEMONADE_LLAMA_RUNTIME_ROCM_RELEASE = "b1338";
-const MAINLINE_LLAMA_RUNTIME_DIR_VULKAN = "llama-b11146-vulkan";
-const MAINLINE_LLAMA_RUNTIME_DIR_METAL_ARM64 = "llama-b11146-metal-arm64";
-const BEELLAMA_LLAMA_RUNTIME_DIR_METAL_ARM64 = "beellama-v0.4.7-metal-arm64";
-const SPEED_LLAMA_RUNTIME_DIR_CUDA12 = "llama-b11146-cuda12.4";
-const SPEED_LLAMA_RUNTIME_DIR_CUDA13 = "llama-b11146-cuda13.4";
-const SPEED_LLAMA_RUNTIME_DIR_VULKAN = "llama-b11146-vulkan";
-const SPEED_LLAMA_RUNTIME_DIR_METAL_ARM64 = "llama-b11146-metal-arm64";
+const BEELLAMA_LLAMA_RUNTIME_DIR_CUDA13 = "beellama-v0.5.1-cuda13.5";
+const BEELLAMA_LLAMA_RUNTIME_DIR_HIP_RADEON = "beellama-v0.5.1-hip-radeon";
+const MAINLINE_LLAMA_RUNTIME_DIR_CUDA12 = "llama-b12977-cuda12.4";
+const MAINLINE_LLAMA_RUNTIME_DIR_CUDA13 = "llama-b12977-cuda13.5";
+const LEMONADE_LLAMA_RUNTIME_ROCM_RELEASE = "b1405";
+const SPEED_LEMONADE_LLAMA_RUNTIME_ROCM_RELEASE = "b1405";
+const MAINLINE_LLAMA_RUNTIME_DIR_VULKAN = "llama-b12977-vulkan";
+const MAINLINE_LLAMA_RUNTIME_DIR_METAL_ARM64 = "llama-b12977-metal-arm64";
+const BEELLAMA_LLAMA_RUNTIME_DIR_METAL_ARM64 = "beellama-v0.5.1-metal-arm64";
+const SPEED_LLAMA_RUNTIME_DIR_CUDA12 = "llama-b12977-cuda12.4";
+const SPEED_LLAMA_RUNTIME_DIR_CUDA13 = "llama-b12977-cuda13.5";
+const SPEED_LLAMA_RUNTIME_DIR_VULKAN = "llama-b12977-vulkan";
+const SPEED_LLAMA_RUNTIME_DIR_METAL_ARM64 = "llama-b12977-metal-arm64";
 
 export function resolveDefaultLlamaServerPathForGemma(
   paths: TranslationOptionPaths,

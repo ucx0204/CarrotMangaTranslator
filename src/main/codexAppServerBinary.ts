@@ -10,7 +10,7 @@ import {
   type CliInstallOptions,
 } from "./runtimeSupport/managedCliRuntime";
 
-export const BUNDLED_CODEX_VERSION = "0.172.0";
+export const BUNDLED_CODEX_VERSION = "0.177.3";
 
 function spawnCodexAppServer(
   executable: string,

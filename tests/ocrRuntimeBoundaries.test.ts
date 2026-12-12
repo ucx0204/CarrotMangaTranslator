@@ -266,10 +266,10 @@ describeWindows("OCR runtime boundary behavior", () => {
   });
 
   it.each([
-    { options: {}, version: "3.12.7", label: "PaddleOCR(레거시)" },
+    { options: {}, version: "3.12.10", label: "PaddleOCR(레거시)" },
     {
       options: { ocrPipeline: "hayai", ocrDevice: "cpu" },
-      version: "3.14.8",
+      version: "3.14.11",
       label: "HayaiOCR",
     },
     {
@@ -278,7 +278,7 @@ describeWindows("OCR runtime boundary behavior", () => {
         ocrDevice: "gpu",
         ocrGpuBackend: "cuda",
       },
-      version: "3.14.8",
+      version: "3.14.11",
       label: "HayaiOCR",
     },
     {
@@ -287,7 +287,7 @@ describeWindows("OCR runtime boundary behavior", () => {
         ocrDevice: "gpu",
         ocrGpuBackend: "rocm-transformers",
       },
-      version: "3.14.8",
+      version: "3.14.11",
       label: "HayaiOCR",
     },
   ])(

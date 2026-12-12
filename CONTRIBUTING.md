@@ -26,7 +26,7 @@ tests, documentation updates, and pull requests are welcome.
 
 ## Development setup
 
-The primary development flow uses Node.js 26.14.0 (`.node-version`), npm 12.2.3
+The primary development flow uses Node.js 26.15.0 (`.node-version`), npm 12.2.3
 (`packageManager`), Git, and Windows. Native runner builds use Rust/Cargo 1.100.1
 (`rust-toolchain.toml`). Use the latest official stable releases, including
 non-LTS and major upgrades, after updating these pins and validating compatibility.

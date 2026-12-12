@@ -5,6 +5,9 @@ import { join } from "node:path";
 
 const runtimeConfig =
   require("../src/main/runtime/simple-page-ocr-runtime-config.cjs") as {
+    resolveOcrPipInstallBatches: (
+      options: Record<string, unknown>,
+    ) => string[][];
     buildOcrRuntimeImportCheckScript: (
       options?: Record<string, unknown>,
     ) => string;
@@ -54,6 +57,34 @@ describe("OCR runtime package identity contracts", () => {
     });
   }
 
+  it.each([
+    ["cpu", "cpu", "2.15.0+cpu"],
+    ["xpu", "xpu", "2.15.0+xpu"],
+    ["cuda-cu126", "cuda", "2.14.1+cu126"],
+    ["cuda-cu130", "cuda", "2.14.1+cu130"],
+  ])(
+    "matches the Hayai %s install plan to its own PyTorch wheels",
+    (variant, backend, torch) => {
+      const tag = torch.split("+")[1];
+      const plan = runtimeConfig
+        .resolveOcrPipInstallBatches({
+          ocrPipeline: "hayai",
+          ocrDevice: backend === "cpu" ? "cpu" : "gpu",
+          ocrGpuBackend: backend,
+          ocrGpuCudaTag: backend === "cuda" ? tag : undefined,
+        })
+        .flat();
+      const lock = readFileSync(
+        join(lockRoot, `requirements-hayai-${variant}-win.lock`),
+        "utf8",
+      );
+      for (const spec of [`torch==${torch}`, `torchvision==0.29.1+${tag}`]) {
+        expect(plan).toContain(spec);
+        expect(lock).toContain(spec);
+      }
+    },
+  );
+
   it("keeps every HayaiOCR lock free of Paddle packages", () => {
     for (const fileName of [
       "requirements-hayai-cpu-win.lock",
@@ -64,8 +95,8 @@ describe("OCR runtime package identity contracts", () => {
     ]) {
       const lock = readFileSync(join(lockRoot, fileName), "utf8");
       expect(lock).not.toMatch(/^paddle(?:ocr|paddle|x)?==/m);
-      expect(lock).toContain("transformers==5.18.0");
-      expect(lock).toContain("huggingface-hub==1.33.0");
+      expect(lock).toContain("transformers==5.27.1");
+      expect(lock).toContain("huggingface-hub==2.7.0");
     }
   });
 

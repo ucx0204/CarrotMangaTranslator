@@ -28,12 +28,12 @@ export const KOHARU_LAYOUT_SCORE_THRESHOLDS = [0.25, 0.4, 0.4, 0.4] as const;
  * the same sealed ORT-Web assets. Keep the published hashes shared so both
  * runtime paths reject a partial or substituted package.
  */
-export const ONNXRUNTIME_WEB_VERSION = "1.30.0";
+export const ONNXRUNTIME_WEB_VERSION = "1.31.1";
 export const ONNXRUNTIME_WEB_WASM_MODULE_FILE = "ort-wasm-simd-threaded.mjs";
 export const ONNXRUNTIME_WEB_WASM_MODULE_SHA256 =
-  "e13f7f94fc51b4ca72b12faeb1ee95f4ace6dfbc8939bc718aabdc0a27c4299b";
-export const ONNXRUNTIME_WEB_WASM_MODULE_BYTES = 24_381;
+  "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3";
+export const ONNXRUNTIME_WEB_WASM_MODULE_BYTES = 24_738;
 export const ONNXRUNTIME_WEB_WASM_BINARY_FILE = "ort-wasm-simd-threaded.wasm";
 export const ONNXRUNTIME_WEB_WASM_BINARY_SHA256 =
-  "3398c10d07d229bd91b364548e130e0e51a8e5704b88c7c083ebbeb78842dee2";
-export const ONNXRUNTIME_WEB_WASM_BINARY_BYTES = 14_239_897;
+  "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d";
+export const ONNXRUNTIME_WEB_WASM_BINARY_BYTES = 14_848_852;

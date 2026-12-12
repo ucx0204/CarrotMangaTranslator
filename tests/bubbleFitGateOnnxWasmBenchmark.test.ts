@@ -89,8 +89,8 @@ describe("bubble-fit gate ORT-Web WASM benchmark", () => {
       entry: {
         file: "ort.node.min.js",
         sha256:
-          "f2ffa91920b249103bbfeb58a1a9b68bf92e9e9018bd164dc16da52bd14ee305",
-        sizeBytes: 27_160,
+          "c42472bfa6c72844228246c58be7f2f11cafb8f3fa1b7ddf366bc9318cb1da89",
+        sizeBytes: 29_279,
       },
       wasmModule: {
         file: ONNXRUNTIME_WEB_WASM_MODULE_FILE,
@@ -164,7 +164,7 @@ describe("bubble-fit gate ORT-Web WASM benchmark", () => {
         executionMode: "sequential",
         graphOptimizationLevel: "all",
         wasmNumThreads: 1,
-        versions: { onnxruntimeWeb: "1.30.0" },
+        versions: { onnxruntimeWeb: "1.31.1" },
         assets: {
           entry: BUBBLE_FIT_GATE_BENCHMARK_RUNTIME_PINS.entry,
           wasmModule: BUBBLE_FIT_GATE_BENCHMARK_RUNTIME_PINS.wasmModule,

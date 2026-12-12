@@ -39,7 +39,7 @@ function withRocblasFixture(runtime: Runtime, check: (dir: string) => void) {
       const name = Array.isArray(requirement) ? requirement[0] : requirement;
       writeFileSync(join(dir, name), "runtime fixture");
     }
-    // The audited b1338 gfx103X ZIP includes this DLL, but no hipblaslt/ tree.
+    // The audited b1405 gfx103X ZIP includes this DLL, but no hipblaslt/ tree.
     writeFileSync(join(dir, "libhipblaslt.dll"), "bundled DLL");
     mkdirSync(join(dir, "rocblas", "library"), { recursive: true });
     writeFileSync(
@@ -66,9 +66,9 @@ describe("pinned ROCm kernel-library contracts", () => {
       }
     },
   );
-  it("accepts the b1338 gfx103X archive without nonexistent hipBLASLt kernels (#108)", () => {
+  it("accepts the b1405 gfx103X archive without nonexistent hipBLASLt kernels (#108)", () => {
     const runtime = resolveSpeedLemonadeLlamaRuntimeRocm("gfx103X");
-    expect(runtime.id).toBe("lemonade-llama-b1338-rocm-gfx103X");
+    expect(runtime.id).toBe("lemonade-llama-b1405-rocm-gfx103X");
     withRocblasFixture(runtime, (dir) => {
       expect(missingRequiredLlamaRuntimeFiles(dir, runtime)).toEqual([]);
       expect(hasRequiredLlamaRuntimeFiles(dir, runtime)).toBe(true);
@@ -92,7 +92,7 @@ describe("pinned ROCm kernel-library contracts", () => {
   });
 
   it.each(["gfx110X", "gfx1150", "gfx1151", "gfx120X", "gfx908", "gfx90a"])(
-    "keeps hipBLASLt kernel checks for the b1338 %s contract",
+    "keeps hipBLASLt kernel checks for the b1405 %s contract",
     (target) => {
       const runtime = resolveSpeedLemonadeLlamaRuntimeRocm(target);
       withRocblasFixture(runtime, (dir) => {

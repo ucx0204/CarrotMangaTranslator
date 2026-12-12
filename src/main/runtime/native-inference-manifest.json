@@ -6,35 +6,36 @@
   "rocmVersion": "10.0.0",
   "packages": {
     "qwen-image-sdcpp-win32-vulkan": {
-      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-win-vulkan-x64.zip",
-      "sha256": "3e66222c87ca27074e1fd8ce79706eef17a8aaf39949906aa1bee7e060f22ecc",
-      "bytes": 30312081,
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1226-8dfbec8/sd-master-8dfbec8-bin-win-vulkan-x64.zip",
+      "sha256": "38932aa5a44f4bd5a5fe13f0193ee32e3e95e2bf90b7f817dbba83a19d73796a",
+      "bytes": 32653990,
       "format": "zip",
       "preservePaths": false
     },
     "qwen-image-sdcpp-win32-rocm": {
-      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-win-rocm-10.1.0-x64.zip",
-      "sha256": "b10fcc88f5a37adc1b63e0c1bd06fcbc8212340a68b96022b45d72e64c9e45a1",
-      "bytes": 283581117,
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1226-8dfbec8/sd-master-8dfbec8-bin-win-rocm-10.1.0-x64.zip",
+      "sha256": "e68fc14157ca8b0f22cc858ecfc3d807b29fa5a57078d4eb38c88e60b73a8d1c",
+      "bytes": 295607735,
+      "maximumEntryBytes": 1222667776,
       "format": "zip",
       "preservePaths": false
     },
     "qwen-image-sdcpp-darwin-metal": {
-      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-Darwin-macOS-26.7.2-arm64.zip",
-      "sha256": "8146d6ffc75f8ff8f64b62a80fffee8fb714ab65e368e202084135fa07cc6f36",
-      "bytes": 38331254,
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1226-8dfbec8/sd-master-8dfbec8-bin-Darwin-macOS-26.7.3-arm64.zip",
+      "sha256": "1239dde77a5a1d26df0d2fd43ca47e2b4b318444e8227a74236b900cc6d05076",
+      "bytes": 48520692,
       "format": "zip",
       "preservePaths": false
     },
     "qwen-image-sdcpp-win32-cuda": {
-      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-win-cuda12-x64.zip",
-      "sha256": "b087219145a382cc1b1e826318289e1f672b9bb6965977734ef0deb85fe2d03a",
-      "bytes": 412365497,
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1226-8dfbec8/sd-master-8dfbec8-bin-win-cuda12-x64.zip",
+      "sha256": "60d7f3be0ecf7d7c38c59cb97b091315e94ddb6ae464af77c76b367225c84b2e",
+      "bytes": 441768465,
       "format": "zip",
       "preservePaths": false
     },
     "qwen-image-cuda12-runtime": {
-      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/cudart-sd-bin-win-cu12-x64.zip",
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1226-8dfbec8/cudart-sd-bin-win-cu12-x64.zip",
       "sha256": "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d",
       "bytes": 563452046,
       "format": "zip",

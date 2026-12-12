@@ -283,7 +283,7 @@ describeWindows("runtime model support helpers: OCR pipeline execution", () => {
     const flattenRequiredFiles = (files: Array<string | string[]>): string[] =>
       files.flatMap((file) => (Array.isArray(file) ? file : file));
 
-    expect(MAINLINE_LLAMA_RUNTIME_CUDA13.id).toBe("llama-b11146-cuda13.4");
+    expect(MAINLINE_LLAMA_RUNTIME_CUDA13.id).toBe("llama-b12977-cuda13.5");
     expect(
       flattenRequiredFiles(MAINLINE_LLAMA_RUNTIME_CUDA13.requiredFiles),
     ).toContain("llama-server-impl.dll");
@@ -430,7 +430,7 @@ describeWindows("runtime model support helpers: OCR pipeline execution", () => {
           "--extra-index-url",
           "https://www.paddlepaddle.org.cn/packages/stable/cu126/",
         ],
-        ["paddleocr[doc-parser]==3.7.0"],
+        ["paddleocr[doc-parser]==3.8.0"],
       ],
       0.1,
       0.86,

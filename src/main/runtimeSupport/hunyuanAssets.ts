@@ -6,7 +6,7 @@ import { loadAppRuntimeModule } from "../runtimeModuleLoader";
 import { ensureRemoteFile, hfResolveUrl } from "./modelDownloads";
 
 export const HUNYUAN_REVISION = "9ddd3b47beb0de305ecd89a717748bac080d7aee";
-export const HUNYUAN_RUNTIME_VERSION = "b11146";
+export const HUNYUAN_RUNTIME_VERSION = "b12977";
 const HUNYUAN_REPO = "prithivMLmods/HunyuanOCR-1.5-GGUF-Updated";
 const HUNYUAN_FILES = {
   f16: {

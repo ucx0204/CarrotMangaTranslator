@@ -94,7 +94,7 @@ describe("llama speed runtime path selection", () => {
             modelFile,
             llamaRuntimeProfile,
           }).id,
-        ).toBe("llama-b11146-cuda12.4");
+        ).toBe("llama-b12977-cuda12.4");
       }
       expect(
         resolvePreferredLlamaRuntime({
@@ -112,7 +112,7 @@ describe("llama speed runtime path selection", () => {
       modelRepo: GEMMA_31B_QAT_MODEL_REPO,
       modelFile: GEMMA_31B_QAT_MODEL_FILE_Q4_K_M,
     });
-    expect(cuda.id).toBe("llama-b11146-cuda12.4");
+    expect(cuda.id).toBe("llama-b12977-cuda12.4");
     expect(cuda.kind).toBe("mainline");
 
     const rocm = resolvePreferredLlamaRuntime({
@@ -121,15 +121,15 @@ describe("llama speed runtime path selection", () => {
       modelRepo: GEMMA_31B_QAT_MODEL_REPO,
       modelFile: GEMMA_31B_QAT_MODEL_FILE_Q4_K_M,
     });
-    expect(rocm.id).toBe("lemonade-llama-b1338-rocm-gfx110X");
+    expect(rocm.id).toBe("lemonade-llama-b1405-rocm-gfx110X");
     expect(rocm.archives[0]).toMatchObject({
       sha256:
-        "fb62564b905a7066b7c6c900b0cd20fe4ada5dc0ca007e10288066d8e10b710a",
-      expectedBytes: 172_438_846,
+        "c9c49efda72dc79c01372c4c28ebae2c05f6a1bfbdaad1c02dad0aaf802c467a",
+      expectedBytes: 559_350_354,
     });
   });
 
-  it("routes all built-in model families to the stable b11146 build", () => {
+  it("routes all built-in model families to the stable b12977 build", () => {
     for (const [modelRepo, modelFile] of [
       [GEMMA_12B_QAT_MODEL_REPO, GEMMA_12B_QAT_MODEL_FILE_Q4_K_M],
       [GEMMA_26B_QAT_MODEL_REPO, GEMMA_26B_QAT_MODEL_FILE_Q4_K_M],
@@ -141,14 +141,14 @@ describe("llama speed runtime path selection", () => {
           modelRepo,
           modelFile,
         }).id,
-      ).toBe("llama-b11146-cuda13.4");
+      ).toBe("llama-b12977-cuda13.5");
       expect(
         resolvePreferredLlamaRuntime({
           llamaRuntimeProfile: "vulkan",
           modelRepo,
           modelFile,
         }).id,
-      ).toBe("llama-b11146-vulkan");
+      ).toBe("llama-b12977-vulkan");
     }
 
     expect(
@@ -157,7 +157,7 @@ describe("llama speed runtime path selection", () => {
         modelRepo: GEMMA_26B_MODEL_REPO,
         modelFile: GEMMA_26B_MODEL_FILE_IQ3_S,
       }).id,
-    ).toBe("llama-b11146-cuda12.4");
+    ).toBe("llama-b12977-cuda12.4");
   });
 
   it("keeps extraction and fallback path policies explicit", () => {
@@ -189,15 +189,15 @@ describe("llama speed runtime path selection", () => {
   it.each([
     ["gfx103X", 102],
     ["gfx110X", 122],
-    ["gfx1150", 122],
-    ["gfx1151", 122],
+    ["gfx1150", 141],
+    ["gfx1151", 141],
     ["gfx120X", 134],
     ["gfx908", 121],
     ["gfx90a", 137],
-  ])("pins the audited b1338 path budget for %s", (target, maximum) => {
+  ])("pins the audited b1405 path budget for %s", (target, maximum) => {
     expect(
       resolveWindowsLlamaRuntimeMaxRelativePathLength({
-        id: `lemonade-llama-b1338-rocm-${target}`,
+        id: `lemonade-llama-b1405-rocm-${target}`,
       }),
     ).toBe(maximum);
   });

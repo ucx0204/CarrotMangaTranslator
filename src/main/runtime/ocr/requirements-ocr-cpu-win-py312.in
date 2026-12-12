@@ -1,0 +1,2 @@
+paddlepaddle==3.3.1
+paddleocr[doc-parser]==3.8.0

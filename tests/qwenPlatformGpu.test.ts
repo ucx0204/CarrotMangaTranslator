@@ -96,6 +96,25 @@ it("uses the matched HIP core for the exact GPU probe and rejects missing target
     qwenRocmProbe: true,
   });
   expect(probe.packages.at(-1)?.only).toContain("amdhip64_7.dll");
+  // A probe selects only HIP libraries, but ZIP validation scans every entry.
+  const rocm = nativeInferencePlan({
+    ...options,
+    engine: "qwen-image",
+    rocmTarget: "gfx1100",
+  });
+  for (const plan of [probe, rocm]) {
+    expect(
+      plan.packages.filter((asset) => asset.maximumEntryBytes !== undefined),
+    ).toEqual([
+      expect.objectContaining({
+        id: "qwen-image-sdcpp-win32-rocm",
+        sha256:
+          "e68fc14157ca8b0f22cc858ecfc3d807b29fa5a57078d4eb38c88e60b73a8d1c",
+        bytes: 295_607_735,
+        maximumEntryBytes: 1_222_667_776,
+      }),
+    ]);
+  }
   expect(() =>
     nativeInferencePlan({
       ...options,

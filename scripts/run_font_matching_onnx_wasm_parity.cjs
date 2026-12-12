@@ -22,7 +22,7 @@ const { pathToFileURL } = require("node:url");
 const REQUEST_SCHEMA = "font-matching-onnx-wasm-parity-request-v1";
 const RESPONSE_SCHEMA = "font-matching-onnx-wasm-parity-response-v1";
 const EXPECTED_PACKAGE = "onnxruntime-web";
-const EXPECTED_VERSION = "1.30.0";
+const EXPECTED_VERSION = "1.31.1";
 
 /** @param {string} message @returns {never} */
 function fail(message) {

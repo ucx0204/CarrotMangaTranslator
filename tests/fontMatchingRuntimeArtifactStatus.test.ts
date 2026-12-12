@@ -679,7 +679,7 @@ describe("font matching runtime artifact status", () => {
   });
 
   it.each(["1.27.0", "1.29.0"])(
-    "only accepts the parity-verified legacy runtime contract %s on 1.30.0",
+    "only accepts the parity-verified legacy runtime contract %s on 1.31.1",
     async (version) => {
       const bundle = await writeBundle();
       bundle.contract.runtime.version = version;
@@ -687,7 +687,7 @@ describe("font matching runtime artifact status", () => {
       const result = await loadFontMatchingRuntimeArtifactStatus({
         artifactDir: bundle.root,
         installedCandidates: bundle.installedCandidates,
-        onnxRuntimeVersion: "1.30.0",
+        onnxRuntimeVersion: "1.31.1",
       });
       expect(result).toMatchObject(
         version === "1.27.0"

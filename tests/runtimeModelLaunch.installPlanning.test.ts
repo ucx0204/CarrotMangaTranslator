@@ -247,8 +247,8 @@ describeWindows(
         "https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/torchvision-0.24.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl",
       ];
       const paddleOcrPackages = [
-        "paddleocr==3.7.0",
-        "transformers==5.13.1",
+        "paddleocr==3.8.0",
+        "transformers==5.27.1",
         "safetensors>=0.6.2",
       ];
       const options = {

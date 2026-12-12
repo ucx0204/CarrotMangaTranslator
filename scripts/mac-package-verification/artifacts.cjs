@@ -79,7 +79,7 @@ function verifyRequiredRuntimes(appPath) {
     python,
     [
       "-c",
-      "import importlib.metadata, platform, paddle, paddleocr; assert platform.machine() == 'arm64'; assert paddle.__version__ == '3.3.1'; assert importlib.metadata.version('paddleocr') == '3.7.0'; print('Paddle OCR CPU runtime ok')",
+      "import importlib.metadata, platform, paddle, paddleocr; assert platform.machine() == 'arm64'; assert paddle.__version__ == '3.3.1'; assert importlib.metadata.version('paddleocr') == '3.8.0'; print('Paddle OCR CPU runtime ok')",
     ],
     {
       timeout: 120_000,
@@ -195,7 +195,7 @@ function verifyPackagedOnnxRuntime(appPath) {
     resourcesDir,
     "app-runtime",
     "onnxruntime-web",
-    "1.30.0",
+    "1.31.1",
     "ort-wasm-simd-threaded.mjs",
   );
   const wasmBinaryFixturePath = join(

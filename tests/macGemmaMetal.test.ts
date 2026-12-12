@@ -191,12 +191,12 @@ describe("Apple Silicon Gemma Metal runtimes", () => {
       [GEMMA_26B_MODEL_REPO, GEMMA_26B_MODEL_FILE_IQ3_S],
     ]) {
       const runtime = resolvePreferredLlamaRuntime(metalOptions(repo, file));
-      expect(runtime.id).toBe("llama-b11146-metal-arm64");
+      expect(runtime.id).toBe("llama-b12977-metal-arm64");
       expect(runtime.backend).toBe("metal");
-      expect(runtime.archive).toBe("llama-b11146-bin-macos-arm64.tar.gz");
+      expect(runtime.archive).toBe("llama-b12977-bin-macos-arm64.tar.gz");
       expect(runtime.archives[0]).toMatchObject({
         sha256:
-          "1ad3f9eff80edb9dbef4259ad564d1720612ef7eea48fa4afed0e54f5f3d5711",
+          "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
         type: "tar.gz",
         stripComponents: 1,
       });
@@ -206,15 +206,42 @@ describe("Apple Silicon Gemma Metal runtimes", () => {
       metalOptions(DEFAULT_GEMMA_MODEL_REPO, DEFAULT_GEMMA_MODEL_FILE),
     );
     expect(runtime).toMatchObject({
-      id: "beellama-v0.4.7-metal-arm64",
+      id: "beellama-v0.5.1-metal-arm64",
       kind: "beellama-metal",
       backend: "metal",
 
-      archive: "beellama-v0.4.7-bin-macos-arm64.tar.gz",
+      archive: "beellama-v0.5.1-bin-macos-arm64.tar.gz",
     });
     expect(runtime.archives[0]?.sha256).toBe(
-      "20085c6da04585c36e06233b78b8172f95b5bd9e4797856761e9502dc1a46b4d",
+      "14bc9a4afd7dd64280d4ac536a3fc81fa360fefcd7e317e4e8b9472debcba583",
     );
+  });
+
+  it("recognizes the versioned Metal libraries in both arm64 archives", () => {
+    const { hasRequiredLlamaRuntimeFiles } =
+      require("../src/main/runtime/model/runtime-files.cjs") as {
+        hasRequiredLlamaRuntimeFiles: (
+          directory: string,
+          runtime: unknown,
+        ) => boolean;
+      };
+    for (const [repo, file, library] of [
+      [GEMMA_12B_MODEL_REPO, GEMMA_12B_MODEL_FILE_Q4_K_M, "libllama.1.dylib"],
+      [DEFAULT_GEMMA_MODEL_REPO, DEFAULT_GEMMA_MODEL_FILE, "libllama.0.dylib"],
+    ]) {
+      const root = mkdtempSync(join(tmpdir(), "mgt-metal-libs-"));
+      try {
+        const runtime = resolvePreferredLlamaRuntime(metalOptions(repo, file));
+        for (const name of ["llama-server", "libggml.dylib", library]) {
+          writeFileSync(join(root, name), "");
+        }
+        expect(hasRequiredLlamaRuntimeFiles(root, runtime)).toBe(false);
+        writeFileSync(join(root, "libggml-metal.1.dylib"), "");
+        expect(hasRequiredLlamaRuntimeFiles(root, runtime)).toBe(true);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
   });
 
   it("requires an Apple Metal device and gives preflight up to 60 seconds", () => {
@@ -548,14 +575,14 @@ describe("Metal runtime archive integrity", () => {
     const dir = mkdtempSync(join(tmpdir(), "mgt-mac-runtime-tar-"));
     try {
       const source = join(dir, "source");
-      const release = join(source, "llama-b11146");
+      const release = join(source, "llama-b12977");
       const output = join(dir, "output");
       const archive = join(dir, "runtime.tar.gz");
       mkdirSync(release, { recursive: true });
       writeFileSync(join(release, "llama-server"), "mach-o");
       writeFileSync(join(release, "libggml-metal.dylib"), "metal");
       writeFileSync(join(release, "README.md"), "not part of runtime");
-      await tar.c({ cwd: source, file: archive, gzip: true }, ["llama-b11146"]);
+      await tar.c({ cwd: source, file: archive, gzip: true }, ["llama-b12977"]);
 
       await extractSelectedTarEntries(
         archive,
@@ -652,7 +679,7 @@ describe("Metal runtime archive integrity", () => {
       const dir = mkdtempSync(join(tmpdir(), "mgt-mac-runtime-symlink-"));
       try {
         const source = join(dir, "source");
-        const releaseName = "beellama-v0.4.7";
+        const releaseName = "beellama-v0.5.1";
         const release = join(source, releaseName);
         const output = join(dir, "output");
         const archive = join(dir, "runtime.tar.gz");

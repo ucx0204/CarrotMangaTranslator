@@ -4,7 +4,7 @@
 torch[device-gfx1010,device-gfx1011,device-gfx1012,device-gfx1030,device-gfx1031,device-gfx1032,device-gfx1033,device-gfx1034,device-gfx1035,device-gfx1036,device-gfx1100,device-gfx1101,device-gfx1102,device-gfx1103,device-gfx1150,device-gfx1151,device-gfx1152,device-gfx1153,device-gfx1200,device-gfx1201,device-gfx908,device-gfx90a]==2.13.0+rocm10.0.0
 torchvision[device-gfx1010,device-gfx1011,device-gfx1012,device-gfx1030,device-gfx1031,device-gfx1032,device-gfx1033,device-gfx1034,device-gfx1035,device-gfx1036,device-gfx1100,device-gfx1101,device-gfx1102,device-gfx1103,device-gfx1150,device-gfx1151,device-gfx1152,device-gfx1153,device-gfx1200,device-gfx1201,device-gfx908,device-gfx90a]==0.28.0+rocm10.0.0
 torchaudio==2.11.0.2+rocm10.0.0
-transformers==5.18.0
+transformers==5.27.1
 safetensors==0.8.0
-tokenizers==0.23.2
-huggingface-hub==1.33.0
+tokenizers==0.23.3
+huggingface-hub==2.7.0

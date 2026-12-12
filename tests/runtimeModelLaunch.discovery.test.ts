@@ -53,7 +53,7 @@ describeWindows(
 
     it("resolves another bundled llama-server when the preferred runtime is absent", () => {
       const toolsDir = createTempDir("llama-tools-");
-      const runtimeDir = join(toolsDir, "llama-b11146-cuda12.4");
+      const runtimeDir = join(toolsDir, "llama-b12977-cuda12.4");
       mkdirSync(runtimeDir, { recursive: true });
       const serverPath = join(runtimeDir, "llama-server.exe");
       writeFileSync(serverPath, "");

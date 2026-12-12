@@ -81,17 +81,17 @@ describeWindows(
         "--index-url",
         "https://www.paddlepaddle.org.cn/packages/stable/cu129/",
       ]);
-      expect(cu129Batches[1]).toEqual(["paddleocr[doc-parser]==3.7.0"]);
+      expect(cu129Batches[1]).toEqual(["paddleocr[doc-parser]==3.8.0"]);
       expect(cu129Batches).toHaveLength(2);
       expect(cu126Batches[0]).toEqual([
         "paddlepaddle-gpu==3.3.1",
         "--index-url",
         "https://www.paddlepaddle.org.cn/packages/stable/cu126/",
       ]);
-      expect(cu126Batches[1]).toEqual(["paddleocr[doc-parser]==3.7.0"]);
+      expect(cu126Batches[1]).toEqual(["paddleocr[doc-parser]==3.8.0"]);
       expect(cu126Batches).toHaveLength(2);
       expect(cpuBatches[0][0]).toBe("paddlepaddle==3.3.1");
-      expect(cpuBatches[0][1]).toBe("paddleocr[doc-parser]==3.7.0");
+      expect(cpuBatches[0][1]).toBe("paddleocr[doc-parser]==3.8.0");
       expect(cpuBatches).toHaveLength(1);
     });
 
@@ -132,10 +132,10 @@ describeWindows(
         "https://download.pytorch.org/whl/cu130",
       ]);
       expect(cu129Batches[2]).toEqual([
-        "paddleocr==3.7.0",
-        "transformers==5.13.1",
+        "paddleocr==3.8.0",
+        "transformers==5.27.1",
         "safetensors>=0.6.2",
-        "tokenizers==0.23.0rc0",
+        "tokenizers==0.23.3",
       ]);
       expect(cu129Batches.flat().join(" ")).not.toContain("paddlepaddle-gpu");
       expect(cu129Batches.flat().join(" ")).not.toContain(
@@ -228,10 +228,10 @@ describeWindows(
         ]),
       );
       expect(rocmBatches[4]).toEqual([
-        "paddleocr==3.7.0",
-        "transformers==5.13.1",
+        "paddleocr==3.8.0",
+        "transformers==5.27.1",
         "safetensors>=0.6.2",
-        "tokenizers==0.23.0rc0",
+        "tokenizers==0.23.3",
       ]);
       expect(rocmBatches.flat().join(" ")).not.toContain("paddlepaddle-gpu");
       expect(rocmBatches.flat().join(" ")).not.toContain("/cu126/");
@@ -250,7 +250,7 @@ describeWindows(
       expect(script).toContain("import torch");
       expect(script).toContain("import torchvision");
       expect(script).toContain("import tokenizers");
-      expect(script).toContain("0.23.0rc0");
+      expect(script).toContain("0.23.3");
       expect(script).toContain("import transformers");
       expect(script).toContain('"paddlex"');
       expect(script).toContain('"safetensors"');
@@ -292,7 +292,7 @@ describeWindows(
       expect(batches.flat()).toEqual(
         expect.arrayContaining([
           "torch==2.14.1+cu130",
-          "transformers==5.18.0",
+          "transformers==5.27.1",
           "safetensors==0.8.0",
         ]),
       );
@@ -314,7 +314,7 @@ describeWindows(
       expect(resolveOcrRuntimeVariant(options)).toBe("cpu");
       expect(batches[0]).toEqual([
         "paddlepaddle==3.3.1",
-        "paddleocr[doc-parser]==3.7.0",
+        "paddleocr[doc-parser]==3.8.0",
       ]);
       expect(batches.flat().join(" ")).not.toContain("torch");
       expect(env.MANGA_TRANSLATOR_PADDLEOCR_ENGINE).toBe("paddle_static");

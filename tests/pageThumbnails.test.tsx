@@ -47,6 +47,60 @@ it("uses the original above the derivative size ceiling to avoid blur", () => {
   expect(result.current).toBeUndefined();
 });
 
+it("tracks size changes on window resize when matchMedia is unavailable", () => {
+  vi.stubGlobal("matchMedia", undefined);
+  vi.stubGlobal("ResizeObserver", undefined);
+  vi.stubGlobal("devicePixelRatio", undefined);
+  const frame = document.createElement("div");
+  const bounds = vi.spyOn(frame, "getBoundingClientRect");
+  bounds.mockReturnValue(new DOMRect(0, 0, 90, 100));
+  const ref = { current: frame };
+  const { result, unmount } = renderHook(() => useThumbnailResolution(ref));
+  expect(result.current).toBe(128);
+  bounds.mockReturnValue(new DOMRect(0, 0, 200, 120));
+  act(() => {
+    window.dispatchEvent(new Event("resize"));
+  });
+  expect(result.current).toBe(256);
+  unmount();
+  bounds.mockClear();
+  window.dispatchEvent(new Event("resize"));
+  expect(bounds).not.toHaveBeenCalled();
+});
+
+it("uses the observed frame and a 1x media query when display density is missing", () => {
+  const target = new EventTarget();
+  const matchMedia = vi.fn(() => target);
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  let notify = () => {};
+  vi.stubGlobal("matchMedia", matchMedia);
+  vi.stubGlobal("devicePixelRatio", undefined);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = observe;
+      disconnect = disconnect;
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+    },
+  );
+  const frame = document.createElement("div");
+  const bounds = vi.spyOn(frame, "getBoundingClientRect");
+  bounds.mockReturnValue(new DOMRect(0, 0, 90, 100));
+  const ref = { current: frame };
+  const { result, unmount } = renderHook(() => useThumbnailResolution(ref));
+  expect(observe).toHaveBeenCalledWith(frame);
+  expect(matchMedia).toHaveBeenCalledWith("(resolution: 1dppx)");
+  expect(result.current).toBe(128);
+  bounds.mockReturnValue(new DOMRect(0, 0, 90, 300));
+  act(() => notify());
+  expect(result.current).toBe(320);
+  unmount();
+  expect(disconnect).toHaveBeenCalledOnce();
+});
+
 it("updates pixels when display density changes without a window resize", () => {
   const target = new EventTarget();
   const matchMedia = vi.fn(() => target);

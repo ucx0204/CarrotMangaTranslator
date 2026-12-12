@@ -48,7 +48,11 @@ type Extractor = (
   archive: string,
   output: string,
   select: (name: string, path: string) => boolean,
-  options: { abortSignal?: AbortSignal; preserveRelativePaths?: boolean },
+  options: {
+    abortSignal?: AbortSignal;
+    preserveRelativePaths?: boolean;
+    limits?: { maximumEntryBytes: number };
+  },
 ) => Promise<void>;
 const pending = new Map<string, Promise<void>>();
 
@@ -128,6 +132,27 @@ async function waitForPriorInstall(
   });
 }
 
+// The Qwen ROCm DLL exceeds 1 GiB. Check the archive itself before using
+// the measured entry limit from the pinned manifest, even on cache hits.
+async function verifiedEntryLimits(
+  archive: string,
+  asset: ReturnType<typeof nativeInferencePlan>["packages"][number],
+): Promise<{ maximumEntryBytes: number } | undefined> {
+  const { maximumEntryBytes } = asset;
+  if (maximumEntryBytes === undefined) return undefined;
+  const metadata = await lstat(archive);
+  if (
+    !metadata.isFile() ||
+    metadata.size !== asset.bytes ||
+    (await hashFile(archive)) !== asset.sha256
+  ) {
+    throw new Error(
+      `런타임 압축 파일의 크기 또는 해시가 일치하지 않습니다. ${asset.id}`,
+    );
+  }
+  return { maximumEntryBytes };
+}
+
 async function installRuntime(
   options: Options,
   plan: ReturnType<typeof nativeInferencePlan>,
@@ -187,6 +212,7 @@ async function installRuntime(
         {
           abortSignal: options.signal,
           preserveRelativePaths: asset.preservePaths,
+          limits: await verifiedEntryLimits(archive, asset),
         },
       );
     }

@@ -55,6 +55,7 @@ function shouldUseRtx50LlamaRuntime(options = {}) {
       "cuda13.1",
       "cuda13.3",
       "cuda13.4",
+      "cuda13.5",
     ].includes(profile)
   )
     return true;
@@ -67,7 +68,9 @@ function shouldUseRtx50LlamaRuntime(options = {}) {
   )
     .trim()
     .toLowerCase();
-  return ["cu129", "cu13", "cu131", "cu133", "cu134"].includes(cudaTag);
+  return ["cu129", "cu13", "cu131", "cu133", "cu134", "cu135"].includes(
+    cudaTag,
+  );
 }
 
 /** @param {RuntimePathOptions} [options] */
@@ -85,6 +88,7 @@ function resolveLlamaRuntimeProfile(options = {}) {
     "cuda13.1",
     "cuda13.3",
     "cuda13.4",
+    "cuda13.5",
   ].includes(profile)
     ? "rtx50"
     : "cuda12";

@@ -79,7 +79,7 @@ function resolveImportPreflightFailure(importMessage, options) {
 function buildOcrBackendPackageIdentityFailureMessage(importMessage, options) {
   const expected = !isOcrGpuRequested(options)
     ? isHayaiOcrPipeline(options)
-      ? "CPU PyTorch 2.14.1"
+      ? "CPU PyTorch 2.15.0"
       : "CPU PaddlePaddle"
     : isRocmGpu(options)
       ? isHayaiOcrPipeline(options)

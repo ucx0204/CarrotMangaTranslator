@@ -178,7 +178,7 @@ function buildMacTranslationOptions(
       toolsDir:
         "/Applications/CarrotMangaTranslator.app/Contents/Resources/tools",
       llamaServerPath:
-        "/Applications/CarrotMangaTranslator.app/Contents/Resources/tools/llama-b11146-metal-arm64/llama-server",
+        "/Applications/CarrotMangaTranslator.app/Contents/Resources/tools/llama-b12977-metal-arm64/llama-server",
       hfHomeDir: "/tmp/hf-home",
       hfHubCacheDir: "/tmp/hf-home/hub",
     },

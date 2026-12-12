@@ -9,6 +9,7 @@ type NativeInferencePackage = {
   url: string;
   sha256: string;
   bytes: number;
+  maximumEntryBytes?: number;
   format: "zip" | "tar";
   preservePaths: boolean;
   only?: string[];
@@ -126,7 +127,7 @@ export function nativeInferencePlan(options: PlanOptions): Plan {
   ) {
     if (engine === "qwen-image") {
       plan.executable = "sd-cli";
-      plan.version = "qwen-image-2.1-sdcpp-532d2c1-darwin-arm64-metal";
+      plan.version = "qwen-image-2.1-sdcpp-8dfbec8-darwin-arm64-metal";
       plan.libraries.push("libstable-diffusion.dylib");
       addPackage(plan, "qwen-image-sdcpp-darwin-metal", [
         plan.executable,
@@ -204,7 +205,7 @@ function addWindowsProbe(plan: Plan, options: PlanOptions): void {
     const files = ["amd_comgr.dll", "rocm_kpack.dll", "amdhip64_7.dll"];
     addPackage(plan, "qwen-image-sdcpp-win32-rocm", files);
     plan.libraries.push(...files);
-    plan.version = "qwen-image-2.1-sdcpp-532d2c1-win32-x64-rocm-probe";
+    plan.version = "qwen-image-2.1-sdcpp-8dfbec8-win32-x64-rocm-probe";
     return;
   }
   addPackage(plan, "rocm-core");
@@ -223,6 +224,7 @@ function addWindowsQwen(plan: Plan, options: PlanOptions): void {
     "libsharpyuv.dll",
     "libwebp.dll",
     "libwebpmux.dll",
+    "libwebpdemux.dll",
     "webm.dll",
     ...[
       "x64",
@@ -247,7 +249,7 @@ function addWindowsQwen(plan: Plan, options: PlanOptions): void {
           "rocm_kpack.dll",
         ]
       : shared;
-  plan.version = `qwen-image-2.1-sdcpp-532d2c1-win32-x64-${backend === "cuda" ? "cuda12" : backend}`;
+  plan.version = `qwen-image-2.1-sdcpp-8dfbec8-win32-x64-${backend === "cuda" ? "cuda12" : backend}`;
   addPackage(plan, `qwen-image-sdcpp-win32-${backend}`, [
     ...libraries,
     plan.executable,

@@ -22,7 +22,15 @@ const LLAMA_RUNTIME_PROFILE_ALIASES = createAliasMap<LlamaRuntimeProfile>([
   ["cpu", ["cpu"]],
   [
     "rtx50",
-    ["rtx50", "blackwell", "cuda13", "cuda13.1", "cuda13.3", "cuda13.4"],
+    [
+      "rtx50",
+      "blackwell",
+      "cuda13",
+      "cuda13.1",
+      "cuda13.3",
+      "cuda13.4",
+      "cuda13.5",
+    ],
   ],
   ["cuda12", ["cuda12", "cuda12.4", "cuda"]],
   ["rocm", ["rocm", "hip", "amd-rocm"]],

@@ -78,7 +78,7 @@ describe("runtime launch memory policy", () => {
         batch: 1024,
         ubatch: 1024,
         llamaRuntimeProfile,
-        serverPath: "/tools/beellama-v0.4.7/llama-server",
+        serverPath: "/tools/beellama-v0.5.1/llama-server",
         modelRepo: DEFAULT_31B_REPO,
         modelFile: DEFAULT_31B_FILE,
         disableMmap: true,

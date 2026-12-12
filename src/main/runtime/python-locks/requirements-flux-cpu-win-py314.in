@@ -1,10 +1,10 @@
-torch==2.14.1+cpu
+torch==2.15.0+cpu
 torchvision==0.29.1+cpu
-diffusers==0.40.0
-transformers==5.18.0
-accelerate==1.15.0
+diffusers==0.43.0
+transformers==5.27.1
+accelerate==1.16.0
 safetensors==0.8.0
-Pillow==12.3.0
+Pillow==13.0.0
 gguf==0.19.0
-sentencepiece==0.2.2
+sentencepiece==0.2.3
 protobuf

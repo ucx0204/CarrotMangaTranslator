@@ -7,6 +7,7 @@ import {
   readdir,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,8 @@ const state = vi.hoisted(() => ({
   download: vi.fn(),
   format: "zip",
   only: undefined as string[] | undefined,
+  archiveLimits: undefined as
+    { bytes: number; sha256: string; maximumEntryBytes: number } | undefined,
 }));
 vi.mock("../src/main/runtimeSupport/modelDownloads", () => ({
   ensureRemoteFile: state.download,
@@ -33,6 +36,7 @@ vi.mock("../src/main/runtime/native-inference-manifest.json", () => ({
           url: "https://example.invalid/runtime.zip",
           sha256: "a".repeat(64),
           bytes: 123,
+          ...state.archiveLimits,
         }),
       },
     ),
@@ -72,6 +76,7 @@ beforeEach(async () => {
   zip.writeZip(archive);
   state.format = "zip";
   state.only = undefined;
+  state.archiveLimits = undefined;
   state.download.mockReset().mockResolvedValue(archive);
 });
 afterEach(async () => {
@@ -79,6 +84,31 @@ afterEach(async () => {
 });
 
 describe("native runtime installation", () => {
+  it("checks the pinned bytes before using a package-specific extraction limit", async () => {
+    const bytes = await readFile(archive);
+    state.archiveLimits = {
+      bytes: bytes.length,
+      sha256: "0".repeat(64),
+      maximumEntryBytes: 1,
+    };
+    await expect(ensureNativeInferenceRuntime(options())).rejects.toThrow(
+      /해시/,
+    );
+    state.archiveLimits.sha256 = createHash("sha256")
+      .update(bytes)
+      .digest("hex");
+    await expect(ensureNativeInferenceRuntime(options())).rejects.toThrow(
+      /entry is too large/,
+    );
+    state.archiveLimits.maximumEntryBytes = Buffer.byteLength(
+      "verified native library",
+    );
+    const installed = await ensureNativeInferenceRuntime(options());
+    expect(await readFile(join(installed.directory, library), "utf8")).toBe(
+      "verified native library",
+    );
+  });
+
   it.runIf(process.platform === "win32" && process.arch === "x64")(
     "installs the Qwen CUDA packages under their own model label",
     async () => {

@@ -50,7 +50,7 @@ const CUDA_130_TORCHVISION_HASH =
 /** @type {Record<string, { required: string[]; forbidden: string[] }>} */
 const OCR_BUILTIN_LOCK_CONTRACTS = {
   cpu: {
-    required: ["paddlepaddle==3.3.1", "paddleocr==3.7.0"],
+    required: ["paddlepaddle==3.3.1", "paddleocr==3.8.0"],
     forbidden: [
       "paddlepaddle-gpu @",
       "download.pytorch.org/whl/cu",
@@ -60,13 +60,13 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
   "hayai-cpu": {
     required: [
       "--index-url https://download.pytorch.org/whl/cpu",
-      "torch==2.14.1+cpu",
-      "sha256:a93db7947d53caab62c2436205a60ddf9c3150c2e09eb9b24610c1c3f4cbaf99",
+      "torch==2.15.0+cpu",
+      "sha256:8c145170f1ad54edd1ef1da3c872a4a8ada202e24894893df4ed2fc75a8322af",
       "torchvision==0.29.1+cpu",
       "sha256:502a45b518f801e4b2689e63c4d2085995e257c54002bc5a0e602093db95405d",
-      "huggingface-hub==1.33.0",
-      "transformers==5.18.0",
-      "tokenizers==0.23.2",
+      "huggingface-hub==2.7.0",
+      "transformers==5.27.1",
+      "tokenizers==0.23.3",
     ],
     forbidden: [
       "paddleocr==",
@@ -80,7 +80,7 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
   "gpu-cu126": {
     required: [
       "paddlepaddle-gpu @ https://paddle-whl.bj.bcebos.com/stable/cu126/paddlepaddle-gpu/paddlepaddle_gpu-3.3.1-cp312-cp312-win_amd64.whl",
-      "paddleocr==3.7.0",
+      "paddleocr==3.8.0",
     ],
     forbidden: [
       "paddlepaddle==3.3.1 \\",
@@ -92,7 +92,7 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
   "gpu-cu129": {
     required: [
       "paddlepaddle-gpu @ https://paddle-whl.bj.bcebos.com/stable/cu129/paddlepaddle-gpu/paddlepaddle_gpu-3.3.1-cp312-cp312-win_amd64.whl",
-      "paddleocr==3.7.0",
+      "paddleocr==3.8.0",
     ],
     forbidden: [
       "paddlepaddle==3.3.1 \\",
@@ -108,8 +108,8 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
       CUDA_126_TORCH_HASH,
       "torchvision==0.24.1+cu126",
       CUDA_126_TORCHVISION_HASH,
-      "paddleocr==3.7.0",
-      "paddlex==3.7.2",
+      "paddleocr==3.8.0",
+      "paddlex==3.8.0",
     ],
     forbidden: [
       "torch==2.9.1 \\",
@@ -125,8 +125,8 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
       CUDA_130_TORCH_HASH,
       "torchvision==0.24.1+cu130",
       CUDA_130_TORCHVISION_HASH,
-      "paddleocr==3.7.0",
-      "paddlex==3.7.2",
+      "paddleocr==3.8.0",
+      "paddlex==3.8.0",
     ],
     forbidden: [
       "torch==2.9.1 \\",
@@ -139,7 +139,7 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
     required: [
       "torch @ https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/torch-2.9.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl",
       "torchvision @ https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/torchvision-0.24.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl",
-      "paddleocr==3.7.0",
+      "paddleocr==3.8.0",
     ],
     forbidden: [
       "torch==2.9.1",
@@ -154,9 +154,9 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
       "sha256:7297cd4c9cea15d93acb74cae927f5043705fb3570bad9e552adedc9ce2d6a77",
       "torchvision==0.29.1+cu126",
       "sha256:f84aa3864cc5a4da6de460275a07a3e20deb982d715bf1c4eae1c624311c3c58",
-      "huggingface-hub==1.33.0",
-      "transformers==5.18.0",
-      "tokenizers==0.23.2",
+      "huggingface-hub==2.7.0",
+      "transformers==5.27.1",
+      "tokenizers==0.23.3",
     ],
     forbidden: [
       "paddleocr==",
@@ -174,9 +174,9 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
       "sha256:e25757e423be3c107a36d7495fa5aeb021b9ab506457cd7c7e068505f0283ae0",
       "torchvision==0.29.1+cu130",
       "sha256:cfaecff5634e92989938b3da084e3f624d5ce8179446f42abf50c425cadd8a63",
-      "huggingface-hub==1.33.0",
-      "transformers==5.18.0",
-      "tokenizers==0.23.2",
+      "huggingface-hub==2.7.0",
+      "transformers==5.27.1",
+      "tokenizers==0.23.3",
     ],
     forbidden: [
       "paddleocr==",
@@ -190,11 +190,13 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
   "hayai-xpu": {
     required: [
       "--index-url https://download.pytorch.org/whl/xpu",
-      "torch==2.14.1+xpu",
+      "torch==2.15.0+xpu",
+      "sha256:1107461b7b86c8fb641792a863c7600b64866450661a334036799c4f11834521",
       "torchvision==0.29.1+xpu",
+      "sha256:432a704a512f985c103f5331a28bce85af147bafd02148817fc8dbe87daad449",
       "intel-sycl-rt==",
-      "transformers==5.18.0",
-      "tokenizers==0.23.2",
+      "transformers==5.27.1",
+      "tokenizers==0.23.3",
     ],
     forbidden: [
       "paddlepaddle",
@@ -216,9 +218,9 @@ const OCR_BUILTIN_LOCK_CONTRACTS = {
       "amd-torchvision-device-gfx1102==0.28.0+rocm10.0.0",
       `rocm-sdk-device-gfx1102 @ ${nativeRuntimePackages["rocm-device-gfx1102"].url}`,
       "amd-torch-device-gfx1201==2.13.0+rocm10.0.0",
-      "huggingface-hub==1.33.0",
-      "transformers==5.18.0",
-      "tokenizers==0.23.2",
+      "huggingface-hub==2.7.0",
+      "transformers==5.27.1",
+      "tokenizers==0.23.3",
     ],
     forbidden: [
       "paddleocr==",
