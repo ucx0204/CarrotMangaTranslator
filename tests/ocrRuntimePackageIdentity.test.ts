@@ -78,10 +78,20 @@ describe("OCR runtime package identity contracts", () => {
         join(lockRoot, `requirements-hayai-${variant}-win.lock`),
         "utf8",
       );
-      for (const spec of [`torch==${torch}`, `torchvision==0.29.1+${tag}`]) {
-        expect(plan).toContain(spec);
+      // The lock targets Windows. Other CPU hosts use the untagged PyPI wheels.
+      const windowsSpecs = [`torch==${torch}`, `torchvision==0.29.1+${tag}`];
+      for (const spec of windowsSpecs) {
         expect(lock).toContain(spec);
+        const hostSpec =
+          backend === "cpu" && process.platform !== "win32"
+            ? spec.replace(/\+cpu$/, "")
+            : spec;
+        expect(plan).toContain(hostSpec);
       }
+      if (backend === "cpu")
+        expect(plan.includes("https://download.pytorch.org/whl/cpu")).toBe(
+          process.platform === "win32",
+        );
     },
   );
 
