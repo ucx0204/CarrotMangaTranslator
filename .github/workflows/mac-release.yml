@@ -16,6 +16,10 @@ on:
         description: "Build the published v3.10.0 source with its corrected archive verifier"
         type: boolean
         default: false
+      use_v3110_signing_limit:
+        description: "Build the published v3.11.0 source with bounded macOS signing file probes"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +46,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Select immutable v3.11.0 application source
+        if: ${{ inputs.use_v3110_signing_limit }}
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          app=a44024a7d7a881b68a5c2520be7e1d795216aab9
+          test "$RELEASE_TAG" = v3.11.0
+          test "$(git rev-parse 'refs/tags/v3.11.0^{commit}')" = "$app"
+          git merge-base --is-ancestor "$app" "$GITHUB_SHA"
+          git diff --exit-code "$app" "$GITHUB_SHA" -- . ':!.github/workflows/mac-release.yml'
+          git switch --detach "$app"
+          echo "MGT_MAC_VERIFIER_COMMIT=$app" >> "$GITHUB_ENV"
 
       - name: Select immutable v3.10.0 application source
         if: ${{ inputs.use_v3100_verifier }}
@@ -167,6 +186,26 @@ jobs:
           python3 scripts/font-editorial/prepare_release_edition.py
           npm run build
 
+      - name: Limit simultaneous binary probes for the v3.11.0 signing tool
+        if: ${{ inputs.use_v3110_signing_limit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./package.json').scripts['dist:mac']")" = 'node scripts/dist-mac-alpha.cjs --stable'
+          # osx-sign walks the entire bundled Python tree concurrently. Queue
+          # its existing binary detector without filtering or changing results.
+          cat > "$RUNNER_TEMP/v3110-signing-limit.cjs" <<'NODE'
+          "use strict";
+          const { createRequire } = require("node:module");
+          const project = createRequire(process.argv[1]);
+          const builder = createRequire(project.resolve("app-builder-lib"));
+          const signer = createRequire(builder.resolve("@electron/osx-sign"));
+          const detector = signer("isbinaryfile");
+          const probe = detector.isBinaryFile;
+          const limit = project("p-limit")(32);
+          detector.isBinaryFile = (...args) => limit(probe, ...args);
+          NODE
+
       - name: Select signing mode
         shell: bash
         env:
@@ -206,10 +245,11 @@ jobs:
           MGT_MAC_BUILD_INPUTS_PREPARED: "1"
           MGT_BUNDLE_EDITORIAL_FONT: "remote"
           USE_V3100_VERIFIER: ${{ inputs.use_v3100_verifier }}
+          USE_V3110_SIGNING_LIMIT: ${{ inputs.use_v3110_signing_limit }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$USE_V3100_VERIFIER" != true ]]; then
+          if [[ "$USE_V3100_VERIFIER" != true && "$USE_V3110_SIGNING_LIMIT" != true ]]; then
             npm run dist:mac
             exit 0
           fi
@@ -222,6 +262,11 @@ jobs:
           if [[ -n "$changes" ]]; then
             echo "$changes" >&2
             exit 1
+          fi
+          if [[ "$USE_V3110_SIGNING_LIMIT" == true ]]; then
+            node --require "$RUNNER_TEMP/v3110-signing-limit.cjs" scripts/dist-mac-alpha.cjs --stable
+            node -e 'const p=JSON.parse(require("@electron/asar").extractFile("dist/mac-arm64/CarrotMangaTranslator.app/Contents/Resources/app.asar","package.json")); if(p.buildCommit!==process.env.MGT_MAC_VERIFIER_COMMIT || p.buildDirty!==false) throw Error("Packaged application differs from the clean tagged source")'
+            exit 0
           fi
           # The tagged command builds both archives before running its own verifier.
           # Only its known nested-ZIP discovery error can reach the independent check.
