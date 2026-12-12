@@ -171,7 +171,6 @@ describe("beginner conditional batch editor", () => {
     };
     const props: ConditionalBatchRulePanelProps = {
       activeSequence: null,
-      applyNotice: { kind: "info", message: "미리보기 갱신됨" },
       autosaveState: "saved",
       blockStylePresets: [],
       canDeleteScheme: true,
@@ -328,11 +327,9 @@ describe("beginner conditional batch editor", () => {
     await waitFor(() =>
       expect(gatewayMocks.listSchemes).toHaveBeenCalledOnce(),
     );
-    const recipePanel = screen
-      .getByText("새 규칙", { selector: "strong" })
-      .closest("section");
-    expect(recipePanel).not.toBeNull();
-    const recipes = within(recipePanel as HTMLElement);
+    const recipePanel = screen.getByRole("region", { name: "새 규칙" });
+    const recipes = within(recipePanel);
+    expect(recipes.queryByText("새 규칙")).toBeNull();
     expect(recipes.getByRole("button", { name: "찾아 바꾸기" })).toBeTruthy();
     expect(
       recipes.getByRole("button", { name: "말줄임표·공백 정리" }),
@@ -351,6 +348,8 @@ describe("beginner conditional batch editor", () => {
     expect(screen.queryByRole("button", { name: "적용" })).toBeNull();
     fireEvent.click(recipes.getByRole("button", { name: "직접 규칙 생성" }));
     expect(screen.getByRole("button", { name: "적용" })).toBeTruthy();
+    expect(screen.getByText("찾을 글자를 입력하세요.")).toBeTruthy();
+    expect(screen.queryByText(/조건 일치 \d/)).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "모두 맞을 때" }));
 
     const conditionToggle = getTopLevelSectionToggle("대상 조건");
@@ -454,10 +453,7 @@ describe("beginner conditional batch editor", () => {
     await waitFor(() =>
       expect(gatewayMocks.listSchemes).toHaveBeenCalledOnce(),
     );
-    const recipePanel = screen
-      .getByText("새 규칙", { selector: "strong" })
-      .closest("section");
-    if (!recipePanel) throw new Error("new-rule panel is missing");
+    const recipePanel = screen.getByRole("region", { name: "새 규칙" });
     expect(
       within(recipePanel).getByRole("button", { name: "찾아 바꾸기" }),
     ).toBeTruthy();
@@ -808,7 +804,7 @@ describe("beginner conditional batch editor", () => {
     expect(
       (screen.getByLabelText("글자 그대로") as HTMLInputElement).value,
     ).toBe("제12화");
-    expect(screen.queryByText("새 규칙", { selector: "strong" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "새 규칙" })).toBeNull();
     fireEvent.click(screen.getByText("작업 추가"));
     fireEvent.click(screen.getByRole("button", { name: "텍스트 전체 바꾸기" }));
     expect(screen.getAllByLabelText(/번 작업 삭제/)).toHaveLength(2);
@@ -823,6 +819,82 @@ describe("beginner conditional batch editor", () => {
     expect(
       screen.getByRole("combobox", { name: "현재 규칙" }).textContent,
     ).toContain("회차 표기 정리");
+  });
+
+  it("applies a shortcut only while the current rule is actionable and the keystroke is intentional", async () => {
+    const onApply = vi.fn<ConditionalBatchEditorProps["onApply"]>(() => ({
+      appliedCount: 1,
+      conflictCount: 0,
+      dirtyPageIds: ["page-1"],
+    }));
+    const editor = (chapter: ChapterSnapshot) => (
+      <FontsContext.Provider value={FONTS_CONTEXT}>
+        <ConditionalBatchEditor
+          chapter={chapter}
+          selectedPageId="page-1"
+          initialFind="하나"
+          initialReplace="첫째"
+          workspaceProps={WORKSPACE_PROPS}
+          busy={false}
+          canUndo={false}
+          undoLabel={null}
+          onApply={onApply}
+          onClose={vi.fn()}
+          onSelectPage={vi.fn()}
+          onUndo={vi.fn()}
+        />
+      </FontsContext.Provider>
+    );
+    const { rerender } = render(editor(CHAPTER));
+    const create = await screen.findByRole("button", { name: "새 규칙" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "적용" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    const chord = { ctrlKey: true, key: "Enter" };
+    const originalCount = screen.getByText(/적용 대상 \d/).textContent;
+    fireEvent.keyDown(create, { ...chord, isComposing: true });
+    fireEvent.keyDown(create, { ...chord, repeat: true });
+    fireEvent.click(create);
+    expect(screen.queryByRole("button", { name: "적용" })).toBeNull();
+    expect(screen.queryByText(/적용 대상 \d/)).toBeNull();
+    expect(screen.queryByText("변경 후")).toBeNull();
+    expect(
+      screen.getByText("규칙을 선택하거나 만들면 결과가 표시됩니다."),
+    ).toBeTruthy();
+    fireEvent.keyDown(create, chord);
+    fireEvent.keyDown(create, { altKey: true, key: "x" });
+    for (const key of ["ArrowLeft", "ArrowRight"]) {
+      expect(fireEvent.keyDown(create, { altKey: true, key })).toBe(false);
+    }
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(screen.getByRole("complementary")).getByRole("button", {
+        name: "닫기",
+      }),
+    );
+    expect(screen.getByRole("radio", { name: "변경 후" })).toBeTruthy();
+    expect(screen.getByText(/적용 대상 \d/).textContent).toBe(originalCount);
+    fireEvent.keyDown(create, { metaKey: true, key: "Enter" });
+    expect(onApply).toHaveBeenCalledOnce();
+    rerender(
+      editor({
+        ...CHAPTER,
+        pages: CHAPTER.pages.map((page) => ({
+          ...page,
+          blocks: page.blocks.map((block) => ({
+            ...block,
+            translatedText: block.translatedText.replace("하나", "첫째"),
+          })),
+        })),
+      }),
+    );
+    expect(
+      await screen.findByText("추가로 바꿀 항목이 없습니다."),
+    ).toBeTruthy();
+    expect(screen.queryByText("적용 대상 0/0")).toBeNull();
   });
 
   it("previews, excludes, applies, persists, deletes, and undoes from the real editor controls", async () => {
@@ -932,6 +1004,7 @@ describe("beginner conditional batch editor", () => {
     expect(previewColumn).toBeTruthy();
     expect(screen.getByText("적용 대상 3/3")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "전체 제외" }));
+    expect(screen.getByText("적용할 변경 0개")).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "적용" }) as HTMLButtonElement)
         .disabled,
@@ -962,14 +1035,13 @@ describe("beginner conditional batch editor", () => {
     );
     fireEvent.pointerDown(firstWorkspaceText);
     fireEvent.click(screen.getByRole("checkbox", { name: "1번 결과 포함" }));
+    expect(screen.getByText("적용할 변경 2개")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "적용" }));
     expect(onApply).toHaveBeenCalledOnce();
     const excluded = onApply.mock.calls[0]?.[2];
     expect(excluded).toBeInstanceOf(Set);
     expect((excluded as ReadonlySet<string>).size).toBe(1);
-    expect(
-      screen.getByText("2개를 적용했습니다. 충돌로 건너뜀: 0개"),
-    ).toBeTruthy();
+    expect(screen.getByText("2개 적용 완료").closest("footer")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(gatewayMocks.saveScheme).toHaveBeenCalledOnce());
@@ -991,7 +1063,9 @@ describe("beginner conditional batch editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "실행 취소" }));
     await waitFor(() => expect(onUndo).toHaveBeenCalledOnce());
     expect(
-      await screen.findByText("방금 일괄 편집을 되돌렸습니다."),
+      (await screen.findByText("방금 일괄 편집을 되돌렸습니다.")).closest(
+        "footer",
+      ),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "닫기" }));

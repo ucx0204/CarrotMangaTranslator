@@ -71,6 +71,7 @@ export function useConditionalBatchEditorModel(
     activeSequence
       ? `sequence:${activeSequence.id}`
       : `scheme:${scheme.selectedSchemeId}`,
+    scheme.recipePickerOpen,
   );
   const busy = props.busy || scheme.storageBusy || !typography.ready;
   const application = useApplicationController({

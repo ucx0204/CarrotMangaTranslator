@@ -1,12 +1,18 @@
 const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  "a[href], button, input, select, textarea, [tabindex]";
 
 /** Keyboard-reachable descendants of `container`, in DOM (Tab) order. */
 export function getFocusable(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
   ).filter(
-    (element) => element.offsetParent !== null && !element.closest("[inert]"),
+    // A native button may opt out of Tab order, and an explicit tabindex
+    // doesn't override disabled state, including an enclosing fieldset.
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(":disabled") &&
+      element.offsetParent !== null &&
+      !element.closest("[inert]"),
   );
 }
 

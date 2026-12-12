@@ -39,7 +39,7 @@ const action: ConditionalBatchReplaceTextActionV2 = {
 
 it("describes compound visual matchers and deletion without exposing AST identifiers", () => {
   expect(summarizeAction(action)).toBe(
-    "말풍선 처음 + “안녕” + 나 또는 너 + 묶음 + 말풍선 끝을(를) 빈 글자(으)로 모두 바꾸기",
+    "말풍선 처음 + “안녕” + 나 또는 너 + 묶음 + 말풍선 끝 → 빈 글자 · 모두 바꾸기",
   );
 });
 
@@ -51,7 +51,7 @@ it("distinguishes advanced regex replacement and first-match-only behavior", () 
       replacement: { mode: "raw", source: "$&!" },
       allOccurrences: false,
     }),
-  ).toBe("고급 패턴을(를) 고급 치환(으)로 첫 번째만 바꾸기");
+  ).toBe("고급 패턴 → 고급 치환 · 첫 번째만 바꾸기");
 });
 
 it("shows line height as a percentage like every other format surface", () => {

@@ -26,6 +26,7 @@ import {
   LibraryWorkGroup,
 } from "./libraryTreeItems";
 import { LibraryPanelHeader } from "./LibraryPanelHeader";
+import styles from "./LibraryTree.module.css";
 import {
   useLibraryWorkDisclosure,
   type LibraryWorkDisclosure,
@@ -80,9 +81,12 @@ function LibraryTreeView(props: LibraryTreeProps): React.JSX.Element {
   const contentId = React.useId();
   const [sort, handleSortChange] = useStoredLibrarySort();
   const selecting = Boolean(contextActions?.selection.work);
+  // Defer typing only. Selection and its focus target need the same list
+  // immediately, both when entering and when restoring the search on exit.
+  const deferredSearchQuery = React.useDeferredValue(searchQuery);
   const visibleLibrary = useVisibleLibrary(
     library,
-    selecting ? "" : searchQuery,
+    selecting ? "" : deferredSearchQuery,
     sort,
   );
   const searchActive = searchQuery.trim().length > 0;
@@ -101,7 +105,13 @@ function LibraryTreeView(props: LibraryTreeProps): React.JSX.Element {
 
   return (
     <section
-      className={`library-panel ${collapsed ? "collapsed" : ""}`.trim()}
+      className={[
+        "library-panel",
+        collapsed ? "collapsed" : "",
+        selecting ? styles.selecting : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       data-collapsed={collapsed}
       id="sidebar-library-panel"
     >
@@ -187,10 +197,9 @@ function useVisibleLibrary(
   sort: LibrarySort,
 ): LibraryIndex {
   const { i18n } = useTranslation("components");
-  const deferredSearchQuery = React.useDeferredValue(searchQuery);
   const filteredLibrary = React.useMemo(
-    () => filterLibraryIndex(library, deferredSearchQuery),
-    [deferredSearchQuery, library],
+    () => filterLibraryIndex(library, searchQuery),
+    [searchQuery, library],
   );
   return React.useMemo(
     () =>
@@ -294,8 +303,10 @@ function LibraryWorksList({
   visibleLibrary: LibraryIndex;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
+  const listRef = useLibrarySelectionFocus(contextActions?.selection.work?.id);
   return (
     <div
+      ref={listRef}
       className={`library-scroll sortable-scroll ${activeDrag ? "drag-active" : ""}`}
     >
       {visibleLibrary.works.length ? (
@@ -322,6 +333,31 @@ function LibraryWorksList({
       )}
     </div>
   );
+}
+
+/** Enter the full work after search, then return to its remounted menu. */
+function useLibrarySelectionFocus(workId: string | undefined) {
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const selectedGroup = React.useRef<HTMLElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (workId) {
+      const first = listRef.current?.querySelector<HTMLInputElement>(
+        '[role="group"] input[type="checkbox"]',
+      );
+      if (!first) return;
+      const group = first.closest<HTMLElement>(".work-group");
+      selectedGroup.current = group;
+      group?.scrollIntoView?.({ block: "start", inline: "nearest" });
+      first.closest("label")?.scrollIntoView?.({ block: "nearest" });
+      first.focus();
+    } else {
+      selectedGroup.current
+        ?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
+        ?.focus();
+      selectedGroup.current = null;
+    }
+  }, [workId]);
+  return listRef;
 }
 
 function ChapterDragPortal({

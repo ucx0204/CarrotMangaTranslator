@@ -68,7 +68,7 @@ it("passes image bytes and composed context without local-file or slash-command 
   expect(claudeEffort("max")).toBe("max");
   expect(() =>
     claudeBinary({ isPackaged: true, resourcesDir: "C:/missing/resources" }),
-  ).toThrow("아직 설치되지 않았습니다");
+  ).toThrow("계정을 연결하면 claude 실행 파일을 자동으로 내려받습니다.");
 });
 
 it("preserves separate native conversations and remembers per-runtime model choices", async () => {

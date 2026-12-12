@@ -153,7 +153,7 @@ export class CodexAppServerClient {
       typeof raw.authUrl !== "string"
     ) {
       throw new Error(
-        "Codex App Server가 올바른 로그인 URL을 반환하지 않았습니다.",
+        "Codex 로그인 정보를 불러오지 못했습니다. 다시 로그인해 주세요.",
       );
     }
     return { loginId: raw.loginId, authUrl: raw.authUrl };
@@ -224,7 +224,7 @@ export class CodexAppServerClient {
     );
     const threadId = readNestedString(thread, "thread", "id");
     if (!threadId) {
-      throw new Error("Codex App Server가 스레드 ID를 반환하지 않았습니다.");
+      throw new Error("Codex 응답에 대화 ID가 없습니다.");
     }
     const disposePreview = input.previewTool
       ? this.connection.previews.register(
@@ -297,7 +297,7 @@ export class CodexAppServerClient {
       );
       turnId = readNestedString(started, "turn", "id");
       if (!turnId) {
-        throw new Error("Codex App Server가 턴 ID를 반환하지 않았습니다.");
+        throw new Error("Codex 응답에 턴 ID가 없습니다.");
       }
       const completed = await this.waitForTurnCompletion(
         threadId,

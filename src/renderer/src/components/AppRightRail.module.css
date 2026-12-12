@@ -55,6 +55,27 @@
   overflow: clip;
   overflow-clip-margin: var(--focus-ring-reach);
 }
+@media (max-height: 620px) {
+  .header + .editor[role="tabpanel"] > :global(.run-panel) {
+    padding-block: 0;
+    max-height: 44vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .header + .editor[role="tabpanel"] > :global(.editor-panel),
+  .header + .editor[role="tabpanel"] > :global(.page-block-list-panel) {
+    padding-block: var(--sp-2) 0;
+  }
+}
+@media (max-width: 1119px) and (max-height: 620px) {
+  :global(.right-rail-context-toggle):has(+ .header) {
+    position: absolute;
+    inset: var(--sp-5) auto auto var(--sp-5);
+  }
+  :global(.right-rail-context-toggle) + .header {
+    padding-inline-start: calc(var(--ctl-h) + var(--sp-3));
+  }
+}
 .editor {
   display: contents;
 }

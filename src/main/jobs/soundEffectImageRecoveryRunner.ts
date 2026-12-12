@@ -250,7 +250,7 @@ async function recoverPageImage(
         );
   if (!current || createPageRevision(current) !== target.revision)
     throw new Error(
-      "저장된 효과음 페이지가 편집되었습니다. 이전 이미지 결과로 덮어쓰지 않았습니다.",
+      "효과음 페이지가 바뀌어 이전 이미지 결과 적용을 건너뛰었습니다.",
     );
   const saved = { page: current };
   const checkpoint = createImageCheckpoint(

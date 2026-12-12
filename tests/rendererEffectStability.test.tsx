@@ -24,6 +24,8 @@ describe("renderer effect dependency stability", () => {
   it("keeps the background context rail expanded when closing a modal", () => {
     const { result } = renderHook(() => useContextRailExpansion("chapter-1"));
     act(() => result.current.toggleContextExpanded());
+    fireEvent.keyDown(window, { key: "Escape", isComposing: true });
+    expect(result.current.contextExpanded).toBe(true);
     const onClose = vi.fn();
     const view = render(
       <Modal title="Settings" onClose={onClose}>
@@ -54,6 +56,10 @@ describe("renderer effect dependency stability", () => {
     );
     const select = view.getByRole("combobox");
     fireEvent.click(select);
+    for (const key of ["Escape", "Enter", "ArrowDown"])
+      fireEvent.keyDown(select, { key, isComposing: true });
+    expect(select.getAttribute("aria-expanded")).toBe("true");
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(select, { key: "Escape" });
     expect(select.getAttribute("aria-expanded")).toBe("false");
     expect(onClose).not.toHaveBeenCalled();

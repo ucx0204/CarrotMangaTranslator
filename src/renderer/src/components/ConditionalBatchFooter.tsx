@@ -3,11 +3,13 @@ import { IconArrowBackUp, IconWand } from "@tabler/icons-react";
 import React from "react";
 import styles from "./ConditionalBatchEditor.module.css";
 import { Button } from "./ui/Button";
+import { InlineMessage } from "./ui/InlineMessage";
 import type { ConditionalBatchApplyNotice } from "./conditionalBatchSchemeDrafts";
 
 export type ConditionalBatchFooterProps = {
   applyNotice: ConditionalBatchApplyNotice;
   busy: boolean;
+  canApply: boolean;
   canUndo: boolean;
   conflictCount: number;
   excludedCount: number;
@@ -26,6 +28,18 @@ export function ConditionalBatchFooter(
   const { t } = useTranslation("components");
   return (
     <footer className={styles.applyFooter}>
+      {props.applyNotice ? (
+        <InlineMessage
+          className={styles.applyNotice}
+          variant={props.applyNotice.kind}
+          title={props.applyNotice.message}
+        />
+      ) : null}
+      {!props.inspectionOnly && !props.validationMessage ? (
+        <span className={styles.applySummary} role="status">
+          {t("conditionalBatch.apply.included", { count: props.includedCount })}
+        </span>
+      ) : null}
       <div className={styles.applyActions}>
         {props.canUndo ? (
           <Button
@@ -42,11 +56,7 @@ export function ConditionalBatchFooter(
           <Button
             variant="primary"
             iconLeft={<IconWand size={18} />}
-            disabled={
-              props.busy ||
-              Boolean(props.validationMessage) ||
-              props.includedCount === 0
-            }
+            disabled={!props.canApply}
             onClick={props.onApply}
           >
             {props.sequenceName

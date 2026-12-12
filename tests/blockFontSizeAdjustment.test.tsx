@@ -1442,12 +1442,19 @@ describe("selected block font-size adjustment", () => {
     );
     const formatTab = screen.getByRole("tab", { name: "서식" });
 
+    const body =
+      view.container.querySelector<HTMLElement>(".editor-panel-body");
+    if (!body) throw new Error("Expected the editor panel scroll container");
+    body.scrollTop = 450;
     fireEvent.keyDown(formatTab, { key: "ArrowRight" });
+    expect(body.scrollTop).toBe(0);
     const layoutTab = screen.getByRole("tab", { name: "배치" });
     expect(layoutTab.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(layoutTab);
 
+    body.scrollTop = 81;
     fireEvent.keyDown(layoutTab, { key: "Home" });
+    expect(body.scrollTop).toBe(0);
     expect(formatTab.getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(formatTab, { key: "End" });
     expect(layoutTab.getAttribute("aria-selected")).toBe("true");

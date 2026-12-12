@@ -112,7 +112,7 @@ function ScopeSection(
 function RuleNotices(
   props: Pick<
     ConditionalBatchRulePanelProps,
-    "applyNotice" | "storageError" | "validationMessage"
+    "storageError" | "validationMessage"
   >,
 ): React.JSX.Element {
   const { t } = useTranslation("components");
@@ -130,12 +130,6 @@ function RuleNotices(
           variant="danger"
           title={t("conditionalBatch.tools.storageError")}
           detail={props.storageError}
-        />
-      ) : null}
-      {props.applyNotice ? (
-        <InlineMessage
-          variant={props.applyNotice.kind}
-          title={props.applyNotice.message}
         />
       ) : null}
     </>

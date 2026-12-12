@@ -994,7 +994,7 @@ describe("single-chapter automatic inpainting jobs", () => {
 
     expect(result).toMatchObject({
       status: "failed",
-      error: "인페인팅 결과 이미지가 저장되지 않았습니다.",
+      error: "원문을 지운 이미지를 저장하지 못했습니다.",
       pagesChanged: 0,
       blocksErased: 0,
     });

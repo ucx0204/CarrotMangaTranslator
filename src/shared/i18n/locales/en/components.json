@@ -159,6 +159,7 @@
       "error": "Could not process saved rules"
     },
     "notice": {
+      "appliedAll": "Applied {{count}} changes.",
       "conflictsOnly": "{{count}} items changed after preview and were not overwritten.",
       "applied": "Applied {{applied}} changes. Skipped conflicts: {{conflicts}}",
       "undone": "The last batch edit was undone."
@@ -166,6 +167,7 @@
     "results": {
       "previous": "Previous change candidate",
       "next": "Next change candidate",
+      "chooseRule": "Select or create a rule to see results.",
       "noneShort": "No results",
       "position": "{{current}} / {{total}}",
       "title": "Results",
@@ -2651,7 +2653,9 @@
       "unassigned": "Unassigned",
       "reset": "Default",
       "clear": "Clear",
-      "conflict": "{{combo}} is already used by ‘{{label}}’. The existing shortcut was not changed.",
+      "conflict": "The shortcut <binding>{{combo}}</binding> is already assigned to ‘{{label}}’.",
+      "defaultConflict": "The default shortcut <binding>{{combo}}</binding> is already assigned to ‘{{label}}’.",
+      "wheelConflict": "The gesture <binding>{{combo}}</binding> is already assigned to ‘{{label}}’.",
       "categories": {
         "view": "Display / View",
         "tool": "Tools",

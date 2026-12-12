@@ -159,23 +159,25 @@
       "error": "저장된 규칙을 처리하지 못했습니다"
     },
     "notice": {
-      "conflictsOnly": "미리보기 뒤 내용이 달라진 {{count}}개 항목은 덮어쓰지 않았습니다.",
-      "applied": "{{applied}}개를 적용했습니다. 충돌로 건너뜀: {{conflicts}}개",
+      "appliedAll": "{{count}}개 적용 완료",
+      "conflictsOnly": "미리보기 후 내용이 바뀐 {{count}}개는 건너뛰었습니다.",
+      "applied": "{{applied}}개 적용 · 미리보기 후 내용이 바뀐 {{conflicts}}개는 건너뛰었습니다.",
       "undone": "방금 일괄 편집을 되돌렸습니다."
     },
     "results": {
       "previous": "이전 변경 후보",
       "next": "다음 변경 후보",
+      "chooseRule": "규칙을 선택하거나 만들면 결과가 표시됩니다.",
       "noneShort": "결과 없음",
       "position": "{{current}} / {{total}}",
       "title": "변경 결과",
       "willChange": "개 변경 예정",
       "alreadySame": "개는 조건에 맞지만 변화 없음",
       "includeCurrent": "이 결과를 적용에 포함",
-      "none": "바뀔 말풍선이 없습니다.",
+      "none": "추가로 바꿀 항목이 없습니다.",
       "noneHelp": "범위·조건·찾을 글자를 확인해 보세요.",
       "includeNumber": "{{number}}번 결과 포함",
-      "listLimit": "목록에는 앞의 {{count}}개만 표시합니다. 위의 이전·다음 버튼으로 전체 {{total}}개를 확인할 수 있습니다."
+      "listLimit": "전체 {{total}}개 중 처음 {{count}}개만 표시합니다. 나머지는 이전·다음으로 확인하세요."
     },
     "preview": {
       "title": "실제 페이지 미리보기",
@@ -570,12 +572,12 @@
     "inpainting": {
       "title": "자동 지우기",
       "exclude": "자동 지우기에서 제외",
-      "excludeHint": "자동 인페인팅이 이 블록의 글자를 지우지 않습니다."
+      "excludeHint": "자동 인페인팅에서 이 블록의 글자를 보호합니다."
     },
     "bubbleLayout": {
       "active": "말풍선 맞춤 적용됨",
       "remove": "말풍선 맞춤 해제",
-      "removeHint": "자동 또는 수동으로 적용한 말풍선 영역을 지우고 원래 OCR 텍스트 영역으로 되돌립니다."
+      "removeHint": "말풍선 영역을 지우고 원래 OCR 영역으로 되돌립니다."
     },
     "markupHint": {
       "emphasis": "일부 강조:",
@@ -717,7 +719,7 @@
     "startPsd": "PSD 출력",
     "starting": "출력 준비 중…",
     "omitText": "글자 없이 출력",
-    "omitTextHint": "번역 글자는 합성하지 않고 인페인팅된 배경만 PNG로 출력합니다.",
+    "omitTextHint": "글자를 지운 배경만 PNG로 출력합니다.",
     "omitTextHintPsd": "대사 레이어 없이 원본과 정리 배경 레이어만 PSD로 출력합니다.",
     "outputFormat": "파일 형식",
     "formats": {
@@ -742,7 +744,7 @@
     "preserveSourceNames": "원본 파일명과 하위 폴더 유지",
     "formatHints": {
       "png": "바로 게시할 수 있는 완성 이미지를 만듭니다.",
-      "psd": "원본·정리 배경·블록별 대사를 분리합니다. 복잡한 세로/곡선 대사는 정확한 래스터 레이어로 보존됩니다."
+      "psd": "원본, 글자를 지운 배경, 블록별 대사를 레이어로 나눕니다. 복잡한 세로·곡선 대사는 이미지 레이어로 저장합니다."
     },
     "preflight": {
       "title": "출력 전 확인",
@@ -767,8 +769,8 @@
       "issues": {
         "job-running": "현재 작업 중인 페이지입니다.",
         "translation-failed": "번역 또는 후처리가 실패했습니다.",
-        "translation-pending": "번역이 완료되지 않았습니다.",
-        "postprocess-pending": "번역은 끝났지만 지우기·후처리가 남았습니다.",
+        "translation-pending": "번역 대기 중인 페이지입니다.",
+        "postprocess-pending": "번역 완료 · 원문 지우기 또는 후처리 대기 중",
         "inpainted-image-missing": "인페인팅 결과가 없어 글자 없는 출력을 만들 수 없습니다.",
         "empty-translation": "번역문이 비어 있는 블록이 있습니다."
       }
@@ -801,13 +803,13 @@
     "continueSelection": "선택 범위 이어서 번역",
     "retranslateSelection": "선택 범위 다시 번역",
     "overwriteWarning": {
-      "title": "기존 결과가 바뀌는 페이지가 포함됨",
-      "description": "완료된 페이지나 수정한 블록이 선택되어 있습니다. 해당 페이지의 번역 결과와 수동 수정은 새 결과로 교체될 수 있습니다."
+      "title": "다시 번역할 페이지를 확인하세요",
+      "description": "기존 번역과 직접 수정한 내용이 새 번역으로 바뀔 수 있습니다."
     },
     "overwriteConfirm": {
       "title": "선택 범위를 다시 번역할까요?",
-      "message": "완료된 결과 또는 수동 수정이 포함된 페이지를 다시 처리합니다.",
-      "detail": "번역 실행은 작업 공간의 실행 취소 기록에 남지 않습니다. 필요한 결과는 먼저 작업 내보내기로 보관해 주세요.",
+      "message": "선택한 페이지의 기존 번역과 직접 수정한 내용이 새 번역으로 바뀔 수 있습니다.",
+      "detail": "실행 취소는 현재 화의 블록 변경에만 적용됩니다. 기존 결과가 필요하면 먼저 ‘작업 내보내기’로 저장하세요.",
       "action": "선택 범위 다시 번역"
     },
     "saveAsDefault": "다음 번역의 기본값으로 저장",
@@ -821,11 +823,11 @@
     "workflowOptions": {
       "standard": {
         "label": "빠른 1회",
-        "description": "각 페이지를 한 번만 번역하고 간단한 최근 문맥만 참고합니다. 가장 빠릅니다."
+        "description": "최근 문맥만 참고해 페이지마다 한 번씩 번역합니다. 가장 빠릅니다."
       },
       "cumulative": {
         "label": "누적 컨텍스트 (권장)",
-        "description": "번역하면서 페이지의 장면 요약·용어·캐릭터 정보를 쌓아 다음 페이지부터 참고합니다."
+        "description": "각 페이지의 장면 요약, 용어, 인물 정보를 다음 페이지 번역에 활용합니다."
       }
     },
     "cumulativeDetail": {
@@ -837,7 +839,7 @@
         },
         "balanced": {
           "label": "균형 기록",
-          "description": "인물·장소와 여러 페이지에서 중요할 가능성이 높은 용어 위주로 기록합니다."
+          "description": "인물, 장소, 여러 페이지에 걸쳐 쓰일 주요 용어를 기록합니다."
         },
         "essential": {
           "label": "필수 용어만",
@@ -852,7 +854,7 @@
     "naturalTextLayout": "자연스러운 줄 나눔",
     "naturalTextLayoutOff": "사용 안 함",
     "naturalTextLayoutOn": "사용",
-    "naturalTextLayoutHint": "텍스트 블록 크기에 맞춰 번역문 자체에 줄바꿈을 넣습니다. 매우 좁고 긴 새 블록은 한 열에 들어갈 때만 세로쓰기로 설정하며, 블록의 줄바꿈 방식 설정은 바꾸지 않습니다.",
+    "naturalTextLayoutHint": "블록 크기에 맞춰 번역문에 줄바꿈을 넣고 줄바꿈 설정은 유지합니다. 폭이 매우 좁고 긴 새 블록은 한 열에 들어갈 때만 세로로 씁니다.",
     "naturalTextLayoutSummaries": {
       "off": "번역문 줄바꿈을 블록에 맡깁니다.",
       "on": "블록 크기에 맞춰 번역문의 줄바꿈을 정돈합니다."
@@ -877,13 +879,13 @@
       "on": "원문을 지운 뒤 번역문을 말풍선 안에 맞춥니다.",
       "unavailable": "원문 지우기를 선택해야 사용할 수 있습니다."
     },
-    "keepBlocksHint": "블록이 있는 페이지는 영역·서식을 그대로 두고 텍스트만 다시 채웁니다. 블록이 없는 페이지는 자동 생성됩니다."
+    "keepBlocksHint": "기존 블록은 위치와 서식을 유지하고 글자만 바꿉니다. 블록이 없는 페이지에는 새로 만듭니다."
   },
   "retranslate": {
     "title": "페이지 재번역",
     "start": "이 페이지 다시 번역",
     "context": "페이지: {{pageName}} (블록 {{count}}개)",
-    "keepBlocksHint": "현재 블록들의 영역·서식을 그대로 두고 각 영역의 텍스트만 다시 채웁니다.",
+    "keepBlocksHint": "블록 위치와 서식을 유지하고 글자만 바꿉니다.",
     "autoBlocksHint": "기존 블록을 모두 지우고 자동 감지로 새 블록을 만듭니다.",
     "overwriteTitle": "기존 결과를 체크포인트로 보관합니다"
   },
@@ -923,7 +925,7 @@
     "noMatchingImages": "이 크기에 맞는 이미지가 없습니다",
     "tryAnotherFilter": "전체 또는 중간이상으로 범위를 넓혀 보세요.",
     "skippedResult": "지원하지 않거나 중복·손상된 이미지 {{skipped}}개는 제외했습니다.",
-    "partialResult": "제한에 도달해 일부 결과만 표시합니다. 제외된 항목은 {{skipped}}개입니다.",
+    "partialResult": "표시 한도를 넘어 {{skipped}}개를 제외했습니다.",
     "skipReasons": {
       "unsupported": "미지원 형식 {{count}}개",
       "failed": "불러오기 실패 {{count}}개",
@@ -964,7 +966,7 @@
     "createNewWork": "새 작품 만들기",
     "addToExistingWork": "기존 작품에 추가",
     "addToCurrentWork": "현재 작품에 새 화 추가",
-    "currentWorkDefault": "열어 둔 작품을 기본 대상으로 선택했습니다. 새 원본은 이 작품의 새 화로 추가됩니다.",
+    "currentWorkDefault": "열어 둔 작품에 새 화로 추가합니다.",
     "selectWork": "작품 선택",
     "chaptersToCreate": "생성할 화",
     "chapterTitle": "화 제목",
@@ -994,9 +996,9 @@
     "batchOptions": {
       "title": "가져오기 옵션",
       "openTranslation": "가져온 뒤 번역 설정 열기",
-      "openTranslationHint": "번역은 자동으로 시작되지 않습니다. 설정을 확인한 뒤 직접 시작합니다.",
+      "openTranslationHint": "가져온 뒤 설정을 확인하고 직접 번역을 시작하세요.",
       "skipDuplicates": "이미 있는 제목의 화는 건너뛰기",
-      "skipDuplicatesHint": "앞뒤 공백을 뺀 제목이 이 작품의 기존 화와 대소문자까지 정확히 같으면 가져오지 않습니다. 선택한 화끼리 제목이 같으면 목록에서 앞선 화만 가져옵니다.",
+      "skipDuplicatesHint": "제목 앞뒤 공백은 무시하고 대소문자는 구분합니다. 기존 화와 같은 제목은 건너뛰고, 새 화끼리 겹치면 첫 번째만 가져옵니다.",
       "noDuplicates": "중복 없음",
       "allDuplicates": "{{count}}개 모두 건너뜀",
       "duplicateCounts": "{{skipped}}개 건너뜀 · {{remaining}}개 가져오기"
@@ -1119,7 +1121,7 @@
       "emptyDescription": "새 번역을 완료하면 페이지별 세부 시간이 여기에 저장됩니다.",
       "page": "페이지",
       "total": "페이지 합계",
-      "preparingHelp": "실행 전 저장, 설정·출력 준비, 모델·API 엔드포인트 및 폰트·인페인팅 런타임 준비, 단계 전환과 결과 저장 등 공통 시간을 포함합니다.",
+      "preparingHelp": "작업 전후 저장, 설정·출력 준비, 모델·API·폰트·인페인팅 준비와 단계 전환에 걸린 시간입니다.",
       "states": {
         "running": "진행 중",
         "interrupted": "중단됨",
@@ -1156,9 +1158,9 @@
         "notFinished": "종료 전",
         "coverage": "실행 범위",
         "coverageValue": "화 {{chapters}}개 · 페이지 {{pages}}개",
-        "runningNote": "아직 실행 중입니다. 마지막으로 저장된 시점의 시간이며, 이 창이 열려 있는 동안 갱신됩니다.",
-        "interruptedNote": "실행이 끝나기 전에 앱이 종료되었습니다. 그때까지 저장된 시간만 표시합니다.",
-        "multiChapterNote": "이 실행에는 다른 화도 포함되었습니다. 실행 전체 열은 모든 화를 포함하고, 페이지 열은 이 화의 페이지를 보여 줍니다.",
+        "runningNote": "실행 중입니다. 이 창을 열어 두면 마지막으로 저장된 시간으로 갱신됩니다.",
+        "interruptedNote": "작업 도중 앱이 종료되어 마지막으로 저장된 시간까지 표시합니다.",
+        "multiChapterNote": "‘실행 전체’에는 모든 화가 포함됩니다. 페이지별 시간은 현재 화만 표시합니다.",
         "pageSelect": "이 화의 페이지",
         "noChapterPages": "이 실행에는 이 화의 페이지 기록이 없습니다.",
         "stage": "단계",
@@ -1167,7 +1169,7 @@
         "cleanup": "실행 후 정리",
         "skipped": "건너뜀",
         "notMeasured": "측정 안 됨",
-        "legend": "“—”는 기록된 시간이 없다는 뜻입니다. “건너뜀”은 해당 페이지에 그 단계가 필요하지 않았다는 뜻입니다.",
+        "legend": "‘—’는 시간 기록이 없을 때, ‘건너뜀’은 해당 단계가 필요 없을 때 표시합니다.",
         "statuses": {
           "running": "진행 중",
           "completed": "완료",
@@ -1405,13 +1407,13 @@
     "preview": "로그 미리보기",
     "descriptionHeading": "오류 직전 작업",
     "noDescription": "작성되지 않음",
-    "redactionNotice": "공유 전 자동 개인정보 정제를 적용했습니다. 마스킹된 항목: {{count}}개.",
+    "redactionNotice": "공유 전 개인정보 {{count}}개를 자동으로 가렸습니다.",
     "truncatedNotice": "미리보기는 일부입니다. 선택한 전체 로그는 업로드됩니다.",
     "prepareError": "진단 정보를 준비하지 못했습니다. 다시 시도해 주세요.",
     "retry": "다시 시도",
     "preparing": "진단 정보 준비 중…",
     "copySuccess": "화면의 진단 미리보기를 복사했습니다.",
-    "clipboardFallback": "브라우저 주소 길이에 맞춰 본문을 줄였습니다. 더 많은 내용이 담긴 보고서를 클립보드에 복사했으며, 필요하면 붙여넣을 수 있습니다.",
+    "clipboardFallback": "주소 길이 제한으로 본문을 줄였습니다. 더 자세한 보고서는 클립보드에서 붙여 넣으세요.",
     "githubOpened": "GitHub 이슈 작성 화면을 열었습니다. 내용을 확인한 뒤 제출해 주세요.",
     "openLogs": "로그 폴더 열기",
     "openingLogs": "로그 폴더 여는 중…",
@@ -1553,8 +1555,8 @@
       "button": "용어·기억 전체 초기화",
       "running": "초기화 중…",
       "message": "이 작품의 용어/기억을 모두 초기화할까요?",
-      "detail": "현재 작품의 용어집, 캐릭터 기억, 모든 화의 스토리 메모리를 전부 삭제합니다. 번역 규칙과 페이지·번역 결과는 유지되지만, 삭제한 기억은 되돌릴 수 없습니다.",
-      "success": "용어/기억을 초기화하고 {{count}}화의 스토리 메모리를 비웠습니다.",
+      "detail": "용어집, 캐릭터 기억, 모든 화의 스토리 메모리를 삭제합니다. 삭제 후에는 복구할 수 없습니다. 번역 규칙, 페이지와 번역 결과는 유지됩니다.",
+      "success": "용어집과 캐릭터 기억을 초기화하고 화 {{count}}개의 스토리 메모리를 비웠습니다.",
       "failed": "용어/기억 전체 초기화에 실패했습니다."
     },
     "addRow": "행 추가",
@@ -1648,8 +1650,8 @@
       "failed": "인터넷 조사에 실패했습니다.",
       "cancelled": "인터넷 조사를 취소했습니다.",
       "cancelFailed": "인터넷 조사 취소 요청에 실패했습니다.",
-      "stale": "조사 후 초안이 바뀌었습니다. 변경안을 적용하지 않고 다시 조사해 주세요.",
-      "applied": "선택한 {{count}}개 변경안을 초안에 적용했습니다. 저장해야 파일에 반영됩니다."
+      "stale": "조사 후 초안이 바뀌었습니다. 현재 초안으로 다시 조사하세요.",
+      "applied": "초안에 {{count}}개 반영 · 저장하면 적용됩니다."
     },
     "tabs": {
       "ariaLabel": "용어 기억 탭",
@@ -1707,8 +1709,8 @@
         "glossary": "용어집",
         "characters": "캐릭터 기억"
       },
-      "warningInsufficient": "출력 여유가 {{minimum}} 미만이면 번역 때 스토리 메모리부터 제외하고, 그래도 부족하면 용어집과 캐릭터 기억도 제외합니다. 현재 설정에서는 {{omitted}}을 빼도 예상 여유가 {{effective}}뿐이라 응답이 중간에 끊길 수 있습니다.",
-      "warningAdjusted": "출력 여유가 {{minimum}} 미만이면 번역 때 스토리 메모리부터 제외하고, 그래도 부족하면 용어집과 캐릭터 기억도 제외합니다. 현재 설정에서는 {{omitted}}을 빼서 예상 여유를 {{effective}}까지 확보합니다."
+      "warningInsufficient": "{{omitted}} 제외 후에도 출력 여유가 {{effective}}로 기준({{minimum}})보다 적습니다. 응답이 중간에 끊길 수 있습니다.",
+      "warningAdjusted": "출력 여유가 {{minimum}} 미만입니다. {{omitted}} 제외 후 예상 여유는 {{effective}}입니다."
     },
     "glossary": {
       "empty": "등록된 용어가 없습니다. 위의 인터넷 조사 또는 ‘행 추가’로 시작하세요.",
@@ -1778,8 +1780,8 @@
       "groupLabel": "용어 파일",
       "import": "가져오기",
       "export": "내보내기",
-      "importHint": "JSON 용어 파일의 용어집·캐릭터를 현재 초안에 더합니다. 기존 항목은 지우지 않습니다.",
-      "exportHint": "화면에 보이는 용어집·캐릭터를 JSON 파일로 저장합니다. 백업하거나 다른 작품에서 가져올 수 있습니다.",
+      "importHint": "기존 항목은 유지하고 JSON 파일의 용어와 캐릭터를 초안에 추가합니다.",
+      "exportHint": "현재 용어집과 캐릭터를 JSON 파일로 저장해 다른 작품에서도 쓸 수 있습니다.",
       "fileName": "{{title}} 용어집",
       "exported": "용어 {{glossary}}개와 캐릭터 {{characters}}개를 파일로 내보냈습니다.",
       "exportFailed": "용어 파일을 저장하지 못했습니다.",
@@ -1789,8 +1791,8 @@
         "unrecognized": "용어집이나 캐릭터 목록을 찾지 못했습니다. 이 앱에서 내보낸 용어 파일인지 확인해 주세요.",
         "unsupported-version": "이 앱 버전에서 읽을 수 없는 용어 파일입니다. 앱을 업데이트한 뒤 다시 시도해 주세요.",
         "empty": "파일에 가져올 용어나 캐릭터가 없습니다.",
-        "emptyInvalid": "가져올 수 있는 항목이 없습니다. 읽을 수 없는 항목 {{count}}개를 건너뛰었습니다.",
-        "too-large": "용어 파일이 16MiB를 넘어 열지 않았습니다."
+        "emptyInvalid": "가져올 항목이 없습니다. {{count}}개는 읽기 오류로 건너뛰었습니다.",
+        "too-large": "16MiB 이하의 용어 파일을 선택하세요."
       },
       "reviewTitle": "용어 파일 가져오기",
       "sourceWork": "내보낸 작품: {{title}}",
@@ -1867,7 +1869,7 @@
       "bubbleLayoutShort": "말풍선 맞춤",
       "bubbleLayoutRequiresBlocks": "먼저 현재 페이지를 지워 주세요.",
       "nextRetouch": "다음: 보정 →",
-      "noOpenChapter": "화가 열려 있지 않습니다.",
+      "noOpenChapter": "먼저 화를 여세요.",
       "remainingSummary": "남은 {{pendingPages}} / {{totalPages}}페이지 · {{blockCount}}개 블록",
       "remainingPages": "남은 페이지",
       "showingOriginal": "원본 표시 중 (눌러서 끄기)",
@@ -1916,7 +1918,7 @@
       "source": "샘플",
       "current": "현재 결과",
       "original": "페이지 원본",
-      "currentTooltip": "지금 보이는 보정 결과에서 복사합니다. 텍스트 레이어는 포함하지 않습니다.",
+      "currentTooltip": "텍스트 레이어를 제외한 현재 보정 이미지를 복사합니다.",
       "originalTooltip": "보정하기 전 원본 페이지에서 복사합니다.",
       "aligned": "정렬",
       "alignedTooltip": "켜면 원본 위치가 붓을 따라 계속 이동합니다. 끄면 획마다 처음 지정한 위치에서 다시 복사합니다.",
@@ -2000,12 +2002,12 @@
     "unsavedChanges": {
       "title": "저장하지 않은 변경",
       "message": "변경한 설정을 버리고 닫을까요?",
-      "detail": "저장하지 않은 변경과 불러온 기본값 초안은 적용되지 않습니다.",
+      "detail": "마지막으로 저장한 설정이 유지됩니다.",
       "discard": "변경 사항 버리기"
     },
     "defaultsPreview": {
-      "title": "기본값을 임시로 불러왔습니다",
-      "description": "아직 적용되지 않았습니다. 저장을 누르면 적용되고, 취소하면 기존 설정이 유지됩니다."
+      "title": "기본값 미리보기",
+      "description": "기본값을 적용하려면 ‘저장’을 누르세요."
     },
     "engine": {
       "limits": {
@@ -2318,15 +2320,15 @@
         "label": "llama.cpp 런타임",
         "appleNote": "Apple Silicon에서는 Metal 런타임만 표시됩니다.",
         "mismatchTitle": "감지된 GPU와 런타임이 맞지 않습니다",
-        "rtx50UsingCuda12Warning": "{{gpu}}는 RTX 50 계열입니다. CUDA 12 대신 RTX 50 런타임을 권장합니다.",
-        "nonRtx50UsingRtx50Warning": "{{gpu}}는 RTX 50 계열이 아닙니다. RTX 50 런타임이 실행되지 않을 수 있으므로 CUDA 12를 권장합니다."
+        "rtx50UsingCuda12Warning": "{{gpu}}에는 RTX 50 런타임을 권장합니다.",
+        "nonRtx50UsingRtx50Warning": "{{gpu}}에는 CUDA 12를 권장합니다. RTX 50 전용 런타임은 실행에 실패할 수 있습니다."
       },
       "vramTuning": {
         "reserveLabel": "여유 VRAM",
         "reserveOption": "{{value}} MiB",
         "reserveInputAria": "여유 VRAM (MiB)",
         "reserveAddAria": "여유 VRAM에 {{value}} MiB 추가",
-        "reserveDescription": "모델 로딩 후 남길 VRAM입니다. 낮추면 빨라질 수 있지만 너무 낮으면 공유 메모리로 밀려 번역과 PC가 극단적으로 느려질 수 있습니다. 다른 GPU 앱을 함께 쓸 때만 높이세요.",
+        "reserveDescription": "모델을 불러온 뒤 남길 VRAM입니다. 낮추면 빨라질 수 있지만 너무 낮으면 공유 메모리를 써서 PC가 매우 느려질 수 있습니다. 다른 GPU 앱을 함께 쓸 때만 늘리세요.",
         "mmprojLabel": "mmproj 처리 위치",
         "mmprojGpu": "GPU (속도 우선)",
         "mmprojCpu": "CPU (VRAM 절약)",
@@ -2336,11 +2338,11 @@
       "memory": {
         "summary": "통합 메모리 {{available}} · 권장 {{required}} · 첫 다운로드 약 {{download}}",
         "sufficient": "이 메모리 등급의 권장 모델입니다.",
-        "insufficient": "권장량보다 {{shortage}} 부족합니다. 모델을 누르면 위험 확인 후 시험할 수 있습니다.",
-        "unsafeAllowed": "{{shortage}} 부족한 위험 실행을 이번 설정에서 허용했습니다.",
-        "unsafeConfirm": "이 Mac의 통합 메모리는 {{available}}이며 선택한 모델 권장량은 {{required}}입니다. 첫 사용 다운로드는 약 {{download}}이며 네트워크에 따라 오래 걸릴 수 있습니다. 앱이 종료되거나 시스템이 매우 느려질 수 있습니다. 이 위험 실행을 허용할까요?",
+        "insufficient": "권장량보다 {{shortage}} 부족합니다. 모델을 선택하면 실행 전 위험 안내가 표시됩니다.",
+        "unsafeAllowed": "메모리가 {{shortage}} 부족해도 이 모델을 실행하도록 설정했습니다.",
+        "unsafeConfirm": "이 Mac의 통합 메모리는 {{available}}로 권장량({{required}})보다 적습니다. 앱이 종료되거나 Mac이 매우 느려질 수 있습니다. 처음에는 약 {{download}}를 다운로드합니다. 그래도 실행을 허용할까요?",
         "vramInsufficientTitle": "선택한 모델에 VRAM이 부족합니다.",
-        "vramInsufficientDescription": "감지된 VRAM은 {{available}}이고 이 모델은 {{required}}급 GPU용입니다. 모델 일부가 시스템 메모리로 넘어가 매우 느려지거나 로딩에 실패할 수 있습니다."
+        "vramInsufficientDescription": "현재 VRAM은 {{available}}이고 이 모델은 {{required}}급 GPU용입니다. 시스템 메모리를 사용하면 매우 느려지거나 모델 로딩에 실패할 수 있습니다."
       },
       "local": {
         "modelFile": "로컬 모델 파일",
@@ -2351,10 +2353,10 @@
       },
       "sampling": {
         "title": "번역 생성 설정",
-        "description": "번역 문장 생성에 적용됩니다. 말풍선 묶음 판정은 기존 고정값을 유지합니다. 환경변수가 지정되어 있으면 환경변수가 우선합니다.",
-        "temperature": "낮을수록 확률이 높은 표현을 선택하는 경향이 강해집니다. 높이면 표현의 변동성이 커지며, 번역 정확도가 좋아지는 것은 아닙니다.",
-        "topP": "누적 확률을 기준으로 다음 토큰 후보를 제한합니다. 처음에는 기본값 0.95를 권장합니다.",
-        "topK": "확률이 높은 상위 K개 토큰으로 후보를 제한합니다. 처음에는 기본값 64를 권장합니다.",
+        "description": "번역 문장에만 적용됩니다. 말풍선 묶음에는 고정값을 쓰며, 환경 변수를 지정하면 그 값이 우선합니다.",
+        "temperature": "낮추면 예측하기 쉬운 표현을, 높이면 다양한 표현을 고릅니다. 정확도와는 별개입니다.",
+        "topP": "누적 확률로 다음 토큰 후보를 제한합니다. 권장 기본값은 0.95입니다.",
+        "topK": "확률이 높은 토큰 K개만 후보로 둡니다. 권장 기본값은 64입니다.",
         "reset": "기본값 복원"
       }
     },
@@ -2389,7 +2391,7 @@
       "imageGenerationFlareHint": "빠른 이미지 생성과 편집에 적합합니다.",
       "imageGenerationSunburstHint": "정밀한 이미지 편집에 적합합니다.",
       "imageModelWarning": "이미지 작업이 제대로 동작하지 않을 수 있습니다. Astra 사용을 강력히 권장합니다.",
-      "modelUnavailable": "선택한 모델이 현재 계정 목록에 없습니다. 선택값은 유지됩니다. 다시 로그인하거나 사용할 모델을 직접 선택해 주세요."
+      "modelUnavailable": "현재 계정에서 이 모델을 찾을 수 없습니다. 다시 로그인하거나 다른 모델을 선택하세요."
     },
     "api": {
       "sections": {
@@ -2429,7 +2431,7 @@
       "loadModels": "모델 불러오기",
       "loadingModels": "확인 중…",
       "modelLoadError": "모델을 불러오지 못했습니다: {{message}}",
-      "modelLoadSuccess": "{{checked}}개를 확인해 이미지 입력 모델 {{count}}개를 찾았습니다. 확인할 수 없었던 모델 {{excluded}}개는 안전을 위해 제외했습니다.",
+      "modelLoadSuccess": "{{checked}}개 확인 · 이미지 입력 지원 {{count}}개 · 확인 불가로 제외 {{excluded}}개",
       "baseUrl": "API Base URL",
       "model": "API 모델",
       "key": "API 키",
@@ -2561,8 +2563,8 @@
       "amdOcrExperimental": "AMD OCR GPU는 실험 기능입니다. 실패하면 OCR만 CPU로 바꿀 수 있습니다.",
       "fluxAppleNote": "Apple Silicon에서는 Metal 네이티브 백엔드만 사용합니다. Flux는 통합 메모리 16GB 이상을 권장합니다.",
       "fluxOnlyNote": "이 백엔드 설정은 Flux Klein 모델에서만 적용됩니다.",
-      "fluxLowMemoryConfirm": "통합 메모리가 {{available}}로 Flux 권장량 16GB보다 적습니다. 앱이 종료되거나 시스템이 매우 느려질 수 있습니다. 위험 실행을 허용할까요?",
-      "fluxLowMemoryOverride": "통합 메모리 {{available}}에서 Flux 위험 실행 허용",
+      "fluxLowMemoryConfirm": "이 Mac의 통합 메모리는 {{available}}로 Flux 권장량(16GB)보다 적습니다. 앱이 종료되거나 Mac이 매우 느려질 수 있습니다. 그래도 실행을 허용할까요?",
+      "fluxLowMemoryOverride": "메모리가 부족해도 Flux 실행 허용 (현재 {{available}})",
       "sm75FluxWarningTitle": "RTX 20 시리즈 전용",
       "sm75FluxWarningDetail": "기존 NVIDIA CUDA와 동작이나 결과가 조금 다를 수 있습니다.",
       "fluxAmdUnsupportedTitle": "AMD GPU 런타임 호환성 확인 필요",
@@ -2589,7 +2591,7 @@
       "hunyuan": {
         "current": "현재: {{engine}}",
         "recommendation": "원문 언어 추천: {{engine}}",
-        "autoLanguage": "일본어는 Hayai, 다국어는 Hunyuan을 추천합니다.",
+        "autoLanguage": "일본어는 Hayai, 다국어는 Hunyuan 권장",
         "apply": "추천 적용",
         "model": "Hunyuan 모델",
         "autoModel": "자동 (F16)",
@@ -2651,7 +2653,9 @@
       "unassigned": "미지정",
       "reset": "기본값",
       "clear": "비우기",
-      "conflict": "{{combo}}은(는) 이미 ‘{{label}}’에 사용 중입니다. 기존 단축키는 변경하지 않았습니다.",
+      "conflict": "<binding>{{combo}}</binding> 키는 이미 ‘{{label}}’에 지정돼 있습니다.",
+      "defaultConflict": "기본값에 포함된 <binding>{{combo}}</binding> 키는 ‘{{label}}’에서 사용 중입니다.",
+      "wheelConflict": "<binding>{{combo}}</binding> 동작은 이미 ‘{{label}}’에 지정돼 있습니다.",
       "categories": {
         "view": "표시 / 보기",
         "tool": "도구",
@@ -2717,7 +2721,7 @@
       "currentVersion": "현재 버전 {{version}}",
       "checkingVersion": "현재 버전: 확인 중…",
       "check": "업데이트 확인",
-      "description": "새 버전 설치 파일을 같은 위치에 설치해도 모델·보관함·OCR 런타임 등 데이터는 그대로 유지됩니다. 제거할 때 ‘데이터도 함께 삭제’를 직접 선택하지 않으면 데이터는 지워지지 않습니다.",
+      "description": "같은 위치에 업데이트하면 보관함, 모델, OCR 런타임이 유지됩니다. 앱 제거 시 ‘데이터도 함께 삭제’를 선택한 경우에만 데이터가 지워집니다.",
       "download": "다운로드",
       "cancel": "다운로드 취소",
       "install": "재시작하여 업데이트",
@@ -3027,9 +3031,9 @@
     "sortRecent": "최근 사용순",
     "sortName": "이름순",
     "loading": "블록 라이브러리를 불러오는 중…",
-    "empty": "저장된 블록이 없습니다. 블록 작업 메뉴에서 라이브러리에 저장할 수 있습니다.",
+    "empty": "저장된 블록이 없습니다. 블록 작업 메뉴에서 저장하세요.",
     "noSearchResults": "조건에 맞는 블록이 없습니다.",
-    "noPage": "현재 페이지가 없어 블록을 불러올 수 없습니다. 저장된 블록은 계속 관리할 수 있습니다.",
+    "noPage": "블록을 불러오려면 페이지를 여세요. 저장된 블록은 여기서 관리할 수 있습니다.",
     "missingFont": "글꼴 없음 · 대체 글꼴로 미리보기",
     "edit": "블록 편집",
     "editTitle": "라이브러리 블록 편집",
@@ -3364,7 +3368,7 @@
     "keysUndo": "현재 페이지 실행 취소",
     "keysRedo": "현재 페이지 다시 실행",
     "keysZoom": "화면에 맞춤 / 실제 크기",
-    "shortcutScope": "입력 중에는 작동하지 않습니다. Enter 연타나 마지막 페이지 확인으로는 전송하지 않습니다.",
+    "shortcutScope": "글자를 입력할 때는 단축키가 꺼집니다. 마지막 페이지에서도 Enter는 확인만 합니다. 전송은 별도 작업입니다.",
     "letterShortcuts": "문자 단축키 사용",
     "previousKey": "이전 페이지 키",
     "nextKey": "다음 페이지 키",
@@ -3390,7 +3394,7 @@
     "discardSession": "변경 취소 후 닫기",
     "exitHint": "전송 없이 종료합니다. 대기 중인 작업은 취소됩니다.",
     "outboundHint": "원본은 유지됩니다. 가림은 전송용 복사본에만 적용됩니다.",
-    "preparationHint": "사전 편집은 저장만 합니다. 전송은 시작하지 않습니다.",
+    "preparationHint": "전송 없이 가림만 저장합니다.",
     "about": "가리기 안내"
   },
   "soundEffectTextReview": {
@@ -3426,7 +3430,7 @@
     "reverse": "순서 뒤집기",
     "renameMethod": "이름 변경 방식",
     "advanced": "공백·대소문자·숫자 정리",
-    "advancedHelp": "켜면 이름 변경 방식에 공백 정리, 영문 대소문자 변경, 숫자 자릿수 맞춤이 추가됩니다. 문자 바꾸기에서는 정규식으로 일정한 패턴의 문자를 찾아 바꿀 수도 있습니다.",
+    "advancedHelp": "공백 정리, 영문 대소문자 변경, 숫자 자릿수 맞춤을 추가합니다. ‘문자 바꾸기’에서는 정규식도 쓸 수 있습니다.",
     "nameList": "이름 목록 · 한 줄에 하나",
     "populate": "현재 이름 불러오기",
     "copy": "목록 복사",
@@ -3594,18 +3598,18 @@
     "recoveryHint": "대화와 첨부를 유지하고 작업 기록을 확인한 뒤 이어갑니다."
   },
   "chapterBulkDelete": {
-    "moving": "{{count}}개 화 이동",
-    "moveHint": "선택한 행을 끌거나 Alt 키와 위아래 방향키를 함께 눌러 선택한 화를 옮깁니다.",
+    "moving": "화 {{count}}개 이동",
+    "moveHint": "선택한 화를 끌거나 Alt와 위아래 방향키로 옮기세요.",
     "listLabel": "{{title}}의 화 목록",
-    "selection": "{{total}}화 중 {{count}}화 선택 · {{pages}}페이지",
+    "selection": "전체 {{total}}개 중 {{count}}개 선택 · {{pages}}페이지",
     "selectChapter": "{{title}} 선택",
     "currentTag": "열려 있음",
     "failedTag": "삭제 실패",
-    "delete": "선택한 {{count}}화 삭제",
+    "delete": "선택한 화 {{count}}개 삭제",
     "deleting": "삭제 중…",
     "jobActive": "진행 중인 작업이 끝난 뒤 삭제할 수 있습니다.",
-    "partialTitle": "{{deleted}}화를 삭제했고 {{failed}}화는 삭제하지 못했습니다",
-    "partialDetail": "실패한 화만 선택되어 있습니다. 다시 시도해 주세요.",
+    "partialTitle": "화 {{deleted}}개 삭제 · {{failed}}개 삭제 실패",
+    "partialDetail": "실패한 화만 선택했습니다. 다시 시도해 주세요.",
     "failedTitle": "선택한 화를 삭제하지 못했습니다",
     "failedDetail": "목록을 확인하고 다시 시도해 주세요."
   },
@@ -3631,10 +3635,10 @@
     "help": "연결 방법 및 도움말",
     "diagnose": "연결 진단",
     "lifecycle": "앱을 닫으면 연결이 꺼집니다. 연결 해제 시 해당 앱의 접근 권한이 철회됩니다.",
-    "processingHelp": "이미지 포함 파일도 전송 권한을 따릅니다. 처리에는 앱에 설정한 엔진을 사용하며, 연결 승인만으로 작업을 시작하지 않습니다.",
+    "processingHelp": "이미지가 든 파일에도 전송 권한이 적용됩니다. 연결 후 AI 앱이 요청한 작업만 설정한 엔진으로 처리합니다.",
     "passed": "연결 진단 통과",
     "needsAttention": "연결 확인 필요",
-    "diagnosticNote": "공개 연결 설정만 검사합니다. AI 앱 로그인·도구 실행은 검사하지 않습니다.",
+    "diagnosticNote": "공개 연결 설정만 검사합니다. AI 앱 로그인과 도구 실행은 별도로 확인하세요.",
     "pass": "통과",
     "fail": "실패",
     "off": "꺼짐",
@@ -3699,7 +3703,7 @@
     "addConditionGroup": "조건 그룹 추가",
     "speakerConditionValue": "화자 조건 값",
     "fontConditionValue": "글꼴 조건 값",
-    "comparesSavedRuleIdsAsTextToSelectBy": "저장된 규칙의 ID 문자열 비교입니다. 이름으로 선택하려면 비교를 ‘같음’이나 ‘다름’으로 바꾸세요.",
+    "comparesSavedRuleIdsAsTextToSelectBy": "규칙 ID를 비교합니다. 이름으로 고르려면 ‘같음’이나 ‘다름’을 선택하세요.",
     "valueToCompare": "비교할 값",
     "conditionValue": "조건 값",
     "minimum": "최솟값",
@@ -3733,7 +3737,7 @@
     "includeAll": "전체 포함",
     "excludeAll": "전체 제외",
     "conditionMatches": "조건 일치",
-    "checksOnlyValuesStayUnchanged": "· 검사만 수행하며 값은 바꾸지 않습니다.",
+    "checksOnlyValuesStayUnchanged": "· 검사 전용",
     "changed": "· 실제 변경",
     "unchanged": "· 변경 없음",
     "includeInThisRun": "이번 실행에 포함",
@@ -3986,15 +3990,15 @@
     "conditions": "{{p0}} · {{p1}}개",
     "unnamed": "이름 미등록 · {{p0}}",
     "dialogueWithoutASpeakerInThisChapter": " 현재 화에서 화자가 연결되지 않은 대사: {{p0}}개.",
-    "condition": "{{p0}}이(가) {{p1}}{{p2}}",
-    "replaceWith": "{{p0}}을(를) {{p1}}(으)로 {{p2}} 바꾸기",
+    "condition": "{{p0}} · {{p1}}{{p2}}",
+    "replaceWith": "{{p0}} → {{p1}} · {{p2}} 바꾸기",
     "applyPreset": "{{p0}} 프리셋 적용",
     "applyPartialFormattingTo": "{{p0}}에 부분 서식 적용",
     "clearOverride": "{{p0}} 지정 해제",
     "savedSnapshot": "{{p0}} (저장된 스냅샷)",
     "matches": "조건 일치 {{p0}}",
     "applyTo": "적용 대상 {{p0}}/{{p1}}",
-    "itemsMatchedButNoValuesWouldChange": "조건에는 {{p0}}개가 맞았지만 실제로 바뀔 항목은 없습니다.",
+    "itemsMatchedButNoValuesWouldChange": "조건에 맞는 {{p0}}개 모두 값이 그대로입니다.",
     "includeResult": "{{p0}}번 결과 포함",
     "weight": "{{p0}} · 굵기 {{p1}}",
     "more": " · 외 {{p0}}개",
@@ -4013,7 +4017,7 @@
     "enableForAllSelectedBalloons": "선택한 모든 말풍선에서 {{p0}} 속성을 켭니다.",
     "disableForAllSelectedBalloons": "선택한 모든 말풍선에서 {{p0}} 속성을 끕니다.",
     "clearTheSavedValueAndUseTheApp": "{{p0}} 저장값을 지우고 앱의 기본 동작을 사용합니다.",
-    "setToTheValueBelow": "{{p0}}을(를) 아래 값으로 바꿉니다.",
+    "setToTheValueBelow": "{{p0}} 항목을 아래 값으로 바꿉니다.",
     "valueFor": "{{p0}} 적용할 값",
     "colorFor": "{{p0}} 적용할 색상",
     "range": "입력 범위 {{p0}}{{p1}}–{{p2}}{{p3}}",
@@ -4026,7 +4030,7 @@
     "rules": "{{p0}} 규칙",
     "sequence": "{{p0}} · 묶음",
     "confirmChangesToExistingValues": "기존 값 변경 확인: {{p0}}",
-    "inspectionSummary": "조건 일치 {{count}} · 확인만 수행하며 값은 변경하지 않습니다.",
+    "inspectionSummary": "검사 전용 · 조건 일치 {{count}}개",
     "changeSummary": "조건 일치 {{matched}} · 실제 변경 {{changed}} · 변경 없음 {{unchanged}}",
     "selectedCount": "{{count}}개 선택",
     "resultLimit": "앞의 {{shown}}개만 표시 중 · 전체 {{total}}개"
@@ -4056,7 +4060,7 @@
     "permissionsInTheManagementScreen": "관리 화면의 권한 항목",
     "selectAllowAllToolsToContinueWithoutConfirmingEach": "모든 도구 허용을 선택하면 매번 확인하지 않고 작업을 이어갈 수 있습니다.",
     "allowAllToolsInThePermissionsMenu": "권한 메뉴의 모든 도구 허용",
-    "thisAlsoAllowsEditsAndDeletionsWithoutConfirmationKeep": "편리하지만 편집·삭제 같은 변경도 확인 없이 실행될 수 있습니다. 작업마다 확인하고 싶다면 기본 또는 항상 묻기를 유지하세요. 당근 앱에서 허용한 권한 범위는 그대로 적용됩니다.",
+    "thisAlsoAllowsEditsAndDeletionsWithoutConfirmationKeep": "앱에서 허용한 범위 안에서 편집과 삭제도 확인 없이 실행될 수 있습니다. 매번 확인하려면 ‘기본’ 또는 ‘항상 묻기’를 선택하세요.",
     "copyCommand": "명령 복사",
     "enableMcpToDisplayAConnectionCommandWithThis": "MCP를 켜면 이 앱 주소가 들어간 연결 명령이 표시됩니다.",
     "clickYourNameAtTheBottomLeftOfClaude": "Claude 앱 왼쪽 아래 이름을 누르고 설정을 여세요.",
@@ -4071,7 +4075,7 @@
     "customConnectorNameAndUrlUrlHiddenInThis": "커스텀 커넥터 이름·주소 입력 · 연결 주소는 가린 예시",
     "enableCarrotMangaTranslatorInTheConversationSTools": "대화 입력창의 도구 메뉴에서 당근망가번역기를 켜고 요청하세요. 당근 앱은 켜 두세요.",
     "keepTheDetectedAuthenticationOptionsAndAdd": "인증 방식은 그대로 두고 추가",
-    "leaveSignInNowAndAutomaticRegistrationAsDetected": "지금 로그인과 자동으로 등록이 감지되어 선택된 그대로 두고 추가를 누르세요. 요청 헤더는 필요 없습니다.",
+    "leaveSignInNowAndAutomaticRegistrationAsDetected": "‘지금 로그인’과 ‘자동으로 등록’을 그대로 두고 ‘추가’를 누르세요. 요청 헤더는 비워 두세요.",
     "customConnectorAuthenticationUrlHiddenInThisExample": "커스텀 커넥터 인증 설정 · 연결 주소는 가린 예시",
     "connectCompareCodesAndApprove": "연결 → 같은 코드 확인 후 승인",
     "clickConnectToOpenApprovalInYourBrowserCompare": "연결을 누르면 브라우저에 승인 화면이 열립니다. 확인 코드와 요청 권한이 당근 앱에 표시된 것과 같은지 확인하고 당근 앱에서 승인하세요.",
@@ -4099,7 +4103,7 @@
     "logInSignInInTheBrowserConnectOn": "Log in(로그인) → 브라우저 로그인 → 기기 연결 화면에서 Connect(연결). Tailscale 메뉴가 연결된 상태인지 확인하세요.",
     "clickEnableMcpAboveIfTailscaleAsksForPermission": "위의 MCP 켜기를 누르세요. Tailscale에서 연결 허용 버튼이 나오면 HTTPS·Funnel을 허용한 뒤, 당근에서 MCP 켜기를 다시 누르세요. Funnel은 이 PC의 연결 주소를 인터넷에 공개합니다.",
     "connectAnAiApp": "AI 앱 연결",
-    "waitForReadyToConnectDiagnoseConnectionCopyUrl": "연결 가능 표시 → 연결 진단 → 주소 복사. /mcp를 포함한 주소로 아래 사용하는 AI 앱의 안내를 따라 등록하고, 당근에서 같은 코드를 확인해 승인하세요.",
+    "waitForReadyToConnectDiagnoseConnectionCopyUrl": "‘연결 가능’이 표시되면 ‘연결 진단’ 후 주소를 복사하세요. /mcp까지 포함한 주소로 AI 앱에 등록하고, 양쪽 코드가 같을 때만 승인하세요.",
     "keepCarrotAndTailscaleRunningWhileInUse": "사용하는 동안 당근과 Tailscale을 켜 두세요.",
     "signInErrorCheckLogInAndConnectIn": "로그인 오류: Tailscale에서 로그인·Connect를 확인하세요. MagicDNS·HTTPS·Funnel 권한 오류: Tailscale 네트워크 관리자에게 요청하세요.",
     "port443InUseTurnOffMcpInOther": "443 사용 중: 개발 버전 등 다른 당근의 MCP를 먼저 끄세요. 다른 앱이 사용 중이면 해당 공유가 끝난 뒤 다시 시도하세요.",

@@ -7,10 +7,7 @@ import type {
   ConditionalBatchSequencePreview,
   ConditionalBatchSequenceV2,
 } from "../../../shared/conditionalBatchRules";
-import {
-  ConditionalBatchApplyNotice,
-  ConditionalBatchTemporaryScheme,
-} from "./conditionalBatchSchemeDrafts";
+import type { ConditionalBatchTemporaryScheme } from "./conditionalBatchSchemeDrafts";
 import type { ConditionalBatchSpeakerCatalog } from "./conditionalBatchSpeakers";
 
 type ConditionalBatchScopeKind = "selection" | "page" | "chapter";
@@ -18,7 +15,6 @@ type ConditionalBatchScopeKind = "selection" | "page" | "chapter";
 export type ConditionalBatchRulePanelProps = {
   speakers?: ConditionalBatchSpeakerCatalog;
   activeSequence: ConditionalBatchSequenceV2 | null;
-  applyNotice: ConditionalBatchApplyNotice;
   autosaveState: "idle" | "waiting" | "saving" | "saved" | "error";
   blockStylePresets: readonly BlockStylePreset[];
   canDeleteScheme: boolean;

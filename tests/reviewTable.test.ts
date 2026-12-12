@@ -217,7 +217,9 @@ describe("review CSV/TSV tables", () => {
 
     expect(result.updatedBlockCount).toBe(2);
     expect(result.skippedRowCount).toBe(1);
-    expect(result.warnings.join("\n")).toContain("중복 block_id");
+    expect(result.warnings).toContain(
+      `4행: 중복된 블록이라 건너뜁니다(block_id=${rows[0].block_id}).`,
+    );
     expect(result.warnings.join("\n")).toContain("OCR 원문");
     expect(result.chapter.pages[0]?.blocks[0]?.translatedText).toBe(
       "첫 번째 수정",
@@ -280,7 +282,9 @@ describe("review CSV/TSV tables", () => {
     expect(result.updatedBlockCount).toBe(1);
     expect(result.skippedRowCount).toBe(1);
     expect(result.warnings.join("\n")).toContain("OCR 원문");
-    expect(result.warnings.join("\n")).toContain("검수 상태 done");
+    expect(result.warnings).toContain(
+      "3행: 검수 상태(done)가 올바르지 않아 기존 값을 유지했습니다.",
+    );
     expect(result.chapter.pages[0]?.blocks[0]?.translatedText).toBe("안녕");
     expect(result.chapter.pages[0]?.blocks[1]?.translatedText).toBe(
       "상태만 이상",

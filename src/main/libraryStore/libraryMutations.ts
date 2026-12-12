@@ -50,7 +50,7 @@ export type PageAnalysisUpdate = {
 };
 
 const ANALYSIS_UPDATE_CONFLICT_MESSAGE =
-  "사용자 편집으로 자동 번역 결과를 적용하지 않았습니다.";
+  "사용자 편집 내용을 유지하고 자동 번역 결과는 건너뛰었습니다.";
 
 export async function renameWorkUnlocked(
   workId: string,

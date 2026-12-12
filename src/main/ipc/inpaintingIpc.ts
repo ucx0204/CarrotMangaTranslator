@@ -44,7 +44,7 @@ import {
 
 function requireRevisionStore(context: IpcContext): InpaintingRevisionStore {
   if (!context.inpaintingRevisionStore) {
-    throw new Error("인페인팅 작업 기록 저장소가 준비되지 않았습니다.");
+    throw new Error("지금은 원문 지우기 기록을 사용할 수 없습니다.");
   }
   return context.inpaintingRevisionStore;
 }

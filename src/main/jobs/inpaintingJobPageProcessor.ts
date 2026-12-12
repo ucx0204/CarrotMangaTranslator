@@ -26,9 +26,9 @@ import type {
   InpaintingTarget,
   ProcessedInpaintingPageResult,
 } from "./inpaintingJobPageTypes";
-import { tMain } from "./localization";
 import {
   assertInpaintingPageCanRun,
+  noInpaintingChangesError,
   assertRequiredBubblePostprocess,
   canCompleteTranslationWorkflowWithoutTargets,
   completeTargetlessInpaintingPage,
@@ -169,7 +169,7 @@ function finishProcessedInpaintingPage({
   result: ProcessedInpaintingPageResult;
 }): ProcessedInpaintingPageResult {
   if (result.blocksErased <= 0) {
-    if (!continueOnNoChanges) throw new Error(tMain("inpainting.noChanges"));
+    if (!continueOnNoChanges) throw noInpaintingChangesError(target);
     const incompleteBlockIds = resolveEligiblePatternBlocks(
       page,
       target.blockId,

@@ -86,7 +86,7 @@ describe("Flux inpainting completion summary", () => {
         { warn },
         true,
       ),
-    ).toThrow("인페인팅 결과가 생성되지 않았습니다.");
+    ).toThrow("선택한 영역을 지우지 못했습니다. 지울 범위를 확인해 주세요.");
   });
 
   it("fails a required run when every eligible target is skipped", () => {
@@ -104,6 +104,6 @@ describe("Flux inpainting completion summary", () => {
         { warn },
         true,
       ),
-    ).toThrow("인페인팅 결과가 생성되지 않았습니다.");
+    ).toThrow("선택한 영역을 지우지 못했습니다. 지울 범위를 확인해 주세요.");
   });
 });

@@ -738,7 +738,7 @@ describe("workspace pointer interactions", () => {
     });
 
     expect(api.current.getRegionSelection()).toBeNull();
-    expect(api.current.statuses).toContain("영역 번역 선택을 취소했습니다.");
+    expect(api.current.statuses).toContain("번역할 영역 선택을 취소했습니다.");
   });
 
   it("keeps a region selection when Escape belongs to an overlaid modal", () => {
@@ -782,7 +782,9 @@ describe("workspace pointer interactions", () => {
     });
 
     expect(api.current.translateSelectedRegion).not.toHaveBeenCalled();
-    expect(api.current.statuses).toContain("선택 영역이 너무 작습니다.");
+    expect(api.current.statuses).toContain(
+      "선택 영역이 너무 작습니다. 더 넓게 드래그해 주세요.",
+    );
     expect(api.current.getRegionSelection()).toBeNull();
   });
 

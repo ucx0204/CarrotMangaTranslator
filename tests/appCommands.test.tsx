@@ -40,6 +40,51 @@ describe("chapter display commands", () => {
     expect(options.openShareExport).toHaveBeenCalledOnce();
   });
 
+  it("leaves composition keys to the IME, links the active option and skips empty results", () => {
+    const options = makeCommandOptions();
+    const { result } = renderHook(() => useAppCommands(options));
+    const close = vi.fn();
+    render(
+      <CommandPalette
+        open
+        commands={result.current.paletteCommands}
+        onClose={close}
+      />,
+    );
+    const field = screen.getByRole("textbox", { name: "명령 검색" });
+    const rows = screen.getAllByRole("option");
+    const active = () => field.getAttribute("aria-activedescendant");
+    expect(field.getAttribute("aria-controls")).toBe(
+      screen.getByRole("listbox").id,
+    );
+    for (const key of ["Enter", "ArrowDown", "Escape"])
+      fireEvent.keyDown(field, { key, isComposing: true });
+    expect(close).not.toHaveBeenCalled();
+    expect(active()).toBe(rows[0].id);
+    fireEvent.keyDown(field, { key: "End" });
+    expect(active()).toBe(rows.at(-1)?.id);
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(active()).toBe(rows.at(-1)?.id);
+    fireEvent.keyDown(field, { key: "Home" });
+    expect(active()).toBe(rows[0].id);
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(active()).toBe(rows[1].id);
+    fireEvent.keyDown(field, { key: "ArrowUp" });
+    expect(active()).toBe(rows[0].id);
+    fireEvent.change(field, { target: { value: "미등록명령어zzzzz" } });
+    for (const key of ["ArrowDown", "Enter", "Home"])
+      fireEvent.keyDown(field, { key });
+    expect(active()).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "PDF" } });
+    expect(
+      fireEvent.keyDown(field, { key: "Home", ctrlKey: true, shiftKey: true }),
+    ).toBe(true);
+    expect(fireEvent.keyDown(field, { key: "End" })).toBe(true);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(options.openTranslationSource).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
   it("finds the shared source picker by input type", () => {
     const options = makeCommandOptions();
     const { result } = renderHook(() => useAppCommands(options));

@@ -48,7 +48,7 @@ it("describes current file, editing and model permissions while escaping untrust
       "외부 제공자를 사용하는 작업은 필요한 텍스트나 이미지를 전송하며 요금이 발생할 수 있습니다.",
     ),
   );
-  assert.ok(html.includes("연결 승인만으로 작업을 시작하지는 않습니다."));
+  assert.ok(html.includes("연결 후 AI 앱이 별도로 요청한 작업만 실행됩니다."));
   assert.ok(html.includes("739412"));
   assert.equal(html.includes("<img"), false);
   assert.equal(html.includes('type="password"'), false);

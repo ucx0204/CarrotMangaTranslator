@@ -1,11 +1,10 @@
 /* eslint-disable max-lines -- progress, raster/PSD writing, collision checks, and cancellation form one export transaction */
-import { explicitPageOutputBase } from "../../shared/pageOutputNaming";
 import type {
   PageImageExportCancelledResult,
   PageImageExportCompletedResult,
   PageExportSelectionRequest,
 } from "../../shared/pageImageExportTypes";
-import { basename, dirname, extname, join } from "node:path";
+import { dirname, extname } from "node:path";
 import { resolveSourceImageFormat } from "../../shared/sourceImageFormat";
 import type { PageImageExportFormat } from "../../shared/pageImageExportTypes";
 import {
@@ -15,10 +14,9 @@ import {
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { PageExportRenderSession } from "../pageExport";
 import {
-  formatPageImageExportOrder,
-  sanitizeOutputBaseName,
+  resolveManualChapterOutputDir,
+  resolveManualPageOutputPath,
 } from "./pageImageExportNaming";
-import { sanitizeOutputPathSegment } from "../../shared/outputPathSegment";
 import { assertPageExportPngBuffer } from "../pageExportRasterSafety";
 import { isAbortError } from "./jobEvents";
 import type { InpaintingJobContext } from "./inpaintingJobTypes";
@@ -34,6 +32,7 @@ import {
   type PageImageExportDependencies,
 } from "./pageImageExportPorts";
 import {
+  reserveExplicitPageOutputPaths,
   resolvePageImageExportSelection,
   type ResolvedPageImageExport,
 } from "./pageImageExportSelection";
@@ -339,7 +338,12 @@ async function preparePageImageExportTasks({
   resolved: ResolvedPageImageExport;
 }): Promise<PageImageExportTask[]> {
   const tasks: PageImageExportTask[] = [];
-  const usedPaths = new Set<string>();
+  const usedPaths = reserveExplicitPageOutputPaths(
+    resolved.chapters,
+    outputFormat,
+    preserveSourceNames,
+    outputDir,
+  );
   for (const entry of resolved.chapters) {
     throwIfAborted(abortController, 0, resolved.pageCount);
     const chapterDir = resolveManualChapterOutputDir(
@@ -352,56 +356,19 @@ async function preparePageImageExportTasks({
     for (const pageEntry of entry.pages) {
       tasks.push({
         chapter: entry.chapter,
-        outputPath: reserveManualOutputPath(
-          resolveManualPageOutputPath({
-            outputDir: chapterDir,
-            outputFormat,
-            page: pageEntry.page,
-            pageIndex: pageEntry.pageIndex,
-            preserveSourceNames,
-          }),
+        outputPath: resolveManualPageOutputPath({
+          outputDir: chapterDir,
+          outputFormat,
+          page: pageEntry.page,
+          pageIndex: pageEntry.pageIndex,
+          preserveSourceNames,
           usedPaths,
-          Boolean(pageEntry.page.outputBaseName),
-        ),
+        }),
         page: pageEntry.page,
       });
     }
   }
   return tasks;
-}
-
-function reserveManualOutputPath(
-  preferred: string,
-  used: Set<string>,
-  exact = false,
-): string {
-  if (exact && used.has(preferred.toLowerCase()))
-    throw new Error(`출력 이름이 겹칩니다: ${preferred}`);
-  const extension = extname(preferred);
-  const stem = basename(preferred, extension);
-  let candidate = preferred;
-  let suffix = 2;
-  while (used.has(candidate.toLowerCase())) {
-    candidate = join(dirname(preferred), `${stem} (${suffix})${extension}`);
-    suffix += 1;
-  }
-  used.add(candidate.toLowerCase());
-  return candidate;
-}
-
-function resolveManualChapterOutputDir(
-  outputDir: string,
-  entry: ResolvedPageImageExport["chapters"][number],
-  preserveSourceNames: boolean,
-): string {
-  const hasSourceRelativePaths = entry.pages.every(({ page }) =>
-    Boolean(page.sourceRelativePath),
-  );
-  if (preserveSourceNames && hasSourceRelativePaths) return outputDir;
-  return join(
-    outputDir,
-    `${formatPageImageExportOrder(entry.chapterIndex)}-${sanitizeOutputPathSegment(entry.chapter.title, "chapter")}`,
-  );
 }
 
 async function createPageImageExportSessions({
@@ -628,53 +595,6 @@ function assertManualPageExportResult(
     pageName,
     MAX_PAGE_EXPORT_ORIGINAL_IMAGE_BYTES,
     ORIGINAL_PAGE_EXPORT_RASTER_LIMITS,
-  );
-}
-
-function resolveManualPageOutputPath({
-  outputDir,
-  outputFormat,
-  page,
-  pageIndex,
-  preserveSourceNames,
-}: {
-  outputDir: string;
-  outputFormat: PageImageExportFormat | "psd";
-  page: MangaPage;
-  pageIndex: number;
-  preserveSourceNames: boolean;
-}): string {
-  const sourceName = page.sourceFileName ?? page.name;
-  const extension =
-    outputFormat === "source"
-      ? `.${resolveSourceImageFormat(extname(sourceName)).extension}`
-      : outputFormat === "jpeg"
-        ? ".jpg"
-        : `.${outputFormat}`;
-  const explicit = explicitPageOutputBase(page);
-  if (explicit !== undefined) return join(outputDir, `${explicit}${extension}`);
-  if (!preserveSourceNames) {
-    return join(
-      outputDir,
-      `${formatPageImageExportOrder(pageIndex)}-${sanitizeOutputBaseName(page.name)}${extension}`,
-    );
-  }
-  const relativeSource = (page.sourceRelativePath ?? sourceName).replaceAll(
-    "\\",
-    "/",
-  );
-  const segments = relativeSource
-    .split("/")
-    .filter(Boolean)
-    .map((segment, index, all) =>
-      index === all.length - 1
-        ? sanitizeOutputBaseName(segment)
-        : sanitizeOutputPathSegment(segment, "folder"),
-    );
-  return join(
-    outputDir,
-    ...segments.slice(0, -1),
-    `${segments.at(-1) ?? "page"}${extension}`,
   );
 }
 

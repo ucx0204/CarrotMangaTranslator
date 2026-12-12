@@ -541,15 +541,15 @@ describe("inpainting dirty-save failures", () => {
   it.each([
     {
       adapter: "drawn" as const,
-      detail: "그린 영역을 지우기 전에 변경사항을 저장하지 못했습니다.",
+      detail: "그린 영역을 지우기 전에 변경 사항을 저장하지 못했습니다.",
     },
     {
       adapter: "bubble-layout" as const,
-      detail: "원문 지우기 전에 변경사항을 저장하지 못했습니다.",
+      detail: "작업을 시작하기 전에 변경 사항을 저장하지 못했습니다.",
     },
     {
       adapter: "automatic" as const,
-      detail: "원문 지우기 전에 변경사항을 저장하지 못했습니다.",
+      detail: "작업을 시작하기 전에 변경 사항을 저장하지 못했습니다.",
     },
   ])(
     "does not enter the pending $adapter flow when saving dirty edits fails",
@@ -685,7 +685,7 @@ describe("useRunBubbleLayoutAction", () => {
     await act(() => result.current("block-1"));
 
     expect(options.pushStatus).toHaveBeenCalledWith(
-      "선택한 블록에서 맞출 말풍선 영역을 찾지 못했습니다.",
+      "선택한 블록에 맞는 말풍선을 찾지 못했습니다.",
     );
     expect(options.setShowBlockChrome).not.toHaveBeenCalled();
   });

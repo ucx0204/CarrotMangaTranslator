@@ -54,7 +54,7 @@ function buildOcrRuntimeImportFailureMessage(importMessage, options = {}) {
     return buildOcrNativeDllFailureMessage(importMessage, options);
   }
   if (isOcrVerificationTimeoutText(importMessage)) {
-    return `${resolveOcrEngineLabel(options)} 런타임 설치 후 검증이 시간 초과되었습니다.${resolveOcrTimeoutSuffix(options)} detail=${truncateText(importMessage, 1200)}`;
+    return `${resolveOcrEngineLabel(options)}${resolveOcrTimeoutSuffix(options)} detail=${truncateText(importMessage, 1200)}`;
   }
   return buildGenericImportFailureMessage(importMessage, options);
 }
@@ -70,7 +70,7 @@ function resolveImportPreflightFailure(importMessage, options) {
     isHayaiOcrPipeline(options) &&
     isOcrVerificationTimeoutText(importMessage)
   ) {
-    return `HayaiOCR 런타임 설치 후 검증이 시간 초과되었습니다.${resolveOcrTimeoutSuffix(options)} detail=${truncateText(importMessage, 1200)}`;
+    return `HayaiOCR${resolveOcrTimeoutSuffix(options)} detail=${truncateText(importMessage, 1200)}`;
   }
   return null;
 }
@@ -148,18 +148,18 @@ function buildGenericImportFailureMessage(importMessage, options) {
 /** @param {RuntimeOptions} options @returns {string} */
 function resolveOcrTimeoutSuffix(options) {
   if (!isOcrGpuRequested(options)) {
-    return " CPU 런타임 검증이 제한 시간 안에 끝나지 않았습니다.";
+    return " CPU 런타임 검증이 시간 초과되었습니다.";
   }
   if (resolveOcrGpuBackend(options) === "rocm-transformers") {
     if (isHayaiOcrPipeline(options)) {
-      return " AMD ROCm/PyTorch GPU 검증이 제한 시간 안에 끝나지 않았습니다. Windows ROCm PyTorch 2.13.0/ROCm 10.0.0 지원 GPU와 드라이버를 확인하세요.";
+      return " AMD ROCm/PyTorch GPU 검증이 시간 초과되었습니다. Windows ROCm PyTorch 2.13.0/ROCm 10.0.0 지원 GPU와 드라이버를 확인하세요.";
     }
-    return " AMD ROCm/PyTorch GPU 검증이 제한 시간 안에 끝나지 않았습니다. Windows ROCm PyTorch 2.9.1/ROCm 7.2.1 지원 GPU와 드라이버를 확인하세요.";
+    return " AMD ROCm/PyTorch GPU 검증이 시간 초과되었습니다. Windows ROCm PyTorch 2.9.1/ROCm 7.2.1 지원 GPU와 드라이버를 확인하세요.";
   }
   if (isOcrCudaTorchRuntime(options)) {
-    return " NVIDIA CUDA/PyTorch GPU 검증이 제한 시간 안에 끝나지 않았습니다. 첫 PyTorch CUDA import가 오래 걸릴 수 있지만, 반복되면 NVIDIA 드라이버와 OCR 런타임 설치 상태를 확인하세요.";
+    return " NVIDIA CUDA/PyTorch GPU 검증이 시간 초과되었습니다. 처음에는 오래 걸릴 수 있습니다. 문제가 반복되면 NVIDIA 드라이버와 OCR 런타임 설치 상태를 확인하세요.";
   }
-  return " CUDA GPU 검증이 제한 시간 안에 끝나지 않았습니다. RTX 50번대는 cu129 런타임을 사용하며 첫 실행 검증이 오래 걸릴 수 있지만, 반복되면 NVIDIA 드라이버/CUDA 12.9용 Paddle 런타임 호환성을 확인해야 합니다.";
+  return " CUDA GPU 검증이 시간 초과되었습니다. RTX 50 시리즈는 첫 실행이 오래 걸릴 수 있습니다. 문제가 반복되면 NVIDIA 드라이버와 CUDA 12.9용 Paddle 런타임의 호환성을 확인하세요.";
 }
 
 /** @param {unknown} error @param {RuntimeOptions} [options] @returns {string} */

@@ -61,6 +61,13 @@ describe("ImportModal selection surfaces", () => {
       />,
     );
     expect(screen.queryByRole("textbox")).toBeNull();
+    const batchChapter = screen.getByRole("checkbox", {
+      name: "2화 · 1페이지",
+    });
+    fireEvent.click(screen.getByText("2화"));
+    expect(batchChapter).toHaveProperty("checked", false);
+    fireEvent.click(screen.getByText("2화"));
+    expect(batchChapter).toHaveProperty("checked", true);
     fireEvent.click(screen.getByRole("button", { name: "페이지 추가" }));
     expect(onSubmit).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -110,6 +117,10 @@ describe("ImportModal selection surfaces", () => {
     });
     fireEvent.click(titleInput);
     expect((chapterToggle as HTMLInputElement).checked).toBe(true);
+    fireEvent.focus(titleInput);
+    expect(titleInput.getAttribute("aria-describedby")).toBeNull();
+    fireEvent.blur(titleInput);
+    expect(titleInput.getAttribute("aria-describedby")).toBeTruthy();
 
     fireEvent.click(chapterToggle);
     expect((chapterToggle as HTMLInputElement).checked).toBe(false);

@@ -65,19 +65,21 @@ export function useApplicationController({
         ? props.onApply(parsedDraft.data, preview, excludedResultKeys, options)
         : null;
     if (!outcome) return;
-    setConflictCount(outcome.conflictCount);
-    const conflictsOnly =
-      outcome.appliedCount === 0 && outcome.conflictCount > 0;
+    const { appliedCount: applied, conflictCount: conflicts } = outcome;
+    setConflictCount(conflicts);
+    if (conflicts === 0) {
+      setApplyNotice({
+        kind: "success",
+        message: t("conditionalBatch.notice.appliedAll", { count: applied }),
+      });
+      return;
+    }
     setApplyNotice({
-      kind: outcome.conflictCount > 0 ? "warning" : "success",
-      message: conflictsOnly
-        ? t("conditionalBatch.notice.conflictsOnly", {
-            count: outcome.conflictCount,
-          })
-        : t("conditionalBatch.notice.applied", {
-            applied: outcome.appliedCount,
-            conflicts: outcome.conflictCount,
-          }),
+      kind: "warning",
+      message:
+        applied === 0
+          ? t("conditionalBatch.notice.conflictsOnly", { count: conflicts })
+          : t("conditionalBatch.notice.applied", { applied, conflicts }),
     });
   };
   const undo = (): void => {

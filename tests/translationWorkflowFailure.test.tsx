@@ -176,7 +176,7 @@ describe("translation start admission", () => {
         expect(await result.current.runAnalysis("pending")).toBe("failed");
       });
       const detail =
-        "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 해당 작업이 끝난 뒤 다시 시도하세요.";
+        "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 진행 상황을 확인하고 완료 후 다시 시도해 주세요.";
       expect(options.pushStatus).toHaveBeenCalledWith(detail, "chapter-1");
       expect(options.setJobState).toHaveBeenLastCalledWith(
         expect.objectContaining({ status: "failed", detail }),
@@ -189,7 +189,7 @@ describe("translation failure propagation", () => {
   it.each([
     [
       new Error("[APP_ACTIVITY_BUSY] private details"),
-      "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 해당 작업이 끝난 뒤 다시 시도하세요.",
+      "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 진행 상황을 확인하고 완료 후 다시 시도해 주세요.",
     ],
     [null, "번역 작업 실패"],
   ] as const)(

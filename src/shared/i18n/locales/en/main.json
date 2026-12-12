@@ -325,6 +325,8 @@
     "noTargets": "There are no text blocks to inpaint.",
     "mixedCompletionWorkflows": "The selected pages use different translation completion workflows and cannot be processed as one job.",
     "noChanges": "The inpainting operation produced no result.",
+    "layoutFailed": "Could not fit the text to the bubble. Check the bubble area.",
+    "layoutUnchanged": "No changes to the bubble layout. Check the bubble area.",
     "assets": {
       "fluxModel": "Flux model",
       "aot": "AOT inpainting"

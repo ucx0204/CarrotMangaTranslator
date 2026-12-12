@@ -144,12 +144,16 @@ function ImportDraftItem({
 }): React.JSX.Element {
   const { t } = useTranslation("components");
   const sourcePath = chapter.pages[0]?.sourceRelativePath;
+  const batch = previewMode === "batch";
+  const [editingTitle, setEditingTitle] = React.useState(false);
+  const tooltip = sourcePath ?? (editingTitle ? "" : selection.title);
   return (
     <div className={styles.draftRow}>
-      {previewMode === "batch" ? (
+      {batch ? (
         <ImportDraftBatchToggle
           busy={busy}
           chapter={chapter}
+          pagesOnly={pagesOnly}
           selection={selection}
           setSelections={setSelections}
         />
@@ -158,14 +162,17 @@ function ImportDraftItem({
           {t("common.pageCount", { count: chapter.pages.length })}
         </span>
       )}
-      {pagesOnly ? (
-        <span>{chapter.title}</span>
-      ) : (
-        <ControlTooltip floating content={sourcePath ?? selection.title}>
+      {pagesOnly && !batch ? (
+        <span className={styles.pageTitle}>{chapter.title}</span>
+      ) : null}
+      {!pagesOnly ? (
+        <ControlTooltip floating content={tooltip}>
           <Input
             aria-label={t("import.chapterTitle")}
             value={selection.title}
-            disabled={busy || (previewMode === "batch" && !selection.enabled)}
+            disabled={busy || (batch && !selection.enabled)}
+            onFocus={() => setEditingTitle(true)}
+            onBlur={() => setEditingTitle(false)}
             onChange={(event) =>
               updateSelectionTitle(
                 setSelections,
@@ -175,11 +182,9 @@ function ImportDraftItem({
             }
           />
         </ControlTooltip>
-      )}
+      ) : null}
       <span className={styles.draftMeta}>
-        {previewMode === "batch"
-          ? t("common.pageCount", { count: chapter.pages.length })
-          : null}
+        {batch ? t("common.pageCount", { count: chapter.pages.length }) : null}
         {duplicate ? (
           <span className={styles.duplicate}>{t("import.duplicateTitle")}</span>
         ) : null}
@@ -191,18 +196,23 @@ function ImportDraftItem({
 function ImportDraftBatchToggle({
   busy,
   chapter,
+  pagesOnly,
   selection,
   setSelections,
 }: {
   busy: boolean;
   chapter: ImportPreviewResult["chapters"][number];
+  pagesOnly: boolean;
   selection: ImportCreateSelection;
   setSelections: React.Dispatch<React.SetStateAction<ImportCreateSelection[]>>;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
+  const title = pagesOnly ? chapter.title : selection.title;
   return (
     <CheckboxField
-      ariaLabel={`${selection.title} · ${t("common.pageCount", { count: chapter.pages.length })}`}
+      className={pagesOnly ? styles.pageToggle : undefined}
+      label={pagesOnly ? title : undefined}
+      ariaLabel={`${title} · ${t("common.pageCount", { count: chapter.pages.length })}`}
       checked={selection.enabled}
       disabled={busy}
       onCheckedChange={(checked) =>

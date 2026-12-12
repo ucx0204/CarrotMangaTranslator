@@ -48,7 +48,7 @@ export async function copyVerifiedLinkedFile(
   await assertPlainLinkedPath(target);
   if ((await fingerprintFile(source)).sha256 !== sha256)
     throw new Error(
-      `앱 밖에서 변경된 파일을 보존했습니다. 폴더를 정리하지 않았습니다: ${source}`,
+      `앱 밖에서 변경된 파일을 보존하기 위해 폴더 정리를 중단했습니다: ${source}`,
     );
   await mkdir(dirname(target), { recursive: true });
   await copyFile(source, target, constants.COPYFILE_EXCL);

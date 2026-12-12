@@ -252,7 +252,7 @@ function buildCudaRuntimeExitError(
   }
   if (isFluxInvalidPtxRuntimeError(stderr)) {
     return new Error(
-      `Flux CUDA 커널이 현재 NVIDIA GPU 아키텍처와 맞지 않아 실행되지 않았습니다. 앱을 최신 설치 파일로 업데이트해 GPU별 Flux 실행 파일을 받거나, 설정에서 인페인팅 Flux 백엔드를 CPU로 바꾼 뒤 앱을 다시 시작해 주세요. ${detail}`,
+      `Flux CUDA 실행 파일이 이 NVIDIA GPU와 호환되지 않습니다. 앱을 업데이트하거나 설정에서 Flux 백엔드를 CPU로 바꾼 뒤 앱을 다시 시작해 주세요. ${detail}`,
     );
   }
   return new Error(
@@ -298,7 +298,7 @@ function buildCudaNativeWorkerResponseError(
 ): Error | null {
   if (isFluxInvalidPtxRuntimeError(combined)) {
     return new Error(
-      `Flux CUDA 커널이 현재 NVIDIA GPU 아키텍처와 맞지 않아 실행되지 않았습니다. 앱을 최신 설치 파일로 업데이트해 GPU별 Flux 실행 파일을 받거나, 설정에서 인페인팅 Flux 백엔드를 CPU로 바꾼 뒤 앱을 다시 시작해 주세요. 원인=${message}${detail ? ` ${detail}` : ""}`,
+      `Flux CUDA 실행 파일이 이 NVIDIA GPU와 호환되지 않습니다. 앱을 업데이트하거나 설정에서 Flux 백엔드를 CPU로 바꾼 뒤 앱을 다시 시작해 주세요. 원인=${message}${detail ? ` ${detail}` : ""}`,
     );
   }
   if (!isFluxCudaKernelSymbolError(combined)) {

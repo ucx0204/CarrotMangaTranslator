@@ -154,7 +154,11 @@ describe("native source-image format parity", () => {
           request,
           harness.dependencies.repository,
         );
-        expect(preview.sampleRelativePath).toBe("001-Test\\001-display.jpeg");
+        expect(preview.sampleRelativePath).toBe(
+          preserveSourceNames
+            ? "nested\\scan.jpeg"
+            : "001-Test\\001-display.jpeg",
+        );
         const result = await harness.exportImages(
           harness.context,
           request,
@@ -177,6 +181,8 @@ describe("native source-image format parity", () => {
           const name = preserveSourceNames
             ? expected.preserved
             : `001-Test/${String(index + 1).padStart(3, "0")}-${expected.numbered}`;
+          if (index === 0)
+            expect(preview.sampleRelativePath.replaceAll("\\", "/")).toBe(name);
           expect(await readFile(join(harness.output, name))).toEqual(
             harness.rendered.get(page.id),
           );

@@ -75,7 +75,7 @@ export async function researchWithTavily(
   const maximumCredits = resolveMaximumCredits(settings, usage);
   if (maximumCredits < 1) {
     throw new Error(
-      "Tavily 포함 크레딧이 남아 있지 않아 조사를 시작하지 않았습니다.",
+      "Tavily 조사에 사용할 크레딧이 부족합니다. 플랜에 남은 크레딧과 조사당 한도를 확인해 주세요.",
     );
   }
   const temporaryRunDir = await mkdtemp(join(tmpdir(), "manga-research-"));

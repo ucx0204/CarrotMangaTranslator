@@ -79,6 +79,9 @@ export function RichTranslationEditorView({
       onKeyDown={(event) => {
         if (
           event.key === "Escape" &&
+          !event.defaultPrevented &&
+          !event.nativeEvent.isComposing &&
+          !props.specialCharactersOpen &&
           (event.target as HTMLElement).closest("[data-rich-translated-input]")
         ) {
           event.stopPropagation();

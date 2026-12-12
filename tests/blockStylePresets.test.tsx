@@ -470,7 +470,7 @@ describe("block style preset application", () => {
     expect(latest.pages[0]?.blocks[0]?.reviewStatus).toBe("needs_review");
     expect(latest.pages[0]?.blocks[0]?.speakerId).toBe("speaker-1");
     expect(pushStatus.mock.calls.flat().join(" ")).toContain(
-      "찾을 수 없어 글꼴을 제외한 서식만 적용했습니다",
+      "글꼴을 찾을 수 없어 나머지 서식만 적용했습니다",
     );
   });
 });

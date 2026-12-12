@@ -199,6 +199,7 @@ function useSelectKeyboard({
 }): (event: React.KeyboardEvent) => void {
   return React.useCallback(
     (event: React.KeyboardEvent): void => {
+      if (event.defaultPrevented || event.nativeEvent.isComposing) return;
       const action = resolveKeyboardAction(event.key, open);
       if (!action) return;
       if (action === "tab") {

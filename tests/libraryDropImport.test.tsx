@@ -90,7 +90,8 @@ describe("global library file drop", () => {
     expect(previewDroppedImport).not.toHaveBeenCalled();
     expect(getToasts().at(0)).toMatchObject({
       variant: "info",
-      message: "다른 창이나 작업이 열려 있습니다. 끝낸 뒤 다시 놓아 주세요.",
+      message:
+        "열린 대화상자를 닫거나 진행 중인 작업이 끝난 뒤 다시 놓아 주세요.",
     });
   });
 
@@ -117,7 +118,8 @@ describe("global library file drop", () => {
     await waitFor(() => {
       expect(getToasts().at(0)).toMatchObject({
         variant: "warn",
-        message: expect.stringContaining("notes.txt"),
+        message:
+          "notes.txt 등 지원하지 않는 파일이 있어 가져오기를 취소했습니다. PNG, JPG, JPEG, WebP 이미지만 함께 놓아 주세요.",
       });
     });
     expect(setTranslationSourceOpen).not.toHaveBeenCalled();
@@ -165,7 +167,8 @@ describe("global library file drop", () => {
     await waitFor(() => {
       expect(getToasts().at(0)).toMatchObject({
         variant: "info",
-        message: "다른 창이나 작업이 열려 있습니다. 끝낸 뒤 다시 놓아 주세요.",
+        message:
+          "열린 대화상자를 닫거나 진행 중인 작업이 끝난 뒤 다시 놓아 주세요.",
       });
     });
   });

@@ -735,7 +735,8 @@ describe("bubble-aware inpainting postprocess", () => {
 
       expect(result).toMatchObject({
         status: "failed",
-        error: "인페인팅 결과가 생성되지 않았습니다.",
+        error:
+          "말풍선 맞춤으로 바뀐 내용이 없습니다. 말풍선 영역을 확인해 주세요.",
         pagesChanged: 0,
         blocksErased: 0,
       });

@@ -334,9 +334,9 @@ describe("CodexAppServerClient", () => {
     ).toMatchObject({ text: "done", webSearchCount: 2 });
     expect(readLoginFailure({ error: "login denied" })).toBe("login denied");
     expect(readLoginFailure({ error: "   " })).toBe(
-      "Codex 로그인이 완료되지 않았습니다.",
+      "Codex에 다시 로그인해 주세요.",
     );
-    expect(readLoginFailure(null)).toBe("Codex 로그인이 완료되지 않았습니다.");
+    expect(readLoginFailure(null)).toBe("Codex에 다시 로그인해 주세요.");
   });
 
   it("preserves an upstream HTTP failure from a completed turn notification", () => {

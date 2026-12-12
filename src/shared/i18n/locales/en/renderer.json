@@ -557,7 +557,6 @@
     "savedToast": "Settings saved.",
     "saveFailed": "Could not save settings.",
     "reset": "Settings restored to defaults.",
-    "defaultsLoaded": "Defaults loaded into the draft. Save to apply them.",
     "resetFailed": "Could not restore default settings.",
     "exportPreferencesSaveFailed": "Could not save export settings."
   },

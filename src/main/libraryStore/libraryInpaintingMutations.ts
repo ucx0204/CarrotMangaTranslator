@@ -260,7 +260,7 @@ function assertExpectedPageRevision(
 ): void {
   if (expectedRevision && createPageRevision(record) !== expectedRevision) {
     throw new Error(
-      "페이지가 편집되어 오래된 인페인팅 결과를 적용하지 않았습니다.",
+      "페이지 편집 내용을 유지하고 오래된 인페인팅 결과는 건너뛰었습니다.",
     );
   }
 }

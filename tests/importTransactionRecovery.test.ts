@@ -99,11 +99,31 @@ describe("general import transaction recovery", () => {
       });
       const { exportPageImages } =
         await import("../src/main/jobs/pageImageExportJobs");
+      const { preflightPageImageExport } =
+        await import("../src/main/jobs/pageImageExportSelection");
       const { productionPageImageExportDependencies: production } =
         await import("../src/main/jobs/pageImageExportPorts");
       const { getAppPaths } = await import("../src/main/appPaths");
       const { ActiveJobStore } = await import("../src/main/jobs/activeJob");
       const output = join(fixture.root, "output");
+      const request = {
+        workId: imported.workId,
+        selections: imported.chapterIds.map((chapterId) => ({
+          chapterId,
+          mode: "all" as const,
+        })),
+        outputFormat: "png" as const,
+        preserveSourceNames: true,
+        destinationMode: "fixed" as const,
+        collisionPolicy: "cancel" as const,
+      };
+      const preview = await preflightPageImageExport(request, library);
+      const secondPreview = await preflightPageImageExport(
+        { ...request, selections: request.selections.slice(1) },
+        library,
+      );
+      expect(preview.sampleRelativePath).toBe("26\\0001.png");
+      expect(secondPreview.sampleRelativePath).toBe("26 (2)\\0001.png");
       const result = await exportPageImages(
         {
           appPaths: getAppPaths(),
@@ -111,17 +131,7 @@ describe("general import transaction recovery", () => {
           getMainWindow: () => null,
           decodeImage: async () => null,
         },
-        {
-          workId: imported.workId,
-          selections: imported.chapterIds.map((chapterId) => ({
-            chapterId,
-            mode: "all",
-          })),
-          outputFormat: "png",
-          preserveSourceNames: true,
-          destinationMode: "fixed",
-          collisionPolicy: "cancel",
-        },
+        { ...request, expectedTargets: preview.targets },
         output,
         {
           ...production,

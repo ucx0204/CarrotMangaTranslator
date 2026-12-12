@@ -178,7 +178,7 @@ export function solvePoissonChannel(
     cycle(level, check);
   }
   throw new PoissonConvergenceError(
-    "치유 계산이 수렴하지 않았습니다. 더 작은 영역으로 다시 시도해 주세요.",
+    "치유 결과를 계산하지 못했습니다. 영역을 줄여 다시 시도해 주세요.",
   );
 }
 

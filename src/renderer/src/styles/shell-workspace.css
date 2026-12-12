@@ -811,6 +811,9 @@
   line-height: 1.35;
   text-align: left;
   white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   pointer-events: none;
   visibility: hidden;
   opacity: 0;
@@ -890,9 +893,7 @@
   }
 }
 
-/* Workspace zoom: the page image is sized explicitly so it (and its overlays)
-   scale together and can be scrolled. `safe center` keeps the content centered
-   while it fits but avoids clipping the scrollable edge once it overflows. */
+/* The image and overlays scale together. Safe centering keeps overflowing edges scrollable. */
 .workspace.is-zoomed {
   place-items: safe center;
 }
@@ -972,6 +973,11 @@
     --app-right-rail-track: 52px;
   }
 
+  .app-shell:has(> .sidebar.has-chapter.is-context-expanded)
+    .sound-effect-translation-launcher-tooltip {
+    visibility: hidden;
+  }
+
   .sidebar.has-chapter.is-context-expanded {
     --motion-enter-x: -14px;
     --motion-enter-y: 0px;
@@ -1038,6 +1044,11 @@
   }
 }
 
+@media (max-width: 1119px) and (max-height: 620px) {
+  .right-rail.is-open.is-context-expanded {
+    gap: var(--sp-2);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .app-shell,
   .right-rail,

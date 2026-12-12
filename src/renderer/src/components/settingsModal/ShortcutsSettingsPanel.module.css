@@ -1,0 +1,30 @@
+/* Only the results scroll. Leave the search field in view without reserving
+   a second scrollbar gutter around the list. */
+[role="tabpanel"]:has(> .panel) {
+  align-content: stretch;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  gap: var(--sp-1);
+}
+
+.list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  margin-inline: calc(-1 * var(--sp-1));
+  padding: var(--sp-1);
+  scroll-padding: var(--sp-1);
+}
+
+.conflict {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}

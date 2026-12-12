@@ -54,7 +54,7 @@ export async function ensureFluxCudaRuntime(
       await resolveCudnnRedistPackage(options.signal),
     );
     if (!(await hasFluxCudaRuntimeFiles(stagingDir))) {
-      throw new Error("Flux CUDA/cuDNN 런타임 설치가 완료되지 않았습니다.");
+      throw new Error("Flux에 필요한 CUDA/cuDNN 설치를 완료할 수 없습니다.");
     }
     await writeFluxCudaRuntimeMarker(stagingDir);
     await replaceDirectoryWithRollback(stagingDir, cudaDir);

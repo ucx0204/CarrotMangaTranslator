@@ -174,7 +174,7 @@ it("shows localized row diagnostics and leaves an invalid review status unchange
   );
   expect(result.updatedBlockCount).toBe(0);
   expect(result.warnings).toEqual([
-    "2행: 검수 상태 unknown-status는 사용할 수 없습니다.",
+    "2행: 검수 상태(unknown-status)가 올바르지 않아 기존 값을 유지했습니다.",
   ]);
   expect(f.history().past).toHaveLength(0);
 });

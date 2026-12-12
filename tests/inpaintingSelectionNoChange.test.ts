@@ -144,7 +144,7 @@ describe("batch inpainting without changed pixels", () => {
     );
     expect(result).toMatchObject({
       status: "failed",
-      error: "번역 완료 상태가 저장되지 않았습니다.",
+      error: "번역 완료 상태를 저장하지 못했습니다.",
       pagesChanged: 0,
       blocksErased: 0,
     });

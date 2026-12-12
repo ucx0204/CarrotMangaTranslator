@@ -8466,6 +8466,50 @@
         "pct": 72
       }
     },
+    "src/main/runtime/transport/download-range-request.cjs": {
+      "lines": {
+        "covered": 52,
+        "total": 58,
+        "pct": 89.65
+      },
+      "statements": {
+        "covered": 55,
+        "total": 62,
+        "pct": 88.7
+      },
+      "functions": {
+        "covered": 9,
+        "total": 12,
+        "pct": 75
+      },
+      "branches": {
+        "covered": 38,
+        "total": 41,
+        "pct": 92.68
+      }
+    },
+    "src/main/runtime/transport/download-stream.cjs": {
+      "lines": {
+        "covered": 97,
+        "total": 105,
+        "pct": 92.38
+      },
+      "statements": {
+        "covered": 105,
+        "total": 114,
+        "pct": 92.1
+      },
+      "functions": {
+        "covered": 19,
+        "total": 21,
+        "pct": 90.47
+      },
+      "branches": {
+        "covered": 42,
+        "total": 49,
+        "pct": 85.71
+      }
+    },
     "src/main/runtime/transport/group-only-review-completion.cjs": {
       "lines": {
         "covered": 29,

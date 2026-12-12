@@ -11,8 +11,15 @@ import {
 } from "../../shared/pageRevision";
 import type { PageImageExportPreflightResult } from "../../shared/pageImageExportTypes";
 import type { PageImageExportPreflightIssue } from "../../shared/pageImageExportTypes";
-import { resolvePageImageExportWriteOptions } from "./pageImageExportOptions";
-import { buildPageImageExportRelativePath } from "./pageImageExportNaming";
+import {
+  resolvePageImageExportWriteOptions,
+  type PageImageExportWriteOptions,
+} from "./pageImageExportOptions";
+import {
+  buildPageImageExportRelativePath,
+  resolveManualChapterOutputDir,
+  resolveManualPageOutputPath,
+} from "./pageImageExportNaming";
 
 type ResolvedExportPage = {
   page: MangaPage;
@@ -88,31 +95,86 @@ export async function preflightPageImageExport(
   );
   const options = resolvePageImageExportWriteOptions(request);
   const fixed = options.destinationMode === "fixed";
+  const usedPaths = reserveExplicitPageOutputPaths(
+    resolved.chapters,
+    options.outputFormat,
+    options.preserveSourceNames,
+    "",
+  );
+  const hasProtectedOutputNames = usedPaths.size > 0;
   return {
     workTitle: resolved.workTitle,
     chapterCount: resolved.chapters.length,
     pageCount: resolved.pageCount,
-    sampleRelativePath: buildPageImageExportRelativePath({
-      chapterIndex: firstChapter.chapterIndex,
-      chapterTitle: firstChapter.chapter.title,
-      pageIndex: firstPage.pageIndex,
-      pageName: firstPage.page.name,
-      outputBaseName: firstPage.page.outputBaseName,
-      sourceFileName: firstPage.page.sourceFileName,
-      outputFormat: request.outputFormat ?? "source",
-    }),
+    sampleRelativePath: formatExportPathSample(
+      buildPageImageExportRelativePath({
+        chapterIndex: firstChapter.chapterIndex,
+        chapterTitle: firstChapter.chapter.title,
+        pageIndex: firstPage.pageIndex,
+        pageName: firstPage.page.name,
+        outputBaseName: firstPage.page.outputBaseName,
+        sourceFileName: firstPage.page.sourceFileName,
+        outputFormat: options.outputFormat,
+        preserveSourceNames: options.preserveSourceNames,
+        sourceRelativePath: firstPage.page.sourceRelativePath,
+        selectedPages: firstChapter.pages,
+        usedPaths,
+      }),
+    ),
     outputPolicy: fixed ? "fixed-folder" : "new-timestamped-folder",
     ...(fixed && {
       collisionPolicy: options.collisionPolicy,
-      hasProtectedOutputNames: resolved.chapters.some(({ pages }) =>
-        pages.some(({ page }) => Boolean(page.outputBaseName)),
-      ),
+      hasProtectedOutputNames,
     }),
     issues,
     targets: resolved.chapters.flatMap(({ chapter, pages }) =>
       pages.map(({ page }) => createPageJobTargetSnapshot(chapter.id, page)),
     ),
   };
+}
+
+// The preflight IPC field is capped at 800 UTF-16 units. Keep whole path
+// segments on both sides so neither the file name nor a character is split.
+function formatExportPathSample(path: string): string {
+  const limit = 800;
+  if (path.length <= limit) return path;
+  const marker = "\\…\\";
+  const side = Math.floor((limit - marker.length) / 2);
+  const start = path.lastIndexOf("\\", side);
+  const end = path.indexOf("\\", path.length - side);
+  return path.slice(0, start) + marker + path.slice(end + 1);
+}
+
+/** Reserve exact names across chapters before allocating any automatic names. */
+export function reserveExplicitPageOutputPaths(
+  chapters: ResolvedExportChapter[],
+  outputFormat: PageImageExportWriteOptions["outputFormat"],
+  preserveSourceNames: boolean,
+  outputDir: string,
+): Set<string> {
+  const used = new Set<string>();
+  for (const entry of chapters) {
+    if (!entry.pages.some(({ page }) => page.outputBaseName)) continue;
+    const chapterDir = resolveManualChapterOutputDir(
+      outputDir,
+      entry,
+      preserveSourceNames,
+    );
+    for (const { page, pageIndex } of entry.pages) {
+      if (!page.outputBaseName) continue;
+      const path = resolveManualPageOutputPath({
+        outputDir: chapterDir,
+        outputFormat,
+        page,
+        pageIndex,
+        preserveSourceNames,
+      });
+      const key = path.toLowerCase();
+      if (used.has(key)) throw new Error(`출력 이름이 겹칩니다: ${path}`);
+      used.add(key);
+    }
+  }
+  return used;
 }
 
 function assertExpectedExportTargets(

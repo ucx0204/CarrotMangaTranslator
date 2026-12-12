@@ -100,9 +100,8 @@ function validateRelaunchedIdentity(
 ): void {
   if (identity.sid !== handoff.originalSid) {
     throw new Error(
-      "다른 Windows 계정으로 관리자 실행되어 시작을 중단했습니다.\n" +
-        "기존 API 키와 설정을 보호하기 위해 데이터를 변경하지 않았습니다.\n" +
-        "같은 계정으로 승인하거나 설치 프로그램에서 일반 권한으로 쓸 수 있는 데이터 폴더를 선택해 주세요.",
+      "다른 Windows 계정으로 실행되어 앱 시작을 중단했습니다. 기존 API 키와 설정은 그대로입니다.\n" +
+        "같은 계정으로 승인하거나 설치할 때 관리자 권한 없이 쓸 수 있는 데이터 폴더를 선택하세요.",
     );
   }
   if (!identity.elevated) {

@@ -208,7 +208,7 @@ function readRangeValidator(response) {
 /** @param {HfDownloadTask} task @param {string} range @param {number} stallTimeoutMs @param {unknown} cause */
 function buildRangeStallError(task, range, stallTimeoutMs, cause) {
   return createDetailedError(
-    `${task.label} 다운로드가 ${Math.round(stallTimeoutMs / 1000)}초 동안 응답하지 않았습니다.`,
+    `${task.label} 다운로드 중 ${Math.round(stallTimeoutMs / 1000)}초간 응답이 없습니다.`,
     { url: task.url, file: task.file, range, stallTimeoutMs },
     cause,
   );

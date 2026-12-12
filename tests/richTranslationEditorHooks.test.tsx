@@ -61,6 +61,29 @@ afterEach(() => {
 });
 
 describe("rich translation editor hook boundaries", () => {
+  it.each([false, true])(
+    "dismisses symbols first without ending editing or cancelling composition (code %s)",
+    (code) => {
+      const onChange = vi.fn();
+      const view = render(<EditorFixture value="대사" onChange={onChange} />);
+      if (code) fireEvent.click(view.getByRole("radio", { name: "코드" }));
+      const trigger = view.getByRole("button", { name: /기호|특수문자/ });
+      fireEvent.click(trigger);
+      const field = view.getByRole("textbox");
+      act(() => field.focus());
+      fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(field);
+      fireEvent.keyDown(field, { key: "Escape" });
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(field);
+      fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+      expect(document.activeElement).toBe(field);
+      fireEvent.keyDown(field, { key: "Escape" });
+      expect(document.activeElement).not.toBe(field);
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
   it("closes special characters before the enclosing editor modal", () => {
     const onClose = vi.fn();
     const view = render(

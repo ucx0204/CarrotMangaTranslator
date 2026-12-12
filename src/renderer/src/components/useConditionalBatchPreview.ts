@@ -37,6 +37,7 @@ export function usePreviewController(
   activeSequence: ConditionalBatchSequenceV2 | null,
   snapshot: ConditionalBatchSnapshotV2,
   schemeKey: string,
+  recipePickerOpen: boolean,
 ) {
   const { onSelectPage, selectedPageId } = props;
   const previewWorkspaceState = usePreviewWorkspaceState();
@@ -90,9 +91,9 @@ export function usePreviewController(
 
   const view = createPreviewWorkspaceView({
     activateResult,
-    currentResult,
+    currentResult: recipePickerOpen ? null : currentResult,
     excludedResultKeys,
-    preview,
+    preview: recipePickerOpen ? emptyPreview(props.chapter.id) : preview,
     previewMode,
     previewWorkspaceState,
     props,

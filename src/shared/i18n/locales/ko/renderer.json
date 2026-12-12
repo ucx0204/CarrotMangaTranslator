@@ -14,16 +14,16 @@
     "connecting": "연결 중…",
     "openEditorWindowFailed": "편집기 창을 열지 못했습니다.",
     "closeEditorWindowFailed": "편집기 창을 닫지 못했습니다.",
-    "commandFailed": "본 창에 명령을 전달하지 못했습니다.",
+    "commandFailed": "기본 창에 명령을 전달하지 못했습니다.",
     "editor": {
       "title": "블록 편집",
-      "poppedOut": "편집기를 새 창으로 분리했어요.",
+      "poppedOut": "편집기가 별도 창에 열려 있습니다.",
       "closeWindow": "편집기 창 닫기",
-      "floating": "편집기를 띄웠어요.",
-      "dock": "편집기 도킹",
+      "floating": "편집기가 작업 화면 위에 떠 있습니다.",
+      "dock": "편집기 다시 고정",
       "float": "편집기 띄우기",
       "floatTitle": "편집기를 띄워 크게 편집",
-      "popOut": "편집기 새 창",
+      "popOut": "새 창에서 편집",
       "popOutTitle": "편집기를 새 창으로 분리"
     }
   },
@@ -38,7 +38,7 @@
     "chapters": "화 개수"
   },
   "fonts": {
-    "registerFailed": "폰트를 등록하지 못했습니다. 앱에서 읽을 수 있는 원본 TTF/OTF 파일인지 확인하고 다시 시도해 주세요. 자세한 원인은 오류 보고서에서 확인할 수 있습니다.",
+    "registerFailed": "폰트를 등록하지 못했습니다. 앱에서 읽을 수 있는 원본 TTF 또는 OTF 파일인지 확인한 뒤 다시 시도해 주세요. 자세한 내용은 오류 보고서에서 확인할 수 있습니다.",
     "default": "기본",
     "defaultSample": "가나다 Aa",
     "removeFailed": "폰트를 삭제하지 못했습니다. 다시 시도해 주세요."
@@ -66,9 +66,9 @@
       "total": "{{label}} · 전체 {{duration}}"
     },
     "failureGuidance": {
-      "maxOutputTokens": "최대 출력 토큰이 부족합니다. 설정 > 번역 > 최대 출력 토큰을 늘려 주세요.",
-      "workContextBudget": "작품 정보 예산이 부족합니다. 설정 > 번역 > 작품 정보 예산을 늘려 주세요.",
-      "contextLength": "컨텍스트 길이가 부족합니다. 설정 > 번역 > 컨텍스트 길이를 늘려 주세요. VRAM 사용량이 늘 수 있습니다."
+      "maxOutputTokens": "출력 한도에 도달해 모델 응답이 중간에 끊겼습니다. 설정 > 번역에서 ‘최대 출력 토큰’을 늘려 주세요.",
+      "workContextBudget": "작품 정보에 할당된 토큰이 부족해 모델 응답이 중간에 끊겼습니다. 설정 > 번역에서 ‘작품 정보 예산’을 늘려 주세요.",
+      "contextLength": "모델이 한 번에 처리할 수 있는 분량을 초과해 응답이 중간에 끊겼습니다. 설정 > 번역에서 ‘컨텍스트 길이’를 늘려 주세요. VRAM 사용량이 늘 수 있습니다."
     },
     "phase": {
       "booting": "모델 준비 중",
@@ -81,7 +81,7 @@
       "ready": "모델 준비 완료",
       "cancelled": "작업이 취소됨",
       "failed": "작업 실패",
-      "partial": "작업 부분 완료",
+      "partial": "작업 일부 완료",
       "ocrPreparing": "Paddle OCR 준비 중",
       "hayaiOcrPreparing": "HayaiOCR 준비 중",
       "modelRequesting": "AI 번역 요청 중",
@@ -109,19 +109,19 @@
       "cancelling": "작업 취소 중",
       "cancelled": "작업이 취소됨",
       "failed": "작업 실패",
-      "partial": "작업 부분 완료",
+      "partial": "작업 일부 완료",
       "completed": "번역 완료",
       "idle": "대기 중"
     },
     "warnings": {
-      "skippedAndUncertain": "일부 페이지를 건너뛰었고 OCR 확인이 필요한 블록도 있습니다.",
-      "skipped": "일부 페이지는 건너뛰고 다음 페이지로 진행했습니다.",
-      "uncertain": "일부 블록은 OCR 확인이 더 필요합니다.",
-      "generic": "중간 경고가 있었지만 작업은 계속 진행되었습니다."
+      "skippedAndUncertain": "일부 페이지를 건너뛰었습니다. 일부 블록의 OCR 결과도 확인해 주세요.",
+      "skipped": "일부 페이지를 건너뛰고 작업을 계속했습니다.",
+      "uncertain": "일부 블록의 OCR 결과를 확인해 주세요.",
+      "generic": "경고가 발생했지만 작업을 계속했습니다."
     },
     "notifications": {
       "completed": "작업이 완료되었습니다.",
-      "partial": "일부 블록은 작업에 실패했습니다.",
+      "partial": "일부 블록을 처리하지 못했습니다.",
       "failed": "작업에 실패했습니다.",
       "cancelled": "작업이 취소되었습니다.",
       "openLogs": "로그 폴더 열기",
@@ -132,7 +132,7 @@
         "idle": "채팅 작업을 마쳤습니다",
         "failed": "채팅 작업이 중단되었습니다",
         "needs-input": "채팅이 답변을 기다리고 있습니다",
-        "paused": "채팅 작업을 중지했습니다"
+        "paused": "채팅 작업을 일시 중지했습니다"
       }
     },
     "codex": {
@@ -161,12 +161,12 @@
   "commands": {
     "translate": {
       "label": "일반 번역",
-      "hint": "옵션·범위·일괄",
+      "hint": "번역 옵션·범위·일괄 처리",
       "keywords": "translate options beonyeok 번역 옵션"
     },
     "translatePending": {
       "label": "이어서 번역",
-      "hint": "남은 페이지 바로 시작",
+      "hint": "남은 페이지 바로 번역",
       "keywords": "translate resume ieoseo 이어서 번역"
     },
     "translateAll": {
@@ -206,7 +206,7 @@
     },
     "importSource": {
       "label": "새 원본 추가",
-      "hint": "이미지·폴더·압축파일·PDF·링크",
+      "hint": "이미지·폴더·압축 파일·PDF·링크",
       "keywords": "import source 새 원본 추가 번역 소스 압축 파일 ZIP CBZ RAR CBR URL link 웹 주소"
     },
     "batchTranslate": {
@@ -253,7 +253,7 @@
   },
   "shortcuts": {
     "categories": {
-      "view": "표시 / 보기",
+      "view": "보기",
       "tool": "도구",
       "translate": "번역",
       "inpaint": "인페인팅",
@@ -307,7 +307,7 @@
       "history-redo": "다시 실행",
       "delete-block": "선택한 블록 삭제",
       "duplicate-block": "선택한 블록 복제",
-      "toggle-block-excluded": "블록 인페인팅 제외 전환",
+      "toggle-block-excluded": "자동 지우기에서 블록 제외·포함",
       "apply-style-slot-1": "스타일 슬롯 1 적용",
       "apply-style-slot-2": "스타일 슬롯 2 적용",
       "apply-style-slot-3": "스타일 슬롯 3 적용",
@@ -351,34 +351,34 @@
     "pasteBlocks": "블록 붙여넣기"
   },
   "bubbleLayoutEditor": {
-    "needsMorePoints": "말풍선 영역에는 점이 3개 이상 필요합니다.",
-    "invalidRegion": "말풍선 영역이 너무 작거나 올바르지 않습니다.",
-    "brushDetached": "늘리기 브러시는 현재 말풍선 모양에 닿는 곳부터 시작하세요.",
-    "brushDisconnect": "말풍선 모양이 끊어지는 깎기라 되돌렸습니다.",
+    "needsMorePoints": "말풍선 영역을 지정하려면 점을 3개 이상 찍어 주세요.",
+    "invalidRegion": "말풍선 영역이 너무 작거나 모양이 올바르지 않습니다. 영역을 다시 지정해 주세요.",
+    "brushDetached": "늘리기 브러시는 말풍선 영역에 닿는 곳에서 시작해 주세요.",
+    "brushDisconnect": "말풍선이 여러 조각으로 나뉘어 방금 깎은 부분을 복원했습니다.",
     "brushNoChange": "브러시로 바뀐 말풍선 영역이 없습니다.",
     "cancelled": "말풍선 영역 지정을 취소했습니다.",
-    "applied": "선택한 블록에 편집한 말풍선 모양을 적용했습니다."
+    "applied": "편집한 말풍선 모양을 선택한 블록에 적용했습니다."
   },
   "blockEditing": {
-    "chapterApplyWhileRunning": "작업 중에는 이 화 전체 서식 일괄 적용을 사용할 수 없습니다.",
-    "backgroundOpacityChapterApplyWhileRunning": "작업 중에는 이 화 전체 배경 불투명도 적용을 사용할 수 없습니다.",
+    "chapterApplyWhileRunning": "진행 중인 작업이 끝나면 이 화 전체에 서식을 적용할 수 있습니다.",
+    "backgroundOpacityChapterApplyWhileRunning": "진행 중인 작업이 끝나면 이 화 전체에 배경 불투명도를 적용할 수 있습니다.",
     "backgroundOpacityAppliedPage": "이 페이지의 모든 블록에 배경 불투명도를 적용했습니다.",
-    "backgroundOpacityAppliedChapter": "이 화 전체 블록에 배경 불투명도를 적용했습니다.",
+    "backgroundOpacityAppliedChapter": "이 화의 모든 블록에 배경 불투명도를 적용했습니다.",
     "formatAppliedSelection": "선택한 블록 {{count}}개에 서식을 적용했습니다.",
     "formatAppliedSelection_one": "선택한 블록 {{count}}개에 서식을 적용했습니다.",
     "formatAppliedSelection_other": "선택한 블록 {{count}}개에 서식을 적용했습니다.",
     "formatAppliedPage": "이 페이지의 모든 블록에 서식을 적용했습니다.",
-    "formatAppliedChapter": "이 화 전체 블록에 서식을 적용했습니다.",
+    "formatAppliedChapter": "이 화의 모든 블록에 서식을 적용했습니다.",
     "copiedBlocks": "블록 {{count}}개를 복사했습니다.",
     "copiedBlocks_one": "블록 {{count}}개를 복사했습니다.",
     "copiedBlocks_other": "블록 {{count}}개를 복사했습니다.",
-    "copyFailed": "블록을 복사하지 못했습니다. 선택 개수를 줄여 다시 시도해 주세요.",
-    "pasteFailed": "블록을 붙여넣지 못했습니다. 다시 복사해 주세요. 페이지당 최대 {{count}}개까지 넣을 수 있습니다.",
+    "copyFailed": "블록을 복사하지 못했습니다. 블록을 더 적게 선택한 뒤 다시 시도해 주세요.",
+    "pasteFailed": "블록을 붙여넣지 못했습니다. 페이지당 최대 {{count}}개까지 추가할 수 있습니다. 블록을 다시 복사해 주세요.",
     "capacityReached": "페이지당 블록은 최대 {{count}}개입니다. 불필요한 블록을 삭제한 뒤 다시 추가해 주세요."
   },
   "chapter": {
     "saveFailed": "저장 실패: {{message}}",
-    "saveConflict": "페이지 저장 충돌이 발생했습니다. 최신 내용을 확인한 뒤 다시 저장해 주세요."
+    "saveConflict": "페이지 내용이 바뀌어 저장하지 못했습니다. 최신 내용을 확인한 뒤 다시 저장해 주세요."
   },
   "library": {
     "openChapterFailed": "화를 열지 못했습니다.",
@@ -388,41 +388,41 @@
     "delete": {
       "workTitle": "작품 삭제",
       "chapterTitle": "화 삭제",
-      "confirm": "정말 삭제하시겠습니까?",
+      "confirm": "이 항목을 삭제할까요?",
       "action": "삭제",
-      "detail": "보관함 데이터와 기본 폴더의 생성 파일을 삭제합니다.",
-      "customOutputs": "직접 지정한 폴더의 생성 파일도 삭제",
-      "workSuccess": "{{title}} 작품을 삭제했습니다.",
-      "chapterSuccess": "{{title}} 화를 삭제했습니다.",
+      "detail": "이 항목의 보관함 데이터와 기본 폴더에 생성된 파일을 삭제합니다.",
+      "customOutputs": "직접 지정한 폴더에 생성된 파일도 삭제",
+      "workSuccess": "작품 삭제 완료 · {{title}}",
+      "chapterSuccess": "화 삭제 완료 · {{title}}",
       "workFailed": "작품을 삭제하지 못했습니다.",
       "chapterFailed": "화를 삭제하지 못했습니다."
     },
     "retranslate": {
       "title": "페이지 재번역",
-      "confirm": "이 페이지를 정말 다시 번역할까요?",
-      "detail": "기존 결과가 있으면 체크포인트로 보관하며 작업 공간 실행 취소로 복구할 수 있습니다."
+      "confirm": "이 페이지를 다시 번역할까요?",
+      "detail": "기존 번역 결과는 체크포인트에 보관합니다. 작업 공간에서 ‘실행 취소’로 복원할 수 있습니다."
     },
     "removePage": {
       "title": "페이지 삭제",
-      "confirm": "정말 삭제하시겠습니까?",
-      "detail": "이 페이지와 해당 번역 결과가 보관함에서 삭제됩니다.",
-      "success": "{{name}} 페이지를 삭제했습니다.",
+      "confirm": "이 페이지를 삭제할까요?",
+      "detail": "보관함에서 이 페이지와 번역 결과를 함께 삭제합니다.",
+      "success": "페이지 삭제 완료 · {{name}}",
       "failed": "페이지를 삭제하지 못했습니다."
     },
     "order": {
       "chapterSaveFailed": "화 순서를 저장하지 못했습니다.",
       "pageSaveFailed": "페이지 순서를 저장하지 못했습니다.",
-      "saveBeforePageOrderFailed": "현재 수정사항을 저장하지 못해 페이지 순서를 저장하지 않았습니다.",
-      "pageRolledBack": "페이지 순서를 이전 순서로 되돌렸습니다.",
+      "saveBeforePageOrderFailed": "편집 내용 저장에 실패해 페이지 순서 변경을 취소했습니다.",
+      "pageRolledBack": "페이지 순서를 되돌렸습니다.",
       "rolledBackAfterError": "{{message}} 이전 순서로 되돌렸습니다."
     },
     "bulkDelete": {
       "confirmTitle": "화 {{count}}개 삭제",
-      "confirmMessageMore": "{{titles}} 외 {{count}}화",
-      "confirmDetail": "선택한 화의 데이터와 기본 폴더의 생성 파일을 삭제합니다. 작품과 용어/기억은 남습니다.",
-      "action": "{{count}}화 삭제",
-      "success": "{{count}}화를 삭제했습니다. 작품과 용어/기억은 유지됩니다.",
-      "partial": "{{deleted}}화를 삭제했고 {{failed}}화는 삭제하지 못했습니다.",
+      "confirmMessageMore": "{{titles}} 외 {{count}}개",
+      "confirmDetail": "선택한 화의 데이터와 기본 폴더에 생성된 파일을 삭제합니다. 작품과 용어/기억은 그대로 남습니다.",
+      "action": "화 {{count}}개 삭제",
+      "success": "화 {{count}}개를 삭제했습니다. 작품과 용어/기억은 그대로 남습니다.",
+      "partial": "화 {{deleted}}개 삭제 · {{failed}}개 삭제 실패",
       "failed": "선택한 화를 삭제하지 못했습니다."
     }
   },
@@ -432,60 +432,60 @@
       "jobFailedTitle": "작업 실패"
     },
     "maskDiscard": {
-      "title": "그린 마스크 폐기",
-      "message": "실행하지 않은 그린 마스크가 있습니다. 다른 화를 열까요?",
-      "detail": "화를 변경하면 현재 화의 실행하지 않은 마스크가 삭제됩니다."
+      "title": "마스크 삭제 확인",
+      "message": "그린 마스크를 지우고 다른 화를 열까요?",
+      "detail": "현재 화에서 아직 적용하지 않은 마스크가 모두 삭제됩니다."
     },
     "mode": {
-      "saveBeforeEnterFailed": "인페인팅 모드로 들어가기 전에 변경사항을 저장하지 못했습니다.",
+      "saveBeforeEnterFailed": "변경 사항을 저장하지 못해 인페인팅 모드로 전환할 수 없습니다.",
       "entered": "인페인팅 모드로 전환했습니다. 원문 지우기부터 시작하세요.",
       "exited": "인페인팅 모드를 종료했습니다."
     },
     "drawn": {
       "title": "그린 영역 지우기",
-      "message": "주황색으로 그린 마스크 영역의 원문을 지웁니다.",
-      "detail": "글자 위를 넉넉히 문질러 둔 영역을 crop으로 잘라 배경을 복원합니다. 결과는 별도 이미지로 저장되며 원본 페이지는 유지됩니다.",
+      "message": "주황색으로 칠한 마스크 안의 원문을 지웁니다.",
+      "detail": "글자를 넉넉히 덮도록 칠한 영역을 잘라 배경을 복원합니다. 원본은 그대로 두고 결과는 별도 이미지로 저장합니다.",
       "preparing": "그린 영역 지우기 준비 중",
-      "saveFailed": "그린 영역을 지우기 전에 변경사항을 저장하지 못했습니다.",
+      "saveFailed": "그린 영역을 지우기 전에 변경 사항을 저장하지 못했습니다.",
       "startFailed": "그린 영역 지우기를 시작하지 못했습니다.",
       "failed": "그린 영역 지우기에 실패했습니다.",
-      "success": "그린 영역 지우기 완료: {{pages}}페이지, {{regions}}영역"
+      "success": "그린 영역 지우기 완료 · {{pages}}페이지 · 영역 {{regions}}개"
     },
     "erase": {
       "title": "원문 지우기",
-      "currentPage": "현재 페이지",
+      "currentPage": "현재 페이지의 번역 블록",
       "selectedBlock": "선택한 텍스트 블록",
-      "pendingPages": "아직 지우지 않은 페이지",
-      "selectedPages": "선택한 페이지",
-      "message": "{{scope}}의 번역 블록 위치에 있는 원문을 지웁니다.",
-      "detail": "원본은 유지하고 지운 결과를 별도로 저장합니다.",
+      "pendingPages": "아직 원문을 지우지 않은 페이지의 번역 블록",
+      "selectedPages": "선택한 페이지의 번역 블록",
+      "message": "{{scope}} 안의 원문을 지웁니다.",
+      "detail": "원본은 그대로 두고 결과는 별도 이미지로 저장합니다.",
       "preparing": "원문 지우기 준비 중",
-      "saveFailed": "원문 지우기 전에 변경사항을 저장하지 못했습니다.",
+      "saveFailed": "작업을 시작하기 전에 변경 사항을 저장하지 못했습니다.",
       "startFailed": "원문 지우기를 시작하지 못했습니다.",
       "failed": "원문 지우기에 실패했습니다.",
-      "success": "원문 지우기 완료: {{pages}}페이지, {{blocks}}블록",
-      "partial": "{{incompleteBlocks}}블록은 작업에 실패했습니다."
+      "success": "원문 지우기 완료 · {{pages}}페이지 · 블록 {{blocks}}개",
+      "partial": "블록 {{incompleteBlocks}}개를 처리하지 못했습니다."
     },
     "bubbleLayout": {
       "requiresBlocks": "말풍선을 감지할 텍스트 블록이 없습니다.",
       "preparing": "말풍선 맞춤 배치 준비 중",
       "success": "현재 페이지의 번역 블록을 말풍선에 맞췄습니다.",
       "selectedBlockSuccess": "선택한 번역 블록을 말풍선에 맞췄습니다.",
-      "selectedBlockNoMatch": "선택한 블록에서 맞출 말풍선 영역을 찾지 못했습니다.",
-      "selectionChanged": "선택한 블록 {{count}}개 · 말풍선 배치 {{changed}}개 변경",
+      "selectedBlockNoMatch": "선택한 블록에 맞는 말풍선을 찾지 못했습니다.",
+      "selectionChanged": "선택한 블록 {{count}}개 중 {{changed}}개의 말풍선 배치를 변경했습니다.",
       "failedTitle": "말풍선 맞춤 실패",
       "failed": "번역 블록을 말풍선에 맞추지 못했습니다."
     },
     "export": {
-      "noPage": "출력할 페이지가 선택되어 있지 않습니다.",
-      "saveFailed": "결과물 출력 전에 변경사항을 저장하지 못했습니다.",
-      "openFolderFailed": "결과물 출력은 완료됐지만 폴더를 열지 못했습니다: {{path}}",
-      "success": "최종 이미지를 PNG로 출력했습니다: {{count}}페이지",
-      "success_one": "최종 이미지를 PNG로 출력했습니다: {{count}}페이지",
-      "success_other": "최종 이미지를 PNG로 출력했습니다: {{count}}페이지",
-      "successPsd": "레이어 PSD로 출력했습니다: {{count}}페이지",
-      "successPsd_one": "레이어 PSD로 출력했습니다: {{count}}페이지",
-      "successPsd_other": "레이어 PSD로 출력했습니다: {{count}}페이지",
+      "noPage": "출력할 페이지를 선택해 주세요.",
+      "saveFailed": "출력 전에 변경 사항을 저장하지 못했습니다.",
+      "openFolderFailed": "출력은 완료했지만 결과 폴더를 열지 못했습니다. 경로를 직접 열어 주세요.\n{{path}}",
+      "success": "이미지 출력 완료 · {{count}}페이지",
+      "success_one": "이미지 출력 완료 · {{count}}페이지",
+      "success_other": "이미지 출력 완료 · {{count}}페이지",
+      "successPsd": "레이어 PSD 출력 완료 · {{count}}페이지",
+      "successPsd_one": "레이어 PSD 출력 완료 · {{count}}페이지",
+      "successPsd_other": "레이어 PSD 출력 완료 · {{count}}페이지",
       "failed": "최종 이미지를 출력하지 못했습니다.",
       "failedTitle": "페이지 출력 실패",
       "preparing": "페이지 출력 준비 중"
@@ -493,44 +493,44 @@
     "revert": {
       "pageTitle": "이 페이지를 원본으로 초기화",
       "chapterTitle": "전체 페이지를 원본으로 초기화",
-      "pageMessage": "현재 페이지 이미지를 원본으로 초기화합니다.",
-      "chapterMessage": "현재 화의 모든 페이지 이미지를 원본으로 초기화합니다.",
-      "detail": "번역 블록과 좌표는 유지되며, 이 초기화는 실행 취소할 수 있습니다.",
-      "success": "원본으로 초기화 완료: {{count}}페이지",
-      "success_one": "원본으로 초기화 완료: {{count}}페이지",
-      "success_other": "원본으로 초기화 완료: {{count}}페이지",
+      "pageMessage": "현재 페이지의 이미지를 원본으로 되돌립니다. 번역 블록과 좌표는 그대로 유지됩니다.",
+      "chapterMessage": "이 화의 모든 페이지 이미지를 원본으로 되돌립니다. 번역 블록과 좌표는 그대로 유지됩니다.",
+      "detail": "번역 블록과 좌표는 그대로 유지됩니다. 초기화 후에도 실행 취소할 수 있습니다.",
+      "success": "원본으로 초기화 완료 · {{count}}페이지",
+      "success_one": "원본으로 초기화 완료 · {{count}}페이지",
+      "success_other": "원본으로 초기화 완료 · {{count}}페이지",
       "failedTitle": "원본 초기화 실패",
       "failed": "이미지를 원본으로 초기화하지 못했습니다."
     },
     "retouch": {
-      "applyFailed": "리터치 적용에 실패했습니다.",
-      "undoFailed": "리터치 되돌리기에 실패했습니다.",
-      "undoSuccess": "리터치를 되돌렸습니다.",
-      "redoFailed": "리터치 다시 적용에 실패했습니다.",
-      "redoSuccess": "리터치를 다시 적용했습니다."
+      "applyFailed": "보정을 적용하지 못했습니다.",
+      "undoFailed": "보정을 되돌리지 못했습니다.",
+      "undoSuccess": "보정을 되돌렸습니다.",
+      "redoFailed": "보정을 다시 적용하지 못했습니다.",
+      "redoSuccess": "보정을 다시 적용했습니다."
     },
     "color": {
-      "selected": "붓 색상을 {{color}}로 선택했습니다. 계속 다른 색을 뽑거나 붓으로 전환하세요.",
+      "selected": "선택한 붓 색상 · {{color}}\n다른 색상을 추출하거나 붓으로 전환하세요.",
       "sampleFailed": "색상을 가져오지 못했습니다."
     }
   },
   "regionTranslation": {
     "disposeInpainting": "Gemma 번역을 위해 원문 지우기 모델을 정리합니다.",
-    "cancelledSelection": "영역 번역 선택을 취소했습니다.",
+    "cancelledSelection": "번역할 영역 선택을 취소했습니다.",
     "dragPrompt": "번역할 영역을 드래그하세요.",
-    "tooSmall": "선택 영역이 너무 작습니다.",
+    "tooSmall": "선택 영역이 너무 작습니다. 더 넓게 드래그해 주세요.",
     "preparing": "선택 영역 번역 준비 중",
     "failedTitle": "선택 영역 번역 실패",
     "failed": "선택 영역 번역에 실패했습니다.",
     "startFailed": "선택 영역 번역을 시작하지 못했습니다.",
-    "success": "선택 영역에서 {{count}}개 블록을 만들었습니다.",
-    "success_one": "선택 영역에서 {{count}}개 블록을 만들었습니다.",
-    "success_other": "선택 영역에서 {{count}}개 블록을 만들었습니다.",
+    "success": "선택 영역에 블록 {{count}}개를 만들었습니다.",
+    "success_one": "선택 영역에 블록 {{count}}개를 만들었습니다.",
+    "success_other": "선택 영역에 블록 {{count}}개를 만들었습니다.",
     "title": "영역 번역"
   },
   "translation": {
     "errors": {
-      "activityBusy": "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 해당 작업이 끝난 뒤 다시 시도하세요.",
+      "activityBusy": "다른 작업이 같은 자원을 사용 중입니다. 작업 센터에서 진행 상황을 확인하고 완료 후 다시 시도해 주세요.",
       "retranslatePageMissing": "다시 번역할 페이지를 찾지 못했습니다.",
       "pagesMissing": "번역할 페이지를 찾지 못했습니다.",
       "jobFailedTitle": "번역 작업 실패",
@@ -539,16 +539,16 @@
     },
     "refreshWarning": "번역은 완료됐지만 보관함 목록 새로고침에 실패했습니다.",
     "eraseOriginalWorkflowCompleted": "번역·원문 지우기를 완료했습니다.",
-    "eraseOriginalWorkflowPartial": "일부 블록은 원문 지우기에 실패했습니다.",
+    "eraseOriginalWorkflowPartial": "일부 블록에서 원문을 지우지 못했습니다.",
     "eraseOriginalWorkflowFailed": "번역 후 원문 지우기에 실패했습니다.",
     "bubbleLayoutWorkflowCompleted": "번역·자동 지우기·말풍선 맞춤을 완료했습니다.",
-    "bubbleLayoutWorkflowPartial": "일부 블록은 후처리에 실패했습니다.",
+    "bubbleLayoutWorkflowPartial": "일부 블록의 후처리에 실패했습니다.",
     "bubbleLayoutWorkflowFailed": "번역 후 자동 지우기·말풍선 맞춤에 실패했습니다.",
     "flow": {
       "translation": "번역",
       "chapterProgress": "{{pass}} {{current}}/{{total}}화",
       "completed": "번역을 완료했습니다.",
-      "partial": "일부 블록은 후처리에 실패했습니다."
+      "partial": "일부 블록의 후처리에 실패했습니다."
     }
   },
   "settings": {
@@ -557,15 +557,14 @@
     "savedToast": "설정을 저장했습니다.",
     "saveFailed": "설정을 저장하지 못했습니다.",
     "reset": "설정을 기본값으로 복원했습니다.",
-    "defaultsLoaded": "기본값을 초안에 불러왔습니다. 저장해야 적용됩니다.",
     "resetFailed": "기본 설정을 복원하지 못했습니다.",
     "exportPreferencesSaveFailed": "출력 설정을 저장하지 못했습니다."
   },
   "statusDock": {
     "concurrentTasks": "실행 중인 작업",
-    "finishingEdits": "진행 중인 입력을 마치고 이 페이지를 저장하고 있습니다.",
+    "finishingEdits": "입력을 마치고 이 페이지를 저장하는 중입니다.",
     "retryHandoff": "저장 후 다시 시도",
-    "pageBusy": "이 페이지를 처리하거나 결과를 저장 중입니다. 보기와 마스크 초안은 사용할 수 있습니다.",
+    "pageBusy": "이 페이지를 처리하거나 결과를 저장하는 중입니다. 페이지를 보거나 마스크 초안을 그릴 수 있습니다.",
     "operation": {
       "summary": "{{kind}} · {{state}}",
       "replacePrefix": "{{kind}}",
@@ -575,7 +574,7 @@
         "libraryImport": "보관함에 추가",
         "webImport": "웹 이미지 가져오기",
         "webScan": "웹페이지 이미지 찾기",
-        "webPrepare": "선택 이미지 다운로드",
+        "webPrepare": "선택한 이미지 다운로드",
         "shareImport": "공유 파일 가져오기",
         "shareExport": "공유 파일 만들기",
         "modelTest": "모델·런타임 확인",
@@ -604,7 +603,7 @@
         "import-library-writing": "보관함에 복사하는 중…",
         "import-finalizing": "가져오기를 마무리하는 중…",
         "web-validating": "웹 주소를 확인하는 중…",
-        "web-loading": "웹 페이지를 불러오는 중…",
+        "web-loading": "웹페이지를 불러오는 중…",
         "web-scrolling": "페이지 전체를 확인하는 중…",
         "web-discovering": "이미지를 찾는 중…",
         "web-downloading": "이미지를 내려받는 중…",
@@ -635,66 +634,66 @@
   },
   "import": {
     "sourceReadFailed": "번역할 원본을 읽지 못했습니다.",
-    "added": "{{count}}개 화를 보관함에 추가했습니다.",
-    "added_one": "{{count}}개 화를 보관함에 추가했습니다.",
-    "added_other": "{{count}}개 화를 보관함에 추가했습니다.",
+    "added": "보관함에 화 {{count}}개를 추가했습니다.",
+    "added_one": "보관함에 화 {{count}}개를 추가했습니다.",
+    "added_other": "보관함에 화 {{count}}개를 추가했습니다.",
     "applyFailed": "가져오기를 적용하지 못했습니다.",
     "previewDiscardFailed": "가져오기 임시 파일을 정리하지 못했습니다.",
     "cancelled": "가져오기를 취소했습니다. 입력한 내용은 그대로 보존했습니다.",
     "drop": {
-      "unavailable": "다른 창이나 작업이 열려 있습니다. 끝낸 뒤 다시 놓아 주세요.",
+      "unavailable": "열린 대화상자를 닫거나 진행 중인 작업이 끝난 뒤 다시 놓아 주세요.",
       "empty": "추가할 파일을 찾지 못했습니다.",
       "tooManyItems": "한 번에 {{max}}개까지만 추가할 수 있습니다.",
-      "folderMustBeAlone": "폴더는 다른 파일과 섞지 말고 하나만 놓아 주세요.",
-      "archiveMustBeAlone": "ZIP/CBZ/RAR/CBR 파일은 다른 파일과 섞지 말고 하나만 놓아 주세요.",
-      "pdfMustBeAlone": "PDF 파일은 다른 파일과 섞지 말고 하나만 놓아 주세요.",
-      "unsupportedFiles": "지원하지 않는 파일이 섞여 있어 추가하지 않았습니다. PNG, JPG, JPEG, WEBP만 함께 놓아 주세요.",
-      "unsupportedFilesNamed": "{{names}} 등 지원하지 않는 파일이 섞여 있어 추가하지 않았습니다. PNG, JPG, JPEG, WEBP만 함께 놓아 주세요.",
+      "folderMustBeAlone": "폴더는 한 번에 하나씩 따로 놓아 주세요.",
+      "archiveMustBeAlone": "ZIP/CBZ/RAR/CBR 파일은 한 번에 하나씩 따로 놓아 주세요.",
+      "pdfMustBeAlone": "PDF 파일은 한 번에 하나씩 따로 놓아 주세요.",
+      "unsupportedFiles": "지원하지 않는 파일이 있어 가져오기를 취소했습니다. PNG, JPG, JPEG, WebP 이미지만 함께 놓아 주세요.",
+      "unsupportedFilesNamed": "{{names}} 등 지원하지 않는 파일이 있어 가져오기를 취소했습니다. PNG, JPG, JPEG, WebP 이미지만 함께 놓아 주세요.",
       "folderNoImages": "이 폴더에서 지원되는 이미지를 찾지 못했습니다.",
       "archiveNoImages": "이 ZIP/CBZ/RAR/CBR 파일에서 지원되는 이미지를 찾지 못했습니다.",
       "pdfNoPages": "이 PDF에서 가져올 페이지를 찾지 못했습니다.",
       "readFailed": "놓은 원본을 읽지 못했습니다."
     },
-    "pagesAdded": "{{count}}개 페이지를 추가했습니다.",
+    "pagesAdded": "페이지 {{count}}개를 추가했습니다.",
     "untitled": "제목없음",
     "allSkipped": "중복 {{count}}개 건너뜀",
     "addedWithSkipped": "{{count}}개 추가 · 중복 {{skipped}}개 건너뜀"
   },
   "share": {
-    "exportSuccess": "{{title}} 공유 파일을 저장했습니다. {{chapters}}개 화, {{pages}}페이지",
+    "exportSuccess": "‘{{title}}’ 공유 파일을 저장했습니다. 화 {{chapters}}개 · {{pages}}페이지",
     "exportFailed": "공유 파일을 저장하지 못했습니다.",
     "readFailed": "공유 파일을 읽지 못했습니다.",
-    "remainingChaptersTitle": "가져오지 않는 화가 있습니다",
-    "remainingChaptersMessage": "오른쪽에 남은 공유 화는 적용되지 않습니다.",
+    "remainingChaptersTitle": "일부 화를 건너뛸까요?",
+    "remainingChaptersMessage": "오른쪽 목록에 남은 다음 화는 이번 가져오기에서 제외됩니다.",
     "deleteExistingTitle": "기존 화 삭제",
-    "deleteExistingMessage": "왼쪽 최종 목록에서 빠진 기존 화가 보관함에서 삭제됩니다.",
-    "importApplied": "{{count}}개 화를 보관함에 적용했습니다.",
-    "importApplied_one": "{{count}}개 화를 보관함에 적용했습니다.",
-    "importApplied_other": "{{count}}개 화를 보관함에 적용했습니다.",
+    "deleteExistingMessage": "왼쪽 최종 목록에서 빠진 다음 화를 보관함에서 삭제합니다.",
+    "importApplied": "보관함에 화 {{count}}개를 반영했습니다.",
+    "importApplied_one": "보관함에 화 {{count}}개를 반영했습니다.",
+    "importApplied_other": "보관함에 화 {{count}}개를 반영했습니다.",
     "importFailed": "공유 파일을 가져오지 못했습니다."
   },
   "blockCreate": {
-    "tooSmall": "블록 영역이 너무 작습니다.",
+    "tooSmall": "블록 영역이 너무 작습니다. 더 넓게 드래그해 주세요.",
     "added": "새 텍스트 블록을 추가했습니다."
   },
   "gatherText": {
     "import": {
       "noText": "불러온 파일에 텍스트가 없습니다.",
-      "missingHeaders": "페이지 머리말(# n쪽)이 없어 어느 페이지의 텍스트인지 알 수 없습니다. 머리말을 포함해 저장한 txt를 사용하세요.",
+      "missingHeaders": "페이지 머리말(# n쪽)이 없어 페이지를 구분할 수 없습니다. 머리말을 포함해 저장한 TXT 파일을 사용해 주세요.",
       "pageNumber": "{{number}}쪽",
       "headerlessSection": "머리말 없는 구간",
-      "pageMissing": "{{page}}: 해당 페이지를 찾을 수 없어 건너뜁니다.",
-      "blockMismatch": "{{page}}쪽: 텍스트 줄 구성과 번역 블록 {{count}}개가 맞지 않아 건너뜁니다.",
-      "blockMismatch_one": "{{page}}쪽: 텍스트 줄 구성과 번역 블록 {{count}}개가 맞지 않아 건너뜁니다.",
-      "blockMismatch_other": "{{page}}쪽: 텍스트 줄 구성과 번역 블록 {{count}}개가 맞지 않아 건너뜁니다."
+      "pageMissing": "{{page}} · 일치하는 페이지를 찾지 못해 건너뜁니다.",
+      "blockMismatch": "{{page}}쪽 · 텍스트 줄 구성이 번역 블록 {{count}}개와 맞지 않아 건너뜁니다.",
+      "blockMismatch_one": "{{page}}쪽 · 텍스트 줄 구성이 번역 블록 {{count}}개와 맞지 않아 건너뜁니다.",
+      "blockMismatch_other": "{{page}}쪽 · 텍스트 줄 구성이 번역 블록 {{count}}개와 맞지 않아 건너뜁니다."
     }
   },
   "soundEffectTranslation": {
     "preparing": "효과음 번역 준비 중",
     "failed": "효과음 번역 실패",
     "startFailed": "효과음 번역을 시작하지 못했습니다.",
-    "cancelled": "효과음 번역을 취소했습니다. 미처리 후보는 그대로 남았습니다.",
-    "partial": "효과음 번역 부분 완료",
+    "cancelled": "효과음 번역을 취소했습니다. 아직 번역하지 않은 후보는 그대로 남습니다.",
+    "partial": "효과음 번역 일부 완료",
     "completed": "효과음 번역 완료",
     "summary": "효과음 {{translated}}개 번역 · {{remaining}}개 대기"
   },
@@ -703,15 +702,15 @@
     "dismissFailed": "효과음 후보를 제외하지 못했습니다."
   },
   "stylePresets": {
-    "applied": "‘{{name}}’ 서식을 {{count}}개 블록에 적용했습니다.",
-    "missingFont": "저장된 글꼴 ‘{{font}}’을 찾을 수 없어 글꼴을 제외한 서식만 적용했습니다.",
+    "applied": "블록 {{count}}개에 ‘{{name}}’ 서식을 적용했습니다.",
+    "missingFont": "‘{{font}}’ 글꼴을 찾을 수 없어 나머지 서식만 적용했습니다.",
     "limitReached": "서식 프리셋은 최대 100개까지 저장할 수 있습니다.",
     "saveFailed": "서식 프리셋을 저장하지 못했습니다.",
-    "saved": "서식 프리셋 ‘{{name}}’을 저장했습니다.",
-    "deleted": "서식 프리셋 ‘{{name}}’을 삭제했습니다.",
+    "saved": "‘{{name}}’ 서식 프리셋을 저장했습니다.",
+    "deleted": "‘{{name}}’ 서식 프리셋을 삭제했습니다.",
     "deleteFailed": "서식 프리셋을 삭제하지 못했습니다."
   },
   "codexDelegation": {
-    "disconnected": "Codex 연결이 끊겼습니다. 연결 후 다시 실행해 주세요."
+    "disconnected": "Codex 연결이 끊겼습니다. 다시 연결한 뒤 실행해 주세요."
   }
 }

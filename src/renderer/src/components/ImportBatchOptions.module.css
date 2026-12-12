@@ -31,17 +31,26 @@
 }
 .draftList {
   display: grid;
-  gap: var(--sp-1);
+  grid-template-columns: auto minmax(0, 1fr) max-content;
+  gap: var(--sp-1) var(--sp-3);
 }
 .draftRow {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 90px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--sp-3);
   min-width: 0;
 }
 .draftRow > span {
   min-width: 0;
+}
+.pageToggle {
+  grid-column: span 2;
+  min-height: var(--ctl-h-sm);
+}
+.pageToggle,
+.pageTitle {
+  overflow-wrap: anywhere;
 }
 .draftRow input:not([type="checkbox"]) {
   min-height: var(--ctl-h-sm);

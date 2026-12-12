@@ -201,7 +201,9 @@ describe("import image preflight", () => {
         new Map(),
         runtime,
       ),
-    ).rejects.toThrow(/치수가 원본과 다릅니다/);
+    ).rejects.toThrow(
+      "저장된 이미지의 가로·세로 크기가 원본과 다릅니다: 001.webp",
+    );
 
     expect(runtime.convertWebpToPngFile).toHaveBeenCalledTimes(1);
     expect(runtime.validateImageFile).not.toHaveBeenCalled();

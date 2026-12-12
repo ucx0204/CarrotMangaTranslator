@@ -262,6 +262,7 @@ function useModalEscapeClose({
     const handle = (event: KeyboardEvent): void => {
       if (
         event.key === "Escape" &&
+        !event.isComposing &&
         !event.defaultPrevented &&
         isTopModal(modalId)
       ) {

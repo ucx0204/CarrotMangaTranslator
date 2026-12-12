@@ -557,10 +557,10 @@ describe("TranslationOptionsModal", () => {
       "control-tooltip-top",
     );
     expect(getDescribedTooltipText(quickMode)).toBe(
-      "각 페이지를 한 번만 번역하고 간단한 최근 문맥만 참고합니다. 가장 빠릅니다.",
+      "최근 문맥만 참고해 페이지마다 한 번씩 번역합니다. 가장 빠릅니다.",
     );
     expect(getDescribedTooltipText(cumulativeMode)).toBe(
-      "번역하면서 페이지의 장면 요약·용어·캐릭터 정보를 쌓아 다음 페이지부터 참고합니다.",
+      "각 페이지의 장면 요약, 용어, 인물 정보를 다음 페이지 번역에 활용합니다.",
     );
     expect(screen.queryByText("상세 기록 (기존)")).toBeTruthy();
     expect(
@@ -575,14 +575,14 @@ describe("TranslationOptionsModal", () => {
     ).toBeTruthy();
     expect(
       screen.queryByText(
-        "텍스트 블록 크기에 맞춰 번역문 자체에 줄바꿈을 넣습니다. 매우 좁고 긴 새 블록은 한 열에 들어갈 때만 세로쓰기로 설정하며, 블록의 줄바꿈 방식 설정은 바꾸지 않습니다.",
+        "블록 크기에 맞춰 번역문에 줄바꿈을 넣고 줄바꿈 설정은 유지합니다. 폭이 매우 좁고 긴 새 블록은 한 열에 들어갈 때만 세로로 씁니다.",
       ),
     ).toBeNull();
 
     fireEvent.click(quickMode);
     expect(getDescribedTooltipText(quickMode)).toContain("가장 빠릅니다.");
     expect(getDescribedTooltipText(cumulativeMode)).toContain(
-      "장면 요약·용어·캐릭터 정보",
+      "장면 요약, 용어, 인물 정보",
     );
 
     fireEvent.click(screen.getByRole("radio", { name: "원문 지우기" }));

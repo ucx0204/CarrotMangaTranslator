@@ -433,8 +433,9 @@ describe("settings draft safety", () => {
 
     expect(onReset).toHaveBeenCalledOnce();
     expect(onSubmit).not.toHaveBeenCalled();
+    expect(await screen.findByText("기본값 미리보기")).toBeTruthy();
     expect(
-      await screen.findByText("기본값을 임시로 불러왔습니다"),
+      screen.getByText("기본값을 적용하려면 ‘저장’을 누르세요."),
     ).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "앱 언어" })).toHaveProperty(
@@ -462,7 +463,7 @@ describe("settings draft safety", () => {
     );
 
     await waitFor(() => expect(onReset).toHaveBeenCalledOnce());
-    expect(screen.queryByText("기본값을 임시로 불러왔습니다")).toBeNull();
+    expect(screen.queryByText("기본값 미리보기")).toBeNull();
     expect(screen.getByRole("button", { name: "저장" })).toHaveProperty(
       "disabled",
       true,
@@ -578,7 +579,7 @@ describe("settings draft safety", () => {
 
     expect(screen.getByText("선택한 모델에 VRAM이 부족합니다.")).toBeTruthy();
     expect(
-      screen.getByText(/감지된 VRAM은 8 GB이고 이 모델은 16 GB급 GPU용입니다/),
+      screen.getByText(/현재 VRAM은 8 GB이고 이 모델은 16 GB급 GPU용입니다/),
     ).toBeTruthy();
 
     fireEvent.click(

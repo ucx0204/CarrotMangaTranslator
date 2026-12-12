@@ -131,3 +131,10 @@
   padding-block: var(--sp-2);
   background: var(--bg-panel);
 }
+
+/* On very short viewports, let actions scroll away to expose the rows. */
+@container chapter-selection (max-height: 280px) {
+  .selectionControls {
+    position: static;
+  }
+}

@@ -317,7 +317,7 @@ function buildIncompleteInpaintingWarnings(
     .filter((blockId) => !erased.has(blockId))
     .map(
       (blockId) =>
-        `${page.name}: 효과음 ${blockId} 원문 지우기가 완료되지 않았습니다. 번역 블록은 유지했습니다.`,
+        `${page.name}: 효과음 원문을 지우지 못해 번역 블록을 유지했습니다(${blockId}).`,
     );
 }
 

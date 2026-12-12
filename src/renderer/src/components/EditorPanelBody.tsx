@@ -40,8 +40,14 @@ export function EditorPanelBody(
   props: EditorPanelBodyProps,
 ): React.JSX.Element {
   const { activeTab, baseId, block } = props;
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    // The two tab panels share one scroller but have unrelated controls.
+    const body = bodyRef.current;
+    if (body?.scrollTop) body.scrollTop = 0;
+  }, [activeTab]);
   return (
-    <div className="editor-panel-body">
+    <div className="editor-panel-body" ref={bodyRef}>
       {props.generatedLetteringControls}
       <EditorTabPanel activeTab={activeTab} baseId={baseId} tab="layout">
         <TransformEditorGroup

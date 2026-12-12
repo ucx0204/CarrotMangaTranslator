@@ -727,11 +727,11 @@
 
 .export-preflight-sample > code {
   min-width: 0;
-  overflow: hidden;
   color: var(--text-dim);
   font-size: var(--font-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
 }
 
 .export-preflight-issues {

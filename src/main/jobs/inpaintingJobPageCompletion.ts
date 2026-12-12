@@ -35,6 +35,13 @@ export function assertInpaintingPageCanRun(
   }
 }
 
+export function noInpaintingChangesError(target: InpaintingTarget): Error {
+  const key = target.layoutOnly
+    ? "inpainting.layoutUnchanged"
+    : "inpainting.noChanges";
+  return new Error(tMain(key));
+}
+
 export function assertRequiredBubblePostprocess(
   sourcePage: MangaPage,
   result: ProcessedInpaintingPageResult,
@@ -45,7 +52,7 @@ export function assertRequiredBubblePostprocess(
     return;
   }
   if (!result.bubbleLayoutPostprocessed) {
-    throw new Error(tMain("inpainting.noChanges"));
+    throw new Error(tMain("inpainting.layoutFailed"));
   }
 }
 

@@ -34,7 +34,7 @@ export async function savePageWorkflowResultUnlocked(
     current.updatedAt !== before.updatedAt
   )
     throw new Error(
-      "페이지가 변경되어 작업 결과를 저장하지 않았습니다. 다시 실행하세요.",
+      "작업 중 페이지가 변경되어 결과 저장을 건너뛰었습니다. 페이지를 확인한 뒤 다시 실행해 주세요.",
     );
   const { dataUrl: _dataUrl, ...record } = after;
   const now = nextChapterUpdatedAt(chapter);

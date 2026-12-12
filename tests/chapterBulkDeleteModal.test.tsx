@@ -235,7 +235,7 @@ describe("chapter selection reorder", () => {
       expect(reorderChapters).not.toHaveBeenCalled();
       dragEvent(dragRow(4), "dragstart", 0);
       dragEvent(dragRow(target), "dragover", y);
-      expect(screen.getByText("2개 화 이동")).toBeTruthy();
+      expect(screen.getByText("화 2개 이동")).toBeTruthy();
       expect(dragRow(target).dataset.dropEdge).toBe(edge);
       dragEvent(dragRow(target), "drop", y);
       await waitFor(() =>
@@ -250,7 +250,7 @@ describe("chapter selection reorder", () => {
           .map((el) => el.getAttribute("aria-label")),
       ).toEqual(order.map((n) => n + "권 선택"));
       expect(checkedOrder()).toEqual(["2권 선택", "4권 선택"]);
-      expect(screen.queryByText("2개 화 이동")).toBeNull();
+      expect(screen.queryByText("화 2개 이동")).toBeNull();
     },
   );
   it("ignores unchecked drags, a cancelled drag, and drops within the selection", async () => {
@@ -266,7 +266,7 @@ describe("chapter selection reorder", () => {
     dragEvent(dragRow(4), "drop", 0);
     dragEvent(dragRow(2), "dragend", 0);
     dragEvent(dragRow(5), "drop", 1);
-    expect(screen.queryByText("2개 화 이동")).toBeNull();
+    expect(screen.queryByText("화 2개 이동")).toBeNull();
     view.rerender(<Harness jobActive />);
     expect(dragRow(2).draggable).toBe(false);
     fireEvent.keyDown(checkbox("2권"), { key: "ArrowUp", altKey: true });
@@ -352,6 +352,38 @@ describe("chapter bulk delete", () => {
     );
   });
 
+  it("keeps chapter selection and focus anchored through repeated filtered visits", async () => {
+    render(<LibraryEditHarness count={60} />);
+    const input = screen.getByRole("textbox", { name: "보관함 검색" });
+    for (const query of ["48권", "56권"]) {
+      fireEvent.change(input, { target: { value: query } });
+      expect(document.querySelectorAll(".chapter-select")).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "누적 작품 작업" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "화 선택" }));
+      const picker = await screen.findByRole("region", { name: "화 선택" });
+      expect(input).toHaveProperty("disabled", true);
+      expect(document.activeElement).toBe(checkbox("1권"));
+      expect(within(picker).getAllByRole("checkbox")).toHaveLength(60);
+      fireEvent.click(checkbox("1권"));
+      fireEvent.click(
+        within(picker).getByRole("button", { name: "누적 작품 작업" }),
+      );
+      const select = screen.getByRole("menuitem", { name: "화 선택" });
+      expect(select).toHaveProperty("disabled", true);
+      fireEvent.keyDown(select, { key: "Escape" });
+      expect(checkbox("1권").checked).toBe(true);
+      fireEvent.click(within(picker).getByRole("button", { name: "취소" }));
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "누적 작품 작업" }),
+      );
+      expect(input).toHaveProperty("value", query);
+      expect(input).toHaveProperty("disabled", false);
+      expect(document.querySelectorAll(".chapter-select")).toHaveLength(1);
+      expect(screen.getByText(query)).toBeTruthy();
+    }
+    expect(deleteChapters).not.toHaveBeenCalled();
+  });
+
   it("does not offer chapter deletion for an empty work", () => {
     render(<LibraryEditHarness count={0} />);
     fireEvent.click(screen.getByRole("button", { name: "작품 열기" }));
@@ -364,9 +396,11 @@ describe("chapter bulk delete", () => {
   it("selects a Shift range and reports the selection size", async () => {
     render(<Harness />);
     const dialog = await openDialog();
-    expect(within(dialog).getByText("5화 중 0화 선택 · 0페이지")).toBeTruthy();
     expect(
-      within(dialog).getByRole("button", { name: "선택한 0화 삭제" }),
+      within(dialog).getByText("전체 5개 중 0개 선택 · 0페이지"),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByRole("button", { name: "선택한 화 0개 삭제" }),
     ).toHaveProperty("disabled", true);
     fireEvent.click(checkbox("2권"));
     fireEvent.click(checkbox("4권"), { shiftKey: true });
@@ -375,7 +409,9 @@ describe("chapter bulk delete", () => {
         (title) => checkbox(title).checked,
       ),
     ).toEqual([false, true, true, true, false]);
-    expect(within(dialog).getByText("5화 중 3화 선택 · 30페이지")).toBeTruthy();
+    expect(
+      within(dialog).getByText("전체 5개 중 3개 선택 · 30페이지"),
+    ).toBeTruthy();
     fireEvent.click(checkbox("3권"), { shiftKey: true });
     expect(checkbox("2권").checked).toBe(false);
     expect(checkbox("3권").checked).toBe(false);
@@ -386,7 +422,7 @@ describe("chapter bulk delete", () => {
     render(<Harness />);
     await openDialog();
     fireEvent.click(checkbox("1권"));
-    fireEvent.click(screen.getByRole("button", { name: "선택한 1화 삭제" }));
+    fireEvent.click(screen.getByRole("button", { name: "선택한 화 1개 삭제" }));
     fireEvent.click(
       within(
         await screen.findByRole("dialog", { name: "화 1개 삭제" }),
@@ -426,10 +462,22 @@ describe("chapter bulk delete", () => {
     expect(within(dialog).getByText("열려 있음")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "전체 선택" }));
     fireEvent.click(checkbox("5권"));
-    fireEvent.click(screen.getByRole("button", { name: "선택한 4화 삭제" }));
+    fireEvent.click(screen.getByRole("button", { name: "선택한 화 4개 삭제" }));
     const confirm = await screen.findByRole("dialog", { name: "화 4개 삭제" });
-    expect(within(confirm).getByText("1권, 2권, 3권 외 1화")).toBeTruthy();
-    fireEvent.click(within(confirm).getByRole("button", { name: "4화 삭제" }));
+    expect(within(confirm).getByText("1권, 2권, 3권 외 1개")).toBeTruthy();
+    expect(
+      within(confirm).getByText(
+        "선택한 화의 데이터와 기본 폴더에 생성된 파일을 삭제합니다. 작품과 용어/기억은 그대로 남습니다.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(confirm).getByRole("checkbox", {
+        name: "직접 지정한 폴더에 생성된 파일도 삭제",
+      }),
+    ).toHaveProperty("checked", false);
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "화 4개 삭제" }),
+    );
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "화 선택" })).toBe(null),
     );
@@ -441,7 +489,7 @@ describe("chapter bulk delete", () => {
     });
     expect(clearCurrentChapter).toHaveBeenCalledOnce();
     expect(pushStatus).toHaveBeenCalledWith(
-      "4화를 삭제했습니다. 작품과 용어/기억은 유지됩니다.",
+      "화 4개를 삭제했습니다. 작품과 용어/기억은 그대로 남습니다.",
     );
   });
 
@@ -460,18 +508,22 @@ describe("chapter bulk delete", () => {
     const dialog = await openDialog();
     fireEvent.click(checkbox("1권"));
     fireEvent.click(checkbox("2권"));
-    fireEvent.click(screen.getByRole("button", { name: "선택한 2화 삭제" }));
-    fireEvent.click(await screen.findByRole("button", { name: "2화 삭제" }));
+    fireEvent.click(screen.getByRole("button", { name: "선택한 화 2개 삭제" }));
+    fireEvent.click(await screen.findByRole("button", { name: "화 2개 삭제" }));
     expect(
-      await within(dialog).findByText(
-        "1화를 삭제했고 1화는 삭제하지 못했습니다",
-      ),
+      await within(dialog).findByText("화 1개 삭제 · 1개 삭제 실패"),
     ).toBeTruthy();
     expect(screen.queryByText("C:/secret/path")).toBe(null);
     expect(within(dialog).getByText("삭제 실패")).toBeTruthy();
+    expect(
+      within(dialog).getByText("실패한 화만 선택했습니다. 다시 시도해 주세요."),
+    ).toBeTruthy();
+    expect(pushStatus).toHaveBeenCalledWith("화 1개 삭제 · 1개 삭제 실패");
     expect(screen.queryByRole("checkbox", { name: "1권 선택" })).toBe(null);
     expect(checkbox("2권").checked).toBe(true);
-    expect(within(dialog).getByText("4화 중 1화 선택 · 10페이지")).toBeTruthy();
+    expect(
+      within(dialog).getByText("전체 4개 중 1개 선택 · 10페이지"),
+    ).toBeTruthy();
     consoleError.mockRestore();
   });
 
@@ -484,8 +536,8 @@ describe("chapter bulk delete", () => {
     render(<Harness />);
     const dialog = await openDialog();
     fireEvent.click(checkbox("5권"));
-    fireEvent.click(screen.getByRole("button", { name: "선택한 1화 삭제" }));
-    fireEvent.click(await screen.findByRole("button", { name: "1화 삭제" }));
+    fireEvent.click(screen.getByRole("button", { name: "선택한 화 1개 삭제" }));
+    fireEvent.click(await screen.findByRole("button", { name: "화 1개 삭제" }));
     expect(
       await within(dialog).findByText("선택한 화를 삭제하지 못했습니다"),
     ).toBeTruthy();

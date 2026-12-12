@@ -24,7 +24,7 @@ export async function runPatternInpaintingEngine(options: {
 }): Promise<void> {
   if (options.maskContext.inpaintWindows.length === 0) return;
   if (!options.engine) {
-    throw new Error("원문 지우기 엔진이 준비되지 않았습니다.");
+    throw new Error("지금은 원문 지우기 엔진을 사용할 수 없습니다.");
   }
   const constrainedFlux =
     options.maskContext.inpaintWindowConstraints.some(Boolean);

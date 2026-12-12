@@ -62,7 +62,9 @@ function ConditionalBatchEditorModal({
   onEntered?: () => void;
   onClose: () => void;
 }): React.JSX.Element {
-  useTranslation();
+  const { t } = useTranslation("components");
+  const { recipePickerOpen } = model.rulePanelProps;
+  const prompt = resultPrompt(model);
   const [activeTab, setActiveTab] = React.useState<
     "rules" | "preview" | "results"
   >("rules");
@@ -93,15 +95,51 @@ function ConditionalBatchEditorModal({
           className={styles.previewColumn}
           data-conditional-batch-preview-column=""
         >
-          <ConditionalBatchPreviewPane {...model.previewPaneProps} />
-          <ConditionalBatchResultsCard {...model.resultsProps} />
+          <ConditionalBatchPreviewPane
+            {...model.previewPaneProps}
+            hideResultControls={Boolean(prompt)}
+          />
+          {prompt ? (
+            <section
+              className={styles.resultsPanel}
+              aria-label={t("batchEditorCopy.results")}
+            >
+              <div className={styles.emptyResults} role="status">
+                {t(prompt)}
+              </div>
+            </section>
+          ) : (
+            <ConditionalBatchResultsCard {...model.resultsProps} />
+          )}
         </div>
-        {model.rulePanelProps.recipePickerOpen ? null : (
+        {recipePickerOpen ? null : (
           <ConditionalBatchFooter {...model.footerProps} />
         )}
       </div>
     </Modal>
   );
+}
+
+function resultPrompt(model: ConditionalBatchEditorModel) {
+  const { activeSequence, draft, recipePickerOpen } = model.rulePanelProps;
+  if (recipePickerOpen) return "conditionalBatch.results.chooseRule";
+  if (
+    model.footerProps.applyNotice?.kind === "success" &&
+    model.resultsProps.preview.results.length === 0
+  ) {
+    return "conditionalBatch.results.none";
+  }
+  if (activeSequence || draft.actions.length !== 1) return null;
+  const [action] = draft.actions;
+  if (
+    action?.enabled &&
+    action.type === "replaceText" &&
+    action.matcher.mode === "visual" &&
+    action.matcher.nodes.every((node) => node.kind === "literal" && !node.text)
+  ) {
+    return "conditionalBatch.validation.findRequired";
+  }
+  return null;
 }
 
 function EditorTabs({
@@ -175,15 +213,11 @@ function handleConditionalBatchShortcut(
   event: React.KeyboardEvent<HTMLDivElement>,
   model: ConditionalBatchEditorModel,
 ): void {
+  if (event.defaultPrevented || event.nativeEvent.isComposing) return;
   const currentResult = model.resultsProps.currentResult;
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-    if (
-      !model.footerProps.busy &&
-      !model.footerProps.inspectionOnly &&
-      !model.footerProps.validationMessage &&
-      model.footerProps.includedCount > 0
-    ) {
-      event.preventDefault();
+    event.preventDefault();
+    if (!event.repeat && model.footerProps.canApply) {
       model.footerProps.onApply();
     }
     return;
@@ -196,6 +230,12 @@ function handleConditionalBatchShortcut(
     return;
   }
   if (isEditableEventTarget(event.target)) return;
+  if (model.rulePanelProps.recipePickerOpen) {
+    if (event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+      event.preventDefault();
+    }
+    return;
+  }
   if (event.altKey && event.key === "ArrowLeft") {
     event.preventDefault();
     model.resultsProps.onMoveResult(-1);

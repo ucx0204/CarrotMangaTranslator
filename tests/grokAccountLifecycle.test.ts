@@ -142,7 +142,9 @@ it("starts isolated official ACP with only question and Carrot discovery tools",
 });
 it("never installs on a runtime probe and closes a failed initialization", async () => {
   mocked.find.mockReturnValue(null);
-  await expect(startGrokRuntime(paths)).rejects.toThrow("아직 설치");
+  await expect(startGrokRuntime(paths)).rejects.toThrow(
+    "계정을 연결하면 grok 실행 파일을 자동으로 내려받습니다.",
+  );
   expect(mocked.install).not.toHaveBeenCalled();
   mocked.find.mockReturnValue("official-grok");
   client.request.mockRejectedValueOnce(new Error("initialization failed"));

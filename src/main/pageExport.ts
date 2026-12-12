@@ -137,7 +137,7 @@ class ManagedPageExportRenderSession implements PageExportRenderSession {
     request: PageWorkflowRuleRenderRequest,
   ): Promise<PageWorkflowRuleRenderResult> => {
     if (this.closed || this.active)
-      throw new Error("일괄 편집 렌더러가 준비되지 않았습니다.");
+      throw new Error("지금은 일괄 편집을 실행할 수 없습니다.");
     this.active = true;
     this.lastRenderFailure = null;
     try {

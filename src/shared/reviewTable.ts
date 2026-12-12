@@ -171,7 +171,7 @@ function parseDelimitedRecords(
   }
 
   if (state.inQuotes) {
-    throw new Error("검수표 CSV/TSV 따옴표가 닫히지 않았습니다.");
+    throw new Error("검수표에서 닫는 따옴표가 빠진 칸을 확인해 주세요.");
   }
   if (state.cell || state.record.length > 0) {
     finishRecord(state);

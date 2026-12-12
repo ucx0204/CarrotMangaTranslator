@@ -40,6 +40,55 @@ beforeEach(() => {
 });
 
 describe("chapter output row in the task hub", () => {
+  it("makes chapter actions available on demand on short screens and resets on resize", () => {
+    const query = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal("matchMedia", () => query);
+    try {
+      const props = makeHubProps();
+      const view = render(<ChapterTaskHub {...props} />);
+      const toggle = screen.getByRole("button", { name: "화 도구" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("button", { name: "일반 번역" })).toBeNull();
+      view.rerender(
+        <ChapterTaskHub
+          {...props}
+          linkedWorkspaceStatus={linkedStatus("failed")}
+        />,
+      );
+      expect(screen.getByRole("alert").textContent).toBe("자동 저장 실패");
+      view.rerender(
+        <ChapterTaskHub
+          {...props}
+          linkedWorkspaceStatus={{
+            ...linkedStatus("idle"),
+            organization: { state: "failed", error: "사용 중" },
+          }}
+        />,
+      );
+      expect(screen.getByRole("alert").textContent).toBe(
+        "파일 보호를 위해 자동 저장 중지",
+      );
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+      expect(props.onRetryLinkedResults).toHaveBeenCalledOnce();
+      view.rerender(<ChapterTaskHub {...props} />);
+      expect(screen.queryByRole("alert")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "결과물 출력" }));
+      expect(props.onOpenExport).toHaveBeenCalledOnce();
+      for (const matches of [false, true]) {
+        query.matches = matches;
+        act(() => {
+          query.dispatchEvent(new Event("change"));
+        });
+        expect(
+          Boolean(screen.queryByRole("button", { name: "일반 번역" })),
+        ).toBe(!matches);
+      }
+      view.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("sits directly under translation, separate from page actions", () => {
     const props = makeHubProps();
     render(<ChapterTaskHub {...props} />);

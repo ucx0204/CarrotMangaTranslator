@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useConditionalBatchEditorModel } from "../src/renderer/src/components/useConditionalBatchEditorModel";
 import { useConditionalBatchSchemeController } from "../src/renderer/src/components/useConditionalBatchSchemeController";
 import { useConditionalBatchSequenceEditor } from "../src/renderer/src/components/useConditionalBatchSequenceEditor";
-import { ConditionalBatchRulePanel } from "../src/renderer/src/components/ConditionalBatchRulePanel";
+import { ConditionalBatchFooter } from "../src/renderer/src/components/ConditionalBatchFooter";
 import { applyConditionalBatchSequencePreview } from "../src/shared/conditionalBatchEngine";
 import {
   batchChapter,
@@ -104,6 +104,37 @@ it("keeps exclusions separate for each sequence and restores them on return", as
   expect(h.result.current.footerProps.includedCount).toBe(1);
 });
 
+it("skips a sequence with no included results and shows no success notice", async () => {
+  const h = await renderModel();
+  await act(async () => {
+    h.result.current.rulePanelProps.onPreviewSequence("seq-a");
+  });
+  for (const { key } of h.result.current.resultsProps.preview.results) {
+    act(() => h.result.current.resultsProps.onToggleResult(key, false));
+  }
+  expect(h.result.current.footerProps.includedCount).toBe(0);
+  act(() => h.result.current.footerProps.onApply());
+  expect(h.onApplySequence).not.toHaveBeenCalled();
+  expect(h.result.current.footerProps.applyNotice).toBeNull();
+});
+
+it("keeps the conflict count and skips the undo notice when nothing was undone", async () => {
+  const h = await renderModel();
+  await act(async () => {
+    h.result.current.rulePanelProps.onPreviewSequence("seq-a");
+  });
+  h.onApplySequence.mockReturnValue({
+    appliedCount: 1,
+    conflictCount: 1,
+    dirtyPageIds: ["page"],
+  });
+  act(() => h.result.current.footerProps.onApply());
+  expect(h.result.current.footerProps.applyNotice?.kind).toBe("warning");
+  await act(async () => h.result.current.footerProps.onUndo());
+  expect(h.result.current.footerProps.conflictCount).toBe(1);
+  expect(h.result.current.footerProps.applyNotice).toBeNull();
+});
+
 it("applies the newly edited rule when entering a sequence before the debounce", async () => {
   const h = await renderModel();
   act(() => h.result.current.rulePanelProps.onChangeDraft(sizeDraft(44)));
@@ -134,7 +165,7 @@ it("does not enter or apply an old sequence while saving the edit fails", async 
   expect(h.onApplySequence).not.toHaveBeenCalled();
 });
 
-it("displays an application conflict notice in the actual sequence rule panel", async () => {
+it("keeps a conflict notice next to the sequence actions even outside the rules tab", async () => {
   const h = await renderModel();
   await act(async () => {
     h.result.current.rulePanelProps.onPreviewSequence("seq-a");
@@ -145,15 +176,26 @@ it("displays an application conflict notice in the actual sequence rule panel", 
     dirtyPageIds: [],
   });
   act(() => h.result.current.footerProps.onApply());
-  const notice = h.result.current.rulePanelProps.applyNotice;
+  const notice = h.result.current.footerProps.applyNotice;
   if (!notice) throw new Error("Expected application conflict notice");
   expect(notice.kind).toBe("warning");
+  expect(notice.message).toBe("미리보기 후 내용이 바뀐 2개는 건너뛰었습니다.");
   render(
     <BatchFonts>
-      <ConditionalBatchRulePanel {...h.result.current.rulePanelProps} />
+      <ConditionalBatchFooter {...h.result.current.footerProps} />
     </BatchFonts>,
   );
   expect(screen.getByText(notice.message)).toBeTruthy();
+  h.onApplySequence.mockReturnValue({
+    appliedCount: 1,
+    conflictCount: 1,
+    dirtyPageIds: ["page-1"],
+  });
+  act(() => h.result.current.footerProps.onApply());
+  expect(h.result.current.footerProps.applyNotice).toEqual({
+    kind: "warning",
+    message: "1개 적용 · 미리보기 후 내용이 바뀐 1개는 건너뛰었습니다.",
+  });
 });
 
 it("retains an authored sequence after a failed save and closes it after a successful retry", async () => {

@@ -1,6 +1,8 @@
 import { preflightPageImageExport } from "../src/main/jobs/pageImageExportSelection";
+import { resolveManualPageOutputPath } from "../src/main/jobs/pageImageExportNaming";
+import { pageImageExportIpcContracts } from "../src/shared/ipcJobContracts";
 import { it, expect, vi, type Mock } from "vitest";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   ChapterSnapshot,
@@ -31,7 +33,7 @@ type Fixture = {
     overrides: {
       renderPage?: () => Promise<Buffer>;
       renderTransparentPage?: () => Promise<Buffer>;
-      fileExists?: () => Promise<boolean>;
+      fileExists?: (path: string) => Promise<boolean>;
     },
   ) => { dependencies: PageImageExportDependencies; writePng: Mock };
   runPageImageExportJob: typeof Run;
@@ -46,6 +48,170 @@ export function registerPageOrganizationExportCases({
   makeContext,
   runPageImageExportJob,
 }: Fixture) {
+  it.each(["skip", "replace", "cancel"] as const)(
+    "honors %s when the destination exists at write time",
+    async (collisionPolicy) => {
+      const outputDir = await makeTempDir();
+      const target = join(outputDir, "001.png");
+      const page = {
+        ...makePage("p1", "001.png"),
+        sourceRelativePath: "001.png",
+      };
+      const chapter = makeChapter("chapter-1", "One", [page]);
+      const png = makeRasterPng(10, 10, [255, 255, 255, 255]);
+      let firstCheck = true;
+      const harness = makeDependencies(makeLibrary([chapter]), [chapter], {
+        renderPage: async () => png,
+        fileExists: async (path) => {
+          expect(path).toBe(target);
+          if (firstCheck) {
+            firstCheck = false;
+            await writeFile(target, "other output");
+            // The cancel policy checks once before opening the renderer.
+            return collisionPolicy !== "cancel";
+          }
+          return (await stat(path)).isFile();
+        },
+      });
+      const job = runPageImageExportJob({
+        context: makeContext(outputDir),
+        request: {
+          workId: "work-1",
+          selections: [{ chapterId: chapter.id, mode: "all" }],
+          outputFormat: "png",
+          preserveSourceNames: true,
+          destinationMode: "fixed",
+          collisionPolicy,
+        },
+        outputParentDir: outputDir,
+        id: "late-collision",
+        abortController: new AbortController(),
+        emit: vi.fn(),
+        dependencies: harness.dependencies,
+      });
+      if (collisionPolicy === "cancel")
+        await expect(job).rejects.toThrow("같은 이름");
+      else await job;
+      const replace = collisionPolicy === "replace";
+      expect(harness.writePng).toHaveBeenCalledTimes(replace ? 1 : 0);
+      expect(await readFile(target)).toEqual(
+        replace ? png : Buffer.from("other output"),
+      );
+    },
+  );
+
+  it.each([800, 801, 4096])(
+    "fits a %i-unit path into the IPC preview without shortening the write path",
+    async (length) => {
+      const folder = "📚".repeat(40);
+      const file = "표지.png";
+      const count = Math.floor(
+        (length - file.length - 1) / (folder.length + 1),
+      );
+      const prefix = `${folder}/`.repeat(count);
+      const tail = "끝".repeat(length - prefix.length - file.length - 1);
+      const sourceRelativePath = `${prefix}${tail}/${file}`;
+      const page = { ...makePage("page-1", file), sourceRelativePath };
+      const chapter = makeChapter("chapter-1", "One", [page]);
+      const harness = makeDependencies(makeLibrary([chapter]), [chapter], {});
+      const preview = await preflightPageImageExport(
+        {
+          workId: "work-1",
+          selections: [{ chapterId: chapter.id, mode: "all" }],
+          preserveSourceNames: true,
+          destinationMode: "fixed",
+        },
+        harness.dependencies.repository,
+      );
+      expect(
+        pageImageExportIpcContracts.preflightPageImages.result.safeParse(
+          preview,
+        ).success,
+      ).toBe(true);
+      expect(preview.hasProtectedOutputNames).toBe(false);
+      const full = sourceRelativePath.replaceAll("/", "\\");
+      expect(full).toHaveLength(length);
+      if (length <= 800) {
+        expect(preview.sampleRelativePath).toBe(full);
+      } else {
+        const parts = preview.sampleRelativePath.split("\\");
+        expect(parts[0]).toBe(folder);
+        expect(parts.slice(-2)).toEqual([tail, file]);
+        expect(parts).toContain("…");
+        expect(
+          parts.slice(0, -2).every((part) => part === folder || part === "…"),
+        ).toBe(true);
+      }
+      expect(
+        resolveManualPageOutputPath({
+          outputDir: "",
+          page,
+          pageIndex: 0,
+          outputFormat: "png",
+          preserveSourceNames: true,
+        }).replaceAll("/", "\\"),
+      ).toBe(full);
+    },
+  );
+
+  it.each([true, false])(
+    "reserves edited names and suffixes across chapters with automatic page first=%s",
+    async (automaticFirst) => {
+      const outputParentDir = await makeTempDir();
+      const automatic = makeChapter("chapter-auto", "Auto", [
+        { ...makePage("p1", "cover.jpg"), sourceRelativePath: "cover.jpg" },
+      ]);
+      const edited = makeChapter("chapter-edited", "Edited", [
+        {
+          ...makePage("p2", "Cover.png"),
+          sourceRelativePath: "original.png",
+          outputBaseName: "Cover",
+        },
+        {
+          ...makePage("p3", "cover (2).png"),
+          sourceRelativePath: "other.png",
+          outputBaseName: "cover (2)",
+        },
+      ]);
+      const chapters = automaticFirst
+        ? [automatic, edited]
+        : [edited, automatic];
+      const harness = makeDependencies(makeLibrary(chapters), chapters, {});
+      const request = {
+        workId: "work-1",
+        selections: chapters.map(({ id }) => ({
+          chapterId: id,
+          mode: "all" as const,
+        })),
+        outputFormat: "png" as const,
+        destinationMode: "fixed" as const,
+        preserveSourceNames: true,
+      };
+      const preview = await preflightPageImageExport(
+        request,
+        harness.dependencies.repository,
+      );
+      expect(preview.sampleRelativePath).toBe(
+        automaticFirst ? "cover (3).png" : "Cover.png",
+      );
+      expect(preview.hasProtectedOutputNames).toBe(true);
+      await runPageImageExportJob({
+        context: makeContext(outputParentDir),
+        request,
+        outputParentDir,
+        id: "reserved-name",
+        abortController: new AbortController(),
+        emit: vi.fn(),
+        dependencies: harness.dependencies,
+      });
+      expect((await readdir(outputParentDir)).sort()).toEqual([
+        "Cover.png",
+        "cover (2).png",
+        "cover (3).png",
+      ]);
+    },
+  );
+
   it.each([
     { preserveSourceNames: false, ending: " " },
     { preserveSourceNames: false, ending: "." },
@@ -184,14 +350,18 @@ export function registerPageOrganizationExportCases({
       })),
     );
     const harness = makeDependencies(makeLibrary([chapter]), [chapter], {});
+    const request = {
+      workId: "work-1",
+      selections: [{ chapterId: chapter.id, mode: "all" as const }],
+      outputFormat: "png" as const,
+    };
+    await expect(
+      preflightPageImageExport(request, harness.dependencies.repository),
+    ).rejects.toThrow("겹칩니다");
     await expect(
       runPageImageExportJob({
         context: makeContext(outputParentDir),
-        request: {
-          workId: "work-1",
-          selections: [{ chapterId: chapter.id, mode: "all" }],
-          outputFormat: "png",
-        },
+        request,
         outputParentDir,
         id: "duplicate-name",
         abortController: new AbortController(),

@@ -32,9 +32,7 @@ const pending = new Map<string, Promise<string>>();
 
 export class CliNotInstalledError extends Error {
   constructor(provider: ManagedCli) {
-    super(
-      `${provider} 실행 파일이 아직 설치되지 않았습니다. 계정을 연결하면 자동으로 내려받습니다.`,
-    );
+    super(`계정을 연결하면 ${provider} 실행 파일을 자동으로 내려받습니다.`);
     this.name = "CliNotInstalledError";
   }
 }

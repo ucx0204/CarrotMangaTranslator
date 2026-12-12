@@ -42,7 +42,7 @@ export async function runCodexWebResearchWithFallback({
   return {
     result,
     warnings: [
-      `선택한 Codex 모델 ${selectedModel}의 조사에서 웹 검색 호출이 확인되지 않아 ${fallback.model}로 자동 재시도했습니다.`,
+      `Codex ${selectedModel}의 웹 검색 기록이 없어 ${fallback.model}로 자동 재시도했습니다.`,
     ],
   };
 }
@@ -88,10 +88,8 @@ function webSearchUnavailableError(
   selectedModel: string,
   fallbackModel?: string,
 ): Error {
-  const fallbackDetail = fallbackModel
-    ? ` ${fallbackModel} 자동 재시도에서도 웹 검색 호출이 확인되지 않았습니다.`
-    : " 자동 재시도할 호환 모델도 현재 계정에서 사용할 수 없습니다.";
-  return new Error(
-    `선택한 Codex 모델 ${selectedModel}의 조사에서 웹 검색 호출이 확인되지 않았습니다.${fallbackDetail}`,
-  );
+  const message = fallbackModel
+    ? `Codex ${selectedModel}에 이어 ${fallbackModel} 자동 재시도에서도 웹 검색 호출 기록을 찾지 못했습니다.`
+    : `Codex ${selectedModel}의 웹 검색 기록이 없고 현재 계정에서 재시도할 호환 모델도 없습니다.`;
+  return new Error(`${message} 웹 검색을 지원하는 모델을 선택해 주세요.`);
 }

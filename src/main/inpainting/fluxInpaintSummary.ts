@@ -45,7 +45,9 @@ export function reportFluxInpaintSummary(
       });
     }
     if (requirePixelChange && skippedWindows > 0) {
-      throw new Error("인페인팅 결과가 생성되지 않았습니다.");
+      throw new Error(
+        "선택한 영역을 지우지 못했습니다. 지울 범위를 확인해 주세요.",
+      );
     }
     return;
   }
@@ -58,6 +60,8 @@ export function reportFluxInpaintSummary(
   );
   const changedWindows = processedWindows - unchangedWindows;
   if (requirePixelChange && changedWindows <= 0) {
-    throw new Error("인페인팅 결과가 생성되지 않았습니다.");
+    throw new Error(
+      "선택한 영역을 지우지 못했습니다. 지울 범위를 확인해 주세요.",
+    );
   }
 }

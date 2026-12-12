@@ -192,7 +192,7 @@ describe("style guide term file exchange", () => {
     ],
     [
       { path: "C:/x.json", tooLarge: true },
-      "용어 파일이 16MiB를 넘어 열지 않았습니다.",
+      "16MiB 이하의 용어 파일을 선택하세요.",
     ],
   ])(
     "explains an unusable file without touching the draft",

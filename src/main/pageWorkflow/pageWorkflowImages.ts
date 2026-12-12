@@ -148,7 +148,7 @@ async function eraseWorkflowPage(
     };
     if (result.incompleteBlockIds?.length)
       throw new PageWorkflowPartialFailure(
-        `${result.incompleteBlockIds.length}개 영역의 원문 제거가 완료되지 않았습니다.`,
+        `${result.incompleteBlockIds.length}개 영역에서 원문을 지우지 못했습니다.`,
         committed,
       );
     return committed;

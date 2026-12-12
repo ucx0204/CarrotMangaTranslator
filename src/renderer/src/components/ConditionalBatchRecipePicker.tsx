@@ -23,21 +23,10 @@ export function ConditionalBatchRecipePicker(
     favoriteIds.has(scheme.id),
   );
   return (
-    <section className={styles.recipePanel}>
-      <header>
-        <strong>{t("conditionalBatch.scheme.new")}</strong>
-        <div className={styles.recipeHeaderActions}>
-          {props.recipePickerCanClose ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={props.onCloseRecipePicker}
-            >
-              {t("common.close")}
-            </Button>
-          ) : null}
-        </div>
-      </header>
+    <section
+      className={styles.recipePanel}
+      aria-label={t("conditionalBatch.scheme.new")}
+    >
       <div className={styles.recipeGrid}>
         {quickSchemes.map((scheme) => (
           <Button
@@ -52,14 +41,25 @@ export function ConditionalBatchRecipePicker(
             {scheme.name}
           </Button>
         ))}
-        <Button
-          className={styles.directRecipe}
-          fullWidth
-          variant="primary"
-          onClick={() => props.onChooseRecipe("blank")}
-        >
-          {t("batchEditorCopy.createARule")}
-        </Button>
+        <div className={styles.recipeActions}>
+          <Button
+            className={styles.directRecipe}
+            fullWidth
+            variant="primary"
+            onClick={() => props.onChooseRecipe("blank")}
+          >
+            {t("batchEditorCopy.createARule")}
+          </Button>
+          {props.recipePickerCanClose ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={props.onCloseRecipePicker}
+            >
+              {t("common.close")}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </section>
   );

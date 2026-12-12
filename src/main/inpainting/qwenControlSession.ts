@@ -29,7 +29,7 @@ export class QwenControlSession {
       launch.platformGpu ??
       (launch.gpuUuid &&
         new QwenGpuBudget(launch.gpuUuid, launch.env.CARROT_QWEN_KOFFI));
-    if (!budget) throw new Error("Qwen GPU 장치가 지정되지 않았습니다.");
+    if (!budget) throw new Error("Qwen에 사용할 GPU를 찾을 수 없습니다.");
     this.budget = budget;
   }
 

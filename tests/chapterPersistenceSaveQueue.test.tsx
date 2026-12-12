@@ -472,7 +472,7 @@ describe("chapter persistence save queue", () => {
       await expect(api.current.saveNow()).rejects.toMatchObject({
         code: "PAGE_SAVE_CONFLICT",
         message:
-          "페이지 저장 충돌이 발생했습니다. 최신 내용을 확인한 뒤 다시 저장해 주세요.",
+          "페이지 내용이 바뀌어 저장하지 못했습니다. 최신 내용을 확인한 뒤 다시 저장해 주세요.",
       });
     });
 

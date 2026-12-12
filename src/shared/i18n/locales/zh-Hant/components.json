@@ -159,6 +159,7 @@
       "error": "無法處理已儲存規則"
     },
     "notice": {
+      "appliedAll": "已套用 {{count}} 項。",
       "conflictsOnly": "預覽後發生變化的 {{count}} 項未被覆寫。",
       "applied": "已套用 {{applied}} 項。因衝突略過：{{conflicts}} 項",
       "undone": "已復原剛才的批次編輯。"
@@ -166,6 +167,7 @@
     "results": {
       "previous": "上一個修改候選",
       "next": "下一個修改候選",
+      "chooseRule": "選取或建立規則後即可查看結果。",
       "noneShort": "沒有結果",
       "position": "{{current}} / {{total}}",
       "title": "結果",
@@ -2651,7 +2653,9 @@
       "unassigned": "未指派",
       "reset": "預設值",
       "clear": "清空",
-      "conflict": "{{combo}}已由「{{label}}」使用。現有快速鍵未被變更。",
+      "conflict": "<binding>{{combo}}</binding> 鍵已指派給「{{label}}」。",
+      "defaultConflict": "預設快速鍵中的 <binding>{{combo}}</binding> 鍵已指派給「{{label}}」。",
+      "wheelConflict": "<binding>{{combo}}</binding> 手勢已指派給「{{label}}」。",
       "categories": {
         "view": "顯示／檢視",
         "tool": "工具",

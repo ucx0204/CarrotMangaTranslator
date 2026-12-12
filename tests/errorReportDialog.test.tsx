@@ -380,7 +380,9 @@ describe("ErrorReportDialog", () => {
     expect(preview.value).toContain("## 오류");
     expect(preview.value).toContain("## 시스템");
     expect(preview.value).toContain("## 최근 오류 로그");
-    expect(preview.value).toContain("마스킹된 항목: 3개");
+    expect(preview.value).toContain(
+      "공유 전 개인정보 3개를 자동으로 가렸습니다.",
+    );
 
     fireEvent.change(description, {
       target: { value: "번역 버튼을 눌렀습니다." },

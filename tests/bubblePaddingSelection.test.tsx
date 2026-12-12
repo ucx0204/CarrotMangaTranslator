@@ -106,7 +106,7 @@ describe("selection bubble-layout run", () => {
       }),
     );
     expect(options.pushStatus).toHaveBeenLastCalledWith(
-      "선택한 블록 3개 · 말풍선 배치 1개 변경",
+      "선택한 블록 3개 중 1개의 말풍선 배치를 변경했습니다.",
     );
   });
 });

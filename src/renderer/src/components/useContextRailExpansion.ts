@@ -10,6 +10,7 @@ export function useContextRailExpansion(chapterId: string | undefined) {
     const closeOnEscape = (event: KeyboardEvent): void => {
       if (
         event.key !== "Escape" ||
+        event.isComposing ||
         event.defaultPrevented ||
         document.querySelector('[role="dialog"][aria-modal="true"]')
       )

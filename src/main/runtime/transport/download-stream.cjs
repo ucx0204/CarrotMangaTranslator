@@ -333,7 +333,7 @@ function createStallWatchdog(controller, timeoutMs) {
 /** @param {HfDownloadTask} task @param {number} stallTimeoutMs @param {unknown} cause */
 function buildStallError(task, stallTimeoutMs, cause) {
   return createDetailedError(
-    `${task.label} 다운로드가 ${Math.round(stallTimeoutMs / 1000)}초 동안 응답하지 않았습니다.`,
+    `${task.label} 다운로드 중 ${Math.round(stallTimeoutMs / 1000)}초간 응답이 없습니다.`,
     { url: task.url, file: task.file, stallTimeoutMs },
     cause,
   );

@@ -36,6 +36,7 @@ function useDismissSpecialCharacters(
     const closeOnEscape = (event: KeyboardEvent): void => {
       if (
         event.key !== "Escape" ||
+        event.isComposing ||
         event.defaultPrevented ||
         !editorRootRef.current?.contains(event.target as Node)
       )

@@ -91,6 +91,9 @@ function SidebarAside(props: AppSidebarProps): React.JSX.Element {
   const layout = useSidebarPanelLayout();
   const { t } = useTranslation("components");
   const hasChapter = Boolean(props.currentChapter);
+  const splitResizable =
+    layout.collapsedPanel === null &&
+    Boolean(props.currentChapter?.pages.length);
   const toggleLabel = t(
     contextExpanded ? "sidebar.hideNavigator" : "sidebar.showNavigator",
   );
@@ -103,7 +106,9 @@ function SidebarAside(props: AppSidebarProps): React.JSX.Element {
         "sidebar",
         hasChapter ? "has-chapter" : "",
         contextExpanded ? "is-context-expanded" : "",
-        layout.librarySplit === null ? "" : "has-custom-split",
+        splitResizable && layout.librarySplit !== null
+          ? "has-custom-split"
+          : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -123,19 +128,25 @@ function SidebarAside(props: AppSidebarProps): React.JSX.Element {
       ) : null}
       {hasChapter ? <CompactPageNavigation {...props} /> : null}
       <MacAlphaBadge />
-      <LibrarySidebarContent {...props} layout={layout} />
+      <LibrarySidebarContent
+        {...props}
+        layout={layout}
+        splitResizable={splitResizable}
+      />
     </aside>
   );
 }
 
 function LibrarySidebarContent({
   layout,
+  splitResizable,
   ...props
-}: AppSidebarProps & { layout: SidebarPanelLayout }): React.JSX.Element {
+}: AppSidebarProps & {
+  layout: SidebarPanelLayout;
+  splitResizable: boolean;
+}): React.JSX.Element {
   const { collapsedPanel, toggleLibraryContent, togglePageContent } = layout;
   const actions = useStableSidebarActions(props);
-  const splitResizable =
-    collapsedPanel === null && Boolean(props.currentChapter?.pages.length);
   return (
     <>
       <SidebarToolbar

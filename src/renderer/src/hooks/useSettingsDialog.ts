@@ -360,9 +360,7 @@ function useResetSettingsAction({
   return React.useCallback(async () => {
     setSettingsBusy(true);
     try {
-      const defaults = await mangaGateway.getDefaultSettings();
-      pushStatus(t("settings.defaultsLoaded"));
-      return defaults;
+      return await mangaGateway.getDefaultSettings();
     } catch (error) {
       const message = formatErrorMessage(error, t("settings.resetFailed"));
       pushStatus(message);

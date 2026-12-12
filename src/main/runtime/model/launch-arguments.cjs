@@ -52,7 +52,7 @@ function assertLaunchTarget(options, target) {
   if (target.launchMode !== "local" || target.modelPath) {
     return;
   }
-  throw createDetailedError("로컬 모델 파일 경로가 설정되지 않았습니다.", {
+  throw createDetailedError("로컬 모델 파일 경로를 지정해 주세요.", {
     optionSummary: buildOptionSummary(options),
   });
 }

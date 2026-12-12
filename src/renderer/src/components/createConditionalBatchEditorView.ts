@@ -60,6 +60,12 @@ export function createConditionalBatchEditorView(
     footerProps: {
       applyNotice: scheme.applyNotice,
       busy,
+      canApply:
+        !scheme.recipePickerOpen &&
+        !busy &&
+        !preview.preview.inspectionOnly &&
+        !validationMessage &&
+        preview.includedCount > 0,
       canUndo: props.canUndo,
       conflictCount: application.conflictCount,
       excludedCount: preview.excludedResultKeys.size,
@@ -84,7 +90,6 @@ function createRulePanelView({
 }: EditorViewArgs): ConditionalBatchRulePanelProps {
   return {
     speakers,
-    applyNotice: scheme.applyNotice,
     activeSequence,
     sequencePreview: preview.sequencePreview,
     autosaveState: scheme.autosaveState,

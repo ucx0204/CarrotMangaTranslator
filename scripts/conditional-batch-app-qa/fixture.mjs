@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment -- compiled schemas validate the fixture boundary at runtime */
 // @ts-nocheck -- compiled production schemas validate this deliberately schema-flexible 100-case fixture at runtime.
 /* eslint-disable max-lines -- the exhaustive 100-case fixture is kept declarative so every app-tested condition and action remains auditable */
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { extname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 const require = createRequire(import.meta.url);
 const FIXTURE_TIME = "2026-09-01T00:00:00.000Z";
@@ -18,7 +18,7 @@ export async function createConditionalBatchAppFixture({
   runRoot,
 }) {
   const runtime = loadRuntime(sourceRoot);
-  const source = await findSourcePage(sourceRoot);
+  const { PNG } = require("pngjs");
   const caseSpecs = createCaseSpecs(runtime);
   if (caseSpecs.length !== CASE_COUNT) {
     throw new Error(`Expected ${CASE_COUNT} cases; got ${caseSpecs.length}.`);
@@ -34,10 +34,11 @@ export async function createConditionalBatchAppFixture({
   );
   const pagesDir = join(chapterDir, "pages");
   await mkdir(pagesDir, { recursive: true });
-  const sourceExtension =
-    extname(source.page.imagePath).toLowerCase() || ".png";
-  const fixtureImagePath = join(pagesDir, `qa-source${sourceExtension}`);
-  await copyFile(source.page.imagePath, fixtureImagePath);
+  // A reproducible local canvas keeps the QA runner independent of user libraries.
+  const sourcePage = new PNG({ width: 1800, height: 2400 });
+  sourcePage.data.fill(255);
+  const fixtureImagePath = join(pagesDir, "qa-source.png");
+  await writeFile(fixtureImagePath, PNG.sync.write(sourcePage));
 
   const pages = [];
   const schemes = [];
@@ -47,14 +48,13 @@ export async function createConditionalBatchAppFixture({
       fixtureImagePath,
       pageId,
       pageIndex,
-      sourcePage: source.page,
+      sourcePage,
     });
     for (let blockIndex = 0; blockIndex < 10; blockIndex += 1) {
       const caseIndex = pageIndex * 10 + blockIndex;
       const spec = caseSpecs[caseIndex];
       if (!spec) throw new Error(`Missing case ${caseIndex + 1}.`);
       const block = createBlock({
-        baseBlock: source.block,
         blockIndex,
         caseNumber: caseIndex + 1,
         pageIndex,
@@ -170,25 +170,6 @@ function loadRuntime(sourceRoot) {
   return { ...rules, ...engine, ...fields, ...schemas };
 }
 
-async function findSourcePage(sourceRoot) {
-  const index = await readJson(join(sourceRoot, "library", "index.json"));
-  for (const workId of index.workOrder ?? []) {
-    const workDir = join(sourceRoot, "library", "works", workId);
-    const work = await readJson(join(workDir, "work.json"));
-    for (const chapterId of work.chapterOrder ?? []) {
-      const chapter = await readJson(
-        join(workDir, "chapters", chapterId, "chapter.json"),
-      );
-      for (const page of chapter.pages ?? []) {
-        if (page.blocks?.length && page.imagePath) {
-          return { block: page.blocks[0], page };
-        }
-      }
-    }
-  }
-  throw new Error("Could not find a translated library page for app QA.");
-}
-
 function createPage({ fixtureImagePath, pageId, pageIndex, sourcePage }) {
   return {
     id: pageId,
@@ -205,7 +186,7 @@ function createPage({ fixtureImagePath, pageId, pageIndex, sourcePage }) {
   };
 }
 
-function createBlock({ baseBlock, blockIndex, caseNumber, pageIndex }) {
+function createBlock({ blockIndex, caseNumber, pageIndex }) {
   const column = blockIndex % 2;
   const row = Math.floor(blockIndex / 2);
   const caseId = `CASE_${pad(caseNumber, 3)}`;
@@ -216,13 +197,7 @@ function createBlock({ baseBlock, blockIndex, caseNumber, pageIndex }) {
   const sourceText =
     `SRC ${caseId} COMMON${caseNumber} target 제12화 12 Alpha ` +
     `"quote" ... END`;
-  const block = structuredClone(baseBlock);
-  delete block.bubbleLayout;
-  delete block.perspectiveTransform;
-  delete block.curveLayout;
-  delete block.warpTransform;
-  delete block.visualClusterId;
-  Object.assign(block, {
+  const block = {
     id: `qa-block-${pad(caseNumber, 3)}`,
     type: "nonsolid",
     bbox: {
@@ -285,13 +260,15 @@ function createBlock({ baseBlock, blockIndex, caseNumber, pageIndex }) {
     textBackgroundColor: "#f0e0d0",
     backgroundColor: "#ffffff",
     opacity: 0.7,
-    autoFitText: true,
+    // Exact font size predicates must compare the same 24px in the engine and renderer.
+    autoFitText: false,
+    fontSizeIntent: "manual",
     inpaintExcluded: false,
     reviewStatus: "draft",
     reviewNote: `NOTE ${caseId} PREFIX middle SUFFIX`,
     speakerId: `speaker-${(caseNumber % 3) + 1}`,
     glossaryEntryIds: [`glossary-${(caseNumber % 2) + 1}`],
-  });
+  };
   // Keep otherwise identical pages distinguishable during page-index checks.
   block.rotationDeg += pageIndex * 0.01;
   return block;
@@ -301,6 +278,9 @@ function createCaseSpecs(runtime) {
   const specs = runtime.CONDITIONAL_BATCH_FIELD_IDS.map((field) => ({
     label: `필드 ${field}`,
     conditionFamily: `field:${field}`,
+    prepare: (block) => {
+      if (field === "autoFitText") block.autoFitText = true;
+    },
     buildMatch: ({ block, context, caseNumber }) => ({
       mode: "all",
       conditions: [
@@ -1338,6 +1318,13 @@ async function writeFixtureFiles({
   });
   const YAML = require("yaml");
   await Promise.all([
+    // This offline fixture never needs the host's external MCP listener.
+    writeJson(join(runRoot, "mcp-private", "settings.json"), {
+      autoStart: false,
+      allowImages: false,
+      allowEditing: false,
+      allowProcessing: false,
+    }),
     writeJson(join(libraryRoot, "index.json"), indexFile),
     writeJson(join(workDir, "work.json"), workFile),
     writeJson(join(chapterDir, "chapter.json"), chapterFile),
@@ -1484,10 +1471,6 @@ function itemId(caseNumber, suffix) {
 
 function pad(value, length) {
   return String(value).padStart(length, "0");
-}
-
-async function readJson(path) {
-  return JSON.parse(await readFile(path, "utf8"));
 }
 
 async function writeJson(path, value) {

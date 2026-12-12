@@ -23,9 +23,14 @@ afterEach(() => {
 });
 
 describe("useExportPageImagesAction", () => {
-  it.each([undefined, "folder unavailable"])(
-    "exports during another job and reports the output when opening its folder fails: %s",
-    async (openError) => {
+  it.each([
+    { outputFormat: "jpeg", openError: undefined },
+    { outputFormat: "webp", openError: undefined },
+    { outputFormat: "source", openError: undefined },
+    { outputFormat: "png", openError: "folder unavailable" },
+  ] as const)(
+    "reports the $outputFormat export during another job, including folder errors",
+    async ({ outputFormat, openError }) => {
       const state = createJobStateHarness();
       const pushStatus = vi.fn();
       const options = {
@@ -41,10 +46,19 @@ describe("useExportPageImagesAction", () => {
       const { result } = renderHook(() => useExportPageImagesAction(options));
       await act(async () => {
         expect(
-          await result.current([{ chapterId: "chapter-1", mode: "all" }]),
+          await result.current(
+            [{ chapterId: "chapter-1", mode: "all" }],
+            undefined,
+            { outputFormat },
+          ),
         ).toBe(true);
       });
       expect(pushStatus).toHaveBeenCalledOnce();
+      expect(pushStatus).toHaveBeenCalledWith(
+        openError
+          ? "출력은 완료했지만 결과 폴더를 열지 못했습니다. 경로를 직접 열어 주세요.\nsaved-output"
+          : "이미지 출력 완료 · 2페이지",
+      );
       expect(state.setJobState).not.toHaveBeenCalled();
     },
   );

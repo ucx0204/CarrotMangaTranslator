@@ -28,7 +28,7 @@ export function CommandPalette({
   const [query, setQuery] = React.useState("");
   const [activeIndex, setActiveIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const listRef = React.useRef<HTMLDivElement | null>(null);
+  const listId = React.useId();
   const filtered = React.useMemo(
     () => filterCommands(commands, query),
     [commands, query],
@@ -47,13 +47,6 @@ export function CommandPalette({
       Math.min(index, Math.max(0, filtered.length - 1)),
     );
   }, [filtered.length]);
-
-  React.useEffect(() => {
-    const active = listRef.current?.querySelector<HTMLElement>(
-      ".command-palette-item.active",
-    );
-    active?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex, filtered.length]);
 
   if (!open) {
     return null;
@@ -88,6 +81,10 @@ export function CommandPalette({
     >
       <CommandPaletteInput
         ref={inputRef}
+        listId={listId}
+        activeId={
+          filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined
+        }
         onKeyDown={onInputKeyDown}
         setActiveIndex={setActiveIndex}
         setQuery={setQuery}
@@ -97,7 +94,7 @@ export function CommandPalette({
         overrides={overrides}
         activeIndex={activeIndex}
         commands={filtered}
-        listRef={listRef}
+        listId={listId}
         runIndex={runIndex}
         setActiveIndex={setActiveIndex}
       />
@@ -108,13 +105,15 @@ export function CommandPalette({
 const CommandPaletteInput = React.forwardRef<
   HTMLInputElement,
   {
+    listId: string;
+    activeId?: string;
     onKeyDown: (event: React.KeyboardEvent) => void;
     setActiveIndex: React.Dispatch<React.SetStateAction<number>>;
     setQuery: React.Dispatch<React.SetStateAction<string>>;
     value: string;
   }
 >(function CommandPaletteInput(
-  { onKeyDown, setActiveIndex, setQuery, value },
+  { onKeyDown, setActiveIndex, setQuery, value, listId, activeId },
   ref,
 ) {
   const { t } = useTranslation("components");
@@ -122,6 +121,9 @@ const CommandPaletteInput = React.forwardRef<
     <Input
       ref={ref}
       className="command-palette-input"
+      aria-controls={listId}
+      aria-activedescendant={activeId}
+      aria-autocomplete="list"
       placeholder={t("commandPalette.searchPlaceholder")}
       value={value}
       onChange={(event) => {
@@ -149,6 +151,14 @@ function filterCommands(
   );
 }
 
+function isListBoundaryKey(event: React.KeyboardEvent): boolean {
+  if (event.shiftKey || event.altKey) return false;
+  if (event.key !== "Home" && event.key !== "End") return false;
+  return (
+    event.ctrlKey || event.metaKey || !(event.target as HTMLInputElement).value
+  );
+}
+
 function handleCommandPaletteKeyDown({
   activeIndex,
   event,
@@ -162,7 +172,12 @@ function handleCommandPaletteKeyDown({
   runIndex: (index: number) => void;
   setActiveIndex: React.Dispatch<React.SetStateAction<number>>;
 }): void {
-  if (event.key === "ArrowDown") {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || !filteredCount)
+    return;
+  if (isListBoundaryKey(event)) {
+    event.preventDefault();
+    setActiveIndex(event.key === "Home" ? 0 : filteredCount - 1);
+  } else if (event.key === "ArrowDown") {
     event.preventDefault();
     setActiveIndex((index) => Math.min(index + 1, filteredCount - 1));
   } else if (event.key === "ArrowUp") {
@@ -178,21 +193,29 @@ function CommandPaletteList({
   overrides,
   activeIndex,
   commands,
-  listRef,
+  listId,
   runIndex,
   setActiveIndex,
 }: {
   activeIndex: number;
   commands: readonly AppCommand[];
   overrides: KeybindingOverrides;
-  listRef: React.RefObject<HTMLDivElement | null>;
+  listId: string;
   runIndex: (index: number) => void;
   setActiveIndex: React.Dispatch<React.SetStateAction<number>>;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    const active = listRef.current?.querySelector<HTMLElement>(
+      ".command-palette-item.active",
+    );
+    active?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, commands.length]);
   return (
     <div
       className="command-palette-list"
+      id={listId}
       ref={listRef}
       role="listbox"
       aria-label={t("commandPalette.listLabel")}
@@ -203,6 +226,7 @@ function CommandPaletteList({
         commands.map((command, index) => (
           <CommandPaletteItem
             key={command.id}
+            optionId={`${listId}-${index}`}
             active={index === activeIndex}
             command={command}
             overrides={overrides}
@@ -217,6 +241,7 @@ function CommandPaletteList({
 }
 
 function CommandPaletteItem({
+  optionId,
   overrides,
   active,
   command,
@@ -225,6 +250,7 @@ function CommandPaletteItem({
   setActiveIndex,
 }: {
   active: boolean;
+  optionId: string;
   command: AppCommand;
   overrides: KeybindingOverrides;
   index: number;
@@ -239,6 +265,8 @@ function CommandPaletteItem({
     <Button
       type="button"
       role="option"
+      id={optionId}
+      tabIndex={-1}
       aria-selected={active}
       className={`command-palette-item ${active ? "active" : ""}`}
       onMouseEnter={() => setActiveIndex(index)}

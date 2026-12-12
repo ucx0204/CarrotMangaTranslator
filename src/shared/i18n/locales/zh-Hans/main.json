@@ -325,6 +325,8 @@
     "noTargets": "没有可修复的文本块。",
     "mixedCompletionWorkflows": "所选页面使用了不同的翻译完成工作流，无法作为同一任务处理。",
     "noChanges": "未生成修复结果。",
+    "layoutFailed": "无法将文字排入气泡。请检查气泡区域。",
+    "layoutUnchanged": "气泡排版无变化。请检查气泡区域。",
     "assets": {
       "fluxModel": "Flux 模型",
       "aot": "AOT 修复"

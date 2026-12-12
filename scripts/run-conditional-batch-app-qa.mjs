@@ -130,7 +130,7 @@ async function main() {
   const target = await waitForPageTarget(
     debuggingPort,
     electronProcess,
-    operationTimeoutMs,
+    90_000,
   );
   // Attaching Runtime while Electron is still installing the sandbox preload
   // can intermittently observe an empty startupData binding. Give the real
@@ -238,6 +238,7 @@ function launchElectron(debuggingPort) {
   const electronExecutable = ensureElectronExecutable(sourceRoot);
   const env = {
     ...process.env,
+    MANGA_TRANSLATOR_DATA_ROOT: appRoot,
     MANGA_TRANSLATOR_DEV_USER_DATA: join(appRoot, ".tmp", "user-data"),
     MANGA_TRANSLATOR_DEV_SESSION_DATA: join(appRoot, ".tmp", "session-data"),
     MANGA_TRANSLATOR_UI_LOCALE: "ko",
@@ -295,16 +296,16 @@ async function readRuntimeIdentity() {
 
 async function clickChapter(chapterTitle) {
   await waitForExpression(
-    `Array.from(document.querySelectorAll("button[title]")).some(
-      (button) => button.getAttribute("title") === ${JSON.stringify(chapterTitle)}
+    `Array.from(document.querySelectorAll("button.chapter-select")).some(
+      (button) => button.querySelector(":scope > span")?.textContent === ${JSON.stringify(chapterTitle)}
     )`,
     "QA chapter button",
   );
   const clicked = await evaluateJson(
     cdp,
     `(() => {
-      const button = Array.from(document.querySelectorAll("button[title]")).find(
-        (candidate) => candidate.getAttribute("title") === ${JSON.stringify(chapterTitle)}
+      const button = Array.from(document.querySelectorAll("button.chapter-select")).find(
+        (candidate) => candidate.querySelector(":scope > span")?.textContent === ${JSON.stringify(chapterTitle)}
       );
       if (!button) return false;
       button.scrollIntoView({ block: "center" });
@@ -314,8 +315,8 @@ async function clickChapter(chapterTitle) {
   );
   if (!clicked) throw new Error("Could not click the QA chapter.");
   await waitForExpression(
-    `Array.from(document.querySelectorAll(".chapter-item.active button[title]"))
-      .some((button) => button.getAttribute("title") === ${JSON.stringify(chapterTitle)})`,
+    `Array.from(document.querySelectorAll(".chapter-item.active button.chapter-select"))
+      .some((button) => button.querySelector(":scope > span")?.textContent === ${JSON.stringify(chapterTitle)})`,
     "active QA chapter",
   );
 }
@@ -361,9 +362,7 @@ async function selectChapterScope() {
       cdp,
       `(() => {
         const editor = document.querySelector('[data-conditional-batch-editor]');
-        const heading = Array.from(editor?.querySelectorAll("strong") ?? [])
-          .find((node) => node.textContent.trim() === "새 규칙");
-        const panel = heading?.closest("section");
+        const panel = editor?.querySelector('section[aria-label="새 규칙"]');
         const buttons = Array.from(panel?.querySelectorAll("button") ?? []);
         const button =
           buttons.find((candidate) => candidate.textContent.trim() === "닫기") ??
@@ -433,13 +432,17 @@ async function exerciseSequence({ expected, fixture }) {
     expected.chapter,
     `${expected.name} persisted apply`,
   );
-  const appliedNotice = await readApplyNotice();
   await waitForExpression(
     `Array.from(document.querySelectorAll("button")).some(
       (button) => button.textContent.trim() === "실행 취소" && !button.disabled
     )`,
     `${expected.name} undo availability`,
   );
+  const appliedNotice = await readApplyNotice();
+  if (!appliedNotice)
+    throw new Error(`Missing apply notice for ${expected.name}.`);
+  if (report.sequences.length === 0)
+    await captureScreenshot("sequence-applied.png");
 
   status(`undoing ${expected.name}`);
   await clickExactButton("실행 취소");
@@ -448,6 +451,8 @@ async function exerciseSequence({ expected, fixture }) {
     fixture.baselineChapter,
     `${expected.name} persisted undo`,
   );
+  if (report.sequences.length === 0)
+    await captureScreenshot("sequence-undo.png");
   await clickExactButton("규칙 편집으로 돌아가기");
   await waitForExpression(
     `Array.from(document.querySelectorAll("button")).some(
@@ -472,6 +477,22 @@ async function exerciseSequence({ expected, fixture }) {
 }
 
 async function clickSequencePreview(sequenceName) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const buttons = document.querySelectorAll('[data-conditional-batch-editor] aside button[aria-expanded="false"]');
+      const toggle = Array.from(buttons).find(
+        (button) => button.querySelector("strong")?.textContent.trim() === "연속 실행"
+      );
+      toggle?.click();
+      return Boolean(toggle);
+    })()`,
+  );
+  await waitForExpression(
+    `Array.from(document.querySelectorAll("[data-conditional-batch-editor] aside strong"))
+      .some((node) => node.textContent.trim() === ${JSON.stringify(sequenceName)})`,
+    `${sequenceName} saved sequence`,
+  );
   const point = await evaluateJson(
     cdp,
     `(() => {
@@ -566,7 +587,7 @@ async function waitForResultCount(expectedCount) {
     `(() => {
       const panel = document.querySelector('section[aria-label="결과"]');
       const text = panel?.querySelector("header strong")?.textContent ?? "";
-      return /^결과 [0-9]+$/u.test(text.trim());
+      return /^적용 대상 [0-9]+[/][0-9]+$/u.test(text.trim());
     })()`,
     "numeric result count",
   );
@@ -575,8 +596,8 @@ async function waitForResultCount(expectedCount) {
     `(() => {
       const panel = document.querySelector('section[aria-label="결과"]');
       const text = panel?.querySelector("header strong")?.textContent ?? "";
-      const match = text.trim().match(/^결과 ([0-9]+)$/u);
-      return match ? Number(match[1]) : null;
+      const match = text.trim().match(/^적용 대상 ([0-9]+)[/]([0-9]+)$/u);
+      return match && match[1] === match[2] ? Number(match[2]) : null;
     })()`,
   );
   if (actualCount !== expectedCount) {
@@ -627,13 +648,16 @@ async function clickExactButton(text, selector = "body") {
 async function waitForChapterBlocks(chapterId, expectedChapter, label) {
   const started = Date.now();
   let lastDifference = "chapter not read";
+  // Disk and CDP omit optional fields cleared to undefined by a style preset.
+  const expectedBlocks = JSON.parse(
+    JSON.stringify(projectBlocks(expectedChapter)),
+  );
   while (Date.now() - started < operationTimeoutMs) {
     const actual = await evaluateJson(
       cdp,
       `window.mangaApi.openChapter(${JSON.stringify(chapterId)})`,
     );
     const actualBlocks = projectBlocks(actual);
-    const expectedBlocks = projectBlocks(expectedChapter);
     if (isDeepStrictEqual(actualBlocks, expectedBlocks)) return actual;
     lastDifference = findFirstDifference(expectedBlocks, actualBlocks);
     await delay(200);
@@ -649,7 +673,7 @@ function projectBlocks(chapter) {
 }
 
 function findFirstDifference(expected, actual, path = "blocks") {
-  if (Object.is(expected, actual)) return "";
+  if (isDeepStrictEqual(expected, actual)) return "";
   if (typeof expected !== typeof actual) {
     return `${path}: type ${typeof expected} != ${typeof actual}`;
   }
@@ -659,8 +683,8 @@ function findFirstDifference(expected, actual, path = "blocks") {
   if (Array.isArray(expected) !== Array.isArray(actual)) {
     return `${path}: array shape differs`;
   }
-  const expectedKeys = Object.keys(expected);
-  const actualKeys = Object.keys(actual);
+  const expectedKeys = Object.keys(expected).sort();
+  const actualKeys = Object.keys(actual).sort();
   if (!isDeepStrictEqual(expectedKeys, actualKeys)) {
     return `${path}: keys ${JSON.stringify(expectedKeys)} != ${JSON.stringify(actualKeys)}`;
   }
@@ -679,8 +703,8 @@ async function readApplyNotice() {
   return evaluateJson(
     cdp,
     `(() => {
-      const panel = document.querySelector('[aria-label="일관 편집 규칙"]');
-      return Array.from(panel?.querySelectorAll('[role="status"], [role="alert"]') ?? [])
+      const panel = document.querySelector('[data-conditional-batch-editor] footer');
+      return Array.from(panel?.querySelectorAll('div[role="status"], div[role="alert"]') ?? [])
         .map((node) => node.textContent.trim())
         .filter(Boolean)
         .at(-1) ?? "";

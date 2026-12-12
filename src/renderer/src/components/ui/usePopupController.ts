@@ -80,7 +80,8 @@ export function usePopupController({
       if (!containsTarget(event.target)) close(false);
     };
     const handleEscape = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented)
+        return;
       // A nested surface (e.g. a Select menu opened inside this popup) owns
       // Escape while it is open.
       if (!isTopEscapeTarget(escapeId)) return;

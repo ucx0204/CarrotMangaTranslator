@@ -7,7 +7,7 @@ export class ModelCleanupError extends Error {
   readonly code = "MODEL_CLEANUP_INCOMPLETE";
   constructor(cause?: unknown) {
     super(
-      "로컬 모델 해제가 완료되지 않아 새 모델 실행을 차단했습니다. 정리 재시도 또는 앱 재시작 후 확인하세요.",
+      "기존 로컬 모델을 해제하지 못해 새 모델을 실행할 수 없습니다. 모델 정리를 다시 시도하거나 앱을 다시 시작해 주세요.",
       cause === undefined ? undefined : { cause },
     );
     this.name = "ModelCleanupError";

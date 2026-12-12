@@ -325,6 +325,8 @@
     "noTargets": "沒有可修補的文字區塊。",
     "mixedCompletionWorkflows": "所選頁面使用不同的翻譯完成工作流程，無法作為同一工作處理。",
     "noChanges": "未產生修補結果。",
+    "layoutFailed": "無法將文字排入對話框。請檢查對話框範圍。",
+    "layoutUnchanged": "對話框排版無變化。請檢查對話框範圍。",
     "assets": {
       "fluxModel": "Flux 模型",
       "aot": "AOT 修補"

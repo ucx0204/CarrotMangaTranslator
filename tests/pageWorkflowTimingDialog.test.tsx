@@ -275,7 +275,7 @@ describe("page-task timing view", () => {
     fireEvent.click(items[1]);
     expect(totalText()).toBe("1분 1.00초");
     expect(within(items[1]).getByText("중단됨").getAttribute("title")).toMatch(
-      /앱이 종료되었습니다/,
+      /작업 도중 앱이 종료되어 마지막으로 저장된 시간까지 표시합니다/,
     );
     expect(within(items[1]).getByText("중단됨")).toBeTruthy();
   });
@@ -421,7 +421,9 @@ describe("page-task timing view", () => {
     render(
       <PageWorkflowTimingView chapterId={CHAPTER_A} selectedPageId={null} />,
     );
-    expect(await screen.findByTitle(/다른 화도 포함/)).toBeTruthy();
+    expect(
+      await screen.findByTitle(/‘실행 전체’에는 모든 화가 포함됩니다/),
+    ).toBeTruthy();
     expect(screen.getByText("화 2개 · 페이지 1개")).toBeTruthy();
   });
 });

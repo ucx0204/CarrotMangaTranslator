@@ -91,12 +91,13 @@ export function LibraryWorkGroup(
   const { contextActions, currentChapterId, expanded, work } = props;
   const selection = contextActions?.selection;
   const selecting = selection?.work?.id === work.id;
+  const isExpanded = expanded || selecting;
   const actionsBlocked = props.jobActive || Boolean(selection?.busy);
   const listId = `library-work-${React.useId()}`;
   const heading = (
     <LibraryWorkHeader
       work={work}
-      expanded={expanded || selecting}
+      expanded={isExpanded}
       selecting={selecting}
       controlsId={listId}
       onToggleExpanded={props.onToggleExpanded}
@@ -114,7 +115,7 @@ export function LibraryWorkGroup(
     />
   );
   return (
-    <div className="work-group" data-expanded={expanded}>
+    <div className="work-group" data-expanded={isExpanded}>
       {selecting && selection?.work ? (
         <ChapterBulkDeleteSelection
           heading={heading}
@@ -224,7 +225,8 @@ function LibraryWorkMenu({
         {
           label: t("library.selectChapters"),
           run: () => selection?.open(work.id),
-          disabled: !selection || !work.chapters.length,
+          disabled:
+            !selection || Boolean(selection.work) || !work.chapters.length,
         },
         { label: t("common.rename"), run: () => onRenameWork(work.id) },
         ...buildWorkResultMenuItems(contextActions?.results, work, t),

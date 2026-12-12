@@ -245,7 +245,7 @@ describe("whole page translation checkpoints", () => {
 
   it("fails closed if a fresh page reaches preparation without an endpoint", () => {
     expect(() => requireTranslationEndpoint(undefined)).toThrow(
-      "모델 endpoint가 시작되지 않았습니다",
+      "번역 모델을 시작할 수 없습니다",
     );
   });
 

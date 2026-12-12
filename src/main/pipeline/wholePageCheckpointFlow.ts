@@ -32,7 +32,7 @@ export function requireTranslationEndpoint(
 ): AnalysisEndpointSession {
   if (!endpoint) {
     throw new Error(
-      "새 번역 대상이 있지만 모델 endpoint가 시작되지 않았습니다.",
+      "번역 모델을 시작할 수 없습니다. 번역을 다시 실행해 주세요.",
     );
   }
   return endpoint;

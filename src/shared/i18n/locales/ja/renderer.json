@@ -557,7 +557,6 @@
     "savedToast": "設定を保存しました。",
     "saveFailed": "設定を保存できませんでした。",
     "reset": "設定をデフォルトに戻しました。",
-    "defaultsLoaded": "デフォルト値を下書きに読み込みました。適用するには保存してください。",
     "resetFailed": "デフォルト設定に戻せませんでした。",
     "exportPreferencesSaveFailed": "出力設定を保存できませんでした。"
   },

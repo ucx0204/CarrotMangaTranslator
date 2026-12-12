@@ -44,7 +44,7 @@ describe("shared image dimension safety", () => {
     });
 
     await expect(harness.materialize()).rejects.toThrow(
-      /인페인팅 이미지 치수가 원본 이미지와 다릅니다/,
+      /인페인팅 이미지와 원본 이미지의 가로·세로 크기가 다릅니다/,
     );
     expect(await readdir(harness.chaptersDir)).toEqual([]);
   });

@@ -84,8 +84,8 @@ describe("page reorder action", () => {
     ]);
     await waitFor(() => {
       expect(api.current.getStatusLines()).toEqual([
-        "현재 수정사항을 저장하지 못해 페이지 순서를 저장하지 않았습니다.",
-        "페이지 순서를 이전 순서로 되돌렸습니다.",
+        "편집 내용 저장에 실패해 페이지 순서 변경을 취소했습니다.",
+        "페이지 순서를 되돌렸습니다.",
       ]);
     });
 

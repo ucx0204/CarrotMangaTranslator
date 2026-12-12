@@ -153,7 +153,7 @@ export function readNestedString(
 export function readLoginFailure(params: JsonRecord | null): string {
   return typeof params?.error === "string" && params.error.trim()
     ? params.error
-    : "Codex 로그인이 완료되지 않았습니다.";
+    : "Codex에 다시 로그인해 주세요.";
 }
 
 export function asRecord(value: unknown): JsonRecord | null {

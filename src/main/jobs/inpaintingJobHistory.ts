@@ -135,16 +135,16 @@ function assertInpaintingResultWasSaved(
     throw new Error("저장된 화에서 인페인팅 결과 페이지를 찾지 못했습니다.");
   }
   if (savedPage.inpaintedImagePath !== result.page.inpaintedImagePath) {
-    throw new Error("인페인팅 결과 이미지가 저장되지 않았습니다.");
+    throw new Error("원문을 지운 이미지를 저장하지 못했습니다.");
   }
   if (
     savedPage.inpaintMaskPath !== result.page.inpaintMaskPath ||
     savedPage.maskProvenance !== result.page.maskProvenance
   ) {
-    throw new Error("인페인팅 마스크가 저장되지 않았습니다.");
+    throw new Error("원문 지우기 마스크를 저장하지 못했습니다.");
   }
   if (!pageMatchesInpaintingLayoutStates(savedPage, result.afterLayout)) {
-    throw new Error("인페인팅 후처리 결과가 저장되지 않았습니다.");
+    throw new Error("블록 배치 결과를 저장하지 못했습니다.");
   }
   if (
     !translationCompletionsEqual(
@@ -152,7 +152,7 @@ function assertInpaintingResultWasSaved(
       result.page.translationCompletion,
     )
   ) {
-    throw new Error("번역 완료 상태가 저장되지 않았습니다.");
+    throw new Error("번역 완료 상태를 저장하지 못했습니다.");
   }
 }
 

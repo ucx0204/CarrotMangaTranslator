@@ -899,11 +899,21 @@ describe("unified right rail", () => {
       name: "현재 페이지 말풍선 자동 감지",
     }) as HTMLButtonElement;
     expect(disabledBubbleLayout.disabled).toBe(true);
+    const hint = disabledBubbleLayout.closest("[data-control-tooltip]");
+    if (!hint) throw new Error("Missing disabled bubble action tooltip");
+    expect(hint.getAttribute("tabindex")).toBe("0");
+    fireEvent.pointerEnter(hint);
     expect(
       screen.getByRole("tooltip", {
         name: "먼저 현재 페이지를 지워 주세요.",
       }),
     ).not.toBeNull();
+    fireEvent.pointerLeave(hint);
+    expect(
+      screen.queryByRole("tooltip", {
+        name: "먼저 현재 페이지를 지워 주세요.",
+      }),
+    ).toBeNull();
     expect(disabledBubbleLayout.hasAttribute("title")).toBe(false);
   });
 

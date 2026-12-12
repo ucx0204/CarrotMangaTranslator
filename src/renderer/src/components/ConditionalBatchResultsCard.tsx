@@ -17,8 +17,9 @@ import styles from "./ConditionalBatchEditor.module.css";
 import { formatConditionalBatchDisplayValue } from "./conditionalBatchPresentation";
 
 import { CONDITIONAL_BATCH_FIELD_LABELS } from "./conditionalBatchLabels";
-import { Button, Button as UiButton } from "./ui/Button";
+import { Button } from "./ui/Button";
 import { CheckboxField } from "./ui/CheckboxField";
+import { ConditionalBatchResultPages } from "./ConditionalBatchControls";
 
 const t = appI18n.getFixedT(null, "components");
 
@@ -157,12 +158,14 @@ function CurrentResultCard({
           <Button
             size="sm"
             aria-label={t("conditionalBatch.results.previous")}
+            disabled={preview.results.length < 2}
             iconLeft={<IconChevronLeft size={15} />}
             onClick={() => onMoveResult(-1)}
           />
           <Button
             size="sm"
             aria-label={t("conditionalBatch.results.next")}
+            disabled={preview.results.length < 2}
             iconLeft={<IconChevronRight size={15} />}
             onClick={() => onMoveResult(1)}
           />
@@ -225,53 +228,79 @@ function ResultList(
   props: ConditionalBatchResultsCardProps,
 ): React.JSX.Element | null {
   useTranslation();
-  const visibleResults = props.preview.results.slice(0, MAX_VISIBLE_RESULTS);
-  if (visibleResults.length === 0) return null;
+  const { results } = props.preview;
+  const page = Math.floor(props.currentResultIndex / MAX_VISIBLE_RESULTS);
+  const start = page * MAX_VISIBLE_RESULTS;
+  const end = Math.min(start + MAX_VISIBLE_RESULTS, results.length);
+  const activeRow = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const row = activeRow.current;
+    if (!row) return;
+    const reveal = () => row.scrollIntoView?.({ block: "nearest" });
+    reveal();
+    // The results tab can be hidden while the preview moves to another candidate.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [props.currentResult?.key, props.currentResultIndex]);
+  if (results.length === 0) return null;
   return (
-    <div
-      className={styles.resultList}
-      role="list"
-      aria-label={t("batchEditorCopy.resultList")}
-    >
-      {visibleResults.map((result, index) => {
-        const included = !props.excludedResultKeys.has(result.key);
-        return (
-          <div
-            key={result.key}
-            className={styles.resultRow}
-            data-active={result.key === props.currentResult?.key}
-            data-included={included}
-            role="listitem"
-          >
-            <CheckboxField
-              checked={included}
-              ariaLabel={t("batchEditorMessages.includeResult", {
-                p0: index + 1,
-              })}
-              onCheckedChange={(checked) =>
-                props.onToggleResult(result.key, checked)
-              }
-            />
-            <UiButton
-              type="button"
-              onClick={() => props.onSelectResult(result)}
-              variant="bare"
+    <div className={styles.resultListArea}>
+      <div
+        className={styles.resultList}
+        role="list"
+        aria-label={t("batchEditorCopy.resultList")}
+      >
+        {results.slice(start, end).map((result, offset) => {
+          const index = start + offset;
+          const active = result.key === props.currentResult?.key;
+          const included = !props.excludedResultKeys.has(result.key);
+          return (
+            <div
+              key={result.key}
+              ref={active ? activeRow : undefined}
+              className={styles.resultRow}
+              data-active={active}
+              data-included={included}
+              aria-current={active}
+              aria-posinset={index + 1}
+              aria-setsize={results.length}
+              role="listitem"
             >
-              <span>
-                {index + 1}. {result.pageName}
-              </span>
-              <small>{resultListSummary(result, props.preview)}</small>
-            </UiButton>
-          </div>
-        );
-      })}
-      {props.preview.results.length > MAX_VISIBLE_RESULTS ? (
-        <div className={styles.resultLimit}>
-          {t("batchEditorMessages.resultLimit", {
-            shown: MAX_VISIBLE_RESULTS,
-            total: props.preview.results.length,
-          })}
-        </div>
+              <CheckboxField
+                checked={included}
+                ariaLabel={t("batchEditorMessages.includeResult", {
+                  p0: index + 1,
+                })}
+                onCheckedChange={(checked) =>
+                  props.onToggleResult(result.key, checked)
+                }
+              />
+              <Button
+                type="button"
+                onClick={() => props.onSelectResult(result)}
+                variant="bare"
+              >
+                <span>
+                  {index + 1}. {result.pageName}
+                </span>
+                <small>{resultListSummary(result, props.preview)}</small>
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+      {results.length > MAX_VISIBLE_RESULTS ? (
+        <ConditionalBatchResultPages
+          start={start + 1}
+          end={end}
+          total={results.length}
+          onPrevious={() =>
+            props.onSelectResult(results[start - MAX_VISIBLE_RESULTS])
+          }
+          onNext={() => props.onSelectResult(results[end])}
+        />
       ) : null}
     </div>
   );

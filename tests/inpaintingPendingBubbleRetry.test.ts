@@ -139,7 +139,7 @@ describe("pending Bubble inpainting retry", () => {
     );
 
     expect(result.status).toBe("failed");
-    expect(result.error).toMatch(/워크플로|workflow/i);
+    expect(result.error).toMatch(/번역 후 처리 방식이 서로 다릅니다|workflow/i);
     expect(runtime.acquireEngine).not.toHaveBeenCalled();
     expect(inpaintPatternPage).not.toHaveBeenCalled();
   });

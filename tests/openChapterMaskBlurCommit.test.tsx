@@ -193,7 +193,15 @@ async function openWithPendingNumericDraft(h: ReturnType<typeof setup>) {
   await act(async () => {
     h.reading.resolve(h.next);
   });
-  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "마스크 삭제 확인" })).toBeTruthy();
+  expect(
+    screen.getByText("그린 마스크를 지우고 다른 화를 열까요?"),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      "현재 화에서 아직 적용하지 않은 마스크가 모두 삭제됩니다.",
+    ),
+  ).toBeTruthy();
   expect(h.committed).toEqual([45]);
   expect(h.api().current()?.pages[0].blocks[0].rotationDeg).toBe(45);
   expect(h.api().dirty).toBe(true);

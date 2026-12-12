@@ -111,7 +111,7 @@ function resolvePreview(
 ): Plans {
   signal.throwIfAborted();
   if (!latest)
-    throw failure ?? new Error("Codex가 제거 미리보기를 실행하지 않았습니다.");
+    throw failure ?? new Error("Codex 원문 제거 미리보기를 만들 수 없습니다.");
   const commit = erasureCommitSchema.parse(value);
   if (commit.revision !== latest.revision || commit.sha256 !== latest.sha256)
     throw new Error("마지막 실제 제거 미리보기의 번호·해시와 다릅니다.");

@@ -189,6 +189,19 @@ function IssueRow({
   );
 }
 
+export function CollapsedOutputWarning({
+  status,
+}: {
+  status: LinkedWorkspaceStatus;
+}): React.JSX.Element {
+  const { t } = useTranslation("components");
+  return (
+    <span role="alert" className={styles.statusText} data-tone="failed">
+      {formatLinkedWorkspaceStatus(status, t)}
+    </span>
+  );
+}
+
 function formatLinkedWorkspaceStatus(
   status: LinkedWorkspaceStatus,
   t: TFunction<"components">,

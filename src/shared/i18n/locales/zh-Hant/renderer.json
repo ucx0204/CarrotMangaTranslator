@@ -557,7 +557,6 @@
     "savedToast": "設定已儲存。",
     "saveFailed": "無法儲存設定。",
     "reset": "設定已恢復為預設值。",
-    "defaultsLoaded": "預設值已載入草稿，儲存後才會套用。",
     "resetFailed": "無法還原預設設定。",
     "exportPreferencesSaveFailed": "無法儲存匯出設定。"
   },

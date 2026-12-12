@@ -86,7 +86,7 @@ describe("MCP notification batch", () => {
     noteChatState("chat", "compacting");
     noteChatState("chat", "paused");
     vi.advanceTimersByTime(10_000);
-    expect(info).toHaveBeenLastCalledWith("채팅 작업을 중지했습니다");
+    expect(info).toHaveBeenLastCalledWith("채팅 작업을 일시 중지했습니다");
   });
 
   it("keeps an MCP job's own completion and failure out of the toast stack", () => {

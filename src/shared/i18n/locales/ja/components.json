@@ -159,6 +159,7 @@
       "error": "保存ルールを処理できませんでした"
     },
     "notice": {
+      "appliedAll": "{{count}}件を適用しました。",
       "conflictsOnly": "プレビュー後に変わった{{count}}件は上書きしませんでした。",
       "applied": "{{applied}}件を適用しました。競合でスキップ：{{conflicts}}件",
       "undone": "直前の一括編集を元に戻しました。"
@@ -166,6 +167,7 @@
     "results": {
       "previous": "前の変更候補",
       "next": "次の変更候補",
+      "chooseRule": "ルールを選択または作成すると、結果が表示されます。",
       "noneShort": "結果なし",
       "position": "{{current}} / {{total}}",
       "title": "変更結果",
@@ -2651,7 +2653,9 @@
       "unassigned": "未設定",
       "reset": "既定値",
       "clear": "クリア",
-      "conflict": "{{combo}}はすでに「{{label}}」で使用されています。既存のショートカットは変更されていません。",
+      "conflict": "<binding>{{combo}}</binding> キーは「{{label}}」で使用中です。",
+      "defaultConflict": "既定のショートカットに含まれる <binding>{{combo}}</binding> キーは「{{label}}」で使用中です。",
+      "wheelConflict": "<binding>{{combo}}</binding> の操作は「{{label}}」で使用中です。",
       "categories": {
         "view": "表示 / ビュー",
         "tool": "ツール",

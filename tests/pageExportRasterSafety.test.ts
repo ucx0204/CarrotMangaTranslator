@@ -65,7 +65,7 @@ describe("page export raster safety", () => {
         ORIGINAL_PAGE_EXPORT_RASTER_LIMITS,
       ),
     ).toThrow(
-      "huge.png 페이지의 실제 해상도 10001 × 12000가 지원 범위를 초과합니다.",
+      "huge.png 페이지의 실제 해상도 10001 × 12000픽셀은 지원 범위를 넘습니다.",
     );
   });
 

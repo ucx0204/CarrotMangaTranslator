@@ -4,7 +4,7 @@ import { trustedHandleContract } from "./trustedIpc";
 
 export function registerChatIpc(context: IpcContext) {
   const service = () => {
-    if (!context.chat) throw new Error("채팅 서비스가 준비되지 않았습니다.");
+    if (!context.chat) throw new Error("지금은 채팅을 사용할 수 없습니다.");
     return context.chat;
   };
   trustedHandleContract(context, chatIpcContracts.listChats, () =>

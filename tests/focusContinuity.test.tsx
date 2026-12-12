@@ -17,6 +17,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { CommandPalette } from "../src/renderer/src/components/CommandPalette";
 import { Modal } from "../src/renderer/src/components/ui/Modal";
 import { NumberField } from "../src/renderer/src/components/ui/NumberField";
 import { ResizeHandle } from "../src/renderer/src/components/ui/ResizeHandle";
@@ -28,7 +29,15 @@ const offsetParent = Object.getOwnPropertyDescriptor(
   HTMLElement.prototype,
   "offsetParent",
 );
+const scrollIntoView = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  "scrollIntoView",
+);
 beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: vi.fn(),
+  });
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
     get(this: HTMLElement) {
@@ -37,6 +46,15 @@ beforeAll(() => {
   });
 });
 afterAll(() => {
+  if (scrollIntoView) {
+    Object.defineProperty(
+      HTMLElement.prototype,
+      "scrollIntoView",
+      scrollIntoView,
+    );
+  } else {
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  }
   if (offsetParent) {
     Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
   }
@@ -79,6 +97,34 @@ describe("Modal focus trap", () => {
     expect(document.activeElement).toBe(last);
     fireEvent.keyDown(last, { key: "Tab" });
     expect(document.activeElement).toBe(close);
+  });
+
+  it("wraps between palette search and close even when a command is active", () => {
+    const run = vi.fn();
+    render(
+      <CommandPalette
+        open
+        onClose={vi.fn()}
+        commands={[
+          {
+            id: "open-settings",
+            label: "설정 열기",
+            paletteVisible: true,
+            run,
+          },
+        ]}
+      />,
+    );
+    const field = screen.getByRole("textbox", { name: "명령 검색" });
+    const close = screen.getByRole("button", { name: "닫기" });
+    const option = screen.getByRole("option", { selected: true });
+    expect(field.getAttribute("aria-activedescendant")).toBe(option.id);
+    field.focus();
+    expect(fireEvent.keyDown(field, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(field);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 
@@ -201,11 +247,20 @@ describe("findAdjacentFocusable", () => {
           <div inert>
             <button type="button">비활성 영역</button>
           </div>
+          <a href="#help" tabIndex={-1}>
+            도움말
+          </a>
           <button type="button" disabled>
             기준
           </button>
-          <button type="button" disabled>
+          <button type="button" disabled tabIndex={0}>
             꺼짐
+          </button>
+          <fieldset disabled>
+            <input aria-label="사용할 수 없는 입력" />
+          </fieldset>
+          <button type="button" tabIndex={-2}>
+            목록 항목
           </button>
           <button type="button">뒤</button>
         </div>

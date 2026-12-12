@@ -11,18 +11,12 @@ import { IconButton } from "./ui/IconButton";
 import { SortIcon } from "./ui/icons";
 import { usePopupController } from "./ui/usePopupController";
 import { Button } from "./ui/Button";
+import { MenuSurface } from "./ui/MenuSurface";
 
 type LibrarySortMenuProps = {
   value: LibrarySort;
   onChange: (sort: LibrarySort) => void;
 };
-
-function findIndexByKey(key: LibrarySortKey): number {
-  return Math.max(
-    0,
-    LIBRARY_SORT_OPTIONS.findIndex((option) => option.key === key),
-  );
-}
 
 export function LibrarySortMenu({
   value,
@@ -33,7 +27,7 @@ export function LibrarySortMenu({
   const [open, setOpen] = React.useState(false);
   const { close, contentRef, openPopup, rootRef, toggle, triggerRef } =
     usePopupController({
-      initialFocus: "content",
+      initialFocus: '[role="menuitemradio"][aria-checked="true"]',
       open,
       onOpenChange: setOpen,
     });
@@ -50,9 +44,10 @@ export function LibrarySortMenu({
     }
   };
 
-  const selectedLabel =
-    getLibrarySortOptions(tRenderer).find((option) => option.key === value.key)
-      ?.label ?? "";
+  const selectedLabel = tRenderer(`librarySort.${value.key}`, {
+    defaultValue:
+      LIBRARY_SORT_OPTIONS.find(({ key }) => key === value.key)?.label ?? "",
+  });
 
   return (
     <div className={`library-sort ${open ? "open" : ""}`} ref={rootRef}>
@@ -96,110 +91,34 @@ function SortPopover({
   onDismiss,
 }: SortPopoverProps): React.JSX.Element {
   const { t } = useTranslation("components");
-  const [activeIndex, setActiveIndex] = React.useState(() =>
-    findIndexByKey(value.key),
-  );
-
   const selectKey = (key: LibrarySortKey) =>
     onChange({ key, direction: value.direction });
   const selectDirection = (direction: LibrarySortDirection) =>
     onChange({ key: value.key, direction });
 
   return (
-    <div
+    <MenuSurface
       className="library-sort-menu"
-      role="menu"
-      aria-label={t("library.sort.criteriaLabel")}
-      tabIndex={-1}
+      ariaLabel={t("library.sort.criteriaLabel")}
       ref={menuRef}
-      onKeyDown={(event) =>
-        handleMenuKeyDown(event, {
-          activeIndex,
-          setActiveIndex,
-          selectKey,
-          selectDirection,
-          onDismiss,
-        })
-      }
+      onClose={onDismiss}
+      onKeyDownCapture={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        selectDirection(event.key === "ArrowLeft" ? "asc" : "desc");
+      }}
     >
-      <SortCriteriaList
-        value={value}
-        activeIndex={activeIndex}
-        onHover={setActiveIndex}
-        onSelect={selectKey}
-      />
+      <SortCriteriaList value={value} onSelect={selectKey} />
       <SortDirectionToggle value={value} onSelect={selectDirection} />
-    </div>
+    </MenuSurface>
   );
-}
-
-type MenuKeyDownDeps = {
-  activeIndex: number;
-  setActiveIndex: React.Dispatch<React.SetStateAction<number>>;
-  selectKey: (key: LibrarySortKey) => void;
-  selectDirection: (direction: LibrarySortDirection) => void;
-  onDismiss: (restoreFocus?: boolean) => void;
-};
-
-function handleMenuKeyDown(
-  event: React.KeyboardEvent,
-  deps: MenuKeyDownDeps,
-): void {
-  const { activeIndex, setActiveIndex, selectKey, selectDirection, onDismiss } =
-    deps;
-  const last = LIBRARY_SORT_OPTIONS.length - 1;
-  switch (event.key) {
-    // Escape is handled by usePopupController in the capture phase.
-    case "Tab":
-      window.setTimeout(() => onDismiss(false), 0);
-      return;
-    case "ArrowDown":
-      event.preventDefault();
-      setActiveIndex((index) => Math.min(last, index + 1));
-      return;
-    case "ArrowUp":
-      event.preventDefault();
-      setActiveIndex((index) => Math.max(0, index - 1));
-      return;
-    case "Home":
-      event.preventDefault();
-      setActiveIndex(0);
-      return;
-    case "End":
-      event.preventDefault();
-      setActiveIndex(last);
-      return;
-    case "ArrowLeft":
-      event.preventDefault();
-      selectDirection("asc");
-      return;
-    case "ArrowRight":
-      event.preventDefault();
-      selectDirection("desc");
-      return;
-    case "Enter":
-    case " ": {
-      event.preventDefault();
-      const option = LIBRARY_SORT_OPTIONS[activeIndex];
-      if (option) {
-        selectKey(option.key);
-      }
-      return;
-    }
-    default:
-      return;
-  }
 }
 
 function SortCriteriaList({
   value,
-  activeIndex,
-  onHover,
   onSelect,
 }: {
   value: LibrarySort;
-  activeIndex: number;
-  onHover: (index: number) => void;
   onSelect: (key: LibrarySortKey) => void;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
@@ -211,7 +130,7 @@ function SortCriteriaList({
       role="group"
       aria-label={t("library.sort.criterion")}
     >
-      {options.map((option, index) => {
+      {options.map((option) => {
         const selected = option.key === value.key;
         return (
           <Button
@@ -219,14 +138,10 @@ function SortCriteriaList({
             type="button"
             role="menuitemradio"
             aria-checked={selected}
-            className={[
-              "library-sort-option",
-              selected ? "selected" : "",
-              index === activeIndex ? "active" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            onPointerEnter={() => onHover(index)}
+            tabIndex={-1}
+            className={
+              selected ? "library-sort-option selected" : "library-sort-option"
+            }
             onClick={() => onSelect(option.key)}
             variant="bare"
           >
@@ -260,6 +175,8 @@ function SortDirectionToggle({
           key={direction}
           type="button"
           className={`library-sort-dir ${value.direction === direction ? "selected" : ""}`}
+          tabIndex={-1}
+          aria-keyshortcuts={direction === "asc" ? "ArrowLeft" : "ArrowRight"}
           aria-pressed={value.direction === direction}
           onClick={() => onSelect(direction)}
           variant="bare"

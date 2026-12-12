@@ -327,7 +327,7 @@ describe("unified workspace interaction state", () => {
     rerender({ status: "failed" });
 
     expect(errorToast).toHaveBeenCalledWith(
-      "최대 출력 토큰이 부족합니다. 설정 > 번역 > 최대 출력 토큰을 늘려 주세요.",
+      "출력 한도에 도달해 모델 응답이 중간에 끊겼습니다. 설정 > 번역에서 ‘최대 출력 토큰’을 늘려 주세요.",
     );
     expect(errorToast.mock.calls[0]?.[1]).toBeUndefined();
     expect(openErrorReport).not.toHaveBeenCalled();

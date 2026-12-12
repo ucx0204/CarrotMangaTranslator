@@ -213,7 +213,7 @@ describe("StyleGuideModal complete reset", () => {
     });
     expect(gatewayMocks.getWorkContextUsage).toHaveBeenCalledTimes(2);
     expect(notificationMocks.success).toHaveBeenCalledWith(
-      "용어/기억을 초기화하고 2화의 스토리 메모리를 비웠습니다.",
+      "용어집과 캐릭터 기억을 초기화하고 화 2개의 스토리 메모리를 비웠습니다.",
     );
   });
 

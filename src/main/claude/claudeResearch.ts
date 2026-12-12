@@ -53,7 +53,7 @@ export async function researchWithClaude(
   });
   if (!queries.size || !allowedSourceUrls.size)
     throw new Error(
-      "Claude의 실제 검색 출처를 확인하지 못했습니다. 조사 결과를 적용하지 않았습니다.",
+      "Claude의 검색 출처를 확인할 수 없어 조사 결과를 제외했습니다.",
     );
   return {
     raw: parseWorkContextModelJson(result.text),

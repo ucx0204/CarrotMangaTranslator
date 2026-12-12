@@ -159,6 +159,7 @@
       "error": "无法处理已保存规则"
     },
     "notice": {
+      "appliedAll": "已应用 {{count}} 项。",
       "conflictsOnly": "预览后发生变化的 {{count}} 项未被覆盖。",
       "applied": "已应用 {{applied}} 项。因冲突跳过：{{conflicts}} 项",
       "undone": "已撤销刚才的批量编辑。"
@@ -166,6 +167,7 @@
     "results": {
       "previous": "上一个修改候选",
       "next": "下一个修改候选",
+      "chooseRule": "选择或创建规则后，即可查看结果。",
       "noneShort": "无结果",
       "position": "{{current}} / {{total}}",
       "title": "结果",
@@ -2651,7 +2653,9 @@
       "unassigned": "未指定",
       "reset": "默认值",
       "clear": "清空",
-      "conflict": "{{combo}}已被“{{label}}”使用。现有快捷键未被更改。",
+      "conflict": "<binding>{{combo}}</binding> 键已分配给“{{label}}”。",
+      "defaultConflict": "默认快捷键中的 <binding>{{combo}}</binding> 键已分配给“{{label}}”。",
+      "wheelConflict": "<binding>{{combo}}</binding> 手势已分配给“{{label}}”。",
       "categories": {
         "view": "显示 / 查看",
         "tool": "工具",

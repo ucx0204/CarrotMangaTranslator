@@ -297,7 +297,7 @@ it("preserves legacy substring comparisons and offers name selection after switc
   const onChange = vi.fn();
   render(<Conditions initial={initial} onChange={onChange} />);
   expect(screen.getByDisplayValue("character-")).toBeTruthy();
-  expect(screen.getByText(/저장된 규칙의 ID 문자열 비교/)).toBeTruthy();
+  expect(screen.getByText(/규칙 ID를 비교합니다/)).toBeTruthy();
   expect(onChange).not.toHaveBeenCalled();
   chooseCustomSelectOption("비교 방법", "같음");
   chooseCustomSelectOption("화자 조건 값", /아키라/);
@@ -321,10 +321,10 @@ it("selects speakers inside condition groups and shows the name in collapsed sum
     { ...createConditionForField("fontSizePx"), id: "size" },
   ];
   render(<Conditions initial={initial} onChange={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: /화자이\(가\) 같음/ }));
+  fireEvent.click(screen.getByRole("button", { name: /화자 · 같음/ }));
   chooseCustomSelectOption("화자 조건 값", /유키/);
-  fireEvent.click(screen.getByRole("button", { name: /글자 크기이\(가\)/ }));
+  fireEvent.click(screen.getByRole("button", { name: /글자 크기 ·/ }));
   expect(
-    screen.getByRole("button", { name: /화자이\(가\) 같음 “유키”/ }),
+    screen.getByRole("button", { name: /화자 · 같음 “유키”/ }),
   ).toBeTruthy();
 });

@@ -4,6 +4,7 @@ import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar } from "../src/renderer/src/components/AppSidebar";
+import { writeWorkspacePreference } from "../src/renderer/src/lib/workspacePreferences";
 import type {
   ChapterSnapshot,
   LibraryIndex,
@@ -210,8 +211,27 @@ describe("sidebar list panel switching", () => {
     ).toBe(false);
   });
 
-  it("remembers which list panel was hidden across remounts", () => {
-    const props = {
+  it("restores the saved split only when both lists have content", () => {
+    writeWorkspacePreference("sidebarLibrarySplit", 0.2);
+    const props = sidebarProps();
+    const view = render(<AppSidebar {...props} currentChapter={null} />);
+    const split = () => view.container.querySelector(".has-custom-split");
+    expect(split()).toBeNull();
+    view.rerender(<AppSidebar {...props} />);
+    expect(split()).toBeTruthy();
+    view.rerender(
+      <AppSidebar
+        {...props}
+        currentChapter={{ ...CHAPTER, pages: [], pageOrder: [] }}
+      />,
+    );
+    expect(split()).toBeNull();
+    view.rerender(<AppSidebar {...props} />);
+    expect(split()).toBeTruthy();
+  });
+
+  function sidebarProps() {
+    return {
       currentChapter: CHAPTER,
       selectedPageId: null,
       library: LIBRARY,
@@ -233,6 +253,10 @@ describe("sidebar list panel switching", () => {
       onRemovePage: vi.fn(),
       onReorderPage: vi.fn(),
     };
+  }
+
+  it("remembers which list panel was hidden across remounts", () => {
+    const props = sidebarProps();
     const first = render(<AppSidebar {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "페이지 접기" }));
     first.unmount();
