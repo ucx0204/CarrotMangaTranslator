@@ -186,15 +186,15 @@ jobs:
           python3 scripts/font-editorial/prepare_release_edition.py
           npm run build
 
-      - name: Limit simultaneous binary probes for the v3.11.0 signing tool
-        if: ${{ inputs.use_v3110_signing_limit }}
+      - name: Limit simultaneous binary probes during macOS signing
+        if: ${{ !inputs.use_v3100_verifier }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(node -p "require('./package.json').scripts['dist:mac']")" = 'node scripts/dist-mac-alpha.cjs --stable'
           # osx-sign walks the entire bundled Python tree concurrently. Queue
           # its existing binary detector without filtering or changing results.
-          cat > "$RUNNER_TEMP/v3110-signing-limit.cjs" <<'NODE'
+          cat > "$RUNNER_TEMP/mac-signing-limit.cjs" <<'NODE'
           "use strict";
           const { createRequire } = require("node:module");
           const project = createRequire(process.argv[1]);
@@ -245,14 +245,10 @@ jobs:
           MGT_MAC_BUILD_INPUTS_PREPARED: "1"
           MGT_BUNDLE_EDITORIAL_FONT: "remote"
           USE_V3100_VERIFIER: ${{ inputs.use_v3100_verifier }}
-          USE_V3110_SIGNING_LIMIT: ${{ inputs.use_v3110_signing_limit }}
+          APP_COMMIT: ${{ steps.release_meta.outputs.app_commit }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$USE_V3100_VERIFIER" != true && "$USE_V3110_SIGNING_LIMIT" != true ]]; then
-            npm run dist:mac
-            exit 0
-          fi
           # The tagged icon generator writes this untracked file from the tracked PNG.
           # Exclude that generated product in this disposable checkout only.
           test -s build/icon.icns
@@ -263,9 +259,9 @@ jobs:
             echo "$changes" >&2
             exit 1
           fi
-          if [[ "$USE_V3110_SIGNING_LIMIT" == true ]]; then
-            node --require "$RUNNER_TEMP/v3110-signing-limit.cjs" scripts/dist-mac-alpha.cjs --stable
-            node -e 'const p=JSON.parse(require("@electron/asar").extractFile("dist/mac-arm64/CarrotMangaTranslator.app/Contents/Resources/app.asar","package.json")); if(p.buildCommit!==process.env.MGT_MAC_VERIFIER_COMMIT || p.buildDirty!==false) throw Error("Packaged application differs from the clean tagged source")'
+          if [[ "$USE_V3100_VERIFIER" != true ]]; then
+            node --require "$RUNNER_TEMP/mac-signing-limit.cjs" scripts/dist-mac-alpha.cjs --stable
+            node -e 'const p=JSON.parse(require("@electron/asar").extractFile("dist/mac-arm64/CarrotMangaTranslator.app/Contents/Resources/app.asar","package.json")); if(p.buildCommit!==process.env.APP_COMMIT || p.buildDirty!==false) throw Error("Packaged application differs from the clean tagged source")'
             exit 0
           fi
           # The tagged command builds both archives before running its own verifier.

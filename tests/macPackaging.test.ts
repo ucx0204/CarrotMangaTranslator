@@ -1055,6 +1055,11 @@ describe("Apple Silicon Alpha packaging", () => {
     expect(workflow).toContain("npm run check");
     expect(workflow).toContain("npm run verify:hf-assets");
     expect(workflow).toContain("npm run dist:mac");
+    expect(workflow).toContain("if: ${{ !inputs.use_v3100_verifier }}");
+    expect(workflow).toContain('const limit = project("p-limit")(32)');
+    expect(workflow.replace(/\s+/g, " ")).toContain(
+      'if [[ "$USE_V3100_VERIFIER" != true ]]; then node --require "$RUNNER_TEMP/mac-signing-limit.cjs" scripts/dist-mac-alpha.cjs --stable',
+    );
     expect(workflow).toContain("MGT_MAC_SIGNING_MODE=adhoc");
     expect(workflow).toContain("MGT_MAC_SIGNING_MODE=developer-id");
     const prepareIndex = workflow.indexOf(
