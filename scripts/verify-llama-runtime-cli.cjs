@@ -123,7 +123,11 @@ async function verifyPreset(profile, mode, modelPreset, family) {
     ...profile,
     workingDir: workRoot,
     toolsDir: join(workRoot, "bundled"),
-    managedToolsDir: join(workRoot, "tools"),
+    // Leave room for the longest ROCm archive entries on Windows CI.
+    managedToolsDir:
+      process.platform === "win32"
+        ? resolve(__dirname, "../.tmp/llama-cli-bin")
+        : join(workRoot, "tools"),
     hfHubCacheDir: join(workRoot, "empty-hf-cache"),
     llamaCacheDir: join(workRoot, "llama-cache"),
     port: 18180,
