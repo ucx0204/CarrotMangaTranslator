@@ -5,7 +5,8 @@ import { translationActivityResources } from "./jobActivityResources";
 import { pageContentResource } from "../../shared/appActivityTypes";
 import type {
   RegionAnalysisRequest,
-  RegionAnalysisResult,
+  RegionBatchRequest,
+  RegionBatchResult,
   StartAnalysisRequest,
   StartAnalysisResult,
   StartSoundEffectTranslationRequest,
@@ -258,9 +259,10 @@ function assertResolvedRequestedPages(
 
 export async function translateRegionJob(
   context: TranslationJobContext,
-  request: RegionAnalysisRequest,
+  request: RegionAnalysisRequest | RegionBatchRequest,
   runtime: RegionJobRuntime = productionRegionJobRuntime,
-): Promise<RegionAnalysisResult> {
+): Promise<RegionBatchResult> {
+  const single = "regions" in request ? undefined : request;
   if (!context.executionSettings && context.jobs.hasActive) {
     return { status: "failed", error: tMain("jobs.active") };
   }
@@ -277,8 +279,8 @@ export async function translateRegionJob(
       ? [
           ...translationActivityResources(
             context.executionSettings,
-            Boolean(request.codexTypesetting),
-            request.eraseOriginal === true && !request.codexTypesetting,
+            Boolean(single?.codexTypesetting),
+            single?.eraseOriginal === true && !single.codexTypesetting,
           ),
           pageContentResource(request.chapterId, request.pageId),
         ]
@@ -292,8 +294,8 @@ export async function translateRegionJob(
       context.getMainWindow(),
       addEventTiming({
         ...event,
-        ...(request.textReviewSessionId
-          ? { regionRequestId: request.textReviewSessionId }
+        ...(single?.textReviewSessionId
+          ? { regionRequestId: single.textReviewSessionId }
           : {}),
       }),
     );

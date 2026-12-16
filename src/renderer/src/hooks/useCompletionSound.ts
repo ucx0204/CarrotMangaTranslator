@@ -1,4 +1,5 @@
 import React from "react";
+import failureSoundUrl from "../assets/audio/failure.ogg";
 import completionSoundUrl from "../assets/audio/completion.ogg";
 
 export type CompletionSoundPreferences = {
@@ -8,10 +9,11 @@ export type CompletionSoundPreferences = {
   soundEffectMuted?: boolean;
   sourceErasingMuted?: boolean;
   researchMuted?: boolean;
+  failureMuted?: boolean;
 };
 
 export type CompletionSoundCategory =
-  "translation" | "sound-effect" | "source-erasing" | "research";
+  "translation" | "sound-effect" | "source-erasing" | "research" | "failure";
 
 export type ResolvedCompletionSoundPreferences =
   Required<CompletionSoundPreferences>;
@@ -24,6 +26,7 @@ export const DEFAULT_COMPLETION_SOUND_PREFERENCES: ResolvedCompletionSoundPrefer
     soundEffectMuted: false,
     sourceErasingMuted: false,
     researchMuted: false,
+    failureMuted: false,
   };
 
 const COMPLETION_SOUND_STORAGE_KEY =
@@ -88,6 +91,7 @@ export function useCompletionSoundController() {
 
 function createCompletionPlayback(initial: ResolvedCompletionSoundPreferences) {
   const audio = new Audio(completionSoundUrl);
+  let source = completionSoundUrl;
   audio.preload = "auto";
   let preferences = initial;
   let queue: CompletionSoundCategory[] = [];
@@ -109,6 +113,11 @@ function createCompletionPlayback(initial: ResolvedCompletionSoundPreferences) {
       active = null;
       next();
     };
+    const url = category === "failure" ? failureSoundUrl : completionSoundUrl;
+    if (source !== url) {
+      audio.src = url;
+      source = url;
+    }
     audio.onended = done;
     audio.onerror = () => {
       console.warn("Could not play the completion sound.", audio.error);
@@ -181,6 +190,7 @@ export function normalizeCompletionSoundPreferences(
       typeof value.sourceErasingMuted === "boolean"
         ? value.sourceErasingMuted
         : false,
+    failureMuted: value.failureMuted === true,
     researchMuted:
       typeof value.researchMuted === "boolean" ? value.researchMuted : false,
   };
@@ -193,6 +203,7 @@ function isCategoryMuted(
   if (category === "translation") return preferences.translationMuted;
   if (category === "sound-effect") return preferences.soundEffectMuted;
   if (category === "source-erasing") return preferences.sourceErasingMuted;
+  if (category === "failure") return preferences.failureMuted;
   return preferences.researchMuted;
 }
 

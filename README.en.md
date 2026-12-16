@@ -6,7 +6,7 @@ A desktop app for **OCR → translation → text removal → lettering and revie
 
 [한국어](README.md) · **English** · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-**[Download v3.11.1](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.11.1)** · [Release notes](docs/release-notes/v3.11.1.md) · [Bugs and requests](https://github.com/ucx0204/CarrotMangaTranslator/issues)
+**[Download v3.12.0](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.0)** · [Release notes](docs/release-notes/v3.12.0.md) · [Bugs and requests](https://github.com/ucx0204/CarrotMangaTranslator/issues)
 
 [Getting started](#start) · [Edit text](#edit) · [SFX ImageGen](#sfx) · [Shortcuts](#shortcuts) · [Troubleshooting](#troubleshooting)
 
@@ -179,6 +179,8 @@ Selection highlights and editing borders are separate from the exported artwork.
 Select a block and compare source and translation in the **Text** tab. Correct misread names, numbers, or punctuation before translating the required region again. Role, speaker, review status, and notes also help later batch editing and review.
 
 ![Editing a selected block](docs/images/readme-v2712/editor-text.png)
+
+To translate several regions on one page, drag the first region, choose text output, turn off source erasure and click **Select more regions**. Drag the remaining regions and translate them together. You can undo the added blocks in one step or choose **Retry failed regions** to request only the missing translations.
 
 Select part of a translation to apply bold, italic, font, size, color, opacity, background, outline, or glow to those characters. Without a selection, check whether formatting applies to newly typed text. **Code** view exposes the formatting representation. **Reset all formatting** removes inline formatting from the sentence.
 

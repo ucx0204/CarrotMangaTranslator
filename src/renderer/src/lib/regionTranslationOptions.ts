@@ -23,6 +23,7 @@ export type RegionTranslationDialog = {
   bbox: BBox;
   codexImageAvailable?: boolean;
   initial: RegionTranslationChoices;
+  onMore?: () => void;
   onClose: () => void;
   onRun: (choices: RegionTranslationChoices) => void;
 };

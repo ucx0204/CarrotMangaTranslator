@@ -1,5 +1,6 @@
+import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
 import { z } from "zod";
-import { BBoxSchema, MAX_BLOCKS_PER_PAGE, uuid } from "./ipcSchemaPrimitives";
+import { BBoxSchema, uuid } from "./ipcSchemaPrimitives";
 import {
   LEGACY_SOUND_EFFECT_REVIEW_CONTRACT_VERSION,
   LEGACY_SOUND_EFFECT_REVIEW_V2_CONTRACT_VERSION,

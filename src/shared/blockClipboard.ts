@@ -1,7 +1,7 @@
+import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
 import { resolveBlockDisplayText } from "./blockDisplayText";
 import { z } from "zod";
 import {
-  MAX_BLOCKS_PER_PAGE,
   MAX_IMAGE_DIMENSION,
   TranslationBlockSchema,
 } from "./ipcSchemaPrimitives";

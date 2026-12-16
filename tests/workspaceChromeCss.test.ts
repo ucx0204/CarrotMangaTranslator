@@ -139,7 +139,10 @@ describe("workspace chrome CSS", () => {
     expect(shellCss).not.toContain("min-height: 640px");
     expect(shellCss).not.toContain("height: auto");
     const rightToolbar = rule(shellCss, ".right-quick-rail");
-    expect(rightToolbar).toContain("right: 10px");
+    expect(shellCss).toContain("--quick-rail-inset: 10px");
+    expect(shellCss).toContain("--quick-rail-width: 42px");
+    expect(rightToolbar).toContain("inset: 0 var(--quick-rail-inset) 0 auto");
+    expect(rightToolbar).toContain("width: var(--quick-rail-width)");
     expect(rightToolbar).toContain("position: absolute");
   });
 

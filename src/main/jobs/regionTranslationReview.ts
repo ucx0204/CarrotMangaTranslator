@@ -1,3 +1,5 @@
+import type { RegionAnalysisRequest } from "../../shared/analysisTypes";
+import type { JobEvent } from "../../shared/jobTypes";
 import type {
   ConfirmRegionTranslationRequest,
   RegionTextReview,
@@ -61,4 +63,38 @@ export function confirmRegionTranslation(
   review.resolve(applyRegionTextReview(review.reading, request));
   pending.delete(request.jobId);
   return true;
+}
+export function regionReadingReview(
+  request: RegionAnalysisRequest,
+  id: string,
+  signal: AbortSignal,
+  emit: (event: JobEvent) => void,
+) {
+  const sessionId = request.textReviewSessionId;
+  if (!sessionId || !request.codexTypesetting) return undefined;
+  return (reading: Parameters<typeof waitForRegionTextReview>[0]["reading"]) =>
+    waitForRegionTextReview({
+      jobId: id,
+      sessionId,
+      reading,
+      signal,
+      show: (regionTextReview) =>
+        emit({
+          id,
+          kind: "gemma-analysis",
+          status: "running",
+          phase: "model_requesting",
+          progressText: "번역문 확인",
+          codexProgress: {
+            stage: "reading",
+            step: "confirmText",
+            completed: 0,
+            total: 1,
+            page: 1,
+          },
+          pageIndex: 1,
+          pageTotal: 1,
+          regionTextReview,
+        }),
+    });
 }

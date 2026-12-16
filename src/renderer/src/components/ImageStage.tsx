@@ -1,3 +1,4 @@
+import { RegionBatchOverlays } from "./RegionBatchBar";
 import React from "react";
 import { GeneratedLetteringRetouchLayer } from "./GeneratedLetteringRetouchLayer";
 import {
@@ -74,6 +75,9 @@ function ImageStageFrame(props: ImageStageFrameProps): React.JSX.Element {
           {...layerProps}
           hideEditingOverlays={hideEditingOverlays}
         />
+        {!hideEditingOverlays && props.regionBatch ? (
+          <RegionBatchOverlays {...props.regionBatch} />
+        ) : null}
         {!hideEditingOverlays && props.letteringRetouch ? (
           <GeneratedLetteringRetouchLayer
             page={props.page}

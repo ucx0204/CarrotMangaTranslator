@@ -526,7 +526,8 @@
     "success": "Created {{count}} blocks from the selected area.",
     "success_one": "Created {{count}} block from the selected area.",
     "success_other": "Created {{count}} blocks from the selected area.",
-    "title": "Translate region"
+    "title": "Translate region",
+    "batchSummary": "Regions translated {{done}} · Failed {{failed}} · No text {{empty}}"
   },
   "translation": {
     "errors": {

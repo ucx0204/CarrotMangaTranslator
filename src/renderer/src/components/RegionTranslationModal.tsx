@@ -22,7 +22,7 @@ export function RegionTranslationModal(
   return (
     <Modal
       title={t("regionOptions.title")}
-      width={props.review ? "96vw" : "360px"}
+      width={props.review ? "96vw" : "400px"}
       fillHeight={!!props.review}
       maxHeight={props.review ? "94vh" : undefined}
       bodyLayout={props.review ? "flex" : "grid"}
@@ -30,6 +30,7 @@ export function RegionTranslationModal(
       footer={
         <RegionActions
           props={props}
+          choices={choices}
           disabled={regionFormUnavailable(
             props,
             choices,
@@ -109,10 +110,12 @@ function regionChoiceUnavailable(
 
 function RegionActions({
   props,
+  choices,
   disabled,
   run,
 }: {
   props: RegionTranslationDialog;
+  choices: RegionTranslationDialog["initial"];
   disabled?: boolean;
   run: () => void;
 }) {
@@ -122,6 +125,14 @@ function RegionActions({
       <Button variant="secondary" onClick={props.onClose}>
         {t("regionOptions.cancel")}
       </Button>
+      {!props.review &&
+      choices.output === "text" &&
+      !choices.eraseOriginal &&
+      props.onMore ? (
+        <Button variant="secondary" disabled={disabled} onClick={props.onMore}>
+          {t("regionOptions.more")}
+        </Button>
+      ) : null}
       <Button variant="primary" disabled={disabled} onClick={run}>
         {props.review
           ? t("regionOptions.generate")

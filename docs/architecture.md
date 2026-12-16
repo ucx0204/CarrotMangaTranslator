@@ -1,5 +1,18 @@
 # 코드 경계와 품질 규칙
 
+## 2026-12-17 Qwen 설치와 여러 영역 번역
+
+Windows의 개발 실행과 빌드는 `src/main/inpainting/sevenZip.json`으로 7zr의 버전·크기·해시를
+검증한다. Qwen 런타임 캐시 버전은 유지한다. 여러 영역 번역은 한 작업에서 원본 페이지의 OCR과
+작품 문맥을 공유한다. 영역별 결과를 원본 좌표로 변환한 뒤 페이지 revision이 일치할 때만
+성공한 블록을 한 번에 저장하고 하나의 실행 취소 이력으로 기록한다.
+
+`pageOcrPreparation.ts`, `regionOcrContext.ts`, `useWorkspaceRegionSelectionHandlers.ts`의
+기준은 `sourceArtifactSha256`과 일치하는 원본 Windows 측정 파일에서 복원했다.
+새 파일 6개의 최초 기준은 Windows에서 Node 26.7.0과 Vitest V8으로 관련 테스트 142건을
+실행한 결과다. `.tmp/issue210-coverage/coverage-summary.json`의 SHA-256은
+`cd3907aea8264d088d1202caffdb184565ba94509891502027f327a20d05cdb7`이다.
+
 ## 2026-12-11 화 묶음 이동 커버리지
 
 `libraryOrderHelpers.ts`의 기존 기준은 원본 Windows 측정 파일

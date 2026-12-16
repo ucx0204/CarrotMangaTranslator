@@ -170,6 +170,11 @@ describe("Windows installer clean uninstall option", () => {
               ]
             : []),
           {
+            from: "tools/7zip",
+            to: "tools/7zip",
+            filter: ["7zr.exe", "License.txt"],
+          },
+          {
             from: "tools/ffmpeg",
             to: "tools/ffmpeg",
           },
@@ -279,12 +284,12 @@ describe("Windows installer clean uninstall option", () => {
     );
 
     // ORT 1.31.1 adds two LoRA modules and removes one native DLL.
-    // The installer gets two additional slots for its verified NSIS updater files.
+    // Qwen now ships 7zr.exe and its license. NSIS updater files are counted separately.
     expect(packagedRuntimeVerifier).toContain(
       "const MAX_PACKAGED_BYTES = 1080 * 1024 * 1024;",
     );
     expect(packagedRuntimeVerifier).toContain(
-      "const MAX_PACKAGED_FILES = 382;",
+      "const MAX_PACKAGED_FILES = 384;",
     );
     expect(packagedRuntimeVerifier).toContain('"lora-adapter-impl.js"');
     expect(packagedRuntimeVerifier).not.toContain('"dxil.dll"');

@@ -9,6 +9,7 @@ import styles from "./RegionSelectionOverlay.module.css";
 
 type ControlProps = React.ButtonHTMLAttributes<HTMLButtonElement>;
 type Props = {
+  regionId?: string;
   bbox: BBox;
   selected: boolean;
   included?: boolean;
@@ -22,6 +23,7 @@ type Props = {
 /** The SFX candidate frame, shared with region review; no toolbar button paint. */
 export function RegionSelectionOverlay({
   bbox,
+  regionId,
   selected,
   included = true,
   disabled,
@@ -35,6 +37,7 @@ export function RegionSelectionOverlay({
     <div
       className={styles.frame}
       data-region-overlay=""
+      data-region-id={regionId}
       data-selected={selected || undefined}
       data-included={included}
       data-disabled={disabled || undefined}

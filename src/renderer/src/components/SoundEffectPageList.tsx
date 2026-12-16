@@ -1,7 +1,10 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { PageListThumbnail } from "./pageList/PageListRowChrome";
-import { usePageThumbnailObserver } from "./pageThumbnails";
+import {
+  useScrollToCurrentPage,
+  usePageThumbnailObserver,
+} from "./pageThumbnails";
 import type { SoundEffectDraftPage } from "./soundEffectTranslationDraftModel";
 import styles from "./SoundEffectTranslationModal.module.css";
 import { Button } from "./ui/Button";
@@ -19,6 +22,7 @@ export function SoundEffectPageList({
 }): React.JSX.Element {
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const observeThumbnail = usePageThumbnailObserver(listRef);
+  useScrollToCurrentPage(listRef, activePageId, pages, '[aria-current="page"]');
   return (
     <aside className={styles.pageRail}>
       <strong className={styles.chapterTitle} title={chapterTitle}>

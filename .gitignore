@@ -106,7 +106,9 @@ github-report-private/
 /manual-redaction-drafts/
 /manual-redaction-workspaces.json
 
-# App-local FFmpeg is fetched and SHA-256 verified from the runtime manifest.
+# App-local 7-Zip and FFmpeg are fetched and SHA-256 verified from their manifests.
+/tools/7zip/7zr.exe
+/tools/7zip/*.tmp
 /tools/ffmpeg/ffmpeg.exe
 /tools/ffmpeg/ffmpeg
 /tools/ffmpeg/*.tmp

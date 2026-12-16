@@ -293,6 +293,46 @@ describe("completion sound event integration", () => {
     expect(play).toHaveBeenCalledTimes(3);
   });
 
+  it.each(["failed", "partial", "cancelled"] as const)(
+    "announces aggregate %s once after all children settle",
+    (status) => {
+      const h = harness();
+      act(() => h.result.current.ui.setJobFlowActive(true));
+      h.emit(event("child", "running"));
+      h.emit(event("child", "failed"));
+      flushFrames();
+      const total = event("translation-flow-" + status, status);
+      act(() => h.result.current.setJobState(total));
+      expect(play).not.toHaveBeenCalled();
+      act(() => h.result.current.ui.setJobFlowActive(false));
+      h.emit(event("child", "failed"));
+      flushFrames();
+      expect(play).toHaveBeenCalledTimes(status === "cancelled" ? 0 : 1);
+    },
+  );
+  it("ignores duplicate SFX result displays and distinguishes local start failures", () => {
+    const h = harness();
+    h.emit(event("sfx-run", "partial", "sound-effect-translation"));
+    flushFrames();
+    act(() =>
+      h.result.current.setJobState(
+        event(
+          "sound-effect-translation-result",
+          "partial",
+          "sound-effect-translation",
+        ),
+      ),
+    );
+    expect(play).toHaveBeenCalledTimes(1);
+    for (const executionId of ["first", "second"])
+      act(() =>
+        h.result.current.setJobState({
+          ...event("failed-analysis", "failed"),
+          executionId,
+        }),
+      );
+    expect(play).toHaveBeenCalledTimes(3);
+  });
   it("waits for aggregate completion, ignores late children, and allows a second flow", () => {
     const h = harness();
     for (const child of ["child-1", "child-2"]) {
@@ -329,7 +369,7 @@ describe("completion sound event integration", () => {
       flushFrames();
       h.emit(event("A", "completed"));
       flushFrames();
-      expect(play).not.toHaveBeenCalled();
+      expect(play).toHaveBeenCalledTimes(status === "cancelled" ? 0 : 1);
     },
   );
 

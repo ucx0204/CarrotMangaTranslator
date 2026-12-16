@@ -526,7 +526,8 @@
     "success": "선택 영역에 블록 {{count}}개를 만들었습니다.",
     "success_one": "선택 영역에 블록 {{count}}개를 만들었습니다.",
     "success_other": "선택 영역에 블록 {{count}}개를 만들었습니다.",
-    "title": "영역 번역"
+    "title": "영역 번역",
+    "batchSummary": "영역 번역 {{done}}개 완료 · {{failed}}개 실패 · 글자 없음 {{empty}}개"
   },
   "translation": {
     "errors": {

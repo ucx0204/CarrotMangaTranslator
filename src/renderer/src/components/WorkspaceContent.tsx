@@ -71,6 +71,7 @@ export const WorkspaceContent = React.memo(function WorkspaceContent(
           : 0
       }
       page={props.selectedPage}
+      regionBatch={props.regionBatch}
       regionSelectionActive={props.regionSelectionActive}
       regionSelectionRect={props.regionSelectionRect}
       retouchCursor={props.retouchCursor}
@@ -126,6 +127,7 @@ const WORKSPACE_CONTENT_RENDER_KEYS = [
   "onStagePointerUp",
   "originalImageOpacity",
   "originalImageOpacityAvailable",
+  "regionBatch",
   "regionSelectionActive",
   "regionSelectionRect",
   "retouchCursor",

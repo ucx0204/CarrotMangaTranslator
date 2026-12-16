@@ -11,6 +11,7 @@ import {
 export function useSoundEffectPickerView(
   draftPages: SoundEffectDraftPage[],
   showAllPages: boolean,
+  currentPageId?: string,
 ) {
   const visiblePages = React.useMemo(
     () =>
@@ -21,7 +22,7 @@ export function useSoundEffectPickerView(
     [draftPages, showAllPages],
   );
   const [requestedPageId, setRequestedPageId] = React.useState(
-    visiblePages[0]?.page.id ?? "",
+    currentPageId ?? visiblePages[0]?.page.id ?? "",
   );
   const activePage =
     visiblePages.find(({ page }) => page.id === requestedPageId) ??

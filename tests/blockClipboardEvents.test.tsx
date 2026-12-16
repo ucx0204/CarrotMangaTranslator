@@ -6,7 +6,7 @@ import {
   BLOCK_CLIPBOARD_MIME,
   serializeBlockClipboard,
 } from "../src/shared/blockClipboard";
-import { MAX_BLOCKS_PER_PAGE } from "../src/shared/ipcSchemaPrimitives";
+import { MAX_BLOCKS_PER_PAGE } from "../src/shared/pageLimits";
 import type { ChapterSnapshot } from "../src/shared/libraryTypes";
 import { useBlockClipboard } from "../src/renderer/src/hooks/useBlockClipboard";
 import { useCurrentChapterUpdater } from "../src/renderer/src/hooks/useCurrentChapterUpdater";

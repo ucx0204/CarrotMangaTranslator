@@ -26,6 +26,41 @@ describe("InpaintingRevisionStore", () => {
     }
   });
 
+  it("appends a text batch in one undo step and rejects stale replays", async () => {
+    const root = await createTempLibrary();
+    await seedLibrary(root);
+    const { InpaintingRevisionStore, library } = await loadModules(root);
+    const { recordRegionTranslationHistory } =
+      await import("../src/main/jobs/translationRegionHistory");
+    const store = new InpaintingRevisionStore();
+    const read = async () => firstPage(await library.openChapter(CHAPTER_A_ID));
+    const before = await read();
+    const blocks = Array.from({ length: 9 }, (_, i) => ({
+      ...before.blocks[0],
+      id: crypto.randomUUID(),
+      translatedText: "영역 " + (i + 1),
+    }));
+    const save = () =>
+      library.appendAnalyzedPageBlocks(CHAPTER_A_ID, PAGE_A_ID, blocks, {
+        expectedRevision: createPageRevision(before),
+      });
+    const after = firstPage(await save());
+    expect(after.blocks).toHaveLength(before.blocks.length + 9);
+    const history = recordRegionTranslationHistory(
+      store,
+      CHAPTER_A_ID,
+      before,
+      after,
+    );
+    if (!history) throw new Error("Missing region undo transaction");
+    await expect(save()).rejects.toThrow(/페이지가 변경/);
+    expect((await read()).blocks).toEqual(after.blocks);
+    const { transactionId } = history;
+    await store.applyTransaction({ transactionId, direction: "undo" });
+    expect((await read()).blocks).toEqual(before.blocks);
+    await store.applyTransaction({ transactionId, direction: "redo" });
+    expect((await read()).blocks).toEqual(after.blocks);
+  });
   it("undoes and redoes appended region blocks together with their background", async () => {
     const rootDir = await createTempLibrary();
     const paths = await seedLibrary(rootDir);

@@ -7,7 +7,7 @@ import {
   serializeBlockClipboard,
 } from "../../../shared/blockClipboard";
 import { resolvePageBlockOrder } from "../../../shared/blockReadingOrder";
-import { MAX_BLOCKS_PER_PAGE } from "../../../shared/ipcSchemaPrimitives";
+import { MAX_BLOCKS_PER_PAGE } from "../../../shared/pageLimits";
 import { isEditableTarget } from "../lib/appHelpers";
 import { resolveVisibleStageCenter } from "./useBlockReadingOrderActions";
 import { resolvePageSourceFontFaceFallbacks } from "../lib/sourceFontSizeMatching";

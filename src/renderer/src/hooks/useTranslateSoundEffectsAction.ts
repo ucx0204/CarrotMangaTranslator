@@ -130,6 +130,7 @@ async function translateSoundEffects(
         error,
         context.t("soundEffectTranslation.startFailed"),
       ),
+      crypto.randomUUID(),
     );
     return null;
   }
@@ -158,7 +159,7 @@ async function runSoundEffectTranslation({
   );
   if (prepared.completed) {
     await refreshSoundEffectLibrary(context);
-    reportResult(prepared.completed, context);
+    reportResult(prepared.completed, context, crypto.randomUUID());
     return prepared.completed;
   }
   context.setJobState({
@@ -325,6 +326,7 @@ function refreshTargetRevisions(
 function reportResult(
   result: StartSoundEffectTranslationResult,
   context: SoundEffectActionContext,
+  executionId?: string,
 ): void {
   if (result.status === "failed") {
     failSoundEffectTranslationJob(
@@ -341,6 +343,7 @@ function reportResult(
   const partial = result.status === "partial";
   context.setJobState({
     id: "sound-effect-translation-result",
+    executionId,
     kind: "sound-effect-translation",
     status: result.status,
     progressText: context.t(
@@ -376,9 +379,11 @@ function failSoundEffectTranslationJob(
   context: SoundEffectActionContext,
   progressText: string,
   detail: string,
+  executionId?: string,
 ): void {
   context.setJobState({
     id: "failed-sound-effect-translation",
+    executionId,
     kind: "sound-effect-translation",
     status: "failed",
     progressText,

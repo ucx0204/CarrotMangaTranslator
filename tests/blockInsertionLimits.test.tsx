@@ -11,7 +11,7 @@ import {
   useInsertBlockLibraryEntryAction,
 } from "../src/renderer/src/hooks/useBlockReadingOrderActions";
 import type { UseBlockEditingActionsOptions } from "../src/renderer/src/hooks/blockEditingActionTypes";
-import { MAX_BLOCKS_PER_PAGE } from "../src/shared/ipcSchemaPrimitives";
+import { MAX_BLOCKS_PER_PAGE } from "../src/shared/pageLimits";
 import { SavePagesBlocksRequestSchema } from "../src/shared/ipcLibrarySchemas";
 import { collectPageBlockUpdates } from "../src/renderer/src/hooks/chapterPersistencePayload";
 import type { BlockLibraryEntryV1 } from "../src/shared/blockLibrary";

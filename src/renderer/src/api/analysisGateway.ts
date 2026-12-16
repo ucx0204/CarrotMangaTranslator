@@ -11,6 +11,7 @@ export const analysisGateway = createMangaDomainGateway("Analysis", [
   "startSoundEffectTranslation",
   "getSoundEffectImageRecovery",
   "translateRegion",
+  "translateRegions",
   "confirmRegionTranslation",
   "confirmSoundEffectTextReview",
   "confirmImageRedaction",

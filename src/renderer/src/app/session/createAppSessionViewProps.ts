@@ -6,6 +6,7 @@ import type { AppSessionViewModel } from "./appSessionViewModel";
 import { buildPanelSyncState } from "./buildPanelSyncState";
 import {
   createPageRetranslateProps,
+  createRegionDialogProps,
   createTranslationOptionsProps,
 } from "./createTranslationModalProps";
 import { createGatherTextProps } from "./createGatherTextProps";
@@ -81,8 +82,7 @@ export function createAppSessionViewProps(model: AppSessionViewModel) {
           onClose: () => model.uiState.setRedactionPreparationRequest(null),
         }
       : null,
-    regionTranslationProps:
-      model.translationActions.regionTranslationDialog ?? null,
+    regionTranslationProps: createRegionDialogProps(model),
     workspaceProps,
   };
 }

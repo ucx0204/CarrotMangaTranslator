@@ -6,7 +6,7 @@
 
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · **繁體中文**
 
-**[下載 v3.11.1](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.11.1)** · [更新說明](docs/release-notes/v3.11.1.md) · [問題與建議](https://github.com/ucx0204/CarrotMangaTranslator/issues)
+**[下載 v3.12.0](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.0)** · [更新說明](docs/release-notes/v3.12.0.md) · [問題與建議](https://github.com/ucx0204/CarrotMangaTranslator/issues)
 
 [快速入門](#start) · [編輯文字](#edit) · [音效 ImageGen](#sfx) · [快捷鍵](#shortcuts) · [常見問題](#troubleshooting)
 
@@ -179,6 +179,8 @@ Windows 10/11 · Apple Silicon macOS 14+ · [GPL-3.0-only](LICENSE)
 選擇文字區塊，在**文字**標籤中對照原文與譯文。名字、數字或符號誤識別時先修正原文，再重譯所需範圍。角色型別、說話人、校對狀態和備註也用於後續批次操作。
 
 ![所選文字區塊的編輯](docs/images/readme-v2712/editor-text.png)
+
+要翻譯同一頁的多個區域，請框選第一個區域，在預覽中選擇文字，關閉原文清除，再按**繼續選取區域**。拖曳框選其餘區域後一起翻譯。可一次復原新增的文字區塊，也可以按**重新翻譯失敗區域**，只重試失敗的部分。
 
 選中部分譯文，可以只為這些字設定粗體、斜體、字型、字級、顏色、透明度、背景、描邊和輝光。無選區時注意設定是否作用於之後輸入的文字。**程式碼**檢視可直接檢查和修改格式表達。**清除全部格式**會去除句子中的局部格式。
 

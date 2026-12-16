@@ -85,12 +85,7 @@ export async function runWholePagePipeline(
   const ownsDependencies = injectedDependencies === undefined;
   const dependencies = injectedDependencies ?? createDependencies();
   const run = async () => {
-    if (options.regionContext)
-      await registerImageRedactionCrop(
-        options.pages[0].imagePath,
-        options.regionContext.sourcePage.imagePath,
-        options.regionContext.cropRect,
-      );
+    await registerRegionCrops(options);
     throwIfAborted(options.signal);
     const result = await runWholePagePipelineWithDependencies(
       options,
@@ -156,6 +151,19 @@ export async function runWholePagePipeline(
   }
 }
 
+async function registerRegionCrops(options: PipelineOptions) {
+  if (!options.regionContext && !options.regionContexts) return;
+  for (const page of options.pages) {
+    const region =
+      options.regionContexts?.get(page.id) ?? options.regionContext;
+    if (region)
+      await registerImageRedactionCrop(
+        page.imagePath,
+        region.sourcePage.imagePath,
+        region.cropRect,
+      );
+  }
+}
 // eslint-disable-next-line max-lines-per-function -- major await-boundary abort checks stay with the pipeline transaction
 async function runWholePagePipelineWithDependencies(
   options: PipelineOptions,
@@ -177,6 +185,7 @@ async function runWholePagePipelineWithDependencies(
     blockMode,
     workContext,
     regionContext,
+    regionContexts,
     writeStoryMemory = true,
     collectPageContext = false,
     cumulativeContextDetail = "detailed",
@@ -265,6 +274,7 @@ async function runWholePagePipelineWithDependencies(
     onPageFailed,
     pages,
     regionContext,
+    regionContexts,
     run,
     runPaths,
     signal,
@@ -339,6 +349,7 @@ type CompleteWholePageRunOptions = Pick<
   | "onPageFailed"
   | "pages"
   | "regionContext"
+  | "regionContexts"
   | "runPaths"
   | "signal"
   | "workContext"
@@ -528,6 +539,7 @@ async function prepareWholePageRun(
     jobId,
     pages,
     regionContext,
+    regionContexts,
     runPaths,
     signal,
     skipOcrPrepass = false,
@@ -567,6 +579,7 @@ async function prepareWholePageRun(
           blockMode,
           decodeImage,
           regionContext,
+          regionContexts,
           diagnostics: dependencies.diagnostics,
         }),
       );
@@ -638,6 +651,7 @@ type PrepareTranslatedPagesOptions = {
   warningCollector: ReturnType<typeof createWarningCollector>;
   workContext?: PipelineOptions["workContext"];
   regionContext?: PipelineOptions["regionContext"];
+  regionContexts?: PipelineOptions["regionContexts"];
   writeStoryMemory: boolean;
   collectPageContext: boolean;
   cumulativeContextDetail: NonNullable<
@@ -784,6 +798,8 @@ async function prepareTranslatedPageEntry(
   const pageIndex =
     options.canonicalPageIndexById?.get(page.id) ?? progressPageIndex;
   throwIfAborted(options.signal);
+  const regionContext =
+    options.regionContexts?.get(page.id) ?? options.regionContext;
   const prepared = checkpoint
     ? restoreTranslationCheckpointForRun({
         blockMode: options.blockMode,
@@ -794,7 +810,7 @@ async function prepareTranslatedPageEntry(
         page,
         pageIndex,
         progressPageIndex,
-        regionContext: options.regionContext,
+        regionContext,
         run: options.run,
         signal: options.signal,
         timing: options.timing,
@@ -802,6 +818,7 @@ async function prepareTranslatedPageEntry(
       })
     : await prepareModelPage({
         ...options,
+        regionContext,
         page,
         pageIndex,
         progressPageIndex,

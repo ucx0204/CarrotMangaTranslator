@@ -55,9 +55,11 @@ export function failAnalysisJob(
   progressText: string,
   message: string,
   failureGuidance?: JobFailureGuidance,
+  executionId?: string,
 ): void {
   setJobState({
     id: "failed-analysis",
+    executionId,
     kind: "gemma-analysis",
     status: "failed",
     progressText,

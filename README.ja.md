@@ -6,7 +6,7 @@
 
 [한국어](README.md) · [English](README.en.md) · **日本語** · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-**[v3.11.1 ダウンロード](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.11.1)** · [更新内容](docs/release-notes/v3.11.1.md) · [不具合・要望](https://github.com/ucx0204/CarrotMangaTranslator/issues)
+**[v3.12.0 ダウンロード](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.0)** · [更新内容](docs/release-notes/v3.12.0.md) · [不具合・要望](https://github.com/ucx0204/CarrotMangaTranslator/issues)
 
 [はじめに](#start) · [文字編集](#edit) · [効果音 ImageGen](#sfx) · [ショートカット](#shortcuts) · [困ったとき](#troubleshooting)
 
@@ -179,6 +179,8 @@ OSの警告が出たら、そのリリースの署名情報とチェックサム
 ブロックの**テキスト**タブで原文と訳文を比較します。名前・数字・記号の誤読は原文から直し、必要な領域を再翻訳します。役割・話者・校正状態・メモは一括編集や校正にも使います。
 
 ![選択ブロックのテキスト編集](docs/images/readme-v2712/editor-text.png)
+
+同じページで複数の領域を翻訳するには、最初の領域のプレビューでテキストを選び、原文消去をオフにして **領域を追加** を押します。残りの領域をドラッグしてまとめて翻訳します。追加したブロックは一度に元に戻せます。**失敗した領域を再翻訳** で失敗した分だけやり直せます。
 
 訳文の一部を選択すると、その文字だけに太字・斜体・フォント・サイズ・色・不透明度・背景・縁取り・光彩を設定できます。未選択時は今後入力する文字に適用されるか表示を確認してください。**コード**表示で書式表現を直接編集できます。**書式をすべてリセット**すると文中の部分書式が消えます。
 

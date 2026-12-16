@@ -1,10 +1,10 @@
+import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
 import { PageProcessingTimingSchema } from "./ipcPageTimingSchemas";
 import { PageOutputNameSchema } from "./pageOrganization";
 import { ImportSourceIdentitySchema } from "./importSourceIdentity";
 import { PageWorkflowReceiptSchema } from "./pageWorkflowReceipt";
 import { z } from "zod";
 import {
-  MAX_BLOCKS_PER_PAGE,
   MAX_ID_LIST_LENGTH,
   MAX_IMAGE_DIMENSION,
   MAX_PAGES_PER_REQUEST,

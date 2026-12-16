@@ -268,6 +268,12 @@ if (!thinInstaller && existsSync(join(__dirname, "tools", "python"))) {
 }
 
 windowsExtraResources.push({
+  from: "tools/7zip",
+  to: "tools/7zip",
+  filter: ["7zr.exe", "License.txt"],
+});
+
+windowsExtraResources.push({
   from: "tools/ffmpeg",
   to: "tools/ffmpeg",
 });
@@ -352,6 +358,7 @@ function verifyBuildRuntimeReady(context) {
         "Missing app-local FFmpeg. Run npm run prepare:ffmpeg before packaging.",
       );
     }
+    require("./scripts/prepare-seven-zip.cjs").verifySevenZip(__dirname);
     if (!existsSync(importSourceRunnerPath)) {
       throw new Error(
         `Missing ${importSourceRunnerPath}. Run npm run build:import-source-runner before packaging.`,

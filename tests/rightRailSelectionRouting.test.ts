@@ -25,6 +25,7 @@ describe("right rail block selection routing", () => {
         soundEffectMuted: false,
         sourceErasingMuted: false,
         researchMuted: false,
+        failureMuted: false,
         setPreferences: noop,
       },
       core: {

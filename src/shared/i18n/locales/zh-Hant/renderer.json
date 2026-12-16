@@ -526,7 +526,8 @@
     "success": "已從所選區域建立 {{count}} 個文字區塊。",
     "success_one": "已從所選區域建立 {{count}} 個文字區塊。",
     "success_other": "已從所選區域建立 {{count}} 個文字區塊。",
-    "title": "區域翻譯"
+    "title": "區域翻譯",
+    "batchSummary": "區域翻譯完成 {{done}} 個 · 失敗 {{failed}} 個 · 無文字 {{empty}} 個"
   },
   "translation": {
     "errors": {

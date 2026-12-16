@@ -6,7 +6,7 @@
 
 **한국어** · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-**[v3.11.1 다운로드](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.11.1)** · [릴리스 노트](docs/release-notes/v3.11.1.md) · [오류·제안](https://github.com/ucx0204/CarrotMangaTranslator/issues)
+**[v3.12.0 다운로드](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.0)** · [릴리스 노트](docs/release-notes/v3.12.0.md) · [오류·제안](https://github.com/ucx0204/CarrotMangaTranslator/issues)
 
 Windows 10/11 · Apple Silicon macOS 14+ · [GPL-3.0-only](LICENSE)
 
@@ -240,6 +240,8 @@ HayaiOCR의 **기존 버전**과 PaddleOCR에서는 화·페이지를 선택하�
 왼쪽 **영역 번역** 도구로 필요한 부분만 지정합니다. 미리보기에서 **텍스트 / 효과음 이미지**, **원문 지우기**, 사용할 엔진을 고르고 실행합니다. 페이지 전체를 다시 처리하지 않고 누락된 대사·효과음을 보완할 때 사용합니다.
 
 ![지정 영역의 출력 방식·원문 지우기·엔진 선택](docs/images/readme-current/region.png)
+
+한 페이지에서 여러 곳을 번역하려면 첫 영역의 미리보기에서 **텍스트**를 고르고 **원문 지우기**를 끈 다음 **영역 더 선택**을 누르세요. 캔버스에서 나머지 영역을 드래그한 뒤 한 번에 번역합니다. 성공한 블록은 한 번에 실행 취소할 수 있고 **실패한 영역 다시 번역**으로 빠진 부분만 다시 요청할 수 있습니다.
 
 ## 채팅으로 번역
 

@@ -45,6 +45,7 @@ export type UnifiedRightRailProps = {
   completionSoundSoundEffectMuted?: boolean;
   completionSoundSourceErasingMuted?: boolean;
   completionSoundResearchMuted?: boolean;
+  completionSoundFailureMuted?: boolean;
   currentChapter: ChapterSnapshot | null;
   flowActive: boolean;
   editorDisabled: boolean;

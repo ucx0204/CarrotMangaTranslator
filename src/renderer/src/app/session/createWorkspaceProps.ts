@@ -1,3 +1,8 @@
+import {
+  finishRegionBatch,
+  regionBatchState,
+  type RegionBatchControls,
+} from "../../lib/regionBatchSelection";
 import type { AppSessionViewProps } from "./AppSessionView";
 import type { AppSessionViewModel } from "./appSessionViewModel";
 import { isWorkspaceImageReadyForSelectedPage } from "./appSessionSelectors";
@@ -6,20 +11,22 @@ import { createWorkspaceSoundEffectReviewProps } from "./createSoundEffectReview
 import { createWorkspaceViewProps } from "./createWorkspaceViewProps";
 import { isWorkspaceJobActive } from "./workspaceActivity";
 
-export function createWorkspaceProps({
-  blockEditingActions,
-  commandRegistry,
-  core,
-  derivedState,
-  inpaintingBridge,
-  libraryActions,
-  pointerHandlers,
-  settingsDialog,
-  uiState,
-  translationActions,
-  workspaceHistory,
-  libraryDrop,
-}: AppSessionViewModel): AppSessionViewProps["workspaceProps"] {
+export function createWorkspaceProps(
+  model: AppSessionViewModel,
+): AppSessionViewProps["workspaceProps"] {
+  const {
+    blockEditingActions,
+    commandRegistry,
+    core,
+    derivedState,
+    libraryActions,
+    pointerHandlers,
+    settingsDialog,
+    uiState,
+    translationActions,
+    workspaceHistory,
+    libraryDrop,
+  } = model;
   return {
     ...createWorkspaceViewProps(uiState),
     letteringRetouch: createLetteringRetouch(
@@ -55,12 +62,8 @@ export function createWorkspaceProps({
     onOpenShareImport: commandRegistry.byId["open-share-import"].run,
     onOpenTranslationSource: commandRegistry.byId["open-translate-source"].run,
     progressSnapshot: derivedState.progressSnapshot,
-    regionSelectionActive: Boolean(core.regionSelection?.active),
-    regionTranslationAvailable:
-      isWorkspaceImageReadyForSelectedPage(derivedState) &&
-      !inpaintingBridge.contextValue.aiUnavailable,
-    regionSelectionRect: derivedState.regionSelectionRect,
-    retouchCursor: inpaintingBridge.retouchCursor,
+    ...createRegionSelectionProps(model),
+    retouchCursor: model.inpaintingBridge.retouchCursor,
     retouchOriginalImageDataUrl: derivedState.selectedPageOriginalImageDataUrl,
     selectedBlockId: core.selectedBlockId,
     selectedBlockIds: derivedState.selectedBlockIds,
@@ -149,5 +152,59 @@ function createLetteringRetouch(
   return {
     tool: uiState.letteringTool,
     onUpdate,
+  };
+}
+function createRegionSelectionProps({
+  core,
+  translationActions,
+  derivedState,
+  inpaintingBridge,
+}: AppSessionViewModel) {
+  return {
+    regionBatch: createBatchControls({
+      core,
+      translationActions,
+      derivedState,
+    }),
+    regionSelectionActive: Boolean(core.regionSelection?.active),
+    regionTranslationAvailable:
+      isWorkspaceImageReadyForSelectedPage(derivedState) &&
+      !inpaintingBridge.contextValue.aiUnavailable,
+    regionSelectionRect: derivedState.regionSelectionRect,
+  };
+}
+function createBatchControls({
+  core,
+  translationActions,
+  derivedState,
+}: Pick<AppSessionViewModel, "core" | "translationActions" | "derivedState">):
+  RegionBatchControls | undefined {
+  const selection = core.regionSelection?.batch;
+  if (!selection || selection.pageId !== derivedState.selectedPage?.id)
+    return undefined;
+  const disabled =
+    !!selection.pending ||
+    derivedState.selectedPageEditLocked ||
+    !isWorkspaceImageReadyForSelectedPage(derivedState);
+  const change: RegionBatchControls["change"] = (next) =>
+    core.setRegionSelection((current) =>
+      current?.batch === selection ? next && regionBatchState(next) : current,
+    );
+  return {
+    selection,
+    disabled,
+    change,
+    run: async () => {
+      if (disabled || !selection.items.length) return;
+      const pending = { ...selection, pending: true };
+      change(pending);
+      const result = await translationActions.translateSelectedRegions(
+        selection.items.map(({ id, bbox }) => ({ id, bbox })),
+      );
+      const next = finishRegionBatch(selection, result);
+      core.setRegionSelection((current) =>
+        current?.batch === pending ? next && regionBatchState(next) : current,
+      );
+    },
   };
 }

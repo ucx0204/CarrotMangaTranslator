@@ -1,3 +1,4 @@
+import { RegionBatchBar } from "./RegionBatchBar";
 import React from "react";
 import { useTranslation } from "react-i18next";
 
@@ -68,7 +69,9 @@ export function AppWorkspace(props: AppWorkspaceProps): React.JSX.Element {
   };
   return (
     <section className="workspace-shell">
-      {props.selectedPage ? (
+      {props.regionBatch ? (
+        <RegionBatchBar {...props.regionBatch} />
+      ) : props.selectedPage ? (
         <BubbleLayoutContextBar
           interactionPreviewStore={props.interactionPreviewStore}
           onApply={stableActions.onApplyBubbleLayoutDraft}

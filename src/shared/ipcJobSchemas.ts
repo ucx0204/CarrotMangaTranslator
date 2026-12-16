@@ -1,3 +1,5 @@
+import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
+import { MIN_REGION_SELECTION_SIZE } from "./region";
 import { imageRedactionReviewSchema } from "./imageRedaction";
 import { regionTextReviewSchema } from "./regionTextReview";
 import { soundEffectTextReviewSchema } from "./soundEffectTextReview";
@@ -18,7 +20,6 @@ import {
 import {
   MAX_MASK_STROKES,
   MAX_ID_LIST_LENGTH,
-  MAX_BLOCKS_PER_PAGE,
   MAX_RETAINED_INPAINTING_ARTIFACTS,
   MAX_STROKE_POINTS,
   BBoxSchema,
@@ -514,6 +515,38 @@ export const RendererLogRequestSchema = z
     detail: z.unknown().optional(),
   })
   .strict();
+
+export const RegionBatchOutcomesSchema = z
+  .array(
+    z.strictObject({
+      id: uuid,
+      status: z.enum(["translated", "empty", "failed"]),
+    }),
+  )
+  .max(MAX_BLOCKS_PER_PAGE);
+export const RegionBatchRequestSchema = z.strictObject({
+  chapterId: uuid,
+  pageId: uuid,
+  pageRevision: z.string().regex(/^page-v1:[0-9a-f]{16}$/),
+  regions: z
+    .array(
+      z.strictObject({
+        id: uuid,
+        bbox: BBoxSchema.in.refine(
+          ({ x, y, w, h }) =>
+            w >= MIN_REGION_SELECTION_SIZE &&
+            h >= MIN_REGION_SELECTION_SIZE &&
+            x + w <= 1000 &&
+            y + h <= 1000,
+        ),
+      }),
+    )
+    .min(1)
+    .max(MAX_BLOCKS_PER_PAGE)
+    .refine(
+      (items) => new Set(items.map((item) => item.id)).size === items.length,
+    ),
+});
 
 export const RegionAnalysisRequestSchema = z
   .object({

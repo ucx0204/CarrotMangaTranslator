@@ -31,7 +31,10 @@ import {
   startingJobState,
 } from "./translationActionUtils";
 import { useRunAnalysisAction } from "./useRunAnalysisAction";
-import { useTranslateSelectedRegionAction } from "./useTranslateSelectedRegionAction";
+import {
+  useTranslateRegionsAction,
+  useTranslateSelectedRegionAction,
+} from "./useTranslateSelectedRegionAction";
 import { useTranslateSoundEffectsAction } from "./useTranslateSoundEffectsAction";
 import { hashTranslationBlocks } from "../../../shared/blockFingerprint";
 import { useRunTranslationFlowAction } from "./useRunTranslationFlowAction";
@@ -90,6 +93,7 @@ export function useTranslationActionsImpl(
     rawRunTranslationFlow,
     options,
   );
+  const batch = useTranslateRegionsAction(options, notificationPort);
   const executeRegion = useTranslateSelectedRegionAction(
     options,
     notificationPort,
@@ -111,6 +115,7 @@ export function useTranslationActionsImpl(
     pageWorkflowStartIssue: workflowStartIssue,
     runAnalysis,
     runTranslationFlow,
+    translateSelectedRegions: batch,
     translateSelectedRegion: region.open,
     regionTranslationDialog: region.dialog,
     translateSoundEffects,
@@ -394,16 +399,16 @@ function handleAnalysisJobError(
   context: AnalysisJobContext,
 ): "failed" {
   if (deferTerminalFailure) throw error;
-  if (!deferTerminalFailure) {
-    failAnalysisJob(
-      context.setJobState,
-      context.pushStatus,
-      context.t("translation.errors.jobFailedTitle"),
-      formatTranslationActionError(
-        error,
-        context.t("translation.errors.startFailed"),
-      ),
-    );
-  }
+  failAnalysisJob(
+    context.setJobState,
+    context.pushStatus,
+    context.t("translation.errors.jobFailedTitle"),
+    formatTranslationActionError(
+      error,
+      context.t("translation.errors.startFailed"),
+    ),
+    undefined,
+    crypto.randomUUID(),
+  );
   return "failed";
 }

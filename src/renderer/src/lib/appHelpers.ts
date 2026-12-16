@@ -4,6 +4,7 @@ import type { JobEvent, JobState } from "../../../shared/jobTypes";
 import type { TFunction } from "i18next";
 
 export type RegionSelectionState = {
+  batch?: import("./regionBatchSelection").RegionBatchSelection;
   active: boolean;
   dragging: boolean;
   start: {

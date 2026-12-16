@@ -441,6 +441,7 @@ process.on("exit", releaseDevLock);
 (async () => {
   acquireDevLock();
   await prepareFfmpegRuntime({ root });
+  await require("./prepare-seven-zip.cjs").prepareSevenZip();
   prepareMacInpaintingRunners();
   const runtimeOutputDir = join(root, "out", "app-runtime");
   runDevBuildStep(

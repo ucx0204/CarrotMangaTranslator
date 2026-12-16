@@ -52,6 +52,7 @@ export {
   PageImageExportRequestSchema,
   PagePsdExportRequestSchema,
   RegionAnalysisRequestSchema,
+  RegionBatchRequestSchema,
   ReleaseInpaintingHistoryTransactionsRequestSchema,
   RendererLogRequestSchema,
   SetPageInpaintingResultRequestSchema,

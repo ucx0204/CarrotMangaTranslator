@@ -1,0 +1,6 @@
+7-Zip (r) 26.06 (x86) : Igor Pavlov : Public domain : 2026-11-06
+
+Unmodified 7zr.exe for extracting the pinned Qwen runtime on Windows.
+Distribution: https://github.com/ip7z/7zip/releases/tag/26.06
+Source: https://github.com/ip7z/7zip/tree/26.06/CPP/7zip/Bundles/Alone7z
+This notice applies to the standalone 7zr.exe executable only.

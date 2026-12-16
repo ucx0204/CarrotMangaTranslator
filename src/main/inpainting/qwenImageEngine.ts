@@ -144,7 +144,11 @@ async function prepareWorker(
     backend === "cuda" &&
     (await supportsQwenControlRuntime(capability, options.signal))
   ) {
-    const runtime = await ensureQwenControlRuntime({ runtimeDir, ...download });
+    const runtime = await ensureQwenControlRuntime({
+      runtimeDir,
+      toolsDir: options.appPaths.toolsDir,
+      ...download,
+    });
     const models = await ensureQwenControlModels({ modelDir, ...download });
     const script = join(
       options.appPaths.runtimeDir,

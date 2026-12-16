@@ -1,3 +1,4 @@
+import type { RegionJobRunnerDependencies } from "../src/main/jobs/translationJobTypes";
 import { confirmRegionTranslation } from "../src/main/jobs/regionTranslationReview";
 import { resolveCodexTypesettingOptions } from "../src/shared/codexTypesettingDefaults";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +8,6 @@ import {
   runResolvedAnalysisJob,
 } from "../src/main/jobs/translationJobRunners";
 import {
-  type RegionJobRunnerDependencies,
   runRegionTranslationJob,
   handleRegionJobError,
 } from "../src/main/jobs/translationRegionJobRunner";
@@ -384,7 +384,9 @@ function makeAnalysisArgs(
 function makeRegionArgs(
   abortController: AbortController,
   chapter: ChapterSnapshot,
-): Parameters<typeof runRegionTranslationJob>[0] {
+): Parameters<typeof runRegionTranslationJob>[0] & {
+  request: import("../src/shared/analysisTypes").RegionAnalysisRequest;
+} {
   return {
     context: makeContext(),
     request: {
@@ -397,7 +399,9 @@ function makeRegionArgs(
     emit: vi.fn(),
     state: { chapter: null, runPaths: null },
     registerResourceCleanup: vi.fn(),
-  } as Parameters<typeof runRegionTranslationJob>[0];
+  } as Parameters<typeof runRegionTranslationJob>[0] & {
+    request: import("../src/shared/analysisTypes").RegionAnalysisRequest;
+  };
 }
 
 function makeContext() {

@@ -5,7 +5,7 @@ import {
   inferPageBlockOrder,
   resolvePageBlockOrder,
 } from "../../../shared/blockReadingOrder";
-import { MAX_BLOCKS_PER_PAGE } from "../../../shared/ipcSchemaPrimitives";
+import { MAX_BLOCKS_PER_PAGE } from "../../../shared/pageLimits";
 import type { MangaPage } from "../../../shared/libraryTypes";
 import type { TranslationBlock } from "../../../shared/textTypes";
 import { normalizeTranslationBlockPatch } from "./useUpdateSelectedBlockAction";

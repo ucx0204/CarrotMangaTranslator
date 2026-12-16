@@ -1,4 +1,5 @@
 import type {
+  appendAnalyzedPageBlocks,
   openChapter,
   getRunPaths,
   resolveWorkContextForChapter,
@@ -8,8 +9,18 @@ import type { ChapterSnapshot } from "../../shared/libraryTypes";
 import type { JobEvent } from "../../shared/jobTypes";
 import type { JobResourceCleanup } from "./jobLifetimeCleanup";
 import type { BrowserWindow } from "electron";
-import type { ImageDecodeFallback } from "../regionCrop";
+import type { runWholePagePipeline } from "../wholePagePipeline";
+import type { createRegionCropPage, ImageDecodeFallback } from "../regionCrop";
 import type { ActiveJobStore } from "./activeJob";
+
+export type RegionJobRunnerDependencies = {
+  openChapter: typeof openChapter;
+  getRunPaths: typeof getRunPaths;
+  createRegionCropPage: typeof createRegionCropPage;
+  resolveWorkContextForChapter: typeof resolveWorkContextForChapter;
+  runWholePagePipeline: typeof runWholePagePipeline;
+  appendAnalyzedPageBlocks: typeof appendAnalyzedPageBlocks;
+};
 
 export type TranslationJobContext = {
   executionSettings?: import("../../shared/settingsTypes").AppSettings;

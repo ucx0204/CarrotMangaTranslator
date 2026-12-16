@@ -49,6 +49,7 @@ async function runPatternInpainting(
       options.pushStatus,
       t("inpainting.common.jobFailedTitle"),
       formatErrorMessage(error, t("inpainting.erase.startFailed")),
+      crypto.randomUUID(),
     );
   }
 }

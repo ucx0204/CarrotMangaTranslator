@@ -41,6 +41,7 @@ export type AppWorkspaceProps = {
   originalImageOpacity: number;
   originalImageOpacityAvailable: boolean;
   maskStrokes: ImageStageProps["maskStrokes"];
+  regionBatch?: import("../lib/regionBatchSelection").RegionBatchControls;
   regionSelectionActive: boolean;
   regionTranslationAvailable: boolean;
   regionSelectionRect: ImageStageProps["regionSelectionRect"];

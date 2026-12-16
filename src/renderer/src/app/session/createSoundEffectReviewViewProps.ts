@@ -117,6 +117,7 @@ export function createSoundEffectTranslationModalProps({
   if (!chapter || !uiState.soundEffectTranslationOpen) return null;
   return {
     chapter,
+    currentPageId: derivedState.selectedPage?.id,
     onRestore: libraryActions.restoreSoundEffectReview,
     settings: settingsDialog.settings,
     ...soundEffectExecutionSettings(settingsDialog),

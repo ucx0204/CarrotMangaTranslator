@@ -10,6 +10,7 @@
 - Apache-2.0 `@openai/codex` 공식 패키지와 플랫폼별 네이티브 Codex 런타임. 설치판은 고정 버전의 공식 Codex App Server 바이너리를 `resources/c`에 포함하고 패키지 매니페스트와 버전을 검증합니다.
 - Anthropic `@anthropic-ai/claude-agent-sdk`와 공식 Claude Code 네이티브 런타임. 수정하지 않은 공식 실행 파일과 원본 라이선스를 `resources/claude`에 포함합니다. Claude Code 사용에는 Anthropic의 [Legal Agreements](https://code.claude.com/docs/en/legal-and-compliance)가 적용됩니다.
 - ffmpeg
+- Windows 앱에는 Qwen 런타임 설치용 7-Zip 26.06 `7zr.exe`를 원본 그대로 포함합니다. Igor Pavlov의 실행 파일에 표시된 라이선스는 Public domain입니다. [해당 버전 소스](https://github.com/ip7z/7zip/tree/26.06) · [배포 고지](tools/7zip/License.txt)
 - llama.cpp, beellama, Lemonade ROCm runtime
 - PaddleOCR, PaddlePaddle, Python runtime
 - Flux/Koharu 기반 인페인팅 runner와 관련 모델/런타임

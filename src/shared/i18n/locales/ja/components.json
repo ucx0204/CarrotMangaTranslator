@@ -2911,16 +2911,17 @@
     "clear": "状態履歴を消去",
     "close": "閉じる",
     "open": "アクティビティセンターを開く",
-    "completionSoundVolume": "完了通知音の音量",
+    "completionSoundVolume": "作業通知音の音量",
     "soundSettings": {
-      "open": "完了通知音の設定",
+      "open": "作業通知音の設定",
       "all": "すべての完了通知音",
       "translation": "翻訳完了",
       "soundEffect": "効果音翻訳完了",
       "sourceErasing": "原文消去完了",
       "research": "インターネット調査完了",
       "mute": "{{item}}をオフ",
-      "unmute": "{{item}}をオン"
+      "unmute": "{{item}}をオン",
+      "failure": "作業失敗"
     },
     "latest": "最新の状態: {{line}}",
     "cancelJob": "現在の処理をキャンセル",
@@ -3201,7 +3202,8 @@
     "paint": "領域を塗る",
     "matchStyle": "文字スタイルを揃える",
     "matchStyleHint": "{{number}}番と同じスタイルにする領域を選択してください。",
-    "matchStyleRegion": "{{number}}番のスタイルを揃える"
+    "matchStyleRegion": "{{number}}番のスタイルを揃える",
+    "more": "領域を追加"
   },
   "letteringBrush": {
     "paint": "描く",
@@ -4197,5 +4199,20 @@
     "exactCount": "{{count}}回",
     "rangeCount": "{{min}}～{{max}}回",
     "lineBreak": "改行"
+  },
+  "regionBatch": {
+    "title": "複数領域の翻訳",
+    "hint": "ドラッグで追加 · Delete で削除 · Esc で取消",
+    "remove": "選択を削除",
+    "undo": "最後の選択を取消",
+    "clear": "すべて解除",
+    "close": "閉じる",
+    "region": "領域 {{number}}",
+    "translate": "選択した {{count}} 領域を翻訳",
+    "summary": "領域翻訳 {{done}} 件完了 · {{failed}} 件失敗",
+    "failed": "領域 {{numbers}} の翻訳に失敗しました。",
+    "empty": "文字のない領域 {{count}} 件",
+    "retry": "失敗した領域を再翻訳",
+    "limit": "領域数の上限に達しました。"
   }
 }

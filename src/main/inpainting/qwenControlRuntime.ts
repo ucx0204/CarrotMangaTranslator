@@ -1,3 +1,5 @@
+import { extractQwenPortable } from "./qwenPortable";
+import { tMain } from "./localization";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { lstat, mkdir, rm } from "node:fs/promises";
@@ -68,6 +70,7 @@ const required = new Map([
 ]);
 
 type Options = {
+  toolsDir: string;
   runtimeDir: string;
   signal?: AbortSignal;
   onProgress?: (progress: RuntimeAssetProgress) => void;
@@ -138,53 +141,6 @@ async function installed(root: string) {
   }
 }
 
-async function extractPortable(
-  archive: string,
-  dest: string,
-  signal?: AbortSignal,
-) {
-  // The publisher's immutable archive contains only ordinary files and
-  // directories. Check both the names and types before invoking Windows bsdtar.
-  const tar = join(
-    process.env.SystemRoot || "C:\\Windows",
-    "System32",
-    "tar.exe",
-  );
-  const opts = { windowsHide: true, signal, maxBuffer: 32 * 1024 * 1024 };
-  const { stdout: listing } = await execute(tar, ["-tf", archive], opts);
-  const names = listing.trimEnd().split(/\r?\n/);
-  const unsafe = names.some(
-    (name) =>
-      !name.startsWith(upstream + "/") ||
-      name.split("/").includes("..") ||
-      /[\\:\x00-\x1f]/.test(name),
-  );
-  if (unsafe || names.length !== 70_172)
-    throw new Error("Qwen 런타임 압축 파일의 경로 목록이 올바르지 않습니다.");
-  const { stdout: details } = await execute(tar, ["-tvf", archive], opts);
-  const modes = details.trimEnd().split(/\r?\n/);
-  if (
-    modes.length !== names.length ||
-    modes.some((line) => !/^[-d]/.test(line))
-  ) {
-    throw new Error("Qwen 런타임 압축 파일에 지원하지 않는 항목이 있습니다.");
-  }
-  await execute(
-    tar,
-    [
-      "-xf",
-      archive,
-      "-C",
-      dest,
-      "--exclude",
-      "*/.git",
-      upstream + "/python_embeded",
-      upstream + "/ComfyUI",
-    ],
-    opts,
-  );
-}
-
 async function install(options: Options, root: string) {
   if (await installed(root)) return;
   const stage = createRuntimeStagingDirectory(root);
@@ -207,15 +163,25 @@ async function install(options: Options, root: string) {
         }),
       );
     }
-    await extractPortable(archives[0], stage, options.signal);
-    await extractZipSafely(archives[1], join(stage, "node"), options.signal);
-    await extractZipSafely(
-      archives[2],
-      join(stage, "packages"),
+    await extractQwenPortable(
+      options.toolsDir,
+      archives[0],
+      stage,
       options.signal,
     );
-    if (!(await installed(stage)))
-      throw new Error("Qwen ControlNet 런타임 파일 검증에 실패했습니다.");
+    try {
+      await extractZipSafely(archives[1], join(stage, "node"), options.signal);
+      await extractZipSafely(
+        archives[2],
+        join(stage, "packages"),
+        options.signal,
+      );
+      if (!(await installed(stage)))
+        throw new Error("Invalid ControlNet runtime contents");
+    } catch (cause) {
+      options.signal?.throwIfAborted();
+      throw new Error(tMain("qwen.install"), { cause });
+    }
     options.signal?.throwIfAborted();
     await replaceDirectoryWithRollback(stage, root);
   } finally {

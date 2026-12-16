@@ -74,6 +74,20 @@ export type RegionAnalysisRequest = {
   bbox: BBox;
 };
 
+export type RegionSelectionItem = { id: string; bbox: BBox };
+
+export type RegionBatchRequest = Pick<
+  RegionAnalysisRequest,
+  "chapterId" | "pageId"
+> & {
+  pageRevision: string;
+  regions: RegionSelectionItem[];
+};
+
+export type RegionBatchResult = RegionAnalysisResult & {
+  outcomes?: Array<{ id: string; status: "translated" | "empty" | "failed" }>;
+};
+
 export type RegionAnalysisResult = Omit<StartAnalysisResult, "status"> & {
   status: StartAnalysisResult["status"] | "partial";
   history?: import("./inpaintingTypes").InpaintingHistoryTransactionRef;

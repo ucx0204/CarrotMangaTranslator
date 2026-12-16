@@ -18,6 +18,7 @@ import { useSoundEffectReviewReset } from "./useSoundEffectReviewReset";
 
 type SoundEffectTranslationModalStateInput = {
   chapter: ChapterSnapshot;
+  currentPageId?: string;
   jobActive: boolean;
   autoFontMatchingDefault: boolean;
   inpaintAfterTranslationDefault: boolean;
@@ -39,7 +40,7 @@ type SoundEffectTranslationModalStateInput = {
 export function useSoundEffectTranslationModalState(
   input: SoundEffectTranslationModalStateInput,
 ) {
-  const draft = useSoundEffectDraft(input.chapter);
+  const draft = useSoundEffectDraft(input.chapter, input.currentPageId);
   const {
     draftPages,
     setDraftPages,
@@ -114,13 +115,17 @@ export function useSoundEffectTranslationModalState(
   };
 }
 
-function useSoundEffectDraft(chapter: ChapterSnapshot) {
+function useSoundEffectDraft(chapter: ChapterSnapshot, currentPageId?: string) {
   const [draftPages, setDraftPages] = React.useState<SoundEffectDraftPage[]>(
     () => createSoundEffectDraftPages(chapter),
   );
   const [selectedRegion, setSelectedRegion] =
     React.useState<SelectedSoundEffectDraftRegion>(null);
-  const [showAllPages, setShowAllPages] = React.useState(false);
+  const [showAllPages, setShowAllPages] = React.useState(() =>
+    draftPages.some(
+      (item) => item.page.id === currentPageId && !item.regions.length,
+    ),
+  );
   const [showTranslations, setShowTranslations] = React.useState(false);
   const prepareRequest = React.useMemo(
     () => buildPrepareRequest(chapter.id, draftPages),

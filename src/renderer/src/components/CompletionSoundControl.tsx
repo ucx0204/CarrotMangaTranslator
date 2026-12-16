@@ -12,7 +12,7 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Field";
 
 const SOUND_POPOVER_WIDTH_PX = 216;
-const SOUND_POPOVER_HEIGHT_PX = 177;
+const SOUND_POPOVER_HEIGHT_PX = 208;
 const SOUND_POPOVER_EDGE_PX = 8;
 
 type SoundPopoverPosition = {
@@ -236,6 +236,11 @@ function SoundCategoryList({
         muted={preferences.researchMuted}
         label={t("statusDock.soundSettings.research")}
         onToggle={() => update({ researchMuted: !preferences.researchMuted })}
+      />
+      <SoundMuteRow
+        muted={preferences.failureMuted}
+        label={t("statusDock.soundSettings.failure")}
+        onToggle={() => update({ failureMuted: !preferences.failureMuted })}
       />
     </div>
   );

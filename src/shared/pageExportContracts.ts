@@ -1,8 +1,6 @@
+import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
 import { z } from "zod";
-import {
-  MAX_BLOCKS_PER_PAGE,
-  TranslationBlockSchema,
-} from "./ipcSchemaPrimitives";
+import { TranslationBlockSchema } from "./ipcSchemaPrimitives";
 import type { FontLibrarySnapshot, MangaPage } from "./libraryTypes";
 import {
   MAX_PAGE_EXPORT_IMAGE_SOURCE_CHARS,

@@ -1,9 +1,15 @@
-import { waitForRegionTextReview } from "./regionTranslationReview";
+import { runRegionBatch } from "./translationRegionBatch";
+import { regionReadingReview } from "./regionTranslationReview";
 import { reserveAvailableJobChapter } from "./jobPageOwnership";
 import { completeRegionTranslation } from "./translationRegionCompletion";
-import { matchesRegionPageRevision } from "../../shared/pageRevision";
+import {
+  createPageRevision,
+  matchesRegionPageRevision,
+} from "../../shared/pageRevision";
 import type {
   RegionAnalysisRequest,
+  RegionBatchRequest,
+  RegionBatchResult,
   RegionAnalysisResult,
 } from "../../shared/analysisTypes";
 import type { JobEvent, JobFailureGuidance } from "../../shared/jobTypes";
@@ -24,7 +30,10 @@ import { runWholePagePipeline } from "../wholePagePipeline";
 import { readJobFailureGuidance, throwIfAborted } from "../pipeline/failure";
 import { isAbortError } from "./jobEvents";
 import type { JobResourceCleanup } from "./jobLifetimeCleanup";
-import type { TranslationJobContext } from "./translationJobTypes";
+import type {
+  RegionJobRunnerDependencies,
+  TranslationJobContext,
+} from "./translationJobTypes";
 
 type EmitJobEvent = (event: JobEvent) => void;
 type ChapterRunPaths = Awaited<ReturnType<typeof getRunPaths>>;
@@ -34,15 +43,6 @@ type PipelineResult = Awaited<ReturnType<typeof runWholePagePipeline>>;
 export type RegionJobState = {
   chapter: OpenedChapter | null;
   runPaths: ChapterRunPaths | null;
-};
-
-export type RegionJobRunnerDependencies = {
-  openChapter: typeof openChapter;
-  getRunPaths: typeof getRunPaths;
-  createRegionCropPage: typeof createRegionCropPage;
-  resolveWorkContextForChapter: typeof resolveWorkContextForChapter;
-  runWholePagePipeline: typeof runWholePagePipeline;
-  appendAnalyzedPageBlocks: typeof appendAnalyzedPageBlocks;
 };
 
 const productionRegionJobRunnerDependencies: RegionJobRunnerDependencies = {
@@ -56,7 +56,7 @@ const productionRegionJobRunnerDependencies: RegionJobRunnerDependencies = {
 
 type RegionJobInput = {
   context: TranslationJobContext;
-  request: RegionAnalysisRequest;
+  request: RegionAnalysisRequest | RegionBatchRequest;
   id: string;
   abortController: AbortController;
   emit: EmitJobEvent;
@@ -64,8 +64,30 @@ type RegionJobInput = {
   registerResourceCleanup: (cleanup: JobResourceCleanup) => void;
 };
 
+function reserveRegionPage(
+  { context, id, request, abortController }: RegionJobInput,
+  chapter: OpenedChapter,
+) {
+  reserveAvailableJobChapter(
+    context.jobs,
+    id,
+    chapter,
+    [request.pageId],
+    [{ kind: "work-context", scope: chapter.workId, access: "read" }],
+    false,
+  );
+  throwIfAborted(abortController.signal);
+  const pageIndex = chapter.pages.findIndex(
+    (candidate) => candidate.id === request.pageId,
+  );
+  const page = chapter.pages[pageIndex];
+  return { page, pageIndex };
+}
 export async function runRegionTranslationJob(
-  {
+  input: RegionJobInput,
+  dependencies: RegionJobRunnerDependencies = productionRegionJobRunnerDependencies,
+): Promise<RegionBatchResult> {
+  const {
     context,
     request,
     id,
@@ -73,32 +95,29 @@ export async function runRegionTranslationJob(
     emit,
     state,
     registerResourceCleanup,
-  }: RegionJobInput,
-  dependencies: RegionJobRunnerDependencies = productionRegionJobRunnerDependencies,
-): Promise<RegionAnalysisResult> {
+  } = input;
   throwIfAborted(abortController.signal);
   state.chapter = await dependencies.openChapter(request.chapterId);
-  reserveAvailableJobChapter(
-    context.jobs,
-    id,
-    state.chapter,
-    [request.pageId],
-    [{ kind: "work-context", scope: state.chapter.workId, access: "read" }],
-    false,
-  );
-  throwIfAborted(abortController.signal);
-  const page = state.chapter.pages.find(
-    (candidate) => candidate.id === request.pageId,
-  );
-  const pageIndex = state.chapter.pages.findIndex(
-    (candidate) => candidate.id === request.pageId,
-  );
+  const { page, pageIndex } = reserveRegionPage(input, state.chapter);
   if (!page) {
     return emitMissingRegionPage(id, emit, state.chapter);
   }
 
   state.runPaths = await dependencies.getRunPaths(request.chapterId, id);
   throwIfAborted(abortController.signal);
+  if ("regions" in request) {
+    if (createPageRevision(page) !== request.pageRevision)
+      throw new Error(tMain("region.changed"));
+    return runRegionBatch({
+      ...input,
+      request,
+      signal: abortController.signal,
+      page,
+      pageIndex,
+      runPaths: state.runPaths,
+      dependencies,
+    });
+  }
   const { cropPage, cropRect } = await dependencies.createRegionCropPage(
     page,
     request.bbox,
@@ -113,7 +132,7 @@ export async function runRegionTranslationJob(
     request.pageRevision &&
     !matchesRegionPageRevision(page, request.pageRevision)
   )
-    throw new Error("페이지가 변경되었습니다. 영역을 다시 선택해 주세요.");
+    throw new Error(tMain("region.changed"));
   const result = await runRegionPipeline({
     abortController,
     cropPage,
@@ -157,7 +176,7 @@ export async function handleRegionJobError({
   emit: EmitJobEvent;
   error: unknown;
   id: string;
-  request: RegionAnalysisRequest;
+  request: RegionAnalysisRequest | RegionBatchRequest;
   state: RegionJobState;
   context: TranslationJobContext;
 }): Promise<RegionAnalysisResult> {
@@ -280,7 +299,7 @@ async function runRegionPipeline({
 async function handleRegionAbort(
   id: string,
   emit: EmitJobEvent,
-  request: RegionAnalysisRequest,
+  request: RegionAnalysisRequest | RegionBatchRequest,
   state: RegionJobState,
   lastEvent: JobEvent | undefined,
 ): Promise<RegionAnalysisResult> {
@@ -309,7 +328,7 @@ async function handleRegionAbort(
 async function handleRegionFailure(
   id: string,
   emit: EmitJobEvent,
-  request: RegionAnalysisRequest,
+  request: RegionAnalysisRequest | RegionBatchRequest,
   state: RegionJobState,
   lastEvent: JobEvent | undefined,
   error: unknown,
@@ -369,39 +388,4 @@ function getLastJobEvent(
   id: string,
 ): JobEvent | undefined {
   return context.jobs.get(id)?.lastEvent;
-}
-
-function regionReadingReview(
-  request: RegionAnalysisRequest,
-  id: string,
-  signal: AbortSignal,
-  emit: EmitJobEvent,
-) {
-  const sessionId = request.textReviewSessionId;
-  if (!sessionId || !request.codexTypesetting) return undefined;
-  return (reading: Parameters<typeof waitForRegionTextReview>[0]["reading"]) =>
-    waitForRegionTextReview({
-      jobId: id,
-      sessionId,
-      reading,
-      signal,
-      show: (regionTextReview) =>
-        emit({
-          id,
-          kind: "gemma-analysis",
-          status: "running",
-          phase: "model_requesting",
-          progressText: "번역문 확인",
-          codexProgress: {
-            stage: "reading",
-            step: "confirmText",
-            completed: 0,
-            total: 1,
-            page: 1,
-          },
-          pageIndex: 1,
-          pageTotal: 1,
-          regionTextReview,
-        }),
-    });
 }

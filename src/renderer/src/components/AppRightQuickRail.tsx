@@ -29,6 +29,7 @@ export type AppRightQuickRailProps = Pick<
   | "completionSoundSoundEffectMuted"
   | "completionSoundSourceErasingMuted"
   | "completionSoundResearchMuted"
+  | "completionSoundFailureMuted"
   | "currentChapter"
   | "flowActive"
   | "editorDisabled"
@@ -290,6 +291,7 @@ function BottomQuickRailControls(
             props.completionSoundSourceErasingMuted
           }
           completionSoundResearchMuted={props.completionSoundResearchMuted}
+          completionSoundFailureMuted={props.completionSoundFailureMuted}
           jobState={props.jobState}
           operationActivity={props.operationActivity}
           progressSnapshot={props.progressSnapshot}

@@ -63,6 +63,35 @@ afterAll(() => {
 });
 
 describe("sound-effect review UI", () => {
+  it.each([
+    ["page-3", false],
+    ["page-2", true],
+  ] as const)("opens on %s and keeps manual page changes", (pageId, all) => {
+    const chapter = makeChapter();
+    const view = (currentPageId: string) => (
+      <SoundEffectTranslationModal
+        chapter={chapter}
+        jobActive={false}
+        currentPageId={currentPageId}
+        onClose={vi.fn()}
+        onStart={vi.fn()}
+      />
+    );
+    const { rerender } = render(view(pageId));
+    const selected = () =>
+      document
+        .querySelector("[data-preview-page-id]")
+        ?.getAttribute("data-preview-page-id");
+    expect(selected()).toBe(pageId);
+    expect(
+      document.querySelectorAll(
+        'button[aria-label*="후보"][aria-label*=".png"]',
+      ).length,
+    ).toBe(all ? 3 : 2);
+    fireEvent.click(screen.getByRole("button", { name: /001.png, 후보/ }));
+    rerender(view("page-3"));
+    expect(selected()).toBe("page-1");
+  });
   it.each(["close", "cancel", "Escape"])(
     "allows %s while translation is running without starting or editing it",
     (action) => {

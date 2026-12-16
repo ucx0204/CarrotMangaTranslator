@@ -20,6 +20,7 @@ type ReviewReset = ReturnType<typeof useSoundEffectReviewReset>;
 
 export function SoundEffectTranslationReviewPicker({
   chapterTitle,
+  currentPageId,
   disabled = false,
   resetReview,
   draftPages,
@@ -32,6 +33,7 @@ export function SoundEffectTranslationReviewPicker({
   onShowTranslationsChange,
 }: {
   chapterTitle: string;
+  currentPageId?: string;
   disabled?: boolean;
   resetReview?: ReviewReset;
   draftPages: SoundEffectDraftPage[];
@@ -43,7 +45,11 @@ export function SoundEffectTranslationReviewPicker({
   onShowAllPagesChange: (checked: boolean) => void;
   onShowTranslationsChange: (checked: boolean) => void;
 }): React.JSX.Element {
-  const view = useSoundEffectPickerView(draftPages, showAllPages);
+  const view = useSoundEffectPickerView(
+    draftPages,
+    showAllPages,
+    currentPageId,
+  );
   const actions = useSoundEffectPickerActions({
     activePageId: view.activePage?.page.id,
     onDraftChange,

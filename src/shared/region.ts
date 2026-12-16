@@ -1,6 +1,8 @@
 import type { BBox } from "./textTypes";
 import { clampBbox } from "./geometry";
 
+export const MIN_REGION_SELECTION_SIZE = 10;
+
 export type PageSize = {
   width: number;
   height: number;

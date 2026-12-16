@@ -1,6 +1,6 @@
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { TranslationBlock } from "../../shared/textTypes";
-import { MAX_BLOCKS_PER_PAGE } from "../../shared/ipcSchemaPrimitives";
+import { MAX_BLOCKS_PER_PAGE } from "../../shared/pageLimits";
 import { resolvePageBlockOrder } from "../../shared/blockReadingOrder";
 import { bboxToPixels, resolveBlockRenderBbox } from "../../shared/geometry";
 import { normalizeBboxTo1000 } from "../../shared/bboxNormalization";

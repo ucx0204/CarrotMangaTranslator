@@ -4,6 +4,8 @@
   --app-sidebar-width: var(--app-default-rail-width);
   --app-sidebar-track: var(--app-sidebar-width);
   --app-right-rail-width: var(--app-default-rail-width);
+  --quick-rail-width: 42px;
+  --quick-rail-inset: 10px;
   --app-right-rail-track: var(--app-right-rail-width);
   display: grid;
   grid-template-columns: var(--app-sidebar-track) minmax(0, 1fr) var(
@@ -367,14 +369,12 @@
 .right-quick-rail {
   position: absolute;
   z-index: var(--layer-toolbar);
-  top: 0;
-  right: 10px;
-  bottom: 0;
+  inset: 0 var(--quick-rail-inset) 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  width: 42px;
+  width: var(--quick-rail-width);
   min-width: 0;
   min-height: 0;
   padding: 12px 0;

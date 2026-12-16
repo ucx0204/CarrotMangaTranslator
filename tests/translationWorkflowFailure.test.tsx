@@ -53,6 +53,21 @@ afterEach(() => {
 });
 
 describe("translation start admission", () => {
+  it("exposes local model conflicts before starting an erasure workflow", () => {
+    const options = { ...makeOptions(), modelResourceBusy: true };
+    const { result } = renderHook(() =>
+      useTranslationActions(options, notificationMocks),
+    );
+    const issue = result.current.pageWorkflowStartIssue({
+      plan: {
+        ...createPageWorkflowPlan(["translate", "erase"]),
+        erasureEngine: "local",
+      },
+      selection: [{ chapterId: "chapter-1", pageIds: ["p1"] }],
+    });
+    expect(issue).toContain("로컬 모델을 쓰는 작업");
+    expect(startAnalysis).not.toHaveBeenCalled();
+  });
   it.each(["openai-api", "openai-codex", "claude-code"] as const)(
     "starts %s alongside an existing shared job without requesting exclusive cleanup",
     async (modelProvider) => {

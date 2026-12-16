@@ -111,6 +111,11 @@ export type TranslationActions = {
   runTranslationFlow: (
     options: TranslationFlowOptions,
   ) => Promise<RunAnalysisOutcome>;
+  translateSelectedRegions: (
+    items: import("../../../shared/analysisTypes").RegionSelectionItem[],
+  ) => Promise<
+    import("../../../shared/analysisTypes").RegionBatchResult | undefined
+  >;
   translateSelectedRegion: (bbox: BBox) => Promise<void>;
   translateSoundEffects: (
     targets: StartSoundEffectTranslationRequest["targets"],

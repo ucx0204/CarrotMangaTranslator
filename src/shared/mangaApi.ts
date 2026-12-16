@@ -67,6 +67,8 @@ import type {
   PrepareSoundEffectTranslationRequest,
   PrepareSoundEffectTranslationResult,
   RegionAnalysisRequest,
+  RegionBatchRequest,
+  RegionBatchResult,
   RegionAnalysisResult,
   StartAnalysisRequest,
   StartAnalysisResult,
@@ -570,6 +572,7 @@ export interface MangaApi extends McpApi, ChatApi, ClaudeApi, GrokApi {
   confirmSoundEffectTextReview: (
     request: import("./soundEffectTextReview").ConfirmSoundEffectTextReview,
   ) => Promise<boolean>;
+  translateRegions: (request: RegionBatchRequest) => Promise<RegionBatchResult>;
   translateRegion: (
     request: RegionAnalysisRequest,
   ) => Promise<RegionAnalysisResult>;

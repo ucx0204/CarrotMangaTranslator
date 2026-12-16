@@ -2911,16 +2911,17 @@
     "clear": "Clear status history",
     "close": "Close",
     "open": "Open activity center",
-    "completionSoundVolume": "Completion sound volume",
+    "completionSoundVolume": "Job sound volume",
     "soundSettings": {
-      "open": "Completion sound settings",
+      "open": "Job sound settings",
       "all": "All completion sounds",
       "translation": "Translation complete",
       "soundEffect": "Sound effect translation complete",
       "sourceErasing": "Source text erased",
       "research": "Internet research complete",
       "mute": "Turn off {{item}}",
-      "unmute": "Turn on {{item}}"
+      "unmute": "Turn on {{item}}",
+      "failure": "Job failure"
     },
     "latest": "Latest status: {{line}}",
     "cancelJob": "Cancel current job",
@@ -3201,7 +3202,8 @@
     "paint": "Paint area",
     "matchStyle": "Match lettering style",
     "matchStyleHint": "Choose regions to match region {{number}}.",
-    "matchStyleRegion": "Match style with region {{number}}"
+    "matchStyleRegion": "Match style with region {{number}}",
+    "more": "Select more regions"
   },
   "letteringBrush": {
     "paint": "Paint",
@@ -4197,5 +4199,20 @@
     "exactCount": "{{count}} times",
     "rangeCount": "{{min}}–{{max}} times",
     "lineBreak": "Line break"
+  },
+  "regionBatch": {
+    "title": "Translate regions",
+    "hint": "Drag to add · Delete to remove · Esc to cancel",
+    "remove": "Remove selected",
+    "undo": "Undo last",
+    "clear": "Clear all",
+    "close": "Close",
+    "region": "Region {{number}}",
+    "translate": "Translate selected ({{count}})",
+    "summary": "Regions translated {{done}} · Failed {{failed}}",
+    "failed": "Could not translate region(s) {{numbers}}.",
+    "empty": "No text found in {{count}} region(s)",
+    "retry": "Retry failed regions",
+    "limit": "Region limit reached."
   }
 }

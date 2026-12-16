@@ -21,6 +21,7 @@ const unpackedDir = process.argv[2]
   ? resolve(process.argv[2])
   : join(root, "dist", "win-unpacked");
 const resourcesDir = join(unpackedDir, "resources");
+require("./prepare-seven-zip.cjs").verifySevenZip(resourcesDir);
 const asarUnpackedNodeModules = join(
   resourcesDir,
   "app.asar.unpacked",
@@ -153,7 +154,8 @@ const allowedElectronLocales = new Set([
 // Hayai ships its Intel XPU lock and shared CUDA library discovery module.
 // NSIS adds two verified updater files to the unpacked app.
 // ORT 1.31.1 adds two LoRA adapter modules and drops its own dxil.dll.
-const MAX_PACKAGED_FILES = 382;
+// Qwen portable extraction adds the verified 7zr executable and its notice.
+const MAX_PACKAGED_FILES = 384;
 const MAX_PACKAGED_BYTES = 1080 * 1024 * 1024;
 
 for (const name of ["c", "claude"]) {

@@ -47,6 +47,7 @@ export type ImageStageProps = {
   originalImageDataUrl?: string;
   originalImageOpacity?: number;
   maskStrokes?: InpaintingMaskStroke[];
+  regionBatch?: import("../lib/regionBatchSelection").RegionBatchControls;
   regionSelectionActive: boolean;
   regionSelectionRect: BBox | null;
   stageTool?: StageTool;

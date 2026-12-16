@@ -19,6 +19,42 @@ afterEach(() => {
 });
 
 describe("completion sound", () => {
+  it("switches the sound for failures and respects both mute controls", () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    let audio!: AudioMock;
+    class AudioMock {
+      onended: (() => void) | null = null;
+      pause = vi.fn();
+      play = play;
+      volume = 1;
+      constructor(public src: string) {
+        audio = this;
+      }
+    }
+    vi.stubGlobal("Audio", AudioMock);
+    const sound = renderHook(() => useCompletionSoundController());
+    act(() => sound.result.current.playCompletionSound("failure"));
+    expect(play).not.toHaveBeenCalled();
+    act(() =>
+      sound.result.current.setPreferences({
+        muted: false,
+        volume: 0.3,
+        failureMuted: true,
+      }),
+    );
+    act(() => sound.result.current.playCompletionSound("failure"));
+    expect(play).not.toHaveBeenCalled();
+    act(() =>
+      sound.result.current.setPreferences({ muted: false, volume: 0.3 }),
+    );
+    act(() => sound.result.current.playCompletionSound("failure"));
+    expect(audio.src).toContain("failure.ogg");
+    expect(audio.volume).toBe(0.3);
+    act(() => sound.result.current.playCompletionSound("translation"));
+    act(() => audio.onended?.());
+    expect(audio.src).toContain("completion.ogg");
+    expect(play).toHaveBeenCalledTimes(2);
+  });
   it("queues consecutive sounds without cutting playback and drops muted pending categories", async () => {
     const instances: AudioMock[] = [];
     class AudioMock {
@@ -51,6 +87,7 @@ describe("completion sound", () => {
         muted: false,
         volume: 0.4,
         researchMuted: true,
+        failureMuted: false,
       }),
     );
     expect(audio.currentTime).toBe(0.3);
@@ -164,6 +201,7 @@ describe("completion sound", () => {
       soundEffectMuted: false,
       sourceErasingMuted: false,
       researchMuted: false,
+      failureMuted: false,
     });
     expect(
       normalizeCompletionSoundPreferences({ muted: "no", volume: 4 }),
@@ -174,6 +212,7 @@ describe("completion sound", () => {
       soundEffectMuted: false,
       sourceErasingMuted: false,
       researchMuted: false,
+      failureMuted: false,
     });
     expect(
       normalizeCompletionSoundPreferences({
@@ -183,6 +222,7 @@ describe("completion sound", () => {
         soundEffectMuted: true,
         sourceErasingMuted: false,
         researchMuted: true,
+        failureMuted: false,
       }),
     ).toEqual({
       muted: false,
@@ -191,6 +231,7 @@ describe("completion sound", () => {
       soundEffectMuted: true,
       sourceErasingMuted: false,
       researchMuted: true,
+      failureMuted: false,
     });
   });
 
@@ -214,6 +255,7 @@ describe("completion sound", () => {
         soundEffectMuted: true,
         sourceErasingMuted: false,
         researchMuted: true,
+        failureMuted: false,
       }),
     );
     act(() => sound.result.current.playCompletionSound("translation"));

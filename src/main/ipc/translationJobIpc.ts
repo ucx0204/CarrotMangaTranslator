@@ -9,6 +9,7 @@ import { confirmRegionTranslation } from "../jobs/regionTranslationReview";
 import { confirmSoundEffectTextReview } from "../application/soundEffectTextReview";
 import {
   RegionAnalysisRequestSchema,
+  RegionBatchRequestSchema,
   StartAnalysisRequestSchema,
   StartSoundEffectTranslationRequestSchema,
   parseIpcPayload,
@@ -16,6 +17,7 @@ import {
 import { translationJobIpcContracts } from "../../shared/ipcContracts";
 import type {
   RegionAnalysisResult,
+  RegionBatchResult,
   StartAnalysisResult,
   StartSoundEffectTranslationResult,
 } from "../../shared/analysisTypes";
@@ -96,6 +98,23 @@ function registerTranslationStartIpc(context: IpcContext): void {
         },
         parseIpcPayload(
           RegionAnalysisRequestSchema,
+          rawRequest,
+          tMain("ipc.labels.regionTranslation"),
+        ),
+      ),
+  );
+
+  trustedHandleContract(
+    context,
+    translationJobIpcContracts.translateRegions,
+    async (_event, rawRequest: unknown): Promise<RegionBatchResult> =>
+      translateRegionJob(
+        {
+          ...context,
+          executionSettings: await getAppSettings(context.appPaths),
+        },
+        parseIpcPayload(
+          RegionBatchRequestSchema,
           rawRequest,
           tMain("ipc.labels.regionTranslation"),
         ),

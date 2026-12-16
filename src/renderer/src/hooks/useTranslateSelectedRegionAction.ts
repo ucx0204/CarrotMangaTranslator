@@ -1,5 +1,9 @@
-import { useCallback, useMemo } from "react";
-import type { RegionAnalysisRequest } from "../../../shared/analysisTypes";
+import { useCallback, useMemo, useRef } from "react";
+import type {
+  RegionAnalysisRequest,
+  RegionBatchResult,
+  RegionSelectionItem,
+} from "../../../shared/analysisTypes";
 import { createPageRevision } from "../../../shared/pageRevision";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -46,6 +50,27 @@ export function useTranslateSelectedRegionAction(
   return useCallback(
     (bbox: BBox, request?: Partial<RegionAnalysisRequest>) =>
       translateSelectedRegion(bbox, context, request),
+    [context],
+  );
+}
+
+export function useTranslateRegionsAction(
+  options: UseTranslationActionsOptions,
+  notificationPort: NotificationPort,
+) {
+  const { t } = useTranslation("renderer");
+  const context = useRegionTranslationContext(options, notificationPort, t);
+  const busy = useRef(false);
+  return useCallback(
+    async (regions: RegionSelectionItem[]) => {
+      if (busy.current || !regions.length) return;
+      busy.current = true;
+      try {
+        return await runRegionTranslation({ regions }, context);
+      } finally {
+        busy.current = false;
+      }
+    },
     [context],
   );
 }
@@ -112,25 +137,34 @@ async function translateSelectedRegion(
   context: RegionTranslationContext,
   request?: Partial<RegionAnalysisRequest>,
 ): Promise<boolean> {
-  const { currentChapter, selectedPage } = context;
-  if (!currentChapter || !selectedPage || context.jobActive) return false;
   if (!isUsableRegionBbox(bbox, 10)) {
     context.pushStatus(context.t("regionTranslation.tooSmall"));
     return false;
   }
+  const result = await runRegionTranslation({ ...request, bbox }, context);
+  return result?.status === "completed";
+}
+
+async function runRegionTranslation(
+  input:
+    | { regions: RegionSelectionItem[] }
+    | (Partial<RegionAnalysisRequest> & { bbox: BBox }),
+  context: RegionTranslationContext,
+): Promise<RegionBatchResult | undefined> {
+  const { currentChapter, selectedPage } = context;
+  if (!currentChapter || !selectedPage || context.jobActive) return;
   try {
-    await prepareSelectedRegionTranslation(context, request);
-    const result = await analysisGateway.translateRegion({
-      ...request,
-      pageRevision: createPageRevision(
-        context.currentChapterRef.current?.pages.find(
-          (page) => page.id === selectedPage.id,
-        ) ?? selectedPage,
-      ),
-      chapterId: currentChapter.id,
-      pageId: selectedPage.id,
-      bbox,
-    });
+    await prepareSelectedRegionTranslation(context);
+    const target = regionTarget(
+      context,
+      currentChapter.id,
+      selectedPage,
+      "regions" in input,
+    );
+    const result: RegionBatchResult =
+      "regions" in input
+        ? await analysisGateway.translateRegions({ ...input, ...target })
+        : await analysisGateway.translateRegion({ ...input, ...target });
     if (
       (result.status === "completed" || result.status === "partial") &&
       result.history
@@ -152,16 +186,8 @@ async function translateSelectedRegion(
       context.t,
       context.notificationPort,
     );
-    handleTranslateRegionResult(
-      result,
-      {
-        pushStatus: context.pushStatus,
-        setJobState: context.setJobState,
-        setSelectedBlockId: context.setSelectedBlockId,
-      },
-      context.t,
-    );
-    return result.status === "completed";
+    reportRegionResult(result, context);
+    return result;
   } catch (error) {
     const message = formatTranslationActionError(
       error,
@@ -173,14 +199,62 @@ async function translateSelectedRegion(
       context.pushStatus,
       context.t("regionTranslation.failedTitle"),
       message,
+      undefined,
+      crypto.randomUUID(),
     );
-    return false;
+    return undefined;
   }
 }
 
+function regionTarget(
+  context: RegionTranslationContext,
+  chapterId: string,
+  selectedPage: NonNullable<RegionTranslationContext["selectedPage"]>,
+  batch: boolean,
+) {
+  const latest = context.currentChapterRef.current;
+  const page = latest?.pages.find((item) => item.id === selectedPage.id);
+  if (batch && (!page || latest?.id !== chapterId))
+    throw new Error(context.t("regionTranslation.startFailed"));
+  return {
+    pageRevision: createPageRevision(page ?? selectedPage),
+    chapterId,
+    pageId: selectedPage.id,
+  };
+}
+
+function reportRegionResult(
+  result: RegionBatchResult,
+  context: RegionTranslationContext,
+) {
+  if (result.outcomes) {
+    const failed = result.outcomes.filter(
+      (item) => item.status === "failed",
+    ).length;
+    const empty = result.outcomes.filter(
+      (item) => item.status === "empty",
+    ).length;
+    context.pushStatus(
+      context.t("regionTranslation.batchSummary", {
+        done: result.outcomes.length - failed - empty,
+        failed,
+        empty,
+      }),
+    );
+    return;
+  }
+  handleTranslateRegionResult(
+    result,
+    {
+      pushStatus: context.pushStatus,
+      setJobState: context.setJobState,
+      setSelectedBlockId: context.setSelectedBlockId,
+    },
+    context.t,
+  );
+}
 async function prepareSelectedRegionTranslation(
   context: RegionTranslationContext,
-  _request?: Partial<RegionAnalysisRequest>,
 ) {
   await context.saveNow();
   context.setJobState(regionTranslationStartingState(context.t));

@@ -14,7 +14,7 @@ import {
 import { resolveBlockVisualStyle } from "../../../shared/blockVisuals";
 import { estimateFontSizePx } from "../../../shared/geometry";
 import type { MangaPage } from "../../../shared/libraryTypes";
-import { MAX_BLOCKS_PER_PAGE } from "../../../shared/ipcSchemaPrimitives";
+import { MAX_BLOCKS_PER_PAGE } from "../../../shared/pageLimits";
 import { isUsableRegionBbox } from "../../../shared/region";
 import type { BBox, TranslationBlock } from "../../../shared/textTypes";
 import { regionSelectionToBbox } from "../lib/appHelpers";

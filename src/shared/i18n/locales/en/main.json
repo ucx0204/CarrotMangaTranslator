@@ -1,4 +1,10 @@
 {
+  "qwen": {
+    "tool": "The Qwen extractor is missing or invalid. Reinstall the app and retry source erasing.",
+    "list": "Could not verify the Qwen archive. Retry source erasing.",
+    "extract": "Could not extract the Qwen archive. Check free disk space and try again.",
+    "install": "Qwen runtime verification failed. Retry source erasing."
+  },
   "backup": {
     "recoveredWork": "Recovered work · {{id}}",
     "glossaryFull": "This glossary is full. Choose “Add as a new work” to recover all entries."
@@ -277,7 +283,10 @@
     "failed": "Region translation failed",
     "pageNotFound": "The selected page was not found.",
     "preparing": "Preparing region translation",
-    "completed": "Region translation complete"
+    "completed": "Region translation complete",
+    "changed": "The page changed. Select the regions again.",
+    "summary": "Regions translated {{done}} · Failed {{failed}} · No text {{empty}}",
+    "limit": "This page would exceed the block limit. Select fewer regions."
   },
   "ocr": {
     "cached": "Reusing OCR for {{page}}",

@@ -24,17 +24,16 @@ export function useScrollToCurrentPage(
   pickerListRef: React.RefObject<HTMLElement | null>,
   currentPageId: string | null | undefined,
   renderRevision: unknown,
+  selector = '.translate-page-thumb[aria-current="page"]',
 ): void {
   const scrolledRef = React.useRef(false);
   React.useLayoutEffect(() => {
     if (!currentPageId || scrolledRef.current) return;
-    const page = pickerListRef.current?.querySelector<HTMLElement>(
-      '.translate-page-thumb[aria-current="page"]',
-    );
+    const page = pickerListRef.current?.querySelector<HTMLElement>(selector);
     if (!page || typeof page.scrollIntoView !== "function") return;
     page.scrollIntoView({ block: "center", inline: "nearest" });
     scrolledRef.current = true;
-  }, [currentPageId, pickerListRef, renderRevision]);
+  }, [currentPageId, pickerListRef, renderRevision, selector]);
 }
 
 /**

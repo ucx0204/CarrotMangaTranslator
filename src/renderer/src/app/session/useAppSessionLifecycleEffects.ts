@@ -75,7 +75,7 @@ export function useAppSessionLifecycleEffects({
 
   useEffect(() => {
     setRegionSelection(null);
-  }, [selectedPageId, setRegionSelection]);
+  }, [currentChapterId, selectedPageId, setRegionSelection]);
 
   useEffect(() => {
     if (previousPageIdRef.current === selectedPageId) return;
@@ -160,9 +160,11 @@ function useAudibleJobCompletion(
       : (job.executionId ?? job.id);
     if (terminalJobIdsRef.current.has(key)) return;
     terminalJobIdsRef.current.add(key);
-    if (job.status !== "completed") return;
     const category = resolveCompletionSoundCategory(job);
-    if (category) onAudibleCompletion?.(category);
+    if (!category) return;
+    if (job.status === "completed") onAudibleCompletion?.(category);
+    else if (job.status === "failed" || job.status === "partial")
+      onAudibleCompletion?.("failure");
   });
 }
 
@@ -210,11 +212,13 @@ function handleJobStatusChange({
     return;
   }
   if (next === "partial") {
+    onJobTerminal(jobState);
     toast.warn(formatJobLabel(jobState, t) || t("job.notifications.partial"));
     return;
   }
   if (next === "failed") {
     handleFailedJob({
+      onJobTerminal,
       jobState,
       openErrorReport,
       reportedJobIdRef,
@@ -241,6 +245,14 @@ function handleCompletedJob(
 function resolveCompletionSoundCategory(
   jobState: JobState,
 ): CompletionSoundCategory | null {
+  // IPC jobs already announced their terminal event. Only locally settled
+  // requests carry an execution ID on the renderer's display-only states.
+  if (
+    !jobState.executionId &&
+    (jobState.id.startsWith("failed-") ||
+      jobState.id === "sound-effect-translation-result")
+  )
+    return null;
   if (jobState.kind === "sound-effect-translation") return "sound-effect";
   if (jobState.kind === "inpainting") return "source-erasing";
   if (jobState.kind === "internet-research") return "research";
@@ -254,14 +266,16 @@ function resolveCompletionSoundCategory(
 }
 
 function handleFailedJob({
+  onJobTerminal,
   jobState,
   openErrorReport,
   reportedJobIdRef,
   t,
 }: Pick<
   JobStatusChangeArgs,
-  "jobState" | "openErrorReport" | "reportedJobIdRef" | "t"
+  "onJobTerminal" | "jobState" | "openErrorReport" | "reportedJobIdRef" | "t"
 >): void {
+  onJobTerminal(jobState);
   const executionKey = jobState.executionId ?? jobState.id;
   if (reportedJobIdRef.current === executionKey) {
     return;

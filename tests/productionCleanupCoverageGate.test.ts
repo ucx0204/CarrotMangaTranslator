@@ -603,7 +603,8 @@ describe("production cleanup coverage floor gate", () => {
     // Chapter group moves reuse the library order helpers and their original baseline.
     // Issue #207 adds the original measured translation preparation hook floor.
     // Download timeout messages retain the measured range and stream transport floors.
-    expect(scope.existing).toHaveLength(896);
+    // Region batch uses the original OCR and selection handler floors.
+    expect(scope.existing).toHaveLength(899);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -651,7 +652,8 @@ describe("production cleanup coverage floor gate", () => {
     // Native and WASM font inference share a measured thread-policy module.
     // Partial translation no longer has a worker that OCRs unselected font context pages.
     // Dragging the checked chapters has a measured renderer hook.
-    expect(scope.added).toHaveLength(1775);
+    // Qwen archive and multi-region modules.
+    expect(scope.added).toHaveLength(1781);
     expect(scope.deleted).toHaveLength(12);
   });
 });

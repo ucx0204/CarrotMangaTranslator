@@ -2,7 +2,15 @@
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { ChapterSnapshot, MangaPage } from "../src/shared/libraryTypes";
 import type { TranslationBlock } from "../src/shared/textTypes";
 import { ImageStage } from "../src/renderer/src/components/ImageStage";
@@ -46,6 +54,30 @@ afterAll(() => {
 });
 
 describe("workspace transform mode selection changes", () => {
+  it("shows numbered selections on the image stage for batch translation", () => {
+    const item = {
+      id: "item",
+      bbox: { x: 10, y: 10, w: 40, h: 60 },
+      number: 1,
+    };
+    const selection = {
+      pageId: makePage().id,
+      items: [item],
+      selectedId: item.id,
+    };
+    render(
+      <WorkspaceSelectionHarness
+        initialTool="curve"
+        regionBatch={{
+          selection,
+          change: vi.fn(),
+          disabled: false,
+          run: vi.fn(),
+        }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "1번 영역" })).toBeTruthy();
+  });
   it.each(["curve", "perspective"] as const)(
     "switches %s mode to select and shows normal handles on a different block",
     (initialTool) => {
@@ -133,7 +165,9 @@ describe("workspace transform mode selection changes", () => {
 
 function WorkspaceSelectionHarness({
   initialTool,
+  regionBatch,
 }: {
+  regionBatch?: React.ComponentProps<typeof ImageStage>["regionBatch"];
   initialTool: Extract<StageTool, "curve" | "perspective">;
 }): React.JSX.Element {
   const page = useMemo(makePage, []);
@@ -158,7 +192,8 @@ function WorkspaceSelectionHarness({
         onStagePointerMove={model.handlers.onStagePointerMove}
         onStagePointerUp={model.handlers.onStagePointerUp}
         page={page}
-        regionSelectionActive={false}
+        regionSelectionActive={!!regionBatch}
+        regionBatch={regionBatch}
         regionSelectionRect={null}
         selectedBlockId={model.selectedBlockId}
         selectedBlockIds={model.selectedBlockIds}

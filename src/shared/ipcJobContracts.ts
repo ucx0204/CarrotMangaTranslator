@@ -1,5 +1,8 @@
 import { retouchIpcContracts } from "./ipcRetouchContracts";
-import { SoundEffectImageRecoverySchema } from "./ipcJobSchemas";
+import {
+  RegionBatchOutcomesSchema,
+  SoundEffectImageRecoverySchema,
+} from "./ipcJobSchemas";
 import { imageRedactionIpcContracts } from "./ipcImageRedactionContracts";
 import { translationReviewIpcContracts } from "./ipcTranslationReviewContracts";
 import { z } from "zod";
@@ -7,6 +10,8 @@ import { MAX_ID_LIST_LENGTH, uuid } from "./ipcSchemaPrimitives";
 import { MAX_PAGE_EXPORT_PAGES } from "./pageExportLimits";
 import type {
   RegionAnalysisRequest,
+  RegionBatchRequest,
+  RegionBatchResult,
   RegionAnalysisResult,
   StartAnalysisRequest,
   StartAnalysisResult,
@@ -52,6 +57,7 @@ import {
   PageImageExportPreflightRequestSchema,
   PagePsdExportRequestSchema,
   RegionAnalysisRequestSchema,
+  RegionBatchRequestSchema,
   ReleaseInpaintingHistoryTransactionsRequestSchema,
   SetPageInpaintingResultRequestSchema,
   StartAnalysisRequestSchema,
@@ -70,32 +76,28 @@ import {
   stringArg,
 } from "./ipcContractCore";
 
-const inpaintingHistoryReferenceSchema = z
-  .object({
-    transactionId: uuid,
-    targets: z
-      .array(z.object({ chapterId: stringArg, pageId: stringArg }).strict())
-      .max(MAX_ID_LIST_LENGTH)
-      .optional(),
-  })
-  .strict();
+const inpaintingHistoryReferenceSchema = z.strictObject({
+  transactionId: uuid,
+  targets: z
+    .array(z.object({ chapterId: stringArg, pageId: stringArg }).strict())
+    .max(MAX_ID_LIST_LENGTH)
+    .optional(),
+});
 
-const startAnalysisResultSchema = z
-  .object({
-    status: analysisResultStatusSchema,
-    failureScope: z.literal("page").optional(),
-    chapter: ChapterSnapshotSchema.optional(),
-    warnings: z.array(diagnosticString).max(MAX_WARNINGS).optional(),
-    error: diagnosticString.optional(),
-    failureGuidance: z
-      .enum([
-        "increase-max-output-tokens",
-        "increase-work-context-budget",
-        "increase-context-length",
-      ])
-      .optional(),
-  })
-  .strict();
+const startAnalysisResultSchema = z.strictObject({
+  status: analysisResultStatusSchema,
+  failureScope: z.literal("page").optional(),
+  chapter: ChapterSnapshotSchema.optional(),
+  warnings: z.array(diagnosticString).max(MAX_WARNINGS).optional(),
+  error: diagnosticString.optional(),
+  failureGuidance: z
+    .enum([
+      "increase-max-output-tokens",
+      "increase-work-context-budget",
+      "increase-context-length",
+    ])
+    .optional(),
+});
 const regionAnalysisResultSchema = startAnalysisResultSchema
   .extend({
     status: z.enum(["completed", "partial", "cancelled", "failed"]),
@@ -107,61 +109,53 @@ const regionAnalysisResultSchema = startAnalysisResultSchema
       .optional(),
   })
   .strict();
-const startSoundEffectTranslationResultSchema = z
-  .object({
-    status: z.enum(["completed", "partial", "cancelled", "failed"]),
-    chapter: ChapterSnapshotSchema.optional(),
-    createdBlocksByPage: z
-      .array(
-        z
-          .object({
-            pageId: stringArg,
-            blockIds: z
-              .array(z.string().min(1).max(200))
-              .max(MAX_BLOCKS_PER_RESULT),
-          })
-          .strict(),
-      )
-      .max(MAX_ID_LIST_LENGTH),
-    translatedRegionCount: nonNegativeInteger,
-    remainingRegionCount: nonNegativeInteger,
-    warnings: z.array(diagnosticString).max(MAX_WARNINGS).optional(),
-    error: diagnosticString.optional(),
-  })
-  .strict();
+const startSoundEffectTranslationResultSchema = z.strictObject({
+  status: z.enum(["completed", "partial", "cancelled", "failed"]),
+  chapter: ChapterSnapshotSchema.optional(),
+  createdBlocksByPage: z
+    .array(
+      z
+        .object({
+          pageId: stringArg,
+          blockIds: z
+            .array(z.string().min(1).max(200))
+            .max(MAX_BLOCKS_PER_RESULT),
+        })
+        .strict(),
+    )
+    .max(MAX_ID_LIST_LENGTH),
+  translatedRegionCount: nonNegativeInteger,
+  remainingRegionCount: nonNegativeInteger,
+  warnings: z.array(diagnosticString).max(MAX_WARNINGS).optional(),
+  error: diagnosticString.optional(),
+});
 const inpaintingResultStatusSchema = z.enum([
   "completed",
   "partial",
   "cancelled",
   "failed",
 ]);
-const startInpaintingResultSchema = z
-  .object({
-    status: inpaintingResultStatusSchema,
-    chapter: ChapterSnapshotSchema.optional(),
-    chapters: z.array(ChapterSnapshotSchema).max(MAX_ID_LIST_LENGTH).optional(),
-    pagesChanged: nonNegativeInteger.optional(),
-    blocksErased: nonNegativeInteger.optional(),
-    pagesIncomplete: nonNegativeInteger.optional(),
-    blocksIncomplete: nonNegativeInteger.optional(),
-    historyTransaction: inpaintingHistoryReferenceSchema.optional(),
-    error: diagnosticString.optional(),
-  })
-  .strict();
-const inpaintingRetouchResultSchema = z
-  .object({
-    chapter: ChapterSnapshotSchema,
-    pageId: stringArg,
-    historyTransaction: inpaintingHistoryReferenceSchema.optional(),
-  })
-  .strict();
-const inpaintingRevertResultSchema = z
-  .object({
-    chapter: ChapterSnapshotSchema,
-    pagesChanged: nonNegativeInteger,
-    historyTransaction: inpaintingHistoryReferenceSchema.optional(),
-  })
-  .strict();
+const startInpaintingResultSchema = z.strictObject({
+  status: inpaintingResultStatusSchema,
+  chapter: ChapterSnapshotSchema.optional(),
+  chapters: z.array(ChapterSnapshotSchema).max(MAX_ID_LIST_LENGTH).optional(),
+  pagesChanged: nonNegativeInteger.optional(),
+  blocksErased: nonNegativeInteger.optional(),
+  pagesIncomplete: nonNegativeInteger.optional(),
+  blocksIncomplete: nonNegativeInteger.optional(),
+  historyTransaction: inpaintingHistoryReferenceSchema.optional(),
+  error: diagnosticString.optional(),
+});
+const inpaintingRetouchResultSchema = z.strictObject({
+  chapter: ChapterSnapshotSchema,
+  pageId: stringArg,
+  historyTransaction: inpaintingHistoryReferenceSchema.optional(),
+});
+const inpaintingRevertResultSchema = z.strictObject({
+  chapter: ChapterSnapshotSchema,
+  pagesChanged: nonNegativeInteger,
+  historyTransaction: inpaintingHistoryReferenceSchema.optional(),
+});
 const inpaintingColorSampleResultSchema = z
   .object({ color: z.string().min(1).max(40) })
   .strict();
@@ -246,6 +240,14 @@ export const translationJobIpcContracts = {
   ),
   ...imageRedactionIpcContracts,
   ...translationReviewIpcContracts,
+  translateRegions: defineIpcContract<[RegionBatchRequest], RegionBatchResult>({
+    apiKey: "translateRegions",
+    channel: "job:translate-regions",
+    args: z.tuple([RegionBatchRequestSchema]),
+    result: regionAnalysisResultSchema.extend({
+      outcomes: RegionBatchOutcomesSchema.optional(),
+    }),
+  }),
   translateRegion: defineIpcContract<
     [RegionAnalysisRequest],
     RegionAnalysisResult

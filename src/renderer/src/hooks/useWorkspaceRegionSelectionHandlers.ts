@@ -7,7 +7,10 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { MangaPage } from "../../../shared/libraryTypes";
-import { isUsableRegionBbox } from "../../../shared/region";
+import {
+  MIN_REGION_SELECTION_SIZE,
+  isUsableRegionBbox,
+} from "../../../shared/region";
 import type { BBox } from "../../../shared/textTypes";
 import type { InpaintingTool } from "../inpainting/inpaintingTypes";
 import {
@@ -24,12 +27,14 @@ import {
   type PointerRect,
 } from "./workspacePointerGeometry";
 
-type ActiveRegionSelection = {
-  current: { x: number; y: number };
-  pointerId: number;
-  pointerRect: PointerRect;
-  start: { x: number; y: number };
-};
+import { regionBatchState } from "../lib/regionBatchSelection";
+import {
+  useRegionBatchInteraction,
+  beginRegionDrag,
+  appendBatchRegion,
+  updateBatchDrag,
+  type ActiveRegionSelection,
+} from "./useRegionBatchInteraction";
 
 type UseWorkspaceRegionSelectionHandlersOptions = {
   getImagePointerRect: () => PointerRect | null;
@@ -67,6 +72,7 @@ export function useWorkspaceRegionSelectionHandlers(
     cancelRegionSelection,
   );
 
+  useRegionBatchInteraction(options, activeRef, cancelRegionSelection);
   return {
     cancelRegionSelection,
     onRegionPointerDown: useRegionPointerDown(options, activeRef),
@@ -97,6 +103,10 @@ function useCancelRegionSelection(
       activeRef.current = null;
     }
     interactionPreviewStore.set({ regionSelectionRect: null });
+    if (active?.batch) {
+      setRegionSelection(regionBatchState(active.batch));
+      return true;
+    }
     setRegionSelection(null);
     pushStatus(t("regionTranslation.cancelledSelection"));
     return true;
@@ -156,6 +166,7 @@ function useStartRegionTranslationSelection(
 function useRegionPointerDown(
   {
     getImagePointerRect,
+    selectedPage,
     interactionPreviewStore,
     regionTranslationReady,
     regionSelection,
@@ -170,29 +181,32 @@ function useRegionPointerDown(
       if (!regionSelection?.active) {
         return false;
       }
+      const batch = regionSelection.batch;
+      if (activeRef.current || !stageRef.current) return true;
       if (!regionTranslationReady) {
         setRegionSelection(null);
         return true;
       }
-      const pointerRect = getImagePointerRect();
-      const point = pointerRect
-        ? resolveNormalizedImagePoint(event, pointerRect)
-        : null;
-      if (!point || !pointerRect || !stageRef.current || event.button !== 0) {
-        return true;
-      }
+      const active = beginRegionDrag(
+        event,
+        getImagePointerRect(),
+        batch,
+        selectedPage?.id,
+      );
+      if (!active) return true;
       event.preventDefault();
       event.stopPropagation();
       setSelectedBlockId(null);
-      activeRef.current = {
-        current: point,
-        pointerId: event.pointerId,
-        pointerRect,
-        start: point,
-      };
-      interactionPreviewStore.set({
-        regionSelectionRect: selectionToBbox(activeRef.current),
-      });
+      activeRef.current = active;
+      const { targetId } = active;
+      if (batch && targetId)
+        setRegionSelection(
+          regionBatchState({ ...batch, selectedId: targetId }),
+        );
+      else
+        interactionPreviewStore.set({
+          regionSelectionRect: selectionToBbox(activeRef.current),
+        });
       capturePointerSafely(stageRef.current, event.pointerId);
       return true;
     },
@@ -201,7 +215,8 @@ function useRegionPointerDown(
       getImagePointerRect,
       interactionPreviewStore,
       regionTranslationReady,
-      regionSelection?.active,
+      regionSelection,
+      selectedPage?.id,
       setRegionSelection,
       setSelectedBlockId,
       stageRef,
@@ -220,7 +235,7 @@ function useRegionPointerMove(
   return useCallback(
     (event) => {
       const active = activeRef.current;
-      if (!active) {
+      if (!active || active.pointerId !== event.pointerId) {
         return false;
       }
       if (!regionTranslationReady) {
@@ -232,9 +247,11 @@ function useRegionPointerMove(
       const point = resolveNormalizedImagePoint(event, active.pointerRect);
       if (point) {
         active.current = point;
-        interactionPreviewStore.queue({
-          regionSelectionRect: selectionToBbox(active),
-        });
+        if (active.targetId) updateBatchDrag(active, setRegionSelection);
+        else
+          interactionPreviewStore.queue({
+            regionSelectionRect: selectionToBbox(active),
+          });
       }
       return true;
     },
@@ -251,6 +268,7 @@ function useRegionPointerUp(
   {
     interactionPreviewStore,
     pushStatus,
+    selectedPage,
     regionTranslationReady,
     setRegionSelection,
     stageRef,
@@ -259,27 +277,43 @@ function useRegionPointerUp(
   activeRef: MutableRefObject<ActiveRegionSelection | null>,
 ): (event: PointerEvent) => boolean {
   const { t } = useTranslation("renderer");
+  const { t: tc } = useTranslation("components");
   return useCallback(
     (event) => {
       const active = activeRef.current;
-      if (!active) {
+      if (!active || active.pointerId !== event.pointerId) {
         return false;
       }
       releasePointerCaptureSafely(stageRef.current, active.pointerId);
       activeRef.current = null;
       interactionPreviewStore.set({ regionSelectionRect: null });
-      setRegionSelection(null);
-      if (!regionTranslationReady || event.type === "pointercancel") {
+      if (active.pageId !== selectedPage?.id) return true;
+      if (!active.batch) setRegionSelection(null);
+      if (
+        regionPointerCancelled(
+          event,
+          active,
+          regionTranslationReady,
+          setRegionSelection,
+        )
+      ) {
         return true;
       }
       const finalPoint = resolveNormalizedImagePoint(event, active.pointerRect);
       if (finalPoint) active.current = finalPoint;
+      if (active.targetId) {
+        updateBatchDrag(active, setRegionSelection);
+        return true;
+      }
       const bbox = selectionToBbox(active);
-      if (!isUsableRegionBbox(bbox, 10)) {
+      if (!isUsableRegionBbox(bbox, MIN_REGION_SELECTION_SIZE)) {
         pushStatus(t("regionTranslation.tooSmall"));
         return true;
       }
-      void translateSelectedRegion(bbox);
+      if (active.batch) {
+        if (!appendBatchRegion(active.batch, bbox, setRegionSelection))
+          pushStatus(tc("regionBatch.limit"));
+      } else void translateSelectedRegion(bbox);
       return true;
     },
     [
@@ -290,9 +324,22 @@ function useRegionPointerUp(
       setRegionSelection,
       stageRef,
       translateSelectedRegion,
+      selectedPage?.id,
+      tc,
       t,
     ],
   );
+}
+
+function regionPointerCancelled(
+  event: PointerEvent,
+  active: ActiveRegionSelection,
+  ready: boolean,
+  set: UseWorkspaceRegionSelectionHandlersOptions["setRegionSelection"],
+) {
+  if (ready && event.type !== "pointercancel") return false;
+  if (active.batch) set(regionBatchState(active.batch));
+  return true;
 }
 
 function selectionToBbox(selection: {

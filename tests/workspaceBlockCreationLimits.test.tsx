@@ -9,7 +9,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_BLOCKS_PER_PAGE } from "../src/shared/ipcSchemaPrimitives";
+import { MAX_BLOCKS_PER_PAGE } from "../src/shared/pageLimits";
 import type { ChapterSnapshot } from "../src/shared/libraryTypes";
 import {
   useCurrentChapterUpdater,

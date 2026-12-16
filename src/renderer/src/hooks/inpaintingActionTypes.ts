@@ -54,12 +54,14 @@ export function failInpaintingJob(
   pushStatus: (line: string) => void,
   progressText: string,
   message: string,
+  executionId?: string,
 ): void {
   setJobState((current) =>
     current.status === "running" || current.status === "cancelling"
       ? current
       : {
           id: "failed-inpainting",
+          executionId,
           kind: "inpainting",
           status: "failed",
           progressText,

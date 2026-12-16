@@ -92,9 +92,9 @@ describe("status dock", () => {
     const trigger = screen.getByRole("button", { name: "작업 센터 열기" });
     expect(trigger.classList.contains("partial")).toBe(true);
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: "완료 알림음 설정" }));
+    fireEvent.click(screen.getByRole("button", { name: "작업 알림음 설정" }));
     fireEvent.pointerDown(
-      screen.getByRole("group", { name: "완료 알림음 설정" }),
+      screen.getByRole("group", { name: "작업 알림음 설정" }),
     );
     expect(screen.getByRole("region", { name: "작업 센터" })).not.toBeNull();
     view.rerender(
@@ -210,9 +210,9 @@ describe("status dock", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("region", { name: "작업 센터" })).not.toBeNull();
     expect(screen.getAllByText(/상태|최근/).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "완료 알림음 설정" }));
+    fireEvent.click(screen.getByRole("button", { name: "작업 알림음 설정" }));
     expect(
-      screen.getByRole("group", { name: "완료 알림음 설정" }),
+      screen.getByRole("group", { name: "작업 알림음 설정" }),
     ).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "전체 알림음 켜기" }));
     fireEvent.click(screen.getByRole("button", { name: "상태 기록 지우기" }));
@@ -234,14 +234,14 @@ describe("status dock", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "작업 센터 열기" }));
     const soundSettings = screen.getByRole("button", {
-      name: "완료 알림음 설정",
+      name: "작업 알림음 설정",
     });
     fireEvent.click(soundSettings);
     expect(onChange).not.toHaveBeenCalled();
     expect(soundSettings.getAttribute("aria-expanded")).toBe("true");
 
     const slider = screen.getByRole("slider", {
-      name: "완료 알림음 볼륨",
+      name: "작업 알림음 볼륨",
     });
     expect((slider as HTMLInputElement).value).toBe("35");
     const allSounds = screen.getByRole("button", { name: "전체 알림음 켜기" });
@@ -261,6 +261,12 @@ describe("status dock", () => {
     expect(sourceErasing.getAttribute("aria-pressed")).toBe("false");
     expect(research.getAttribute("aria-pressed")).toBe("false");
 
+    const failure = screen.getByRole("button", { name: "작업 실패 끄기" });
+    fireEvent.click(failure);
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ failureMuted: true }),
+    );
+    fireEvent.click(failure);
     fireEvent.click(allSounds);
     expect(onChange).toHaveBeenLastCalledWith({
       muted: false,
@@ -269,6 +275,7 @@ describe("status dock", () => {
       soundEffectMuted: false,
       sourceErasingMuted: false,
       researchMuted: false,
+      failureMuted: false,
     });
 
     fireEvent.click(soundEffect);
@@ -279,6 +286,7 @@ describe("status dock", () => {
       soundEffectMuted: true,
       sourceErasingMuted: false,
       researchMuted: false,
+      failureMuted: false,
     });
 
     fireEvent.click(research);
@@ -289,6 +297,7 @@ describe("status dock", () => {
       soundEffectMuted: true,
       sourceErasingMuted: false,
       researchMuted: true,
+      failureMuted: false,
     });
 
     fireEvent.change(slider, { target: { value: "72" } });
@@ -299,6 +308,7 @@ describe("status dock", () => {
       soundEffectMuted: true,
       sourceErasingMuted: false,
       researchMuted: true,
+      failureMuted: false,
     });
   });
 
@@ -874,6 +884,7 @@ function SoundStatusDockHarness({
     soundEffectMuted: false,
     sourceErasingMuted: false,
     researchMuted: false,
+    failureMuted: false,
   });
   return (
     <StatusDockButton
@@ -883,6 +894,7 @@ function SoundStatusDockHarness({
       completionSoundSoundEffectMuted={preferences.soundEffectMuted}
       completionSoundSourceErasingMuted={preferences.sourceErasingMuted}
       completionSoundResearchMuted={preferences.researchMuted}
+      completionSoundFailureMuted={preferences.failureMuted}
       jobState={makeJobState()}
       progressSnapshot={null}
       showProgressBar={false}

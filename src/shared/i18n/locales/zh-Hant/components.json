@@ -2911,16 +2911,17 @@
     "clear": "清除狀態記錄",
     "close": "關閉",
     "open": "開啟工作中心",
-    "completionSoundVolume": "完成提示音音量",
+    "completionSoundVolume": "工作提示音音量",
     "soundSettings": {
-      "open": "完成提示音設定",
+      "open": "工作提示音設定",
       "all": "全部完成提示音",
       "translation": "翻譯完成",
       "soundEffect": "擬聲詞翻譯完成",
       "sourceErasing": "原文清除完成",
       "research": "網際網路研究完成",
       "mute": "關閉{{item}}",
-      "unmute": "開啟{{item}}"
+      "unmute": "開啟{{item}}",
+      "failure": "工作失敗"
     },
     "latest": "最新狀態：{{line}}",
     "cancelJob": "取消目前工作",
@@ -3201,7 +3202,8 @@
     "paint": "塗選區域",
     "matchStyle": "統一文字樣式",
     "matchStyleHint": "選擇與區域{{number}}使用相同樣式的區域。",
-    "matchStyleRegion": "與區域{{number}}統一樣式"
+    "matchStyleRegion": "與區域{{number}}統一樣式",
+    "more": "繼續選取區域"
   },
   "letteringBrush": {
     "paint": "繪製",
@@ -4197,5 +4199,20 @@
     "exactCount": "{{count}} 次",
     "rangeCount": "{{min}}–{{max}} 次",
     "lineBreak": "換行"
+  },
+  "regionBatch": {
+    "title": "多區域翻譯",
+    "hint": "拖曳新增 · Delete 刪除 · Esc 取消",
+    "remove": "刪除所選",
+    "undo": "取消上次選取",
+    "clear": "全部清除",
+    "close": "關閉",
+    "region": "區域 {{number}}",
+    "translate": "翻譯所選 {{count}} 個區域",
+    "summary": "區域翻譯完成 {{done}} 個 · 失敗 {{failed}} 個",
+    "failed": "區域 {{numbers}} 翻譯失敗。",
+    "empty": "{{count}} 個區域沒有文字",
+    "retry": "重新翻譯失敗區域",
+    "limit": "已達區域數量上限。"
   }
 }

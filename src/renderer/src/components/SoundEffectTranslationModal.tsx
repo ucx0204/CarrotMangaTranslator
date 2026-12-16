@@ -28,6 +28,7 @@ export type SoundEffectTranslationModalProps = {
   settings?: AppSettings | null;
   sfxRenderingDefault?: "image" | "font";
   chapter: ChapterSnapshot;
+  currentPageId?: string;
   /** A job the current translation provider cannot run beside. */
   jobActive: boolean;
   /** Any model job; erasing afterwards needs the local model to itself. */
@@ -52,6 +53,7 @@ export function SoundEffectTranslationModal({
   settings = null,
   sfxRenderingDefault = "image",
   chapter,
+  currentPageId,
   jobActive,
   modelResourceBusy = jobActive,
   autoFontMatchingDefault = false,
@@ -71,6 +73,7 @@ export function SoundEffectTranslationModal({
   const { sfxRendering } = execution;
   const state = useSoundEffectTranslationModalState({
     chapter,
+    currentPageId,
     jobActive,
     autoFontMatchingDefault,
     inpaintAfterTranslationDefault,
@@ -113,23 +116,42 @@ export function SoundEffectTranslationModal({
         <SoundEffectTranslationFooter {...execution} state={state} />
       }
     >
-      <SoundEffectTranslationReviewPicker
-        chapterTitle={chapter.title}
-        disabled={busy}
-        resetReview={state.resetReview}
-        draftPages={state.draftPages}
-        selectedRegion={state.selectedRegion}
-        showAllPages={state.showAllPages}
-        showTranslations={state.showTranslations}
-        onDraftChange={state.setDraftPages}
-        onSelectedRegionChange={state.setSelectedRegion}
-        onShowAllPagesChange={state.setShowAllPages}
-        onShowTranslationsChange={state.setShowTranslations}
+      <ReviewPicker
+        chapter={chapter}
+        currentPageId={currentPageId}
+        busy={busy}
+        state={state}
       />
     </PagePickerModalShell>
   );
 }
 
+function ReviewPicker({
+  chapter,
+  currentPageId,
+  busy,
+  state,
+}: Pick<SoundEffectTranslationModalProps, "chapter" | "currentPageId"> & {
+  busy: boolean;
+  state: ReturnType<typeof useSoundEffectTranslationModalState>;
+}) {
+  return (
+    <SoundEffectTranslationReviewPicker
+      chapterTitle={chapter.title}
+      currentPageId={currentPageId}
+      disabled={busy}
+      resetReview={state.resetReview}
+      draftPages={state.draftPages}
+      selectedRegion={state.selectedRegion}
+      showAllPages={state.showAllPages}
+      showTranslations={state.showTranslations}
+      onDraftChange={state.setDraftPages}
+      onSelectedRegionChange={state.setSelectedRegion}
+      onShowAllPagesChange={state.setShowAllPages}
+      onShowTranslationsChange={state.setShowTranslations}
+    />
+  );
+}
 function SoundEffectTranslationActions({
   state,
   disabled,

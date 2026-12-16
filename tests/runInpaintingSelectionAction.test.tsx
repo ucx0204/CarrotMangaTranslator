@@ -313,6 +313,31 @@ describe("useRunInpaintingSelectionAction", () => {
 });
 
 describe("useInpaintingActions refresh queue", () => {
+  it("identifies a brush start failure even when the main job never starts", async () => {
+    const options = makeOptions({
+      patternMaskStrokes: [{ points: [{ x: 10, y: 10 }], radiusPx: 20 }],
+    });
+    startInpainting.mockRejectedValue(new Error("start failed"));
+    const { result } = renderHook(() => useInpaintingActions(options));
+    await act(() => result.current.runDrawnPatternInpainting());
+    expect(startInpainting).toHaveBeenCalledOnce();
+    const update = vi.mocked(options.setJobState).mock.calls.at(-1)?.[0];
+    expect(
+      typeof update === "function"
+        ? update({
+            id: "pending-inpainting",
+            kind: "inpainting",
+            status: "starting",
+            progressText: "",
+          })
+        : update,
+    ).toMatchObject({
+      id: "failed-inpainting",
+      status: "failed",
+      executionId: expect.any(String),
+    });
+  });
+
   it("passes a Codex brush action through exclusivity and the existing undo transaction", async () => {
     const options = makeOptions({
       codexErasureAvailable: true,

@@ -1,8 +1,8 @@
+import { MAX_BLOCKS_PER_PAGE } from "../../shared/pageLimits";
 import { z } from "zod";
 import { WorkInstructionSnapshotSchema } from "../../shared/ipcWorkContextSchemas";
 import {
   BBoxSchema,
-  MAX_BLOCKS_PER_PAGE,
   ReviewStatusSchema,
   TranslationBlockSchema,
   finiteNumber,

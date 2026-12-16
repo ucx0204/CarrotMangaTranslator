@@ -21,6 +21,7 @@ export async function preparePageOcrHints({
   blockMode,
   decodeImage,
   regionContext,
+  regionContexts,
   diagnostics,
 }: {
   jobId: string;
@@ -32,18 +33,23 @@ export async function preparePageOcrHints({
   blockMode?: PipelineOptions["blockMode"];
   decodeImage?: PipelineOptions["decodeImage"];
   regionContext?: PipelineOptions["regionContext"];
+  regionContexts?: PipelineOptions["regionContexts"];
   diagnostics: PipelineDiagnostics;
 }): Promise<Map<string, OcrBboxResult>> {
+  const ocr = {
+    runtime: run.runtime,
+    baseOptions: run.baseOptions,
+    emit: run.progressContext.emit,
+    jobId,
+    runPaths,
+    signal,
+  };
   if (regionContext) {
     return prepareRegionContextOcrHints({
-      runtime: run.runtime,
-      baseOptions: run.baseOptions,
-      emit: run.progressContext.emit,
-      jobId,
+      ...ocr,
       pages,
       regionContext,
-      runPaths,
-      signal,
+      regionContexts,
     });
   }
   if (skipOcrPrepass) {
@@ -80,13 +86,8 @@ export async function preparePageOcrHints({
     return keepBlockHints;
   }
   const prepassHints = await prepareOcrHintsForPages({
-    runtime: run.runtime,
-    baseOptions: run.baseOptions,
+    ...ocr,
     pages: prepassPages,
-    runPaths,
-    emit: run.progressContext.emit,
-    jobId,
-    signal,
   });
   return new Map([...keepBlockHints, ...prepassHints]);
 }

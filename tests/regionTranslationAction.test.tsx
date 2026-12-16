@@ -19,7 +19,10 @@ import { useRegionTranslationDialog } from "../src/renderer/src/hooks/useRegionT
 import { makePage, makeChapter } from "./unifiedInpaintingUiFixtures";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { useTranslateSelectedRegionAction } from "../src/renderer/src/hooks/useTranslateSelectedRegionAction";
+import {
+  useTranslateRegionsAction,
+  useTranslateSelectedRegionAction,
+} from "../src/renderer/src/hooks/useTranslateSelectedRegionAction";
 import {
   buildPrepareRequest,
   createSoundEffectDraftPages,
@@ -40,7 +43,7 @@ afterEach(() => {
     .querySelectorAll(".work-center-handoff-ghost")
     .forEach((node) => node.remove());
 });
-it("sends the saved region revision and registers the background/block undo transaction", async () => {
+function setupRegionAction() {
   const page: MangaPage = {
     id: "p",
     name: "page",
@@ -94,6 +97,88 @@ it("sends the saved region revision and registers the background/block undo tran
     pushStatus: vi.fn(),
     setSelectedBlockId: vi.fn(),
   };
+  return {
+    options,
+    currentChapterRef,
+    chapter,
+    page,
+    saved,
+    recordImageEdit,
+    beforeTranslate,
+  };
+}
+it("sends just failed region IDs after saving the current revision on each attempt", async () => {
+  const { options, saved, recordImageEdit, currentChapterRef } =
+    setupRegionAction();
+  const { finishRegionBatch } =
+    await import("../src/renderer/src/lib/regionBatchSelection");
+  const { makeBlock } = await import("./helpers/workspacePointerFixtures");
+  const items = Array.from({ length: 10 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    bbox: { x: i * 50, y: 0, w: 50, h: 60 },
+    number: i + 1,
+  }));
+  const after = {
+    ...saved,
+    pages: [{ ...saved.pages[0], blocks: [makeBlock()] }],
+  };
+  const translateRegions = vi
+    .fn()
+    .mockResolvedValueOnce({
+      status: "partial",
+      history: { transactionId: "first" },
+      chapter: after,
+      blockIds: ["block-1"],
+      pageId: "p",
+      outcomes: items.map(({ id }, i) => ({
+        id,
+        status: i === 6 ? "failed" : "translated",
+      })),
+    })
+    .mockResolvedValueOnce({
+      status: "completed",
+      outcomes: [{ id: items[6].id, status: "translated" }],
+    });
+  window.mangaApi = createTestMangaGatewayStub({ translateRegions });
+  const hook = renderHook(() =>
+    useTranslateRegionsAction(options, {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      success: vi.fn(),
+    }),
+  );
+  const result = await hook.result.current(
+    items.map(({ id, bbox }) => ({ id, bbox })),
+  );
+  expect(recordImageEdit).toHaveBeenCalledTimes(1);
+  const selection = finishRegionBatch(
+    { pageId: "p", selectedId: null, items },
+    result,
+  );
+  expect(selection?.summary).toEqual({ done: 9, failed: 1, empty: 0 });
+  expect(translateRegions.mock.calls[0][0].pageRevision).toBe(
+    createPageRevision(saved.pages[0]),
+  );
+  options.saveNow = async () => {
+    currentChapterRef.current = after;
+  };
+  hook.rerender();
+  const retry = await hook.result.current(
+    (selection?.items ?? []).map(({ id, bbox }) => ({ id, bbox })),
+  );
+  expect(translateRegions.mock.calls[1][0]).toEqual({
+    chapterId: "c",
+    pageId: "p",
+    pageRevision: createPageRevision(after.pages[0]),
+    regions: [{ id: items[6].id, bbox: items[6].bbox }],
+  });
+  expect(retry?.status).toBe("completed");
+});
+
+it("sends the saved region revision and registers the background/block undo transaction", async () => {
+  const { options, chapter, page, saved, recordImageEdit, beforeTranslate } =
+    setupRegionAction();
   const translateRegion = vi.fn(async () => ({
     status: "completed" as const,
     chapter: saved,

@@ -1,4 +1,10 @@
 {
+  "qwen": {
+    "tool": "無法驗證 Qwen 解壓縮工具。請重新安裝應用程式後重試清除原文。",
+    "list": "無法驗證 Qwen 壓縮檔。請重試清除原文。",
+    "extract": "無法解壓縮 Qwen 安裝檔。請檢查磁碟可用空間並重試。",
+    "install": "Qwen 執行階段驗證失敗。請重試清除原文。"
+  },
   "backup": {
     "recoveredWork": "還原的作品 · {{id}}",
     "glossaryFull": "此作品的術語表已滿。請選擇「加入為新作品」。"
@@ -277,7 +283,10 @@
     "failed": "選取區域翻譯失敗",
     "pageNotFound": "找不到所選頁面。",
     "preparing": "正在準備選取區域翻譯",
-    "completed": "選取區域翻譯完成"
+    "completed": "選取區域翻譯完成",
+    "changed": "頁面已變更，請重新選取區域。",
+    "summary": "區域翻譯完成 {{done}} 個 · 失敗 {{failed}} 個 · 無文字 {{empty}} 個",
+    "limit": "超出頁面的文字區塊數量限制，請減少選取的區域。"
   },
   "ocr": {
     "cached": "重複使用 {{page}} 的 OCR",

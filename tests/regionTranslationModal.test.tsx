@@ -48,6 +48,25 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("offers more regions only for text translation without source erasing", async () => {
+  const onMore = vi.fn();
+  const options = props();
+  const view = render(<RegionTranslationModal {...options} onMore={onMore} />);
+  const button = screen.getByRole("button", { name: "영역 더 선택" });
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(button);
+  expect(onMore).toHaveBeenCalledOnce();
+  expect(options.onRun).not.toHaveBeenCalled();
+  view.rerender(
+    <RegionTranslationModal
+      key="erase"
+      {...options}
+      onMore={onMore}
+      initial={{ output: "text", eraseOriginal: true }}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "영역 더 선택" })).toBeNull();
+});
 it("keeps exclusions owned by each region through switching, moving, and undo", () => {
   const input = reviewProps();
   if (!input.review) throw Error("Missing review");

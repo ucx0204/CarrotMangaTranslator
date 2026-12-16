@@ -84,6 +84,7 @@ type RightRailViewModel = {
     | "soundEffectMuted"
     | "sourceErasingMuted"
     | "researchMuted"
+    | "failureMuted"
     | "setPreferences"
   >;
   persistence: Pick<
@@ -169,6 +170,7 @@ export function createRightRailProps(
     completionSoundSoundEffectMuted: model.completionSound.soundEffectMuted,
     completionSoundSourceErasingMuted: model.completionSound.sourceErasingMuted,
     completionSoundResearchMuted: model.completionSound.researchMuted,
+    completionSoundFailureMuted: model.completionSound.failureMuted,
     currentChapter: core.currentChapter,
     editorDisabled: isRightRailEditorDisabled(model),
     exclusiveActivityActive:

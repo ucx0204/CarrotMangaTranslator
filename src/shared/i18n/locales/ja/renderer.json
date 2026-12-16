@@ -526,7 +526,8 @@
     "success": "選択範囲から{{count}}個のブロックを作成しました。",
     "success_one": "選択範囲から{{count}}個のブロックを作成しました。",
     "success_other": "選択範囲から{{count}}個のブロックを作成しました。",
-    "title": "領域翻訳"
+    "title": "領域翻訳",
+    "batchSummary": "領域翻訳 {{done}} 件完了 · {{failed}} 件失敗 · 文字なし {{empty}} 件"
   },
   "translation": {
     "errors": {

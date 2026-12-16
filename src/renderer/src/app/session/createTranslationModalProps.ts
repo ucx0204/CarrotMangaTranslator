@@ -1,6 +1,33 @@
+import { addRegion, regionBatchState } from "../../lib/regionBatchSelection";
 import type { UiSettings } from "../../../../shared/settingsTypes";
 import type { AppSessionViewProps } from "./AppSessionView";
 import type { AppSessionViewModel } from "./appSessionViewModel";
+
+export function createRegionDialogProps({
+  core,
+  translationActions,
+}: AppSessionViewModel) {
+  const dialog = translationActions.regionTranslationDialog;
+  if (!dialog) return null;
+  return {
+    ...dialog,
+    onMore: () => {
+      dialog.onClose();
+      core.setRegionSelection(
+        regionBatchState(
+          addRegion(
+            {
+              items: [],
+              selectedId: null,
+              pageId: dialog.page.id,
+            },
+            dialog.bbox,
+          ),
+        ),
+      );
+    },
+  };
+}
 
 export function createTranslationOptionsProps({
   core,

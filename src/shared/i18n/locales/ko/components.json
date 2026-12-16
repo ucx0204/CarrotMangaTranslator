@@ -2911,16 +2911,17 @@
     "clear": "상태 기록 지우기",
     "close": "닫기",
     "open": "작업 센터 열기",
-    "completionSoundVolume": "완료 알림음 볼륨",
+    "completionSoundVolume": "작업 알림음 볼륨",
     "soundSettings": {
-      "open": "완료 알림음 설정",
+      "open": "작업 알림음 설정",
       "all": "전체 알림음",
       "translation": "번역 완료",
       "soundEffect": "효과음 번역 완료",
       "sourceErasing": "원문 지우기 완료",
       "research": "인터넷 조사 완료",
       "mute": "{{item}} 끄기",
-      "unmute": "{{item}} 켜기"
+      "unmute": "{{item}} 켜기",
+      "failure": "작업 실패"
     },
     "latest": "최근 상태: {{line}}",
     "cancelJob": "현재 작업 취소",
@@ -3201,7 +3202,8 @@
     "paint": "칠하기",
     "matchStyle": "스타일 맞추기",
     "matchStyleHint": "{{number}}번과 같은 스타일로 만들 영역을 선택하세요.",
-    "matchStyleRegion": "{{number}}번과 스타일 맞추기"
+    "matchStyleRegion": "{{number}}번과 스타일 맞추기",
+    "more": "영역 더 선택"
   },
   "letteringBrush": {
     "paint": "칠하기",
@@ -4197,5 +4199,20 @@
     "exactCount": "{{count}}개",
     "rangeCount": "{{min}}~{{max}}개",
     "lineBreak": "줄바꿈"
+  },
+  "regionBatch": {
+    "title": "여러 영역 번역",
+    "hint": "드래그로 추가 · Delete로 삭제 · Esc로 취소",
+    "remove": "선택 삭제",
+    "undo": "마지막 선택 취소",
+    "clear": "전체 해제",
+    "close": "닫기",
+    "region": "{{number}}번 영역",
+    "translate": "선택 영역 {{count}}개 번역",
+    "summary": "영역 번역 {{done}}개 완료 · {{failed}}개 실패",
+    "failed": "{{numbers}}번 영역의 번역에 실패했습니다.",
+    "empty": "글자가 없는 영역 {{count}}개",
+    "retry": "실패한 영역 다시 번역",
+    "limit": "더 이상 영역을 추가할 수 없습니다."
   }
 }

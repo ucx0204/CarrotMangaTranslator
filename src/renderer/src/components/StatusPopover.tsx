@@ -41,6 +41,7 @@ type StatusPopoverProps = {
   completionSoundSoundEffectMuted: boolean;
   completionSoundSourceErasingMuted: boolean;
   completionSoundResearchMuted: boolean;
+  completionSoundFailureMuted: boolean;
   onCancelJob: () => void;
   onCancelOperation?: () => void;
   onClear: () => void;
@@ -68,6 +69,7 @@ export function StatusPopover({
   completionSoundSoundEffectMuted,
   completionSoundSourceErasingMuted,
   completionSoundResearchMuted,
+  completionSoundFailureMuted,
   onCancelJob,
   onCancelOperation,
   onClear,
@@ -89,6 +91,7 @@ export function StatusPopover({
     soundEffectMuted: completionSoundSoundEffectMuted,
     sourceErasingMuted: completionSoundSourceErasingMuted,
     researchMuted: completionSoundResearchMuted,
+    failureMuted: completionSoundFailureMuted,
   };
   return (
     <section

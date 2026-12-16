@@ -39,6 +39,7 @@ export async function prepareRegionContextOcrHints({
   jobId,
   pages,
   regionContext,
+  regionContexts,
   runPaths,
   signal,
 }: {
@@ -48,6 +49,7 @@ export async function prepareRegionContextOcrHints({
   jobId: string;
   pages: MangaPage[];
   regionContext: PipelineRegionContext;
+  regionContexts?: ReadonlyMap<string, PipelineRegionContext>;
   runPaths: ChapterRunPaths;
   signal: AbortSignal;
 }): Promise<Map<string, OcrBboxResult>> {
@@ -68,7 +70,8 @@ export async function prepareRegionContextOcrHints({
       page.id,
       mapPageOcrResultToRegionCrop({
         cropPage: page,
-        cropRect: regionContext.cropRect,
+        cropRect:
+          regionContexts?.get(page.id)?.cropRect ?? regionContext.cropRect,
         sourceResult,
       }),
     ]),

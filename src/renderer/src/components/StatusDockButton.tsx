@@ -33,6 +33,7 @@ type StatusDockButtonProps = {
   completionSoundSoundEffectMuted?: boolean;
   completionSoundSourceErasingMuted?: boolean;
   completionSoundResearchMuted?: boolean;
+  completionSoundFailureMuted?: boolean;
   onCancelJob: () => void;
   operationActivity?: AppOperationActivityEvent | null;
   onCancelOperation?: () => void;
@@ -58,6 +59,7 @@ export function StatusDockButton({
   completionSoundSoundEffectMuted,
   completionSoundSourceErasingMuted,
   completionSoundResearchMuted,
+  completionSoundFailureMuted,
   onCancelJob,
   operationActivity = null,
   onCancelOperation,
@@ -157,6 +159,7 @@ export function StatusDockButton({
             completionSoundSourceErasingMuted,
           )}
           completionSoundResearchMuted={Boolean(completionSoundResearchMuted)}
+          completionSoundFailureMuted={Boolean(completionSoundFailureMuted)}
           id={popoverId}
           jobState={jobState}
           operationActivity={

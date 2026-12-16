@@ -144,6 +144,7 @@ async function runDrawnInpaintingRequest(
       context.pushStatus,
       context.t("inpainting.common.jobFailedTitle"),
       formatErrorMessage(error, context.t("inpainting.drawn.startFailed")),
+      crypto.randomUUID(),
     );
   }
 }

@@ -1,4 +1,10 @@
 {
+  "qwen": {
+    "tool": "无法验证 Qwen 解压工具。请重新安装应用后重试原文擦除。",
+    "list": "无法验证 Qwen 压缩包。请重试原文擦除。",
+    "extract": "无法解压 Qwen 安装文件。请检查可用磁盘空间并重试。",
+    "install": "Qwen 运行时验证失败。请重试原文擦除。"
+  },
   "backup": {
     "recoveredWork": "恢复的作品 · {{id}}",
     "glossaryFull": "此作品的术语表已满。请选择“添加为新作品”。"
@@ -277,7 +283,10 @@
     "failed": "选区翻译失败",
     "pageNotFound": "找不到所选页面。",
     "preparing": "正在准备选区翻译",
-    "completed": "选区翻译完成"
+    "completed": "选区翻译完成",
+    "changed": "页面已更改，请重新选择区域。",
+    "summary": "区域翻译完成 {{done}} 个 · 失败 {{failed}} 个 · 无文字 {{empty}} 个",
+    "limit": "超出页面的文本块数量限制，请减少选择的区域。"
   },
   "ocr": {
     "cached": "复用 {{page}} 的 OCR",
