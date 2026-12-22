@@ -43,3 +43,11 @@
 배포 패키지의 동일한 `rocblas.dll`로 Electron 자식 프로세스에서 `Tensile::LoadLibraryFilePreload`를 호출했다. 154자 설치 경로에서는 색인만 열렸고 264~280자인 하위 `.dat` 파일 74개를 모두 열지 못했다. 신고한 예외 코드와 DLL 오프셋이 일치했다. 설치본을 83자 경로로 옮기자 하위 파일 74개와 전체 라이브러리 데이터 264개가 모두 열렸다. 첫 설치와 기존 설치 이전, 캐시 재실행에서 로더가 정상 종료했다. GPU 대상은 실험에서 지정했다. RX 7800 XT의 이미지 추론은 실기기 확인이 남아 있다.
 
 Windows ROCm 실행본은 기존 경로, 같은 런타임 폴더의 단축 경로, 데이터 폴더와 패키지별로 구분한 `%LOCALAPPDATA%\MGT\r-…` 순서로 선택한다. 로더에는 일반 경로로 `ROCBLAS_TENSILE_LIBPATH`를 지정한다. 기기 패키지를 교체할 때는 모든 Windows 배포본의 `rocblas/library`와 `hipblaslt/library` 아래 최장 상대 경로를 다시 재야 한다. 현재 42개 패키지에서 최댓값은 164바이트다. 구분자와 종료 문자에 8바이트를 남겨 실행 경로를 88바이트 이내로 제한한다.
+
+## 2026년 12월 22일 추가 검증 · Claude Code 2.1.355
+
+[#220](https://github.com/ucx0204/CarrotMangaTranslator/issues/220)에 따라 Claude Code를 2.1.341에서 2.1.355로, [Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript/releases/tag/v0.3.355)를 0.3.341에서 0.3.355로 올렸다. [Anthropic의 모델 설정 문서](https://code.claude.com/docs/en/model-config)는 Opus 5.6과 Sonnet 5.6에 Claude Code 2.1.354 이상을 권장한다.
+
+격리된 Windows 환경에서 SDK의 `supportedModels()`를 비교했다. `opus`와 `sonnet`의 표시 이름은 같았지만 `resolvedModel`은 각각 5.5에서 5.6으로 바뀌었다. 앱은 이 값을 표시할 때만 사용한다. 요청과 저장에는 SDK의 `value`를 유지하며 계정에 없는 모델은 추가하지 않는다.
+
+Windows x64와 macOS arm64 패키지의 npm SHA-512를 확인하고 [다운로드 계획](../src/main/runtimeSupport/cliRuntimePlan.ts)에 URL, 크기, SHA-256을 고정했다. Windows에서 새 데이터 폴더에 앱의 설치 경로로 내려받은 실행 파일의 버전과 모델 목록, 재사용을 확인했다. 유료 모델 요청은 보내지 않았다.

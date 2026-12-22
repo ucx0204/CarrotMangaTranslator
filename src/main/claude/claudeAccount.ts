@@ -1,4 +1,7 @@
 import { execFile, spawn } from "node:child_process";
+import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk" with {
+  "resolution-mode": "import",
+};
 import type { AppPaths } from "../appPaths";
 import type { ClaudeAccount } from "../../shared/claudeTypes";
 import { CLAUDE_EFFORTS } from "../../shared/claudeTypes";
@@ -40,7 +43,7 @@ export async function readClaudeAccount(
       version: CLAUDE_VERSION,
       models: models.map((model, index) => ({
         id: model.value,
-        displayName: model.displayName,
+        displayName: claudeModelLabel(model),
         supportedReasoningEfforts: (
           model.supportedEffortLevels ??
           (model.supportsEffort ? ["low", "medium", "high"] : [])
@@ -54,6 +57,23 @@ export async function readClaudeAccount(
   } finally {
     runtime.close();
   }
+}
+
+// Keep the CLI's selectable value and account-specific list intact. A bare
+// family name in displayName can point at different releases across accounts.
+function claudeModelLabel({ value, resolvedModel, displayName }: ModelInfo) {
+  const match =
+    /^claude-([a-z]+)-(\d{1,2})-(\d{1,2})(?:-\d{8})?(?:\[1m\])?$/.exec(
+      resolvedModel ?? value,
+    );
+  if (!match || /\d+\.\d+/.test(displayName)) return displayName;
+  const [, family, major, minor] = match;
+  const name = family[0].toUpperCase() + family.slice(1);
+  const label = `${name} ${major}.${minor}`;
+  if (value === "default") return `${displayName} · ${label}`;
+  if (displayName === name || displayName.startsWith(name + " ("))
+    return label + displayName.slice(name.length);
+  return displayName;
 }
 
 export async function authenticateClaude(

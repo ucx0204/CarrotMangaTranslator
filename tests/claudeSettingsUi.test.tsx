@@ -37,7 +37,7 @@ const account: ClaudeAccount = {
     },
     {
       id: "sonnet",
-      displayName: "Sonnet",
+      displayName: "Sonnet 5.6",
       supportedReasoningEfforts: ["high", "max"],
       defaultReasoningEffort: "high",
       isDefault: false,
@@ -106,7 +106,7 @@ it("selects Claude only for image reading and preserves Codex image generation",
   expect(label).toBeTruthy();
   chooseCustomSelectOption(label, "Claude Code");
   await screen.findByRole("combobox", { name: /^모델$/ });
-  chooseCustomSelectOption(/^모델$/, "Sonnet");
+  chooseCustomSelectOption(/^모델$/, "Sonnet 5.6");
   chooseCustomSelectOption("추론 수준", "최대");
   expect(controller().enginePanelProps.imageReview).toEqual({
     provider: "claude",

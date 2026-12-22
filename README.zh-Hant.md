@@ -4,7 +4,7 @@
 
 這款桌面應用程式能辨識漫畫裡的對白，翻譯後將文字排回原本的對話框。您可以修改譯文和文字位置，再匯出為圖片或 PSD 檔案。
 
-**[Windows 10/11 安裝程式 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.1/CarrotMangaTranslator-Setup-v3.12.1.exe)** · **[Apple Silicon Mac 安裝檔 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.1/CarrotMangaTranslator-3.12.1-macOS-arm64.dmg)** · [v3.12.1 更新說明](docs/release-notes/v3.12.1.md)
+**[Windows 10/11 安裝程式 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.2/CarrotMangaTranslator-Setup-v3.12.2.exe)** · **[Apple Silicon Mac 安裝檔 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.2/CarrotMangaTranslator-3.12.2-macOS-arm64.dmg)** · [v3.12.2 更新說明](docs/release-notes/v3.12.2.md)
 
 |                                日文原稿                                |                                 繁體中文譯稿                                  |
 | :--------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
@@ -16,7 +16,7 @@
 
 ## 1. 安裝並設定翻譯引擎
 
-Windows 使用者請執行安裝程式。macOS 14 以上版本請開啟 DMG，將程式拖到「應用程式」檔案夾。不支援 Intel Mac。[安裝檔與簽章資訊](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.1)
+Windows 使用者請執行安裝程式。macOS 14 以上版本請開啟 DMG，將程式拖到「應用程式」檔案夾。不支援 Intel Mac。[安裝檔與簽章資訊](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.2)
 
 1. 在[啟動畫面](docs/images/readme-v312/zh-Hant/start.png)選擇 **開啟設定 → 翻譯**。
 2. 將 **原文語言** 設為 **自動**，**目標語言** 設為 **繁體中文**。

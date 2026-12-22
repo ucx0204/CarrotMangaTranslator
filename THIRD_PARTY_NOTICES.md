@@ -8,7 +8,7 @@
 - Kenney `Interface Sounds`의 `confirmation_002.ogg` 완료 알림음. 원본은 [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds)에서 Creative Commons Zero(CC0)로 배포되며, 번들 파일 `src/renderer/src/assets/audio/completion.ogg`의 SHA-256은 `33b17a9a9a2397c62b285c52c33a907fdffb476909c99e42dde603f6a7a8b12c`입니다.
 - Koharu Layout HighRes © 2026 Mayo Takanashi, RF-DETR Seg 2XL © 2025 Roboflow. 앱은 Apache-2.0 모델의 ONNX 변환본을 내려받아 SHA-256을 검증합니다. [원본 모델](https://huggingface.co/mayocream/koharu-layout-highres) · [ONNX 변환 및 고지](https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/blob/a5818861f184f496c2e45063c9542ffb7abccd37/NOTICE) · [MIT ONNX Runtime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)
 - Apache-2.0 `@openai/codex` 공식 패키지와 플랫폼별 네이티브 Codex 런타임. 설치판은 고정 버전의 공식 Codex App Server 바이너리를 `resources/c`에 포함하고 패키지 매니페스트와 버전을 검증합니다.
-- Anthropic `@anthropic-ai/claude-agent-sdk`와 공식 Claude Code 네이티브 런타임. 수정하지 않은 공식 실행 파일과 원본 라이선스를 `resources/claude`에 포함합니다. Claude Code 사용에는 Anthropic의 [Legal Agreements](https://code.claude.com/docs/en/legal-and-compliance)가 적용됩니다.
+- Anthropic `@anthropic-ai/claude-agent-sdk`와 공식 Claude Code 네이티브 런타임. 앱에서 Claude Code를 연결할 때 필요한 버전의 공식 패키지를 내려받아 검증하고, 수정하지 않은 실행 파일과 원본 라이선스를 함께 설치합니다. Claude Code 사용에는 Anthropic의 [Legal Agreements](https://code.claude.com/docs/en/legal-and-compliance)가 적용됩니다.
 - ffmpeg
 - Windows 앱에는 Qwen 런타임 설치용 7-Zip 26.06 `7zr.exe`를 원본 그대로 포함합니다. Igor Pavlov의 실행 파일에 표시된 라이선스는 Public domain입니다. [해당 버전 소스](https://github.com/ip7z/7zip/tree/26.06) · [배포 고지](tools/7zip/License.txt)
 - llama.cpp, beellama, Lemonade ROCm runtime

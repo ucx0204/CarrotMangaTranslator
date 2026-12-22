@@ -97,10 +97,10 @@ const bridgeTemplate = `(() => {
     displayName: id.replace("gpt", "GPT"),
     isDefault: false,
   })));
-  let claudeAccount = {authenticated: true, email: "reader@example.com", plan: "pro", version: "2.1.341", models: [
-    {id:"default",displayName:"Default",supportedReasoningEfforts:["low","medium","high","xhigh","max"],defaultReasoningEffort:"high",isDefault:true},
-    {id:"sonnet",displayName:"Sonnet",supportedReasoningEfforts:["low","medium","high","xhigh","max"],defaultReasoningEffort:"high",isDefault:false},
-    {id:"opus",displayName:"Opus",supportedReasoningEfforts:["low","medium","high","xhigh","max"],defaultReasoningEffort:"high",isDefault:false}]};
+  let claudeAccount = {authenticated: true, email: "reader@example.com", plan: "pro", version: "2.1.355", models: [
+    {id:"default",displayName:"Default (recommended) · Opus 5.6",supportedReasoningEfforts:["low","medium","high","xhigh","max"],defaultReasoningEffort:"high",isDefault:true},
+    {id:"sonnet",displayName:"Sonnet 5.6",supportedReasoningEfforts:["low","medium","high","xhigh","max"],defaultReasoningEffort:"high",isDefault:false},
+    {id:"opus",displayName:"Opus 5.6",supportedReasoningEfforts:["low","medium","high","xhigh","max"],defaultReasoningEffort:"high",isDefault:false}]};
   const signedInCodexAccount = {
     authenticated: true,
     accountKind: "chatgpt",

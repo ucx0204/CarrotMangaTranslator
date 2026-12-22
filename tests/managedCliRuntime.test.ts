@@ -323,6 +323,23 @@ it("repairs invalid or mismatched receipts and retries after an owner fails", as
   await expect(waiter).resolves.toEqual(expect.any(String));
 });
 
+it("downloads the Claude binaries paired with the locked SDK on both release platforms", async () => {
+  const lock = JSON.parse(
+    await readFile(join(process.cwd(), "package-lock.json"), "utf8"),
+  ) as { packages: Record<string, { version: string; resolved: string }> };
+  const sdk = "node_modules/@anthropic-ai/claude-agent-sdk";
+  for (const [platform, arch] of [
+    ["win32", "x64"],
+    ["darwin", "arm64"],
+  ]) {
+    const plan = cliRuntimePlan("claude", platform, arch);
+    const binary = lock.packages[sdk + "-" + plan.target];
+    expect(plan.url).toBe(binary.resolved);
+    expect(plan.version).toBe(binary.version);
+    expect(plan.version).toBe(lock.packages[sdk].version);
+  }
+});
+
 it("pins both released platforms and rejects an unknown download target", () => {
   for (const provider of ["claude", "codex"] as const)
     for (const [platform, arch] of [

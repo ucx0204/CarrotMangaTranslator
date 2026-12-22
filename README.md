@@ -4,7 +4,7 @@
 
 만화 이미지에서 대사를 읽고 번역해 원래 말풍선에 배치하는 데스크톱 앱입니다. 번역문과 글자 위치를 직접 수정한 뒤 이미지나 PSD로 저장할 수 있습니다.
 
-**[Windows 10·11용 설치 파일 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.1/CarrotMangaTranslator-Setup-v3.12.1.exe)** · **[Apple Silicon Mac용 설치 파일 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.1/CarrotMangaTranslator-3.12.1-macOS-arm64.dmg)** · [v3.12.1 변경 사항](docs/release-notes/v3.12.1.md)
+**[Windows 10·11용 설치 파일 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.2/CarrotMangaTranslator-Setup-v3.12.2.exe)** · **[Apple Silicon Mac용 설치 파일 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v3.12.2/CarrotMangaTranslator-3.12.2-macOS-arm64.dmg)** · [v3.12.2 변경 사항](docs/release-notes/v3.12.2.md)
 
 |                                              일본어 원고                                              |                                                     한국어 번역                                                      |
 | :---------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------: |
@@ -16,7 +16,7 @@
 
 ## 1. 설치하고 번역 설정하기
 
-Windows에서는 설치 파일을 실행합니다. macOS 14 이상에서는 DMG를 열어 앱을 **응용 프로그램** 폴더로 옮깁니다. Intel Mac은 지원하지 않습니다. [설치 파일과 서명 정보](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.1)
+Windows에서는 설치 파일을 실행합니다. macOS 14 이상에서는 DMG를 열어 앱을 **응용 프로그램** 폴더로 옮깁니다. Intel Mac은 지원하지 않습니다. [설치 파일과 서명 정보](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v3.12.2)
 
 1. [첫 화면](docs/images/readme-v312/ko/start.png)에서 **설정 열기 → 번역**을 선택합니다.
 2. **원문 언어**는 **자동**, **번역 언어**는 **한국어**로 둡니다.

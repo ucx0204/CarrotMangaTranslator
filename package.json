@@ -1,6 +1,6 @@
 {
   "name": "carrot-manga-translator",
-  "version": "3.12.1",
+  "version": "3.12.2",
   "description": "Open-source desktop OCR, AI translation, editing and inpainting tool for user-provided manga and comic images.",
   "license": "GPL-3.0-only",
   "type": "commonjs",
@@ -86,7 +86,7 @@
     "prepare:ffmpeg": "node scripts/prepare-ffmpeg-runtime.cjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.341",
+    "@anthropic-ai/claude-agent-sdk": "0.3.355",
     "@openai/codex": "0.177.3",
     "ag-psd": "^34.2.6",
     "electron-updater": "6.8.11",
