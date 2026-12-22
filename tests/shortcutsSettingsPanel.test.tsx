@@ -14,6 +14,18 @@ import { ShortcutsSettingsPanel } from "../src/renderer/src/components/settingsM
 afterEach(cleanup);
 
 describe("shortcut settings labels", () => {
+  it("finds the fixed chapter keys by label and by shortcut without offering to rebind them", () => {
+    render(<ShortcutsSettingsPanel overrides={{}} onChange={vi.fn()} />);
+    const search = screen.getByRole("searchbox");
+    for (const value of ["화 선택", "Alt+↑", "Alt+ArrowDown"]) {
+      fireEvent.change(search, { target: { value } });
+      const row =
+        screen.getByText("화 선택 목록에서 선택한 화 이동").parentElement;
+      expect(row?.textContent).toContain("Alt↑/Alt↓");
+      expect(row?.querySelector("button")).toBeNull();
+    }
+  });
+
   it("uses the canonical renderer catalog for dynamic actions", () => {
     render(<ShortcutsSettingsPanel overrides={{}} onChange={vi.fn()} />);
 

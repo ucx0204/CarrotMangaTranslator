@@ -5,6 +5,7 @@ import {
 } from "../src/main/application/pageWorkflowService";
 import { PageWorkflowPartialFailure } from "../src/main/application/pageWorkflowPartialFailure";
 import { createPageWorkflowPlan } from "../src/shared/pageWorkflowTypes";
+import { PageWorkflowReceiptSchema } from "../src/shared/pageWorkflowReceipt";
 import { type PageWorkflowStage } from "../src/shared/pageWorkflowStages";
 import {
   preflightPageWorkflow,
@@ -65,6 +66,35 @@ function harness(
 }
 
 describe("Hayai page workflow commits", () => {
+  it.each(["erase", "translate"] as const)(
+    "keeps a long %s failure readable on disk without losing the original diagnostic",
+    async (stage) => {
+      const message =
+        "Qwen 0xC0000005".padEnd(3998, ".") + "🧩" + "x".repeat(5000);
+      const error = new Error(message);
+      const h = harness([stage], async () => {
+        throw error;
+      });
+      h.input.runId = "60908c3e-40d2-430f-aa0e-337e0615a84f";
+      h.port.reportFailure = vi.fn();
+      const result = await executePageWorkflow(h.input, h.port);
+      expect(h.port.reportFailure).toHaveBeenCalledWith(
+        error,
+        expect.objectContaining({ stage }),
+      );
+      expect(result.issues[0].message).toBe(message);
+      const receipt = PageWorkflowReceiptSchema.parse(h.page().pageWorkflow);
+      const summary = message.slice(0, 3998) + "…";
+      expect(receipt.steps[stage]).toMatchObject({
+        status: "failed",
+        message: summary,
+      });
+      if (stage === "translate") expect(h.page().lastError).toBe(summary);
+      h.port.execute = async (_stage, _chapter, page) => page;
+      expect((await executePageWorkflow(h.input, h.port)).issues).toEqual([]);
+    },
+  );
+
   it("passes the provider block reason to the final job event and preserves page content", async () => {
     const failure = extractModelOutputFailure({
       choices: [

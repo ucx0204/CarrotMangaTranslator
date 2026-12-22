@@ -5,11 +5,14 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
 import {
   basename,
+  dirname,
+  isAbsolute,
   join,
   relative,
   resolve,
@@ -56,6 +59,41 @@ type Extractor = (
 ) => Promise<void>;
 const pending = new Map<string, Promise<void>>();
 
+// The pinned Windows rocBLAS opens lazy Tensile files via std::ifstream.
+// A readable index can still crash the process when a child exceeds MAX_PATH.
+// The 42 pinned Windows device archives have up to 164-byte relative paths.
+// Leave room for the SDK's extra separators and the terminating NUL.
+const ROCM_RUNTIME_PATH_BUDGET = 260 - 164 - 8;
+
+function rocmRuntimeDirectory(
+  root: string,
+  version: string,
+  fingerprint: string,
+) {
+  const fits = (directory: string) =>
+    Buffer.byteLength(directory) <= ROCM_RUNTIME_PATH_BUDGET;
+  const original = resolve(root, version);
+  if (fits(original)) return original;
+  const compact = resolve(root, "r-" + fingerprint.slice(0, 16));
+  if (fits(compact)) return compact;
+
+  // Keep archives under the configured data root, even when only a per-user
+  // managed runtime directory is short enough. Never share across data roots.
+  const local = process.env.LOCALAPPDATA;
+  if (local && isAbsolute(local)) {
+    const key = createHash("sha256")
+      .update(resolve(root))
+      .update(fingerprint)
+      .digest("hex")
+      .slice(0, 20);
+    const fallback = resolve(local, "MGT", "r-" + key);
+    if (fits(fallback)) return fallback;
+  }
+  throw new Error(
+    "Windows ROCm 런타임 경로가 너무 길어 AMD 커널 파일을 열 수 없습니다. 데이터 폴더 경로를 줄이거나 Vulkan을 선택하세요.",
+  );
+}
+
 export async function ensureNativeInferenceRuntime(options: Options): Promise<{
   directory: string;
   manifest: string;
@@ -68,14 +106,20 @@ export async function ensureNativeInferenceRuntime(options: Options): Promise<{
     platform: process.platform,
     arch: process.arch,
   });
-  const runtimeRoot =
-    process.platform === "win32" && options.backend === "rocm"
-      ? toNamespacedPath(resolve(options.runtimeDir))
-      : options.runtimeDir;
-  const directory = resolve(runtimeRoot, plan.version);
   const fingerprint = createHash("sha256")
     .update(JSON.stringify(plan))
     .digest("hex");
+  const windowsRocm =
+    process.platform === "win32" && options.backend === "rocm";
+  const runtimeRoot = windowsRocm
+    ? toNamespacedPath(resolve(options.runtimeDir))
+    : options.runtimeDir;
+  const directory =
+    windowsRocm && options.engine !== "rocm-probe"
+      ? toNamespacedPath(
+          rocmRuntimeDirectory(options.runtimeDir, plan.version, fingerprint),
+        )
+      : resolve(runtimeRoot, plan.version);
   const prior = pending.get(directory);
   if (prior) {
     await waitForPriorInstall(prior, options.signal);
@@ -153,17 +197,46 @@ async function verifiedEntryLimits(
   return { maximumEntryBytes };
 }
 
+function requiredRuntimeFiles(plan: ReturnType<typeof nativeInferencePlan>) {
+  return [...plan.libraries, ...(plan.executable ? [plan.executable] : [])];
+}
+
+async function reuseRuntime(
+  options: Options,
+  plan: ReturnType<typeof nativeInferencePlan>,
+  directory: string,
+  fingerprint: string,
+): Promise<boolean> {
+  const requiredFiles = requiredRuntimeFiles(plan);
+  if (await validReceipt(directory, fingerprint, requiredFiles)) return true;
+  const previous = resolve(options.runtimeDir, plan.version);
+  if (
+    previous === directory ||
+    !(await validReceipt(previous, fingerprint, requiredFiles))
+  )
+    return false;
+  // Reuse the verified multi-GB installation with one same-volume rename.
+  // A locked directory or a different drive leaves the old install intact.
+  try {
+    if (!(await lstat(previous)).isDirectory()) return false;
+    await mkdir(dirname(directory), { recursive: true });
+    options.signal?.throwIfAborted();
+    await rename(previous, directory);
+    return true;
+  } catch (_error) {
+    // A normal verified install can recover from an unavailable move.
+    options.signal?.throwIfAborted();
+    return false;
+  }
+}
+
 async function installRuntime(
   options: Options,
   plan: ReturnType<typeof nativeInferencePlan>,
   directory: string,
   fingerprint: string,
 ): Promise<void> {
-  const requiredFiles = [
-    ...plan.libraries,
-    ...(plan.executable ? [plan.executable] : []),
-  ];
-  if (await validReceipt(directory, fingerprint, requiredFiles)) return;
+  if (await reuseRuntime(options, plan, directory, fingerprint)) return;
   const stage = createRuntimeStagingDirectory(directory);
   await mkdir(stage, { recursive: true });
   try {
@@ -216,7 +289,7 @@ async function installRuntime(
         },
       );
     }
-    for (const name of requiredFiles) {
+    for (const name of requiredRuntimeFiles(plan)) {
       if (!(await lstat(join(stage, name))).isFile())
         throw new Error("네이티브 런타임 파일이 없습니다: " + name);
     }

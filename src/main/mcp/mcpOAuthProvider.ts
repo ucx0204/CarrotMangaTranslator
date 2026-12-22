@@ -203,7 +203,11 @@ export class McpOAuthProvider {
   }
   token(input: Record<string, unknown>, authorization?: string) {
     const clientId = this.clients.authenticate(input, authorization);
-    assertOAuthResource(input.resource, this.resource);
+    if (
+      input.grant_type !== "refresh_token" ||
+      Object.hasOwn(input, "resource")
+    )
+      assertOAuthResource(input.resource, this.resource);
     if (input.grant_type === "authorization_code")
       return this.exchangeCode(input, clientId);
     if (input.grant_type === "refresh_token")
@@ -348,6 +352,8 @@ export class McpOAuthProvider {
     const entry = this.refresh.get(oauthText(input.refresh_token, 128));
     if (!entry || entry.grant.clientId !== clientId)
       throw new McpOAuthError("invalid_grant", "Invalid refresh token.");
+    // A client omitting resource can only renew the original single-resource grant.
+    assertOAuthResource(entry.grant.resource, this.resource);
     if (entry.used) {
       entry.grant.revoked = true;
       throw new McpOAuthError(

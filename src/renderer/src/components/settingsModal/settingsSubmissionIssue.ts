@@ -6,6 +6,7 @@ export type SettingsSubmissionIssue = {
   tab: "translation" | "research";
   label: string;
   message: string;
+  revealProfile?: () => void;
 };
 
 /** Read the same parsed validation results used by the submission boundary. */
@@ -13,7 +14,10 @@ export function getSettingsSubmissionIssue(
   values: SettingsFormValues,
   draft: SettingsDraft,
   t: TFunction<"components">,
+  revealProfile?: (id: string) => void,
 ): SettingsSubmissionIssue | undefined {
+  if (draft.invalidCustomProfile)
+    return customProfileIssue(draft.invalidCustomProfile, t, revealProfile);
   const invalid = (
     valid: unknown,
     label: string,
@@ -58,9 +62,36 @@ export function getSettingsSubmissionIssue(
       : undefined,
     values.modelProvider === "openai-api" ||
     values.researchTavilyAnalysisProvider === "api"
-      ? apiIssue(values, draft, t)
+      ? configuredApiIssue(values, draft, t)
       : undefined,
   ].find((issue) => issue !== undefined);
+}
+
+type InvalidCustomProfile = NonNullable<SettingsDraft["invalidCustomProfile"]>;
+
+function customProfileIssue(
+  invalid: InvalidCustomProfile,
+  t: TFunction<"components">,
+  revealProfile?: (id: string) => void,
+): SettingsSubmissionIssue {
+  const { id, name, draft: profile } = invalid;
+  const issue = apiIssue(profile, "translation", t);
+  const label =
+    issue?.label ??
+    (profile.trimmedApiModel
+      ? t("settings.api.customProfiles.header")
+      : t("settings.api.model"));
+  const message =
+    issue?.message ??
+    (profile.trimmedApiModel
+      ? t("settings.api.customProfiles.invalidHeader")
+      : t("settings.validation.reviewField", { field: label }));
+  return {
+    tab: "translation",
+    label,
+    message: `${name} · ${message}`,
+    revealProfile: () => revealProfile?.(id),
+  };
 }
 
 function researchIssues(draft: SettingsDraft, t: TFunction<"components">) {
@@ -101,13 +132,35 @@ function researchIssues(draft: SettingsDraft, t: TFunction<"components">) {
     }));
 }
 
-function apiIssue(
+function configuredApiIssue(
   values: SettingsFormValues,
   draft: SettingsDraft,
   t: TFunction<"components">,
 ): SettingsSubmissionIssue | undefined {
   const tab =
     values.modelProvider === "openai-api" ? "translation" : "research";
+  const issue = apiIssue(draft, tab, t);
+  if (issue) return issue;
+  if (
+    values.apiProvider === "google-vertex" &&
+    values.apiVertexAuthMode === "service-account" &&
+    !draft.trimmedApiVertexServiceAccountPath
+  ) {
+    const label = t("settings.api.vertexServiceAccountNotSelected");
+    return {
+      tab,
+      label,
+      message: t("settings.validation.reviewField", { field: label }),
+    };
+  }
+  return undefined;
+}
+
+function apiIssue(
+  draft: InvalidCustomProfile["draft"],
+  tab: SettingsSubmissionIssue["tab"],
+  t: TFunction<"components">,
+): SettingsSubmissionIssue | undefined {
   if (!draft.apiBaseUrlValid)
     return {
       tab,
@@ -138,18 +191,6 @@ function apiIssue(
       message: result.messageKey
         ? `${label}: ${t(result.messageKey, { ...result.messageValues })}`
         : t("settings.validation.reviewField", { field: label }),
-    };
-  }
-  if (
-    values.apiProvider === "google-vertex" &&
-    values.apiVertexAuthMode === "service-account" &&
-    !draft.trimmedApiVertexServiceAccountPath
-  ) {
-    const label = t("settings.api.vertexServiceAccountNotSelected");
-    return {
-      tab,
-      label,
-      message: t("settings.validation.reviewField", { field: label }),
     };
   }
   return undefined;

@@ -18,6 +18,7 @@ const {
 } = require("../simple-page-prompts.cjs");
 const {
   isOpenAIApiProvider,
+  resolveModelProvider,
   usesResponsesTransport,
   resolveProviderDisplayName,
   resolveConfiguredCodexReasoningEffort,
@@ -34,7 +35,10 @@ const {
 const { buildMessages } = require("../simple-page-request-builders.cjs");
 const { emitRuntimeProgress, nowMs } = require("./model-runtime-services.cjs");
 const { createLinkedDeadlineController } = require("./http-deadline.cjs");
-const { MODEL_HTTP_REQUEST_DEADLINE_MS } = require("./network-budgets.cjs");
+const {
+  LOCAL_GEMMA_PAGE_DEADLINE_MS,
+  MODEL_HTTP_REQUEST_DEADLINE_MS,
+} = require("./network-budgets.cjs");
 const { resolveOcrEngineLabel } = require("../ocr/engine-profile.cjs");
 const { runWithApiKeyRetry } = require("./api-key-retry.cjs");
 const { requestResponsesText } = require("./responses-completion.cjs");
@@ -79,6 +83,17 @@ async function requestTranslation(server, options) {
   return requestTranslationInConversation(server, withApiConversation(options));
 }
 
+/** @param {TranslationRequestOptions} options */
+function createTranslationDeadline(options) {
+  return createLinkedDeadlineController(
+    options.abortSignal,
+    resolveModelProvider(options) === "gemma"
+      ? LOCAL_GEMMA_PAGE_DEADLINE_MS
+      : MODEL_HTTP_REQUEST_DEADLINE_MS,
+    "Model response",
+  );
+}
+
 /** @param {ModelServer} server @param {TranslationRequestOptions} options */
 async function requestTranslationInConversation(server, options) {
   const requestStartedAt = nowMs();
@@ -94,11 +109,7 @@ async function requestTranslationInConversation(server, options) {
     return createNoTextResult(server, promptOptions, ocrBboxResult);
   }
 
-  const deadline = createLinkedDeadlineController(
-    promptOptions.abortSignal,
-    MODEL_HTTP_REQUEST_DEADLINE_MS,
-    "Model response",
-  );
+  const deadline = createTranslationDeadline(promptOptions);
   const boundedPromptOptions = /** @type {PromptRequestOptions} */ ({
     ...promptOptions,
     abortSignal: deadline.signal,

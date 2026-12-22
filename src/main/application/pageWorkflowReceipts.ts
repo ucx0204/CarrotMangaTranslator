@@ -1,6 +1,9 @@
 import { hashStableValue } from "../../shared/blockFingerprint";
 import { workflowStageKey } from "../../shared/pageWorkflowPolicy";
-import { type PageWorkflowReceipt } from "../../shared/pageWorkflowReceipt";
+import {
+  PAGE_WORKFLOW_MESSAGE_LIMIT,
+  type PageWorkflowReceipt,
+} from "../../shared/pageWorkflowReceipt";
 import {
   PAGE_WORKFLOW_STAGES,
   type PageWorkflowStage,
@@ -93,8 +96,15 @@ export function failWorkflowReceipt(
   before: MangaPage,
   after: MangaPage,
   stage: PageWorkflowStage,
-  message: string,
+  diagnostic: string,
 ): MangaPage {
+  // The workflow log keeps the full error. Both stored fields must fit the library schema.
+  const message =
+    diagnostic.length <= PAGE_WORKFLOW_MESSAGE_LIMIT
+      ? diagnostic
+      : diagnostic
+          .slice(0, PAGE_WORKFLOW_MESSAGE_LIMIT - 1)
+          .replace(/[\uD800-\uDBFF]$/, "") + "…";
   return {
     ...after,
     ...(stage === "translate"

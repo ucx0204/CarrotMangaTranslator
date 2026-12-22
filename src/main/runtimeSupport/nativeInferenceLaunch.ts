@@ -57,6 +57,15 @@ export async function prepareNativeInferenceLaunch(
             ROCM_PATH: runtimeEnvironmentPath(
               join(runtime.directory, "_rocm_sdk_core"),
             ),
+            ROCBLAS_TENSILE_LIBPATH: runtimeEnvironmentPath(
+              join(
+                runtime.directory,
+                "_rocm_sdk_libraries",
+                "bin",
+                "rocblas",
+                "library",
+              ),
+            ),
           }
         : {}),
     },

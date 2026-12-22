@@ -8730,6 +8730,28 @@
         "pct": 64
       }
     },
+    "src/main/runtime/transport/network-budgets.cjs": {
+      "lines": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/main/runtime/transport/response-text.cjs": {
       "lines": {
         "covered": 85,

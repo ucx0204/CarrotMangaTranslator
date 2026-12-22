@@ -1455,6 +1455,7 @@
     "navigation": "导航",
     "settingsHint": "可在“设置 → 快捷键”中更改。",
     "fixed": {
+      "chapterSelection": "在章节选择列表中移动已勾选的章节",
       "previousNextPage": "上一页 / 下一页",
       "previousNextPageCenter": "上一页 / 下一页（中央面板）",
       "escape": "关闭对话框 · 取消拖动 / 区域选择",
@@ -3601,7 +3602,7 @@
   },
   "chapterBulkDelete": {
     "moving": "正在移动 {{count}} 个章节",
-    "moveHint": "拖动已勾选的行，或按 Alt 和上下方向键来移动选中的章节。",
+    "moveHint": "拖动勾选的章节，或在列表中按 Alt+↑/↓ 移动。",
     "listLabel": "{{title}} 的章节列表",
     "selection": "已选择 {{count}}/{{total}} 章节 · {{pages}} 页",
     "selectChapter": "选择 {{title}}",

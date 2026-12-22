@@ -86,6 +86,52 @@ function refresh(clientId: string, token: string) {
 function accepts(provider: McpOAuthProvider, tokens: Tokens) {
   return provider.accepts(`Bearer ${tokens.access_token}`);
 }
+
+it("uses only the original resource when a refresh omits it after expiry and restart", () => {
+  const f = fixture();
+  const { clientId, tokens } = connect(f.provider);
+  f.advance(HOUR + 1);
+  f.restart();
+  assert.equal(accepts(f.provider, tokens), false);
+  const request = {
+    grant_type: "refresh_token",
+    client_id: clientId,
+    refresh_token: tokens.refresh_token,
+  };
+  for (const resource of [
+    "",
+    null,
+    "https://other.example/mcp",
+    RESOURCE + "/",
+  ]) {
+    assert.throws(() => f.provider.token({ ...request, resource }), {
+      code: "invalid_target",
+    });
+  }
+  assert.throws(
+    () => f.provider.token({ ...request, scope: "carrot.read carrot.edit" }),
+    {
+      code: "invalid_scope",
+    },
+  );
+  const next = f.provider.token(request);
+  assert.equal(next.scope, tokens.scope);
+  assert.notEqual(next.refresh_token, tokens.refresh_token);
+  assert.equal(accepts(f.provider, next), true);
+  assert.throws(() => f.provider.token(request), { code: "invalid_grant" });
+  assert.equal(accepts(f.provider, next), false);
+});
+
+it("still requires the resource when exchanging an authorization code", () => {
+  const { provider } = fixture();
+  const { clientId } = connect(provider);
+  const { resource, ...request } = authorization(provider, clientId);
+  assert.throws(() => provider.token(request), { code: "invalid_target" });
+  assert.equal(
+    accepts(provider, provider.token({ ...request, resource })),
+    true,
+  );
+});
 function fingerprint(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }

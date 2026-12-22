@@ -3,6 +3,7 @@ import { LibraryTree } from "../src/renderer/src/components/LibraryTree";
 
 import React from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -16,6 +17,7 @@ import { ChapterBulkDeleteSelection } from "../src/renderer/src/components/Chapt
 import { ConfirmModal } from "../src/renderer/src/components/ConfirmModal";
 import { LibraryEditModals } from "../src/renderer/src/components/LibraryEditModals";
 import { useChapterBulkDelete } from "../src/renderer/src/hooks/useChapterBulkDelete";
+import { useShortcutDispatcher } from "../src/renderer/src/hooks/useShortcutDispatcher";
 import { useConfirmDialog } from "../src/renderer/src/hooks/useConfirmDialog";
 import { useLibraryRenameActions } from "../src/renderer/src/hooks/useLibraryRenameActions";
 import { useReorderChaptersAction } from "../src/renderer/src/hooks/useReorderChaptersAction";
@@ -214,20 +216,168 @@ describe("chapter selection reorder", () => {
       .getAllByRole("checkbox", { checked: true })
       .map((input) => input.getAttribute("aria-label"));
   }
+  function successfulReorder() {
+    const reorderChapters = vi.fn(async (_workId: string, ids: string[]) => {
+      const library = makeLibrary(5);
+      const work = library.works[0];
+      work.chapterOrder = ids;
+      work.chapters.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      return library;
+    });
+    window.mangaApi = createTestMangaGatewayStub({ reorderChapters });
+    return reorderChapters;
+  }
+  function scrollArea(area: HTMLElement) {
+    const owner = area.closest<HTMLElement>(".library-scroll");
+    const controls = area.firstElementChild;
+    if (!owner || !controls) throw new Error("Missing scroll area");
+    const list = within(area).getByRole("group");
+    vi.spyOn(owner, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 200, 300),
+    );
+    vi.spyOn(controls, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 200, 100),
+    );
+    vi.spyOn(list, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 100 - owner.scrollTop, 200, 600),
+    );
+    owner.scrollTop = 200;
+    return owner;
+  }
+  it("scrolls while held at either edge, retargets under the pointer, and stops on exit", async () => {
+    render(
+      <div className="library-scroll">
+        <Harness />
+      </div>,
+    );
+    const area = await openDialog();
+    const owner = scrollArea(area);
+    fireEvent.click(checkbox("3권"));
+    const first = dragRow(1),
+      second = dragRow(2),
+      source = dragRow(3),
+      last = dragRow(5);
+    vi.spyOn(first, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 100, 200, 40),
+    );
+    const hit = vi.fn().mockReturnValue(second);
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: hit,
+    });
+    vi.useFakeTimers();
+    const advance = () =>
+      act(() => {
+        vi.advanceTimersByTime(48);
+      });
+    try {
+      dragEvent(source, "dragstart", 0);
+      dragEvent(second, "dragover", 103);
+      expect(second.dataset.dropEdge).toBe("after");
+      hit.mockReturnValue(first);
+      advance();
+      expect(owner.scrollTop).toBeLessThan(200);
+      expect(first.dataset.dropEdge).toBe("before");
+      expect(second.dataset.dropEdge).toBeUndefined();
+      const top = owner.scrollTop;
+      fireEvent.dragLeave(area);
+      advance();
+      expect(owner.scrollTop).toBe(top);
+      expect(first.dataset.dropEdge).toBeUndefined();
+      hit.mockReturnValue(last);
+      dragEvent(last, "dragover", 299);
+      advance();
+      expect(owner.scrollTop).toBeGreaterThan(top);
+      const bottom = owner.scrollTop;
+      dragEvent(last, "dragover", 200);
+      advance();
+      expect(owner.scrollTop).toBe(bottom);
+      owner.scrollTop = 3;
+      dragEvent(area, "dragover", 60);
+      advance();
+      expect(owner.scrollTop).toBe(0);
+      dragEvent(last, "dragover", 299);
+      dragEvent(source, "dragend", 0);
+      advance();
+      expect(owner.scrollTop).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(document, "elementFromPoint");
+    }
+  });
+  it("reserves Alt+arrows inside chapter selection and keeps the moved edge visible", async () => {
+    const reorderChapters = successfulReorder();
+    const block = vi.fn();
+    function WithBlockShortcuts() {
+      useShortcutDispatcher({
+        overrides: {},
+        context: {
+          blockingModalOpen: false,
+          activeModalActionId: null,
+          paletteOpen: false,
+          helpOpen: false,
+          chapterOpen: true,
+          editLocked: false,
+          jobActive: false,
+          retouchToolActive: false,
+          blockSelected: true,
+        },
+        handlers: { "block-previous": block, "block-next": block },
+      });
+      return (
+        <div className="library-scroll">
+          <Harness />
+        </div>
+      );
+    }
+    render(<WithBlockShortcuts />);
+    const owner = scrollArea(await openDialog());
+    fireEvent.click(checkbox("3권"));
+    fireEvent.click(checkbox("2권"));
+    vi.spyOn(dragRow(3), "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 280, 200, 40),
+    );
+    vi.spyOn(dragRow(2), "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 80, 200, 40),
+    );
+    const start = checkbox("1권");
+    start.focus();
+    fireEvent.keyDown(start, { key: "Alt", altKey: true });
+    fireEvent.keyDown(start, { key: "ArrowDown" });
+    fireEvent.keyDown(start, {
+      key: "ArrowDown",
+      altKey: true,
+      isComposing: true,
+    });
+    fireEvent.keyDown(start, {
+      key: "ArrowDown",
+      altKey: true,
+      shiftKey: true,
+    });
+    expect(document.activeElement).toBe(start);
+    fireEvent.keyDown(start, { key: "ArrowDown", altKey: true });
+    expect(document.activeElement).toBe(checkbox("3권"));
+    expect(owner.scrollTop).toBe(220);
+    fireEvent.keyDown(checkbox("3권"), { key: "ArrowUp", altKey: true });
+    expect(document.activeElement).toBe(checkbox("2권"));
+    expect(owner.scrollTop).toBe(200);
+    await waitFor(() =>
+      expect(reorderChapters.mock.calls).toEqual([
+        [WORK, [1, 4, 2, 3, 5].map(chapterId)],
+        [WORK, [1, 2, 3, 4, 5].map(chapterId)],
+      ]),
+    );
+    expect(block).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "ArrowUp", altKey: true });
+    expect(block).toHaveBeenCalledOnce();
+  });
   it.each([
     ["before", 1, -1, [2, 4, 1, 3, 5]],
     ["after", 5, 1, [1, 3, 5, 2, 4]],
   ] as const)(
     "drops the checked chapters %s the target in one save",
     async (edge, target, y, order) => {
-      const reorderChapters = vi.fn(async (_workId: string, ids: string[]) => {
-        const library = makeLibrary(5);
-        const work = library.works[0];
-        work.chapterOrder = ids;
-        work.chapters.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-        return library;
-      });
-      window.mangaApi = createTestMangaGatewayStub({ reorderChapters });
+      const reorderChapters = successfulReorder();
       render(<Harness />);
       await openDialog();
       fireEvent.click(checkbox("4권"));

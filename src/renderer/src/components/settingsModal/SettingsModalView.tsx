@@ -340,6 +340,7 @@ function useRevealSettingsIssue(
   return React.useCallback(() => {
     if (!issue) return;
     cancelAnimationFrame(frame.current);
+    issue.revealProfile?.();
     setActiveTab("engine");
     setActiveLlmTab(issue.tab);
     frame.current = requestAnimationFrame(() => focusSettingsIssue(issue));

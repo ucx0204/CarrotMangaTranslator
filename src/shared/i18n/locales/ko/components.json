@@ -1455,6 +1455,7 @@
     "navigation": "탐색",
     "settingsHint": "설정 → 단축키에서 변경할 수 있습니다.",
     "fixed": {
+      "chapterSelection": "화 선택 목록에서 선택한 화 이동",
       "previousNextPage": "이전 / 다음 페이지",
       "previousNextPageCenter": "이전 / 다음 페이지 (중앙 패널)",
       "escape": "모달 닫기 · 드래그 / 영역 선택 취소",
@@ -3601,7 +3602,7 @@
   },
   "chapterBulkDelete": {
     "moving": "화 {{count}}개 이동",
-    "moveHint": "선택한 화를 끌거나 Alt와 위아래 방향키로 옮기세요.",
+    "moveHint": "선택한 화를 끌거나 Alt+↑/↓로 옮기세요.",
     "listLabel": "{{title}}의 화 목록",
     "selection": "전체 {{total}}개 중 {{count}}개 선택 · {{pages}}페이지",
     "selectChapter": "{{title}} 선택",

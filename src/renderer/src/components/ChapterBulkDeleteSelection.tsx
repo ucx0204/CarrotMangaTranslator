@@ -13,6 +13,15 @@ import { InlineMessage } from "./ui/InlineMessage";
 import { SelectionCard } from "./ui/SelectionCard";
 import styles from "./ChapterBulkDeleteSelection.module.css";
 
+type ChapterBulkDeleteSelectionProps = {
+  id?: string;
+  heading?: React.ReactNode;
+  controller: ChapterBulkDeleteController & { work: LibraryWorkSummary };
+  currentChapterId: string | null;
+  jobActive: boolean;
+  onReorderChapter: LibraryReorderActions["reorderChapterInLibrary"];
+};
+
 /** Select chapters of one work for reordering or deletion. */
 export function ChapterBulkDeleteSelection({
   id,
@@ -21,14 +30,7 @@ export function ChapterBulkDeleteSelection({
   currentChapterId,
   jobActive,
   onReorderChapter,
-}: {
-  id?: string;
-  heading?: React.ReactNode;
-  controller: ChapterBulkDeleteController & { work: LibraryWorkSummary };
-  currentChapterId: string | null;
-  jobActive: boolean;
-  onReorderChapter: LibraryReorderActions["reorderChapterInLibrary"];
-}): React.JSX.Element {
+}: ChapterBulkDeleteSelectionProps): React.JSX.Element {
   const { t } = useTranslation("components");
   const { work, busy, selectedIds } = controller;
   const canMove =
@@ -36,37 +38,41 @@ export function ChapterBulkDeleteSelection({
   const selected = new Set(selectedIds);
   const failed = failedIds(controller);
   const hintId = React.useId();
-  const drag = useChapterSelectionDrag(
-    work,
-    selectedIds,
-    busy || jobActive,
-    onReorderChapter,
-  );
+  const { rowProps, sectionProps, controlsRef, listRef, moving, countRef } =
+    useChapterSelectionDrag(
+      work,
+      selectedIds,
+      busy || jobActive,
+      onReorderChapter,
+    );
   return (
     <section
       id={id}
       className={styles.body}
       aria-label={t("library.selectChapters")}
+      {...sectionProps}
     >
-      <div className={styles.selectionControls}>
+      <div className={styles.selectionControls} ref={controlsRef}>
         {heading}
         <SelectionActions controller={controller} jobActive={jobActive} />
-        {jobActive ? (
-          <p className={styles.footerNote}>
-            {t("chapterBulkDelete.jobActive")}
-          </p>
-        ) : null}
         <BulkDeleteToolbar
           controller={controller}
-          moving={drag.moving}
-          countRef={drag.countRef}
+          moving={moving}
+          countRef={countRef}
         />
+        {jobActive || (canMove && selected.size > 0) ? (
+          <p id={hintId} className={styles.footerNote}>
+            {t(
+              jobActive
+                ? "chapterBulkDelete.jobActive"
+                : "chapterBulkDelete.moveHint",
+            )}
+          </p>
+        ) : null}
       </div>
       <BulkDeleteNotices controller={controller} />
-      <span id={hintId} className="visually-hidden">
-        {t("chapterBulkDelete.moveHint")}
-      </span>
       <div
+        ref={listRef}
         className={styles.list}
         role="group"
         aria-label={t("chapterBulkDelete.listLabel", { title: work.title })}
@@ -76,7 +82,7 @@ export function ChapterBulkDeleteSelection({
           <div
             key={chapter.id}
             className={styles.dropRow}
-            {...drag.rowProps(chapter.id)}
+            {...rowProps(chapter.id)}
           >
             <ChapterRow
               chapter={chapter}
@@ -182,13 +188,18 @@ function BulkDeleteToolbar({
         ref={countRef}
         data-moving={moving || undefined}
       >
-        {moving
-          ? t("chapterBulkDelete.moving", { count: selectedIds.length })
-          : t("chapterBulkDelete.selection", {
-              count: selectedIds.length,
-              total: work.chapters.length,
-              pages,
-            })}
+        <span aria-hidden={moving}>
+          {t("chapterBulkDelete.selection", {
+            count: selectedIds.length,
+            total: work.chapters.length,
+            pages,
+          })}
+        </span>
+        {moving && (
+          <span>
+            {t("chapterBulkDelete.moving", { count: selectedIds.length })}
+          </span>
+        )}
       </span>
       <div className={styles.toolbarActions}>
         <Button

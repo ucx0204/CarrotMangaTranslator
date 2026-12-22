@@ -21,6 +21,7 @@
 }
 
 .count {
+  display: grid;
   color: var(--text);
   font-size: var(--font-sm);
   font-variant-numeric: tabular-nums;
@@ -66,7 +67,16 @@
   bottom: 0;
 }
 
-.count[data-moving="true"] {
+/* Reserve the selection summary's width so dropping never shifts the first row. */
+.count > span {
+  grid-area: 1 / 1;
+}
+
+.count[data-moving="true"] > :first-child {
+  visibility: hidden;
+}
+
+.count[data-moving="true"] > :last-child {
   color: var(--accent-hi);
   font-weight: 600;
   background: var(--bg-panel);
@@ -118,6 +128,7 @@
 }
 
 .footerNote {
+  margin: 0;
   color: var(--text-dim);
   font-size: var(--font-sm);
 }
@@ -133,7 +144,7 @@
 }
 
 /* On very short viewports, let actions scroll away to expose the rows. */
-@container chapter-selection (max-height: 280px) {
+@container chapter-selection (max-height: 340px) {
   .selectionControls {
     position: static;
   }

@@ -109,6 +109,32 @@ afterEach(async () => {
 });
 
 describe("Hayai recognition session adapter", () => {
+  it("rejects missing page regions before sending work and still closes the worker", async () => {
+    const session = await start();
+    await expect(
+      session.collect({ ...options, ocrBboxRegionsPath: undefined }),
+    ).rejects.toThrow("HayaiOCR 고정 영역 입력이 필요합니다.");
+    await session.dispose();
+    await expect(readFile(join(root, "requests.jsonl"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it.runIf(process.platform === "win32")(
+    "lets a slow Python shutdown finish before forcing the process tree down",
+    async () => {
+      const marker = join(root, "released");
+      boundary.script = boundary.script.replace(
+        "process.exit(0);",
+        `setTimeout(() => { fs.writeFileSync(${JSON.stringify(marker)}, 'done'); process.exit(0); }, 2000);`,
+      );
+      const session = await start();
+      await session.collect(options);
+      await session.dispose();
+      expect(await readFile(marker, "utf8")).toBe("done");
+    },
+  );
+
   it.each(["cpu", "gpu"] as const)(
     "reports a dead %s worker without reading an old artifact",
     async (ocrDevice) => {

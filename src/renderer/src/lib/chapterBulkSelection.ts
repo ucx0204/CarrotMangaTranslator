@@ -42,6 +42,8 @@ export function presentSelection(
   return orderedIds.filter((id) => selection.has(id));
 }
 
+export const CHAPTER_MOVE_SHORTCUTS = ["Alt+ArrowUp", "Alt+ArrowDown"] as const;
+
 export type ChapterGroupMove = {
   chapterIds: readonly string[];
   edge: "before" | "after";

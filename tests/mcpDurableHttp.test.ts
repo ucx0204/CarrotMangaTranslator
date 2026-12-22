@@ -117,11 +117,26 @@ it("commits HTTP token exchange and revocation and resumes after a new server in
       second.session.accepts(`Bearer ${renewed.access_token}`),
       true,
     );
+    const withoutResource = await second.post(
+      "/oauth/token",
+      new URLSearchParams({
+        client_id: client.client_id,
+        grant_type: "refresh_token",
+        refresh_token: renewed.refresh_token,
+      }),
+    );
+    assert.equal(withoutResource.status, 200);
+    const rotated = await withoutResource.json();
+    assert.equal(saved.families[0].generation, issuedFamily.generation + 2);
+    assert.equal(
+      second.session.accepts(`Bearer ${rotated.access_token}`),
+      true,
+    );
     const revoked = await second.post(
       "/oauth/revoke",
       new URLSearchParams({
         client_id: client.client_id,
-        token: renewed.refresh_token,
+        token: rotated.refresh_token,
       }),
     );
     assert.equal(revoked.status, 200);
@@ -131,6 +146,7 @@ it("commits HTTP token exchange and revocation and resumes after a new server in
       persistent: true,
     });
     restored.restore(saved);
+    assert.equal(restored.accepts(`Bearer ${rotated.access_token}`), false);
     assert.equal(restored.accepts(`Bearer ${renewed.access_token}`), false);
     assert.throws(
       () =>

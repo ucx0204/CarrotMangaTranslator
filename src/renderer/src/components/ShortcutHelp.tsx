@@ -12,6 +12,7 @@ import {
   SHORTCUT_CATEGORY_ORDER,
 } from "../lib/shortcuts/shortcutActionTypes";
 import { Modal } from "./ui/Modal";
+import { CHAPTER_MOVE_SHORTCUTS } from "../lib/chapterBulkSelection";
 
 type ShortcutHelpProps = {
   open: boolean;
@@ -89,6 +90,11 @@ function buildFixedShortcuts(t: TFunction<"components">): ShortcutRow[] {
       id: "nav-vertical",
       keys: ["↑", "↓"],
       desc: t("shortcuts.fixed.previousNextPageCenter"),
+    },
+    {
+      id: "chapter-selection",
+      keys: [...formatCombo(CHAPTER_MOVE_SHORTCUTS[0].toLowerCase()), "↓"],
+      desc: t("shortcuts.fixed.chapterSelection"),
     },
     {
       id: "wheel-pages",

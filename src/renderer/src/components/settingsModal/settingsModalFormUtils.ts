@@ -7,6 +7,8 @@ import {
 } from "../../../../shared/translationLanguages";
 import { MODEL_PRESETS } from "../settingsOptions";
 import type { SettingsFormValues } from "./settingsModalFormValues";
+import type { ApiProfileFormValues } from "./settingsModalProfileFormValues";
+import { snapshotCustomApiProfiles } from "./settingsCustomApiProfiles";
 import {
   isInternetResearchDraftSubmittable,
   resolveInternetResearchDraft,
@@ -38,6 +40,7 @@ export function resolveSettingsDraft(values: SettingsFormValues) {
     activePreset,
     ...resolveModelDraft(values, activePreset),
     ...apiDraft,
+    invalidCustomProfile: findInvalidCustomProfile(values, apiDraft),
     trimmedLocalModelPath: values.localModelPath.trim(),
     trimmedLocalMmprojPath: values.localMmprojPath.trim(),
     trimmedCodexModel: values.codexModel.trim(),
@@ -75,7 +78,29 @@ function resolveModelDraft(
   };
 }
 
-function resolveApiDraft(values: SettingsFormValues) {
+function findInvalidCustomProfile(
+  values: SettingsFormValues,
+  active: ReturnType<typeof resolveApiDraft>,
+) {
+  // Saving or testing serializes all profiles, including edits made before switching engines.
+  for (const [id, profile] of Object.entries(
+    snapshotCustomApiProfiles(values),
+  )) {
+    const draft =
+      values.apiProvider === "custom" && id === values.activeCustomProfileId
+        ? active
+        : resolveApiDraft(profile.values);
+    if (
+      !draft.apiBaseUrlValid ||
+      !draft.trimmedApiModel ||
+      !draft.apiAdvancedSettingsValid
+    )
+      return { id, name: profile.name, draft };
+  }
+  return undefined;
+}
+
+function resolveApiDraft(values: ApiProfileFormValues) {
   const parsedApiTemperature = parseNullableNumberInput(
     values.apiTemperature,
     0,
@@ -131,7 +156,7 @@ function resolveApiDraft(values: SettingsFormValues) {
         sessionHeaderName: values.apiSessionHeaderName,
         customHeadersJson: values.apiCustomHeadersJson,
       }) &&
-      resolveApiAdvancedSettingsValid({
+      [
         apiCustomHeadersValidation,
         apiExtraBodyValidation,
         apiKeysValidation,
@@ -141,42 +166,8 @@ function resolveApiDraft(values: SettingsFormValues) {
         parsedApiRequestIntervalSeconds,
         parsedApiTopK,
         parsedApiTopP,
-      }),
+      ].every((field) => field.valid),
   };
-}
-
-function resolveApiAdvancedSettingsValid({
-  apiCustomHeadersValidation,
-  apiExtraBodyValidation,
-  apiKeysValidation,
-  parsedApiTemperature,
-  parsedApiKeyMaxAttempts,
-  parsedApiRetryDelaySeconds,
-  parsedApiRequestIntervalSeconds,
-  parsedApiTopK,
-  parsedApiTopP,
-}: {
-  apiCustomHeadersValidation: ValidationResult;
-  apiExtraBodyValidation: ValidationResult;
-  apiKeysValidation: ValidationResult;
-  parsedApiTemperature: ValidationResult;
-  parsedApiKeyMaxAttempts: ValidationResult;
-  parsedApiRetryDelaySeconds: ValidationResult;
-  parsedApiRequestIntervalSeconds: ValidationResult;
-  parsedApiTopK: ValidationResult;
-  parsedApiTopP: ValidationResult;
-}): boolean {
-  return (
-    parsedApiTemperature.valid &&
-    parsedApiTopP.valid &&
-    parsedApiTopK.valid &&
-    parsedApiKeyMaxAttempts.valid &&
-    parsedApiRetryDelaySeconds.valid &&
-    parsedApiRequestIntervalSeconds.valid &&
-    apiKeysValidation.valid &&
-    apiExtraBodyValidation.valid &&
-    apiCustomHeadersValidation.valid
-  );
 }
 
 type ValidationResult = {
@@ -209,6 +200,7 @@ export function isSettingsFormSubmittable(
   values: SettingsFormValues,
   draft: SettingsDraft,
 ): boolean {
+  if (draft.invalidCustomProfile) return false;
   if (!draft.maxTokensValid || !draft.contextTokensValid) return false;
   if (!isInternetResearchDraftSubmittable(values, draft)) return false;
   // 잘못된 언어 코드는 normalize가 조용히 되돌리므로 저장 전에 막는다.

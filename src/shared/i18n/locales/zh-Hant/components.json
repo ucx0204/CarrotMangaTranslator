@@ -1455,6 +1455,7 @@
     "navigation": "導覽",
     "settingsHint": "可在「設定 → 快速鍵」中變更。",
     "fixed": {
+      "chapterSelection": "在章節選取清單中移動已勾選的章節",
       "previousNextPage": "上一頁／下一頁",
       "previousNextPageCenter": "上一頁／下一頁（中央面板）",
       "escape": "關閉對話框 · 取消拖曳／區域選取",
@@ -3601,7 +3602,7 @@
   },
   "chapterBulkDelete": {
     "moving": "正在移動 {{count}} 個章節",
-    "moveHint": "拖曳已勾選的列，或按 Alt 和上下方向鍵來移動選取的章節。",
+    "moveHint": "拖曳勾選的章節，或在清單中按 Alt+↑/↓ 移動。",
     "listLabel": "{{title}} 的章節列表",
     "selection": "已選擇 {{count}}/{{total}} 章節 · {{pages}} 頁",
     "selectChapter": "選擇 {{title}}",

@@ -35,3 +35,11 @@
 | ------------------------------- | ---------: | ------------------------------------------------------------------ |
 | `mgt-koharu-inpaint-runner.exe` | 55,480,320 | `34f7f277c25502d4e78a2ff1f8ce4bdc77278376e8b17f56d0d9662f23a74138` |
 | `mgt-flux-klein.exe`            |  8,439,296 | `d6837f801e96b60990bf9779aa648d0f313e50b1eedd75d44d7083b5c32d45f2` |
+
+## 2026년 12월 22일 추가 검증 · Windows ROCm 경로
+
+[#212](https://github.com/ucx0204/CarrotMangaTranslator/issues/212)의 RX 7800 XT(`gfx1101`) 진단에서 Qwen Image 2.1이 `rocblas.dll+0xFDA50B`에서 `0xC0000005`로 종료됐다. 긴 경로에서도 앱의 압축 해제와 해시 검사는 통과했다. [rocBLAS](https://github.com/ROCm/rocm-libraries/blob/develop/projects/rocblas/library/src/tensile_host.cpp)가 색인을 연 뒤 [Tensile](https://github.com/ROCm/rocm-libraries/blob/develop/shared/tensile/Tensile/Source/lib/include/Tensile/PlaceholderLibrary.hpp)이 하위 파일 이름을 붙이면 일부 경로가 [Windows의 일반 경로 길이 제한](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)을 넘었다.
+
+배포 패키지의 동일한 `rocblas.dll`로 Electron 자식 프로세스에서 `Tensile::LoadLibraryFilePreload`를 호출했다. 154자 설치 경로에서는 색인만 열렸고 264~280자인 하위 `.dat` 파일 74개를 모두 열지 못했다. 신고한 예외 코드와 DLL 오프셋이 일치했다. 설치본을 83자 경로로 옮기자 하위 파일 74개와 전체 라이브러리 데이터 264개가 모두 열렸다. 첫 설치와 기존 설치 이전, 캐시 재실행에서 로더가 정상 종료했다. GPU 대상은 실험에서 지정했다. RX 7800 XT의 이미지 추론은 실기기 확인이 남아 있다.
+
+Windows ROCm 실행본은 기존 경로, 같은 런타임 폴더의 단축 경로, 데이터 폴더와 패키지별로 구분한 `%LOCALAPPDATA%\MGT\r-…` 순서로 선택한다. 로더에는 일반 경로로 `ROCBLAS_TENSILE_LIBPATH`를 지정한다. 기기 패키지를 교체할 때는 모든 Windows 배포본의 `rocblas/library`와 `hipblaslt/library` 아래 최장 상대 경로를 다시 재야 한다. 현재 42개 패키지에서 최댓값은 164바이트다. 구분자와 종료 문자에 8바이트를 남겨 실행 경로를 88바이트 이내로 제한한다.

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,6 +27,8 @@ const {
 const roots: string[] = [];
 const servers: Server[] = [];
 afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
   for (const server of servers.splice(0)) {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -122,6 +124,76 @@ function completion(
 }
 
 describe("API conversation HTTP boundaries", () => {
+  it("keeps the 30-minute deadline on remote translation requests", async () => {
+    const f = await fixture(() => ({ body: completion() }));
+    vi.useFakeTimers();
+    const fetch = vi.fn(
+      (_url: unknown, { signal }: RequestInit) =>
+        new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const result = requestTranslation({ baseUrl: f.baseUrl }, f.options);
+    const expired = expect(result).rejects.toMatchObject({
+      code: "HTTP_REQUEST_DEADLINE_EXCEEDED",
+      timeoutMs: 1_800_000,
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(1_800_000);
+    await expired;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes a progressing local Gemma page past the remote HTTP deadline", async () => {
+    const f = await fixture(() => ({ body: completion() }));
+    vi.useFakeTimers();
+    let writer!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        writer = c;
+      },
+    });
+    const fetch = vi.fn(
+      async () =>
+        new Response(stream, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const result = requestTranslation(
+      { baseUrl: f.baseUrl },
+      {
+        ...f.options,
+        modelProvider: "gemma",
+        disableUnused49LogitBias: true,
+      },
+    );
+    const finished = expect(result).resolves.toMatchObject({
+      outputText: expect.stringContaining("안녕"),
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    const send = (frame: string) =>
+      writer.enqueue(new TextEncoder().encode("data: " + frame + "\n\n"));
+    for (let i = 0; i < 8; i++) {
+      send('{"choices":[{"delta":{"reasoning_content":"a"}}]}');
+      await vi.advanceTimersByTimeAsync(240_000);
+    }
+    send(
+      JSON.stringify({
+        choices: [
+          { delta: completion().choices[0].message, finish_reason: "stop" },
+        ],
+      }),
+    );
+    send("[DONE]");
+    writer.close();
+    await finished;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("includes JSON instructions in image connection probes for configured JSON mode", async () => {
     const f = await fixture((_index, body) => ({
       status: JSON.stringify(body.messages).includes("JSON") ? 200 : 400,

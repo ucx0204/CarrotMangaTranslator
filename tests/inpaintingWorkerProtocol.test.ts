@@ -80,6 +80,10 @@ input.on("line", (line) => {
     process.stderr.write("fixture-exit-detail\n", () => process.exit(23));
     return;
   }
+  if (mode === "koharu-exit") {
+    process.stderr.write("koharu_runtime: failed to load model\n", () => process.exit(23));
+    return;
+  }
   if (mode === "active") {
     let activityCount = 0;
     const activity = setInterval(() => {
@@ -213,6 +217,25 @@ describe("inpainting worker JSON-lines protocol", () => {
 
     await expect(worker.inpaint(KOHARU_REQUEST)).resolves.toBeUndefined();
     expect(worker.isHealthy()).toBe(true);
+  });
+
+  it.runIf(process.platform === "win32")(
+    "waits for Koharu to finish releasing its model before forcing exit",
+    async () => {
+      const worker = createKoharuWorker("slow-cuda-release");
+      await worker.inpaint(KOHARU_REQUEST);
+      await worker.dispose();
+      expect(existsSync(workerFixturePath + ".released")).toBe(true);
+    },
+  );
+
+  it("reports a real Koharu crash even when disposal succeeds", async () => {
+    const worker = createKoharuWorker("koharu-exit");
+    await expect(
+      worker.inpaint({ ...KOHARU_REQUEST, maxPixels: undefined }),
+    ).rejects.toThrow(/종료되었습니다 \(23\).*failed to load model/);
+    expect(worker.isHealthy()).toBe(false);
+    await worker.dispose();
   });
 
   it("serializes writes when a request exceeds child-process pipe capacity", async () => {

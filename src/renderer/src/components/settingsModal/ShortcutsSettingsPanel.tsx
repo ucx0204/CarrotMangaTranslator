@@ -21,6 +21,7 @@ import {
 } from "../../lib/shortcuts/shortcutActionTypes";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Field";
+import { CHAPTER_MOVE_SHORTCUTS } from "../../lib/chapterBulkSelection";
 import styles from "./ShortcutsSettingsPanel.module.css";
 
 export type ShortcutsSettingsPanelProps = {
@@ -35,6 +36,8 @@ type ShortcutConflict = {
   restoring: boolean;
 };
 
+const chapterKeys = CHAPTER_MOVE_SHORTCUTS.map((key) => key.toLowerCase());
+
 export function ShortcutsSettingsPanel({
   overrides,
   onChange,
@@ -47,9 +50,12 @@ export function ShortcutsSettingsPanel({
   const normalized = normalizeShortcutSearch(query);
   const { capturing, setCapturing, conflict, setConflict, change } =
     useShortcutEditing({ overrides, onChange }, normalized, search);
-  const actions = getShortcutActions(tRenderer).filter((action) =>
-    matchesShortcut(action, overrides, normalized),
-  );
+  const actions = getShortcutActions(tRenderer).filter((action) => {
+    const combos = effectiveCombosForAction(action.id, overrides);
+    return matchesBinding(action.label, combos, normalized);
+  });
+  const chapterLabel = t("shortcuts.fixed.chapterSelection");
+  const showChapter = matchesBinding(chapterLabel, chapterKeys, normalized);
   const updateQuery = (value: string) => {
     setConflict(null);
     setQuery(value);
@@ -76,7 +82,7 @@ export function ShortcutsSettingsPanel({
         }}
       />
       <div ref={list} className={styles.list}>
-        {!actions.length && (
+        {!actions.length && !showChapter && (
           <p className="muted-line" role="status">
             {t("commandPalette.noResults")}
           </p>
@@ -96,6 +102,17 @@ export function ShortcutsSettingsPanel({
             }}
           />
         ))}
+        {showChapter && (
+          <section className="shortcut-binding-group">
+            <h3 className="shortcut-binding-group-title">
+              {t("shortcuts.navigation")}
+            </h3>
+            <div className="shortcut-binding-row">
+              <span className="shortcut-binding-label">{chapterLabel}</span>
+              <ShortcutBindingValue combos={chapterKeys} capturing={false} />
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );
@@ -118,7 +135,8 @@ function useShortcutEditing(
       return;
     }
     setConflict(null);
-    if (!matchesShortcut(action, result.next, normalized))
+    const combos = effectiveCombosForAction(action.id, result.next);
+    if (!matchesBinding(action.label, combos, normalized))
       search.current?.focus();
     onChange(result.next);
   };
@@ -172,14 +190,9 @@ function normalizeShortcutSearch(text: string): string {
   return text.normalize("NFKC").replace(/\s+/gu, "").toLowerCase();
 }
 
-function matchesShortcut(
-  action: ShortcutActionDef,
-  overrides: KeybindingOverrides,
-  query: string,
-) {
-  if (!query || normalizeShortcutSearch(action.label).includes(query))
-    return true;
-  return effectiveCombosForAction(action.id, overrides).some((combo) =>
+function matchesBinding(label: string, combos: string[], query: string) {
+  if (!query || normalizeShortcutSearch(label).includes(query)) return true;
+  return combos.some((combo) =>
     [combo, formatCombo(combo).join("+")].some((value) => {
       const key = normalizeShortcutSearch(value);
       return query.length === 1 ? key === query : key.includes(query);

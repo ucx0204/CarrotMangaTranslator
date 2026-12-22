@@ -59,6 +59,7 @@ describe("native inference launch", () => {
     expect(result.executable).toBe(executable);
     expect(mock.exec).not.toHaveBeenCalled();
     expect(result.env.HIP_PATH).toBeUndefined();
+    expect(result.env.ROCBLAS_TENSILE_LIBPATH).toBeUndefined();
     mock.install.mockResolvedValue({
       directory: root,
       manifest: "missing",
@@ -104,6 +105,9 @@ describe("native inference launch", () => {
       expect(mock.exec.mock.calls[0]?.[2].env.PATH).toBe(expectedPath);
       expect(result.env.HIP_PATH).toBe(join(expected, "_rocm_sdk_core"));
       expect(result.env.ROCM_PATH).toBe(join(expected, "_rocm_sdk_core"));
+      expect(result.env.ROCBLAS_TENSILE_LIBPATH).toBe(
+        join(expected, "_rocm_sdk_libraries", "bin", "rocblas", "library"),
+      );
       expect(result.manifest).toBe(manifest);
     },
   );

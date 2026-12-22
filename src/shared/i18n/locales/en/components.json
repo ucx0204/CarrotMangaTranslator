@@ -1455,6 +1455,7 @@
     "navigation": "Navigation",
     "settingsHint": "You can change these under Settings → Shortcuts.",
     "fixed": {
+      "chapterSelection": "Move checked chapters in the chapter selection list",
       "previousNextPage": "Previous / next page",
       "previousNextPageCenter": "Previous / next page (center panel)",
       "escape": "Close modal · cancel drag / region selection",
@@ -3601,7 +3602,7 @@
   },
   "chapterBulkDelete": {
     "moving": "Moving chapters ({{count}})",
-    "moveHint": "Drag a checked row or press Alt with the Up or Down arrow to move the selected chapters.",
+    "moveHint": "Drag a checked chapter or press Alt+↑/↓ in the list.",
     "listLabel": "Chapters of {{title}}",
     "selection": "{{count}} of {{total}} chapters selected · {{pages}} pages",
     "selectChapter": "Select {{title}}",

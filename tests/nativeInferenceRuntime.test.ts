@@ -5,10 +5,11 @@ import {
   rm,
   mkdir,
   readdir,
+  rename,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
-import { dirname, join } from "node:path";
+import { dirname, join, toNamespacedPath } from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nativeInferencePlan } from "../src/main/runtimeSupport/nativeInferencePlan";
@@ -26,9 +27,9 @@ vi.mock("../src/main/runtimeSupport/modelDownloads", () => ({
 }));
 vi.mock("../src/main/runtime/native-inference-manifest.json", () => ({
   default: {
-    version: "test-native-v1",
+    version: "v1",
     packages: new Proxy(
-      {},
+      { "qwen-rocm-device-gfx1101": true },
       {
         get: () => ({
           format: state.format,
@@ -63,7 +64,7 @@ const options = () => ({
 });
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mgt-native-runtime-test-"));
+  root = await mkdtemp(join(tmpdir(), "rt-"));
   archive = join(root, "fixture.zip");
   const zip = new AdmZip();
   const allLibraries = new Set([
@@ -80,6 +81,7 @@ beforeEach(async () => {
   state.download.mockReset().mockResolvedValue(archive);
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -311,19 +313,152 @@ describe("native runtime installation", () => {
   });
 
   it.runIf(process.platform === "win32")(
-    "installs ROCm under a long Windows data path without changing the data root",
+    "keeps ROCm downloads under a long data path and isolates short installs by data root",
     async () => {
       const longRoot = join(root, "한글-runtime-" + "x".repeat(130), "models");
-      const installed = await ensureNativeInferenceRuntime({
+      vi.stubEnv("LOCALAPPDATA", root);
+      const rocm = {
         ...options(),
         runtimeDir: longRoot,
-        backend: "rocm",
+        backend: "rocm" as const,
         rocmTarget: "gfx1100",
-      });
-      expect(installed.directory).toContain(longRoot);
+      };
+      const installed = await ensureNativeInferenceRuntime(rocm);
+      expect(installed.directory).toContain(join(root, "MGT", "r-"));
+      expect(state.download).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelDir: expect.stringContaining(join(longRoot, ".downloads")),
+        }),
+      );
       expect(await readFile(join(installed.directory, library), "utf8")).toBe(
         "verified native library",
       );
+      state.download.mockClear();
+      expect(await ensureNativeInferenceRuntime(rocm)).toEqual(installed);
+      expect(state.download).not.toHaveBeenCalled();
+      const other = await ensureNativeInferenceRuntime({
+        ...rocm,
+        runtimeDir: longRoot + "-2",
+      });
+      expect(other.directory).not.toEqual(installed.directory);
+    },
+  );
+
+  it.runIf(process.platform === "win32" && process.arch === "x64")(
+    "keeps gfx1101 lazy Tensile children below MAX_PATH even when only the original index fits",
+    async () => {
+      const runtimeDir = join(root, "x".repeat(103 - root.length - 1));
+      const qwen = {
+        runtimeDir,
+        engine: "qwen-image" as const,
+        backend: "rocm" as const,
+        rocmTarget: "gfx1101",
+      };
+      const spec = nativeInferencePlan({
+        ...qwen,
+        platform: "win32",
+        arch: "x64",
+      });
+      const prefix = "_rocm_sdk_libraries/bin/rocblas/library/";
+      const index = prefix + "TensileLibrary_lazy_gfx1101.dat";
+      const child =
+        prefix +
+        "TensileLibrary_Type_4xi8I_HPA_Contraction_l_Alik_Bljk_Cijk_Dijk_fallback_gfx1101.dat";
+      const hip =
+        "_rocm_sdk_libraries/bin/hipblaslt/library/gfx1101/TensileLibrary_HH_HH_HA_Bias_Aux_SAV_UA_Type_HH_HPA_Contraction_l_Alik_Bljk_Cijk_Dijk_gfx1101.dat.zlib";
+      const original = join(runtimeDir, spec.version);
+      expect(join(original, index).length).toBeLessThan(260);
+      expect(join(original, child).length).toBeGreaterThanOrEqual(260);
+      const zip = new AdmZip();
+      for (const name of [...spec.libraries, "sd-cli.exe", index, child, hip])
+        zip.addFile(name, Buffer.from("verified AMD bytes"));
+      zip.writeZip(archive);
+      vi.stubEnv("LOCALAPPDATA", root);
+      const installed = await ensureNativeInferenceRuntime(qwen);
+      for (const file of [index, child, hip]) {
+        const path = join(installed.directory, file);
+        expect(Buffer.byteLength(path) + 1).toBeLessThan(260);
+        expect(await readFile(path, "utf8")).toBe("verified AMD bytes");
+      }
+      // Emulate an existing installation from before the path fix, with no archives.
+      await mkdir(runtimeDir, { recursive: true });
+      await rename(installed.directory, toNamespacedPath(original));
+      state.download.mockClear();
+      const migrated = await ensureNativeInferenceRuntime(qwen);
+      expect(migrated).toEqual(installed);
+      expect(state.download).not.toHaveBeenCalled();
+      expect(await readFile(join(migrated.directory, child), "utf8")).toBe(
+        "verified AMD bytes",
+      );
+      expect(
+        JSON.parse(await readFile(migrated.manifest, "utf8")).libraries,
+      ).toEqual(spec.libraries.map((file) => join(migrated.directory, file)));
+      const compactRoot = join(
+        root,
+        "x".repeat(Math.max(0, 63 - Buffer.byteLength(root))),
+      );
+      const compact = await ensureNativeInferenceRuntime({
+        ...qwen,
+        runtimeDir: compactRoot,
+      });
+      expect(compact.directory).toContain(join(compactRoot, "r-"));
+      const probe = await ensureNativeInferenceRuntime({
+        ...qwen,
+        engine: "rocm-probe",
+        qwenRocmProbe: true,
+      });
+      expect(probe.directory).toContain(runtimeDir);
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "keeps the old runtime intact if the short destination cannot be renamed over",
+    async () => {
+      vi.stubEnv("LOCALAPPDATA", root);
+      const rocm = {
+        ...options(),
+        runtimeDir: join(root, "x".repeat(110)),
+        backend: "rocm" as const,
+        rocmTarget: "gfx1100",
+      };
+      const installed = await ensureNativeInferenceRuntime(rocm);
+      const previous = toNamespacedPath(
+        join(rocm.runtimeDir, plan("rocm").version),
+      );
+      await mkdir(rocm.runtimeDir, { recursive: true });
+      await rename(installed.directory, previous);
+      await mkdir(installed.directory, { recursive: true });
+      await writeFile(join(installed.directory, library), "corrupt");
+      state.download.mockClear();
+      const repaired = await ensureNativeInferenceRuntime(rocm);
+      expect(state.download).toHaveBeenCalled();
+      for (const dir of [previous, repaired.directory])
+        expect(await readFile(join(dir, library), "utf8")).toBe(
+          "verified native library",
+        );
+    },
+  );
+  it.runIf(process.platform === "win32")(
+    "preserves a safe version path and stops before downloads if every ROCm path is too long",
+    async () => {
+      const rocm = {
+        ...options(),
+        backend: "rocm" as const,
+        rocmTarget: "gfx1100",
+      };
+      const installed = await ensureNativeInferenceRuntime(rocm);
+      expect(installed.directory).toBe(
+        toNamespacedPath(join(root, plan("rocm").version)),
+      );
+      state.download.mockClear();
+      const runtimeDir = join(root, "x".repeat(120));
+      for (const local of [undefined, "relative", runtimeDir]) {
+        vi.stubEnv("LOCALAPPDATA", local);
+        await expect(
+          ensureNativeInferenceRuntime({ ...rocm, runtimeDir }),
+        ).rejects.toThrow(/ROCm.*경로/);
+      }
+      expect(state.download).not.toHaveBeenCalled();
     },
   );
 });

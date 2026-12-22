@@ -2,7 +2,10 @@ import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
 import { PageProcessingTimingSchema } from "./ipcPageTimingSchemas";
 import { PageOutputNameSchema } from "./pageOrganization";
 import { ImportSourceIdentitySchema } from "./importSourceIdentity";
-import { PageWorkflowReceiptSchema } from "./pageWorkflowReceipt";
+import {
+  PAGE_WORKFLOW_MESSAGE_LIMIT,
+  PageWorkflowReceiptSchema,
+} from "./pageWorkflowReceipt";
 import { z } from "zod";
 import {
   MAX_ID_LIST_LENGTH,
@@ -158,7 +161,7 @@ const PageRecordContentShape = {
   translationCheckpoint: TranslationCheckpointMetadataSchema.optional(),
   fontContinuity: FontContinuityMetadataSchema.optional(),
   processingTiming: PageProcessingTimingSchema.optional(),
-  lastError: z.string().max(4000).optional(),
+  lastError: z.string().max(PAGE_WORKFLOW_MESSAGE_LIMIT).optional(),
   createdAt: z.string().max(80),
   updatedAt: z.string().max(80),
 };

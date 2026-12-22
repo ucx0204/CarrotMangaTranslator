@@ -211,6 +211,13 @@ function resolveAllowedShortcut(
   if (event.isComposing || event.key === "Process") return null;
   const combo = comboFromEvent(event);
   if (!combo) return null;
+  // A focused control's local Alt+arrow navigation takes priority over block navigation.
+  if (
+    (combo === "alt+arrowup" || combo === "alt+arrowdown") &&
+    event.target instanceof Element &&
+    event.target.closest(`[aria-keyshortcuts~="${combo}" i]`)
+  )
+    return null;
   const actionId = refs.bindings.current.get(combo);
   if (!actionId) return null;
   const action = getShortcutAction(actionId);

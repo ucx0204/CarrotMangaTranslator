@@ -604,7 +604,8 @@ describe("production cleanup coverage floor gate", () => {
     // Issue #207 adds the original measured translation preparation hook floor.
     // Download timeout messages retain the measured range and stream transport floors.
     // Region batch uses the original OCR and selection handler floors.
-    expect(scope.existing).toHaveLength(899);
+    // Issue #216 splits local and remote time limits in the measured network budgets module.
+    expect(scope.existing).toHaveLength(900);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.

@@ -50,6 +50,10 @@ export class KoharuWorker {
       env: buildKoharuWorkerEnv(launch),
       workerName: "Koharu 인페인팅 런타임",
       requestTimeoutMs: options.requestTimeoutMs,
+      // The native runner owns the model in-process. Wait for GPU release before forcing exit.
+      ...(process.platform === "win32"
+        ? { shutdownTimeoutMs: 10_000, windowsSingleProcess: true }
+        : {}),
       buildExitError: (code, stderr) =>
         new Error(
           `Koharu 인페인팅 런타임이 종료되었습니다 (${code}). ${formatKoharuRuntimeDetail(stderr)}`,

@@ -1,4 +1,5 @@
 import { getSettingsSubmissionIssue } from "./settingsSubmissionIssue";
+import { snapshotCustomApiProfiles } from "./settingsCustomApiProfiles";
 import { settingsGateway } from "../../api/settingsGateway";
 import { applyRecommendedGemmaSettings } from "./applyRecommendedGemmaSettings";
 import type React from "react";
@@ -81,7 +82,9 @@ export function buildSettingsModalViewProps({
     activeTab,
     isDirty,
     canSubmit,
-    submissionIssue: getSettingsSubmissionIssue(form.values, draft, t),
+    submissionIssue: getSettingsSubmissionIssue(form.values, draft, t, (id) =>
+      revealCustomApiProfile(form, id),
+    ),
     controlsBusy,
     defaultsPreviewActive,
     generalPanelProps: generalProps(controlsBusy, form, isDirty, jobActive),
@@ -206,6 +209,24 @@ function buildResearchPanelProps({
     setTavilyApiKey: setters.setTavilyApiKey,
     setTavilyMaxCreditsPerRun: setters.setTavilyMaxCreditsPerRun,
   };
+}
+
+/** Use the same provider transitions as the form so pending edits survive navigation. */
+function revealCustomApiProfile(
+  form: SettingsModalViewPropsInput["form"],
+  id: string,
+) {
+  const profiles = snapshotCustomApiProfiles(form.values);
+  const profile = profiles[id];
+  form.setters.setModelProvider("openai-api");
+  form.setters.setApiProvider("custom");
+  form.setValues((current) => ({
+    ...current,
+    ...profile.values,
+    ...profile.limits,
+    activeCustomProfileId: id,
+    customApiProfiles: profiles,
+  }));
 }
 
 function buildEnginePanelProps({

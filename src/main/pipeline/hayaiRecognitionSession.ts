@@ -100,6 +100,8 @@ function createHayaiWorker(
     env,
     workerName: "HayaiOCR",
     requestTimeoutMs: progress.resolveOcrBboxTimeoutMs(1),
+    // Python may still be unloading Torch. Keep tree termination for venv launchers.
+    shutdownTimeoutMs: process.platform === "win32" ? 10_000 : undefined,
     buildExitError: (code, stderr) =>
       Object.assign(new Error(`HayaiOCR 종료 (${code}): ${stderr}`), {
         nonRetriable: options.ocrDevice === "gpu",

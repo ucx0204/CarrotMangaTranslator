@@ -103,14 +103,60 @@ it("explains exactly the invalid drafts rejected by the submission boundary", ()
   }
 });
 
-it("keeps API errors beside Save across tabs and returns focus to the invalid field", async () => {
+it.each([
+  [{ apiModel: " " }, "settings.api.model"],
+  [
+    { apiSessionHeaderEnabled: true, apiSessionHeaderName: "Authorization" },
+    "settings.api.customProfiles.header",
+  ],
+  [{ apiRetryDelaySeconds: "invalid" }, "settings.api.retryDelaySeconds"],
+  [{ apiCustomHeadersJson: "{" }, "settings.api.advanced.customHeaders"],
+] as const)(
+  "validates inactive custom profiles before serializing %o",
+  (patch, labelKey) => {
+    const values = createSettingsFormValues(resolveDefaultAppSettings({}));
+    const active = values.customApiProfiles[values.activeCustomProfileId];
+    values.customApiProfiles.other = {
+      ...active,
+      name: "Secondary",
+      values: { ...active.values, ...patch },
+    };
+    const draft = resolveSettingsDraft(values);
+    const reveal = vi.fn();
+    const t = appI18n.getFixedT("ko", "components");
+    const issue = getSettingsSubmissionIssue(values, draft, t, reveal);
+    expect(isSettingsFormSubmittable(values, draft)).toBe(false);
+    expect(issue?.label).toBe(t(labelKey));
+    expect(issue?.message).toContain("Secondary");
+    issue?.revealProfile?.();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith("other");
+  },
+);
+
+function renderApiSettings() {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
     configurable: true,
     value: vi.fn(),
   });
-  window.mangaApi = createTestMangaGatewayStub();
+  window.mangaApi = createTestMangaGatewayStub({
+    getAppUpdateInfo: async () => ({
+      currentVersion: "3.12.0",
+      releasesUrl: "https://example.org",
+      buildChannel: "stable",
+    }),
+    getCodexAccount: async () => ({
+      authenticated: true,
+      accountKind: "chatgpt",
+      email: null,
+      planType: null,
+      requiresOpenaiAuth: false,
+      appServerVersion: "0.150.1",
+      models: [],
+    }),
+  });
   const initialSettings = resolveDefaultAppSettings({});
   initialSettings.modelProvider = "openai-api";
+  initialSettings.api.provider = "custom";
   const onSubmit = vi.fn();
   render(
     <SettingsModal
@@ -126,6 +172,37 @@ it("keeps API errors beside Save across tabs and returns focus to the invalid fi
     />,
   );
   fireEvent.click(screen.getByRole("tab", { name: "번역" }));
+  return onSubmit;
+}
+
+it("prevents a hidden custom profile from crashing save or test and opens it for repair", async () => {
+  const onSubmit = renderApiSettings();
+  const url = appI18n.t("settings.api.baseUrl", { ns: "components" });
+  fireEvent.change(screen.getByLabelText(url), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("radio", { name: /Codex/ }));
+  expect(screen.queryByLabelText(url)).toBeNull();
+  const save = screen.getByRole("button", { name: "저장" });
+  expect(save).toHaveProperty("disabled", true);
+  fireEvent.click(save);
+  expect(onSubmit).not.toHaveBeenCalled();
+  const reveal = screen.getByRole("button", { name: "오류 위치로 이동" });
+  expect(reveal.parentElement?.textContent).toContain("Default");
+  fireEvent.click(reveal);
+  const field = await screen.findByLabelText(url);
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect(field).toHaveProperty("value", "");
+  fireEvent.change(field, { target: { value: "https://example.org/v1" } });
+  fireEvent.click(screen.getByRole("radio", { name: /Codex/ }));
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  expect(onSubmit).toHaveBeenCalledOnce();
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({
+    modelProvider: "openai-codex",
+    api: { customProfiles: { default: { baseUrl: "https://example.org/v1" } } },
+  });
+});
+
+it("keeps API errors beside Save across tabs and returns focus to the invalid field", async () => {
+  const onSubmit = renderApiSettings();
   const label = appI18n.t("settings.api.advanced.extraBody", {
     ns: "components",
   });

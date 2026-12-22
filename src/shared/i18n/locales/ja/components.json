@@ -1455,6 +1455,7 @@
     "navigation": "ナビゲーション",
     "settingsHint": "設定 → ショートカットで変更できます。",
     "fixed": {
+      "chapterSelection": "話の選択リストで選択した話を移動",
       "previousNextPage": "前 / 次のページ",
       "previousNextPageCenter": "前 / 次のページ（中央パネル）",
       "escape": "モーダルを閉じる・ドラッグ / 範囲選択をキャンセル",
@@ -3601,7 +3602,7 @@
   },
   "chapterBulkDelete": {
     "moving": "{{count}}話を移動中",
-    "moveHint": "チェックした行をドラッグするか、Alt キーと上下の矢印キーを押して、選択した話を移動します。",
+    "moveHint": "選択した話をドラッグするか、リスト内で Alt+↑/↓ を押して移動します。",
     "listLabel": "{{title}}の話一覧",
     "selection": "{{total}}話中{{count}}話を選択 · {{pages}}ページ",
     "selectChapter": "{{title}}を選択",
