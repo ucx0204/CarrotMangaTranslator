@@ -246,9 +246,11 @@ function horizontalSpans(
   return { spans, advance };
 }
 
+const visibleText = /[^\s\p{Default_Ignorable_Code_Point}]/u;
+
 function paintsText(text: string, m: TextMetrics) {
   return (
-    /[^\s\p{Default_Ignorable_Code_Point}]/u.test(text) &&
+    visibleText.test(text) &&
     Number.isFinite(m.actualBoundingBoxLeft) &&
     Number.isFinite(m.actualBoundingBoxRight)
   );
@@ -325,7 +327,8 @@ function verticalInk(
       run.italic,
       run.fontWeight,
     );
-    for (const glyph of segmentVerticalTextGraphemes(run.text)) {
+    const glyphs = segmentVerticalTextGraphemes(run.text);
+    for (const glyph of glyphs.filter((text) => visibleText.test(text))) {
       const ink = verticalGlyphBounds(
         ctx,
         glyph,

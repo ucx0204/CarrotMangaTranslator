@@ -378,6 +378,26 @@ describe("glyph overhang at fixed line edges", () => {
     ]);
     expect(result?.fits).toBe(true);
   });
+  it("reserves the advance but no ink for scaled vertical spaces", () => {
+    vi.spyOn(context, "measureText").mockImplementation((text) => ({
+      width: 20,
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: text === "　" ? 0 : 20,
+    }));
+    for (const bubble of [false, true]) {
+      const result = layout(
+        {
+          renderDirection: "vertical",
+          translatedText: "가[width=2]　[/width]나",
+          lineHeight: 1.25,
+          bbox: { x: 0, y: 0, w: 25, h: 140 },
+        },
+        bubble,
+      );
+      expect(result.overflow).toBe(false);
+      expect(result.lines?.[0].inkOffsetPx).toBeUndefined();
+    }
+  });
   it("rejects a vertical glyph wider than the complete column after inline scaling", () => {
     vi.spyOn(context, "measureText").mockReturnValue({
       width: 20,

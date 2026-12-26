@@ -202,6 +202,13 @@ describe("vertical text spacing", () => {
       ).toBeCloseTo(20 + 1.7 * scale);
     },
   );
+  it.each(["~", "〜", "∼", "～", "—", "―"])(
+    "reserves a full em for the full-height SVG %s under negative tracking",
+    (glyph) => {
+      expect(resolveVerticalGraphemeAdvancePx(glyph, 40, 36, -4)).toBe(40);
+      expect(resolveVerticalGraphemeAdvancePx(glyph, 40, 48, 8)).toBe(48);
+    },
+  );
   it("keeps two dots distinct from the three-dot ellipsis", () => {
     const { container } = render(
       <TextWithVerticalSpacing direction="vertical" text="‥…" />,

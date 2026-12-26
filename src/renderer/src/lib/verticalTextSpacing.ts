@@ -201,6 +201,12 @@ export function resolveVerticalGraphemeAdvancePx(
       fontSizePx * VERTICAL_IDEOGRAPHIC_SPACE_EM + letterSpacingPx,
     );
   }
+  // These SVGs touch both ends of the em square even under tight tracking.
+  if (
+    VERTICAL_WAVE_SYMBOLS.has(grapheme) ||
+    VERTICAL_DASH_SYMBOLS.has(grapheme)
+  )
+    return Math.max(fontSizePx, defaultAdvancePx);
   return defaultAdvancePx;
 }
 
