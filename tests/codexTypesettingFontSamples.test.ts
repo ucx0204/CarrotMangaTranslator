@@ -324,6 +324,45 @@ describe("font specimen evidence", () => {
     await renderFontSamples(withFonts("gaegu"), "가나다라", dir, r);
   });
 
+  it.each([
+    ["shilla-culture", "♥"],
+    ["shilla-culture", "가나다라♥"],
+    ["nanum-myeongjo", "10Å"],
+  ])(
+    "rejects unavailable specimen characters before rendering %s %s",
+    async (id, text) => {
+      const r = renderer(8);
+      await expect(
+        renderFontSamples(withFonts(id), text, dir, r),
+      ).rejects.toThrow("지원");
+      expect(r.renderPage).not.toHaveBeenCalled();
+    },
+  );
+  it.each(["10Å", "10Å가"])(
+    "preserves supported singleton mappings alongside decomposed text: %s",
+    async (text) => {
+      const [image] = await renderFontSamples(
+        withFonts("nanum-myeongjo"),
+        text,
+        dir,
+        renderer(8),
+      );
+      expect(image.label).toContain(text);
+    },
+  );
+  it("requests the effective Jua face without its fallback stack", async () => {
+    const r = renderer(8);
+    r.inspectLastLayout.mockRejectedValueOnce(new Error("지원하지 않는 글자"));
+    await expect(
+      renderFontSamples(withFonts("jua"), "가—나", dir, r),
+    ).rejects.toThrow("지원");
+    expect(r.inspectLastLayout).toHaveBeenCalledWith({
+      family: '"MGT Jua"',
+      text: "가—나",
+    });
+    expect(await readdir(dir)).toEqual([]);
+  });
+
   it("allows the explicit Shilla punctuation fallback", async () => {
     await renderFontSamples(
       withFonts("shilla-culture"),

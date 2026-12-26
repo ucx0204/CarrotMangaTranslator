@@ -1,3 +1,4 @@
+import { BUILT_IN_BLOCK_FONTS } from "../../shared/blockFontCatalog";
 import { extname } from "node:path";
 import { PNG } from "pngjs";
 import type { MangaPage } from "../../shared/libraryTypes";
@@ -16,6 +17,7 @@ import {
 } from "../customFontFileValidation";
 import { inspectCustomFontBuffer } from "../customFontInspection";
 import { resolveCustomFontFilePath } from "../customFonts";
+import { additionalFontCoverage } from "./fontCatalogReferenceExtension";
 import { fontCandidateSupportsText } from "../fontCoverage";
 
 // Separate bold faces selected by the export stylesheet. The other families
@@ -30,12 +32,28 @@ const boldFaces = new Map([
   ["shilla-culture", "ko/shilla-bold.ttf"],
 ]);
 
-function requireCoverage(path: string | null, text: string) {
+function requireCoverage(
+  path: string | null,
+  text: string,
+  restricted?: ReturnType<typeof additionalFontCoverage>,
+) {
   if (!path) throw new Error("폰트 견본에 등록된 폰트를 지정해 주세요.");
   const font = inspectCustomFontBuffer(
     assertFontFileLooksValid(path, extname(path).toLowerCase()),
   );
-  if (!fontCandidateSupportsText(font, text))
+  const supports = (glyph: string) =>
+    fontCandidateSupportsText(font, glyph) &&
+    (!restricted ||
+      fontCandidateSupportsText({ unicodeRanges: restricted }, glyph));
+  // A standalone character can have a different cmap entry from its NFC
+  // equivalent (e.g. the angstrom sign). Compose only missing clusters.
+  if (
+    !segmentNaturalTextGraphemes(text).every(
+      (glyph) =>
+        supports(glyph) ||
+        (Array.from(glyph).length > 1 && supports(glyph.normalize("NFC"))),
+    )
+  )
     throw new Error("등록된 폰트가 견본 문구를 지원하지 않습니다.");
 }
 
@@ -47,9 +65,12 @@ function checkFaces(id: string, text: string) {
     requireCoverage(path, text);
     return;
   }
-  requireCoverage(resolveBundledFontFilePath(regular), text);
+  // These faces deliberately restrict their cmap to outlined glyphs in CSS.
+  const unicodeRanges = additionalFontCoverage(id);
+  requireCoverage(resolveBundledFontFilePath(regular), text, unicodeRanges);
   const bold = boldFaces.get(id);
-  if (bold) requireCoverage(resolveBundledFontFilePath(bold), text);
+  if (bold)
+    requireCoverage(resolveBundledFontFilePath(bold), text, unicodeRanges);
 }
 
 /** Validate the longest candidate before shortening. Keep joiners in the actual
@@ -70,9 +91,7 @@ export function prepareSampleSpecimens(
   const ids = new Set(fonts.map(({ fontId }) => fontId));
   if (!ids.size || ids.size !== fonts.length)
     throw new Error("폰트 견본 목록이 비어 있거나 중복되었습니다.");
-  const text = specimens[0]
-    .normalize("NFC")
-    .replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+  const text = specimens[0].replace(/\p{Default_Ignorable_Code_Point}/gu, "");
   for (const id of ids) {
     const fallback = resolveBlockFontPunctuationFallback(id);
     if (!fallback) {
@@ -90,6 +109,19 @@ export function prepareSampleSpecimens(
     if (quotes) checkFaces(fallback.fontId, quotes);
   }
   return specimens;
+}
+
+// Jua maps blank glyphs in its cmap. Check the primary face's live CSS
+// unicode-range without allowing the rest of the fallback stack.
+export function requiredSampleFace(id: string, specimen: string) {
+  if (id !== "jua") return undefined;
+  const [font] = BUILT_IN_BLOCK_FONTS.filter((face) => face.id === id);
+  return {
+    family: font.cssFamily.split(",")[0],
+    text: specimen
+      .normalize("NFC")
+      .replace(/[\s\p{Default_Ignorable_Code_Point}]/gu, ""),
+  };
 }
 
 export function validateSampleLayout(

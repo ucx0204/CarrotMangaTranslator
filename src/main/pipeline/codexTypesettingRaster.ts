@@ -27,6 +27,7 @@ import { serializeRichTextRuns } from "../../shared/richTextMarkup";
 import {
   compositeInkFits,
   prepareSampleSpecimens,
+  requiredSampleFace,
   validateSampleLayout,
 } from "./codexFontSampleValidation";
 import { readingEditProtection } from "../regionEditProtection";
@@ -219,7 +220,9 @@ async function renderVerifiedFontSample(
       format: "png",
       observeReadiness: true,
     });
-    const measurements = await renderer.inspectLastLayout();
+    const measurements = await renderer.inspectLastLayout(
+      requiredSampleFace(fontId, specimen),
+    );
     validateSampleLayout(page, specimen, measurements);
     if (
       measurements.every((item) => item.overflow === false) &&

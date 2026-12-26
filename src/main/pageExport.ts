@@ -81,7 +81,10 @@ export type PageExportRenderSession = {
     page: MangaPage,
     captureOptions?: PageExportCaptureOptions,
   ) => Promise<Buffer>;
-  inspectLastLayout?: (this: void) => Promise<PageExportLayoutEvidence>;
+  inspectLastLayout?: (
+    this: void,
+    requiredFace?: { family: string; text: string },
+  ) => Promise<PageExportLayoutEvidence>;
   resolvePsdFontName?: (
     this: void,
     fontId: string | undefined,
@@ -187,13 +190,25 @@ class ManagedPageExportRenderSession implements PageExportRenderSession {
     return this.render(page, true, captureOptions);
   };
 
-  readonly inspectLastLayout = async (): Promise<PageExportLayoutEvidence> => {
+  readonly inspectLastLayout = async (requiredFace?: {
+    family: string;
+    text: string;
+  }): Promise<PageExportLayoutEvidence> => {
     if (this.closed || this.active)
       throw new Error("Page layout inspection requires an idle open renderer.");
     const value: unknown = await withAbortableTimeout(
       () =>
         this.tempOwner.owner.win.webContents.executeJavaScript(
-          `Array.from(document.querySelectorAll("[data-layout-evidence]"), element => JSON.parse(element.dataset.layoutEvidence))`,
+          `(async () => {
+             const face = ${JSON.stringify(requiredFace ?? null)};
+             if (face) {
+               for (const char of new Set(face.text)) {
+                 const matches = await document.fonts.load("40px " + face.family, char);
+                 if (!matches.length) throw new Error("등록된 폰트가 견본 문구를 지원하지 않습니다.");
+               }
+             }
+             return Array.from(document.querySelectorAll("[data-layout-evidence]"), element => JSON.parse(element.dataset.layoutEvidence));
+           })()`,
         ),
       60_000,
       "Page layout inspection timed out",
