@@ -377,6 +377,21 @@ describe("font specimen evidence", () => {
       page.blocks.map((b) => parseRichText(b.translatedText).plainText),
     ).toEqual(Array(6).fill(expected));
   });
+  it.each(["\u200d", "\u200c", "\ufe0f"])(
+    "preserves a trailing ignorable mark when composing Jua jamo: %s",
+    async (mark) => {
+      const r = renderer(8);
+      await renderFontSamples(withFonts("jua"), "가" + mark + "나", dir, r);
+      expect(r.inspectLastLayout).toHaveBeenCalledWith({
+        family: '"MGT Jua"',
+        text: "가나",
+      });
+      const page = r.renderPage.mock.calls[0][0];
+      expect(parseRichText(page.blocks[0].translatedText).plainText).toBe(
+        "가" + mark + "나",
+      );
+    },
+  );
   it("requests the effective Jua face without its fallback stack", async () => {
     const r = renderer(8);
     r.inspectLastLayout.mockRejectedValueOnce(new Error("지원하지 않는 글자"));

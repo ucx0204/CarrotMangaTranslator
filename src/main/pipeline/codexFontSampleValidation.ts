@@ -113,7 +113,12 @@ export function prepareSampleSpecimens(
           id,
           specimens.map((sample) =>
             segmentNaturalTextGraphemes(sample)
-              .map((g) => compositions.get(g) ?? g)
+              .map((g) =>
+                g.replace(
+                  /[^\p{Default_Ignorable_Code_Point}]+/gu,
+                  (part) => compositions.get(part) ?? part,
+                ),
+              )
               .join(""),
           ),
         );
