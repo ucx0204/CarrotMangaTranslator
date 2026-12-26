@@ -1,7 +1,10 @@
 import { hasInlineTextShadow } from "../../../shared/richTextShadow";
 import styles from "./OverlayText.module.css";
 import type { PanelTextSelection } from "../../../shared/panelBridgeTypes";
-import { resolveOutputLineRanges } from "../lib/inlineLineMetrics";
+import {
+  resolveColumnFontSizePx,
+  resolveOutputLineRanges,
+} from "../lib/inlineLineMetrics";
 import React from "react";
 import type {
   RenderTextDirection,
@@ -198,15 +201,7 @@ function renderFixedLines(
         parseRichText(textSelection.translatedText).plainText,
       )
     : [];
-  const columnFontSizePx = lines.reduce(
-    (largest, line) =>
-      line.runs.reduce(
-        (maximum, run) =>
-          Math.max(maximum, run.renderedFontSizePx ?? layout.fontSizePx),
-        largest,
-      ),
-    layout.fontSizePx,
-  );
+  const columnFontSizePx = resolveColumnFontSizePx(lines, layout.fontSizePx);
   return lines.map((line, lineIndex) => (
     <span
       className={`overlay-text-line ${styles.line}`}

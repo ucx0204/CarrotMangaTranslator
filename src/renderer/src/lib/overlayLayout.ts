@@ -13,10 +13,8 @@ import { parseRichText } from "../../../shared/richTextMarkup";
 import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
 import type { BlockFontCatalog } from "./fonts";
 import {
-  doesBlockTextFit as doesTextFit,
+  measureBlockText,
   fitLineInk,
-  resolveFixedHorizontalTextLines,
-  resolveFixedVerticalTextLines,
   resolveHorizontalTextContentWidth,
 } from "./blockTextMeasurement";
 import { resolveBubbleWrappedText } from "./bubbleBlockTextLayout";
@@ -227,8 +225,18 @@ function createBubbleMeasurer(input: TextMetricsInput): BubbleMeasurer | null {
       fitInnerHeight,
       fontCatalog,
     );
-    cache.set(fontSize, result);
-    return result;
+    if (!result) {
+      cache.set(fontSize, null);
+      return null;
+    }
+    const lines = fitLineInk(result.lines, block, fontSize, fitInnerWidth);
+    const measured = {
+      ...result,
+      lines: lines ?? result.lines,
+      fits: !!lines && result.fits,
+    };
+    cache.set(fontSize, measured);
+    return measured;
   };
   return measure(MIN_FONT_SIZE_PX) ? measure : null;
 }
@@ -238,24 +246,18 @@ function createFitsAtFontSize(
   bubbleMeasurer: BubbleMeasurer | null,
 ): (fontSize: number) => boolean {
   if (bubbleMeasurer) {
-    return (fontSize) => {
-      const measured = bubbleMeasurer(fontSize);
-      return (
-        !!measured &&
-        fitLineInk(measured.lines, input.block, fontSize, input.fitInnerWidth)
-      );
-    };
+    return (fontSize) => bubbleMeasurer(fontSize)?.fits ?? false;
   }
   const { block, text, fitInnerWidth, fitInnerHeight, fontCatalog } = input;
   return (fontSize) =>
-    doesTextFit(
+    measureBlockText(
       block,
       text,
       fontSize,
       fitInnerWidth,
       fitInnerHeight,
       fontCatalog,
-    );
+    ).fits;
 }
 
 function resolveFinalTextMetrics(
@@ -271,34 +273,21 @@ function resolveFinalTextMetrics(
     block,
     fitInnerWidth,
   );
-  const bubbleMeasurement = bubbleMeasurer?.(fontSizePx) ?? null;
-  const lines =
-    bubbleMeasurement?.lines ??
-    resolveFixedVerticalTextLines(
+  const { lines, fits } =
+    bubbleMeasurer?.(fontSizePx) ??
+    measureBlockText(
       block,
       text,
       fontSizePx,
       fitInnerWidth,
       fitInnerHeight,
       fontCatalog,
-    ) ??
-    resolveFixedHorizontalTextLines(
-      block,
-      text,
-      fontSizePx,
-      textContentWidth,
-      fontCatalog,
     );
-  const inkFits = !lines || fitLineInk(lines, block, fontSizePx, fitInnerWidth);
-  const fits =
-    bubbleMeasurement ||
-    !text.trim() ||
-    createFitsAtFontSize(input, null)(fontSizePx);
   return {
     fontSizePx,
     textContentWidth,
     lines,
-    overflow: !inkFits || !fits,
+    overflow: !fits,
   };
 }
 

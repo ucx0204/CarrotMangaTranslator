@@ -60,3 +60,18 @@ export function resolveOutputLineRanges(
     return { start, end };
   });
 }
+
+export function resolveColumnFontSizePx(
+  lines: readonly BlockTextLine[],
+  fontSizePx: number,
+): number {
+  return lines.reduce(
+    (largest, line) =>
+      line.runs.reduce(
+        (maximum, run) =>
+          Math.max(maximum, run.renderedFontSizePx ?? fontSizePx),
+        largest,
+      ),
+    fontSizePx,
+  );
+}
