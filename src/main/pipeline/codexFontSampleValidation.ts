@@ -1,0 +1,152 @@
+import { extname } from "node:path";
+import { PNG } from "pngjs";
+import type { MangaPage } from "../../shared/libraryTypes";
+import {
+  normalizeParagraphWhitespace,
+  segmentNaturalTextGraphemes,
+} from "../../shared/naturalTextLayoutSegmentation";
+import type { PageExportLayoutEvidence } from "../../shared/pageExportContracts";
+import { normalizedRegionToPixelRect } from "../../shared/region";
+import { resolveBlockFontPunctuationFallback } from "../../shared/blockFontPunctuationFallback";
+import { assertExactMembership } from "../application/codexTypesettingValidation";
+import { resolveBuiltInFontAssetRelativePath } from "../builtInFontMatchingCatalog";
+import { resolveBundledFontFilePath } from "../bundledFontResolver";
+import {
+  assertFontFileLooksValid,
+  normalizeFontUuid,
+} from "../customFontFileValidation";
+import { inspectCustomFontBuffer } from "../customFontInspection";
+import { resolveCustomFontFilePath } from "../customFonts";
+import { fontCandidateSupportsText } from "../fontCoverage";
+
+// Separate bold faces selected by the export stylesheet. The other families
+// use a single (possibly variable) file for both columns.
+const boldFaces = new Map([
+  ["nanum-gothic", "nanum-gothic-extra-bold.ttf"],
+  ["nanum-myeongjo", "nanum-myeongjo-extra-bold.ttf"],
+  ["nanum-barun-gothic", "nanum-barun-gothic-bold.ttf"],
+  ["seoul-namsan", "seoul-namsan-extra-bold.ttf"],
+  ["seoul-hangang", "seoul-hangang-extra-bold.ttf"],
+  ["gaegu", "ko/gaegu-bold.ttf"],
+  ["shilla-culture", "ko/shilla-bold.ttf"],
+]);
+
+function requireCoverage(path: string | null, text: string) {
+  if (!path) throw new Error("폰트 견본에 등록된 폰트를 지정해 주세요.");
+  const font = inspectCustomFontBuffer(
+    assertFontFileLooksValid(path, extname(path).toLowerCase()),
+  );
+  if (!fontCandidateSupportsText(font, text))
+    throw new Error("등록된 폰트가 견본 문구를 지원하지 않습니다.");
+}
+
+function checkFaces(id: string, text: string) {
+  const regular = resolveBuiltInFontAssetRelativePath(id);
+  if (!regular) {
+    const path =
+      normalizeFontUuid(id) === id ? resolveCustomFontFilePath(id) : null;
+    requireCoverage(path, text);
+    return;
+  }
+  requireCoverage(resolveBundledFontFilePath(regular), text);
+  const bold = boldFaces.get(id);
+  if (bold) requireCoverage(resolveBundledFontFilePath(bold), text);
+}
+
+/** Validate the longest candidate before shortening. Keep joiners in the actual
+ * render, but require coverage for visible marks and emoji, even in mixed text. */
+export function prepareSampleSpecimens(
+  fonts: readonly { fontId: string }[],
+  sample: string,
+) {
+  const graphemes = segmentNaturalTextGraphemes(
+    normalizeParagraphWhitespace(sample),
+  );
+  const specimens = [
+    ...new Set(
+      [8, 4, 1].map((limit) => graphemes.slice(0, limit).join("").trimEnd()),
+    ),
+  ].filter((text) => /[^\s\p{Default_Ignorable_Code_Point}]/u.test(text));
+  if (!specimens.length) throw new Error("폰트 견본 문구가 비어 있습니다.");
+  const ids = new Set(fonts.map(({ fontId }) => fontId));
+  if (!ids.size || ids.size !== fonts.length)
+    throw new Error("폰트 견본 목록이 비어 있거나 중복되었습니다.");
+  const text = specimens[0]
+    .normalize("NFC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+  for (const id of ids) {
+    const fallback = resolveBlockFontPunctuationFallback(id);
+    if (!fallback) {
+      checkFaces(id, text);
+      continue;
+    }
+    const characters = Array.from(text);
+    const quotes = characters
+      .filter((c) => fallback.characters.includes(c))
+      .join("");
+    checkFaces(
+      id,
+      characters.filter((c) => !fallback.characters.includes(c)).join(""),
+    );
+    if (quotes) checkFaces(fallback.fontId, quotes);
+  }
+  return specimens;
+}
+
+export function validateSampleLayout(
+  page: MangaPage,
+  specimen: string,
+  measurements: PageExportLayoutEvidence,
+) {
+  assertExactMembership(
+    page.blocks.map((block) => block.id),
+    measurements.map((item) => item.blockId),
+    "Font sample measurements",
+  );
+  measurements.forEach((item) => {
+    const block = page.blocks.find((b) => b.id === item.blockId);
+    if (
+      !block ||
+      item.fontSizePx !== block.fontSizePx ||
+      item.innerWidth !== 564 ||
+      item.innerHeight !== 180 ||
+      item.lines?.join("").replace(/\s/gu, "") !== specimen.replace(/\s/gu, "")
+    )
+      throw new Error("폰트 견본 측정값이 올바르지 않습니다.");
+  });
+}
+
+export function compositeInkFits(bytes: Buffer, page: MangaPage): boolean {
+  let image: PNG;
+  try {
+    image = PNG.sync.read(bytes);
+  } catch (cause) {
+    throw new Error("폰트 견본 PNG를 읽을 수 없습니다.", { cause });
+  }
+  if (image.width !== page.width || image.height !== page.height)
+    throw new Error("폰트 견본 해상도가 다릅니다.");
+  // On a white sheet, ink in a gutter proves overflow. A clean gutter
+  // cannot prove containment: disconnected glyphs can jump across it.
+  const cells = page.blocks.map((block) => ({
+    ...normalizedRegionToPixelRect(block.bbox, page),
+    painted: false,
+  }));
+  const { data, width, height } = image;
+  for (let y = 0; y < height; y++) {
+    const row = cells.filter((cell) => y >= cell.y && y < cell.y + cell.h);
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (
+        !data[i + 3] ||
+        (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255)
+      )
+        continue;
+      const cell = row.find((rect) => x >= rect.x && x < rect.x + rect.w);
+      if (!cell) return false;
+      cell.painted = true;
+    }
+  }
+  if (cells.some((cell) => !cell.painted))
+    throw new Error("합성 폰트 견본에 표시된 글자가 없습니다.");
+  return true;
+}
