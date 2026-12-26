@@ -2,6 +2,7 @@ import React from "react";
 import type { RenderTextDirection } from "../../../shared/textTypes";
 import {
   tokenizeVerticalTextSpacing,
+  verticalPunctuationStrokeEm,
   segmentVerticalTextGraphemes,
   resolveDefaultVerticalGraphemeAdvancePx,
   resolveVerticalGraphemeAdvancePx,
@@ -163,9 +164,8 @@ function VerticalPunctuationShape({
   }
   const cellCount =
     token.presentation === "dash" ? Array.from(token.text).length : 1;
-  const path = resolveVerticalPunctuationPath(token.presentation, cellCount);
-  const baseStrokeWidth =
-    token.presentation === "dash" ? (bold ? "0.085em" : "0.055em") : "0.1em";
+  const path = resolveVerticalPunctuationPath(token, cellCount);
+  const baseStrokeWidth = `${verticalPunctuationStrokeEm(token.presentation, bold)}em`;
   return (
     <span
       aria-label={token.text}
@@ -261,9 +261,10 @@ function VerticalWaveGlyph({
 }
 
 function resolveVerticalPunctuationPath(
-  presentation: VerticalTextTokenValue["presentation"],
+  token: VerticalTextTokenValue,
   cellCount: number,
 ): string {
-  if (presentation === "dash") return `M50 0V${cellCount * 100}`;
+  if (token.presentation === "dash") return `M50 0V${cellCount * 100}`;
+  if (token.text === "‥") return "M50 34h0.01M50 66h0.01";
   return "M50 24h0.01M50 50h0.01M50 76h0.01";
 }

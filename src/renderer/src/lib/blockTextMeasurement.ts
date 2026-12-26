@@ -18,7 +18,7 @@ import {
   resolveDefaultVerticalGraphemeAdvancePx,
   resolveStyledVerticalGraphemeAdvancePx,
   segmentVerticalTextGraphemes,
-  tokenizeVerticalTextSpacing,
+  verticalGlyphBounds,
 } from "./verticalTextSpacing";
 import {
   createTextRunStyleResolver,
@@ -302,24 +302,6 @@ function horizontalInk(
   return Math.max(left, Math.min(0, -right));
 }
 
-function verticalGlyphBounds(
-  ctx: CanvasRenderingContext2D,
-  glyph: string,
-  size: number,
-  scale = 1,
-) {
-  // Distances from the right edge of the upright cell. The centered SVG
-  // dash stroke occupies at most 0.1em, regardless of the font's cmap.
-  if (tokenizeVerticalTextSpacing(glyph)[0]?.presentation === "dash")
-    return { left: size * 0.55 * scale, right: size * 0.45 * scale };
-  const m = ctx.measureText(glyph);
-  const center = (size + m.width) / 2;
-  return {
-    left: (center + m.actualBoundingBoxLeft) * scale,
-    right: (center - m.actualBoundingBoxRight) * scale,
-  };
-}
-
 // Upright cells are centered in one em at the right of each vertical line box.
 function verticalInk(
   line: BlockTextLine,
@@ -344,7 +326,13 @@ function verticalInk(
       run.fontWeight,
     );
     for (const glyph of segmentVerticalTextGraphemes(run.text)) {
-      const ink = verticalGlyphBounds(ctx, glyph, size, run.widthScale);
+      const ink = verticalGlyphBounds(
+        ctx,
+        glyph,
+        size,
+        run.widthScale,
+        run.bold,
+      );
       if (Number.isFinite(ink.left))
         leftLimit = Math.max(leftLimit, Math.ceil(ink.left - right + guard));
       if (Number.isFinite(ink.right))

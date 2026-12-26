@@ -391,19 +391,22 @@ describe("glyph overhang at fixed line edges", () => {
     });
     expect(result.overflow).toBe(true);
   });
-  it("measures a vertical SVG dash independently of the source glyph", () => {
-    vi.spyOn(context, "measureText").mockReturnValue({
-      width: 40,
-      actualBoundingBoxLeft: 1,
-      actualBoundingBoxRight: 42,
-    });
-    const result = layout({
-      renderDirection: "vertical",
-      translatedText: "——",
-      bbox: { x: 0, y: 0, w: 25, h: 140 },
-    });
-    expect(result.overflow).toBe(false);
-  });
+  it.each(["——", "…", "⋯", "‥", "~", "〜", "～", "∼"])(
+    "measures vertical SVG %s independently of the source glyph",
+    (glyph) => {
+      vi.spyOn(context, "measureText").mockReturnValue({
+        width: 40,
+        actualBoundingBoxLeft: 1,
+        actualBoundingBoxRight: 42,
+      });
+      const result = layout({
+        renderDirection: "vertical",
+        translatedText: glyph,
+        bbox: { x: 0, y: 0, w: 25, h: 140 },
+      });
+      expect(result.overflow).toBe(false);
+    },
+  );
   it("does not reserve a transparent fringe reported by fractional metrics", () => {
     const data = new Uint8ClampedArray(16 * 4);
     const getImageData = vi.fn(() => ({ data }));
