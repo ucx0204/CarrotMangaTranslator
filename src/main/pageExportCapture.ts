@@ -37,6 +37,7 @@ export type PageExportCaptureOptions = {
   quality?: number;
   resolutionMode?: PageExportResolutionMode | "strict-safe";
   visibleBlockIds?: string[];
+  observeReadiness?: boolean;
 };
 
 export type PageExportCaptureRuntime = {

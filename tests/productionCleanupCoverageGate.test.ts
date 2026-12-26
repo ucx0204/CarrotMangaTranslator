@@ -654,7 +654,8 @@ describe("production cleanup coverage floor gate", () => {
     // Partial translation no longer has a worker that OCRs unselected font context pages.
     // Dragging the checked chapters has a measured renderer hook.
     // Qwen archive and multi-region modules.
-    expect(scope.added).toHaveLength(1781);
+    // Font sample validation has its own measured floor.
+    expect(scope.added).toHaveLength(1782);
     expect(scope.deleted).toHaveLength(12);
   });
 });

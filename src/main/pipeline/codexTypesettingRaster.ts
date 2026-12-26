@@ -147,7 +147,7 @@ export async function renderFontSamples(
 ): Promise<TypesettingImage[]> {
   const specimens = prepareSampleSpecimens(options.preset.fonts, sample);
   const imagePath = join(directory, "font-sample-background.png");
-  const created: string[] = [];
+  const created = new Set<string>();
   const outputs = new Map<string, Buffer | string>();
   const images: TypesettingImage[] = [];
   try {
@@ -160,7 +160,7 @@ export async function renderFontSamples(
         renderer,
       );
       images.push({
-        label: `fontId=${font.fontId}; left=regular right=bold; rows=24px,40px,60px; specimen=${JSON.stringify(evidence.specimen)}; all six cells measured without overflow; purpose=${font.purpose}`,
+        label: `fontId=${font.fontId}; left=regular right=bold; rows=24px,40px,60px; specimen=${JSON.stringify(evidence.specimen)}; all six rows measured without overflow; purpose=${font.purpose}`,
         dataUrl: `data:image/png;base64,${bytes.toString("base64")}`,
       });
       const name = `font-${font.fontId}`;
@@ -170,13 +170,15 @@ export async function renderFontSamples(
         JSON.stringify(evidence, null, 2),
       );
     }
+    // A failed unlink must not be retried against a possibly replaced file.
+    created.delete(imagePath);
+    await unlink(imagePath);
     for (const [path, contents] of outputs)
       await writeNewSampleFile(path, contents, created);
-    await unlink(imagePath);
     return images;
   } catch (error) {
     const cleanup = await Promise.allSettled(
-      created.map((path) => unlink(path)),
+      Array.from(created, (path) => unlink(path)),
     );
     const failures = cleanup.filter((result) => result.status === "rejected");
     if (failures.length)
@@ -192,10 +194,10 @@ export async function renderFontSamples(
 async function writeNewSampleFile(
   path: string,
   contents: Buffer | string,
-  created: string[],
+  created: Set<string>,
 ) {
   const file = await open(path, "wx");
-  created.push(path);
+  created.add(path);
   try {
     await file.writeFile(contents);
   } finally {
@@ -213,7 +215,10 @@ async function renderVerifiedFontSample(
     throw new Error("폰트 견본 측정 기능이 없습니다.");
   for (const specimen of specimens) {
     const page = createFontSamplePage(fontId, imagePath, specimen);
-    const bytes = await renderer.renderPage(page);
+    const bytes = await renderer.renderPage(page, {
+      format: "png",
+      observeReadiness: true,
+    });
     const measurements = await renderer.inspectLastLayout();
     validateSampleLayout(page, specimen, measurements);
     if (
@@ -238,6 +243,7 @@ async function sampleInkFits(
       format: "png",
       resolutionMode: "original",
       visibleBlockIds: [block.id],
+      observeReadiness: true,
     });
     const image = PNG.sync.read(bytes);
     if (image.width !== page.width || image.height !== page.height)

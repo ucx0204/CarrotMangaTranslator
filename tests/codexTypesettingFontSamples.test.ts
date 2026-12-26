@@ -1,20 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PNG } from "pngjs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderFontSamples } from "../src/main/pipeline/codexTypesettingRaster";
+import { getAppPaths } from "../src/main/appPaths";
 import type { MangaPage } from "../src/shared/libraryTypes";
 import type { PageExportLayoutEvidence } from "../src/shared/pageExportContracts";
 import { parseRichText } from "../src/shared/richTextMarkup";
 import { segmentNaturalTextGraphemes } from "../src/shared/naturalTextLayoutSegmentation";
 
 vi.mock("electron", () => ({ nativeImage: {}, app: { isPackaged: false } }));
+vi.mock(import("node:fs/promises"), async (original) => {
+  const fs = await original();
+  return { ...fs, unlink: vi.fn(fs.unlink) };
+});
 let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "sample-test-"));
 });
 afterEach(async () => {
+  vi.mocked(unlink).mockReset();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -119,7 +134,14 @@ describe("actual-size font sample inputs", () => {
     ).toBe(true);
     expect(render.inspectLastLayout).toHaveBeenCalledTimes(1);
     expect(render.renderTransparentPage).toHaveBeenCalledTimes(6);
+    expect(render.renderPage).toHaveBeenCalledWith(page, {
+      format: "png",
+      observeReadiness: true,
+    });
+    for (const [, capture] of render.renderTransparentPage.mock.calls)
+      expect(capture).toMatchObject({ observeReadiness: true });
     expect(images[0].label).toContain("24px,40px,60px");
+    expect(images[0].label).toContain("all six rows measured without overflow");
   });
 
   it("shortens a wide specimen instead of shrinking its stated point sizes", async () => {
@@ -183,6 +205,96 @@ describe("actual-size font sample inputs", () => {
 });
 
 describe("font specimen evidence", () => {
+  it("checks the registered file for a custom UUID, including deletion", async () => {
+    const paths = getAppPaths();
+    const previous = paths.fontsDir;
+    const id = "f596ef7f-3971-4b4a-b877-4fa3041a6750";
+    const folder = join(dir, "fonts");
+    const file = join(folder, id + ".ttf");
+    await mkdir(folder);
+    await copyFile(
+      join(paths.repoRoot, "src/renderer/src/assets/fonts/en/comic-neue.ttf"),
+      file,
+    );
+    await writeFile(
+      join(folder, "index.json"),
+      JSON.stringify([
+        { id, family: "MGTUser-" + id, label: "Custom", fileName: id + ".ttf" },
+      ]),
+    );
+    paths.fontsDir = folder;
+    try {
+      const r = renderer(8);
+      await expect(
+        renderFontSamples(withFonts(id), "A", dir, r),
+      ).resolves.toHaveLength(1);
+      await expect(
+        renderFontSamples(withFonts(id), "가", dir, r),
+      ).rejects.toThrow("지원");
+      await rm(file);
+      await expect(
+        renderFontSamples(withFonts(id), "A", dir, r),
+      ).rejects.toThrow("등록");
+      expect(r.renderPage).toHaveBeenCalledOnce();
+    } finally {
+      paths.fontsDir = previous;
+    }
+  });
+
+  it.each(["「」", "가나"])(
+    "checks Shilla text on either side of the punctuation fallback: %s",
+    async (text) => {
+      await expect(
+        renderFontSamples(withFonts("shilla-culture"), text, dir, renderer(8)),
+      ).resolves.toHaveLength(1);
+    },
+  );
+
+  it("requires isolated rendering and rejects a mismatched transparent image", async () => {
+    const r = renderer(8);
+    await expect(
+      renderFontSamples(options, "가", dir, {
+        ...r,
+        renderTransparentPage: undefined,
+      }),
+    ).rejects.toThrow("측정");
+    r.renderTransparentPage.mockResolvedValueOnce(
+      PNG.sync.write(new PNG({ width: 1, height: 1 })),
+    );
+    await expect(renderFontSamples(options, "가", dir, r)).rejects.toThrow(
+      "해상도",
+    );
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("stops before publishing and attempts background deletion only once", async () => {
+    const failure = new Error("background locked");
+    vi.mocked(unlink).mockRejectedValueOnce(failure);
+    await expect(
+      renderFontSamples(options, "가", dir, renderer(8)),
+    ).rejects.toBe(failure);
+    expect(unlink).toHaveBeenCalledExactlyOnceWith(
+      join(dir, "font-sample-background.png"),
+    );
+    expect(await readdir(dir)).toEqual(["font-sample-background.png"]);
+  });
+
+  it("reports both render and rollback failures without retrying cleanup", async () => {
+    const renderError = new Error("render failed");
+    const cleanupError = new Error("cleanup failed");
+    const r = renderer(8);
+    r.renderPage.mockRejectedValueOnce(renderError);
+    vi.mocked(unlink).mockRejectedValueOnce(cleanupError);
+    await expect(
+      renderFontSamples(options, "가", dir, r),
+    ).rejects.toMatchObject({
+      name: "AggregateError",
+      cause: renderError,
+      errors: [renderError, cleanupError],
+    });
+    expect(unlink).toHaveBeenCalledOnce();
+    expect(await readdir(dir)).toEqual(["font-sample-background.png"]);
+  });
   it.each(["comic-neue", "bangers", "yusei-magic", "zcool-kuaile"])(
     "rejects OS fallback for %s",
     async (id) => {
@@ -339,6 +451,12 @@ describe("font specimen evidence", () => {
     ).rejects.toMatchObject({ code: "EEXIST" });
     expect(await readdir(dir)).toEqual([name]);
     expect(await readFile(join(dir, name), "utf8")).toBe("original");
+    expect(vi.mocked(unlink).mock.calls.map(([path]) => path)).toEqual([
+      join(dir, "font-sample-background.png"),
+      join(dir, "font-nanum-gothic.png"),
+      join(dir, "font-nanum-gothic.json"),
+      join(dir, "font-gaegu.png"),
+    ]);
   });
   it.each([
     "\u200b",

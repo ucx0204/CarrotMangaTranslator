@@ -6,7 +6,6 @@ import {
   segmentNaturalTextGraphemes,
 } from "../../shared/naturalTextLayoutSegmentation";
 import type { PageExportLayoutEvidence } from "../../shared/pageExportContracts";
-import { normalizedRegionToPixelRect } from "../../shared/region";
 import { resolveBlockFontPunctuationFallback } from "../../shared/blockFontPunctuationFallback";
 import { assertExactMembership } from "../application/codexTypesettingValidation";
 import { resolveBuiltInFontAssetRelativePath } from "../builtInFontMatchingCatalog";
@@ -127,26 +126,37 @@ export function compositeInkFits(bytes: Buffer, page: MangaPage): boolean {
     throw new Error("폰트 견본 해상도가 다릅니다.");
   // On a white sheet, ink in a gutter proves overflow. A clean gutter
   // cannot prove containment: disconnected glyphs can jump across it.
-  const cells = page.blocks.map((block) => ({
-    ...normalizedRegionToPixelRect(block.bbox, page),
-    painted: false,
-  }));
-  const { data, width, height } = image;
-  for (let y = 0; y < height; y++) {
-    const row = cells.filter((cell) => y >= cell.y && y < cell.y + cell.h);
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      if (
-        !data[i + 3] ||
-        (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255)
-      )
-        continue;
-      const cell = row.find((rect) => x >= rect.x && x < rect.x + rect.w);
-      if (!cell) return false;
-      cell.painted = true;
-    }
+  // The six fixed 564 × 180 cells start at x = 24/624, y = 12/198/384.
+  // Each bit records the presence of ink, never its ownership.
+  let painted = 0;
+  for (let y = 0; y < image.height; y++) {
+    const row = Math.floor((y - 12) / 186);
+    const inRow = row >= 0 && row < 3 && y < 12 + row * 186 + 180;
+    const columns = paintedSampleColumns(image, y);
+    if (columns < 0 || (!inRow && columns !== 0)) return false;
+    painted |= columns << (row * 2);
   }
-  if (cells.some((cell) => !cell.painted))
+  if (painted !== 0b111111)
     throw new Error("합성 폰트 견본에 표시된 글자가 없습니다.");
   return true;
+}
+
+/** Two column bits, or -1 when ink crosses a horizontal boundary. */
+function paintedSampleColumns({ data, width }: PNG, y: number): number {
+  let columns = 0;
+  for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4;
+    if (
+      !data[i + 3] ||
+      (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255)
+    )
+      continue;
+    const column = x < 600 ? 0 : 1;
+    const left = 24 + column * 600;
+    if (x < left || x >= left + 564) return -1;
+    columns |= 1 << column;
+    // Once this cell has ink, only its following gutter still matters.
+    x = left + 563;
+  }
+  return columns;
 }

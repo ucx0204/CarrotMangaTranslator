@@ -448,7 +448,7 @@ async function renderPageInSession(
     throwIfAborted(signal);
     const renderedOutputSize = await waitForExportRenderReady(
       windowState.win,
-      resolutionMode,
+      captureOptions,
       signal,
     );
     assertPageExportRasterBudget(renderedOutputSize, page.name, outputLimits);
@@ -625,7 +625,7 @@ function resolveExportViewportSize(
 
 async function waitForExportRenderReady(
   win: BrowserWindow,
-  resolutionMode: NonNullable<PageExportCaptureOptions["resolutionMode"]>,
+  { resolutionMode, observeReadiness }: PageExportCaptureOptions,
   signal: AbortSignal,
 ): Promise<{ width: number; height: number }> {
   const timeoutMs =
@@ -654,7 +654,15 @@ async function waitForExportRenderReady(
           reject(new Error("PNG export render timeout"));
           return;
         }
-        setTimeout(tick, 40);
+        if (${observeReadiness === true} && body) {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            tick();
+          });
+          observer.observe(body, { attributeFilter: ["data-ready", "data-error"] });
+        } else {
+          setTimeout(tick, 40);
+        }
       };
       tick();
     })
