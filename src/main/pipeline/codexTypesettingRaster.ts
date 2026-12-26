@@ -146,7 +146,7 @@ export async function renderFontSamples(
   directory: string,
   renderer: PageExportRenderSession,
 ): Promise<TypesettingImage[]> {
-  const specimens = prepareSampleSpecimens(options.preset.fonts, sample);
+  const specimensFor = prepareSampleSpecimens(options.preset.fonts, sample);
   const imagePath = join(directory, "font-sample-background.png");
   const created = new Set<string>();
   const outputs = new Map<string, Buffer | string>();
@@ -156,7 +156,7 @@ export async function renderFontSamples(
     for (const font of options.preset.fonts) {
       const { bytes, ...evidence } = await renderVerifiedFontSample(
         font.fontId,
-        specimens,
+        specimensFor(font.fontId),
         imagePath,
         renderer,
       );

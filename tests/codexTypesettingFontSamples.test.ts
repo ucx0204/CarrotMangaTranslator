@@ -328,6 +328,8 @@ describe("font specimen evidence", () => {
     ["shilla-culture", "♥"],
     ["shilla-culture", "가나다라♥"],
     ["nanum-myeongjo", "10Å"],
+    ["jua", "K"],
+    ["jua", "K\u0301"],
   ])(
     "rejects unavailable specimen characters before rendering %s %s",
     async (id, text) => {
@@ -350,6 +352,31 @@ describe("font specimen evidence", () => {
       expect(image.label).toContain(text);
     },
   );
+  it.each([
+    ["Å", "Å"],
+    ["가", "가"],
+    ["Å가", "Å가"],
+    ["ㄱ", "ㄱ"],
+    ["—", "—"],
+  ])("checks the same Jua text it paints: %s", async (text, expected) => {
+    const r = renderer(8);
+    const unsupported = /[Å—]/u.test(expected);
+    if (unsupported)
+      r.inspectLastLayout.mockRejectedValueOnce(
+        new Error("지원하지 않는 글자"),
+      );
+    const result = renderFontSamples(withFonts("jua"), text, dir, r);
+    if (unsupported) await expect(result).rejects.toThrow("지원");
+    else await result;
+    expect(r.inspectLastLayout).toHaveBeenCalledWith({
+      family: '"MGT Jua"',
+      text: expected,
+    });
+    const page = r.renderPage.mock.calls[0][0];
+    expect(
+      page.blocks.map((b) => parseRichText(b.translatedText).plainText),
+    ).toEqual(Array(6).fill(expected));
+  });
   it("requests the effective Jua face without its fallback stack", async () => {
     const r = renderer(8);
     r.inspectLastLayout.mockRejectedValueOnce(new Error("지원하지 않는 글자"));

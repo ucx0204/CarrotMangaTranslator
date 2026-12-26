@@ -47,14 +47,19 @@ function requireCoverage(
       fontCandidateSupportsText({ unicodeRanges: restricted }, glyph));
   // A standalone character can have a different cmap entry from its NFC
   // equivalent (e.g. the angstrom sign). Compose only missing clusters.
-  if (
-    !segmentNaturalTextGraphemes(text).every(
-      (glyph) =>
-        supports(glyph) ||
-        (Array.from(glyph).length > 1 && supports(glyph.normalize("NFC"))),
-    )
-  )
+  const compositions = new Map<string, string>();
+  for (const glyph of segmentNaturalTextGraphemes(text)) {
+    if (supports(glyph)) continue;
+    if (Array.from(glyph).length > 1) {
+      const composed = glyph.normalize("NFC");
+      if (supports(composed)) {
+        compositions.set(glyph, composed);
+        continue;
+      }
+    }
     throw new Error("등록된 폰트가 견본 문구를 지원하지 않습니다.");
+  }
+  return compositions;
 }
 
 function checkFaces(id: string, text: string) {
@@ -62,15 +67,19 @@ function checkFaces(id: string, text: string) {
   if (!regular) {
     const path =
       normalizeFontUuid(id) === id ? resolveCustomFontFilePath(id) : null;
-    requireCoverage(path, text);
-    return;
+    return requireCoverage(path, text);
   }
   // These faces deliberately restrict their cmap to outlined glyphs in CSS.
   const unicodeRanges = additionalFontCoverage(id);
-  requireCoverage(resolveBundledFontFilePath(regular), text, unicodeRanges);
+  const compositions = requireCoverage(
+    resolveBundledFontFilePath(regular),
+    text,
+    unicodeRanges,
+  );
   const bold = boldFaces.get(id);
   if (bold)
     requireCoverage(resolveBundledFontFilePath(bold), text, unicodeRanges);
+  return compositions;
 }
 
 /** Validate the longest candidate before shortening. Keep joiners in the actual
@@ -92,10 +101,22 @@ export function prepareSampleSpecimens(
   if (!ids.size || ids.size !== fonts.length)
     throw new Error("폰트 견본 목록이 비어 있거나 중복되었습니다.");
   const text = specimens[0].replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+  const byFont = new Map<string, string[]>();
   for (const id of ids) {
     const fallback = resolveBlockFontPunctuationFallback(id);
     if (!fallback) {
-      checkFaces(id, text);
+      const compositions = checkFaces(id, text);
+      // Jua's CSS range excludes decomposed jamo. Paint the same supported
+      // clusters we inspect, or Chromium may select a system fallback.
+      if (id === "jua" && compositions.size)
+        byFont.set(
+          id,
+          specimens.map((sample) =>
+            segmentNaturalTextGraphemes(sample)
+              .map((g) => compositions.get(g) ?? g)
+              .join(""),
+          ),
+        );
       continue;
     }
     const characters = Array.from(text);
@@ -108,7 +129,7 @@ export function prepareSampleSpecimens(
     );
     if (quotes) checkFaces(fallback.fontId, quotes);
   }
-  return specimens;
+  return (fontId: string) => byFont.get(fontId) ?? specimens;
 }
 
 // Jua maps blank glyphs in its cmap. Check the primary face's live CSS
@@ -118,9 +139,7 @@ export function requiredSampleFace(id: string, specimen: string) {
   const [font] = BUILT_IN_BLOCK_FONTS.filter((face) => face.id === id);
   return {
     family: font.cssFamily.split(",")[0],
-    text: specimen
-      .normalize("NFC")
-      .replace(/[\s\p{Default_Ignorable_Code_Point}]/gu, ""),
+    text: specimen.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu, ""),
   };
 }
 
