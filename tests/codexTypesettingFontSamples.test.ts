@@ -405,6 +405,22 @@ describe("font specimen evidence", () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it.each([
+    ["kkubulim", "가", "가"],
+    ["geummyeon-seongsil", "가\u200d나", "가\u200d나"],
+    ["shilla-culture", "가", "가"],
+    ["shilla-culture", "「가」『나』", "「가」『나』"],
+  ])(
+    "paints the supported composition in every %s cell: %s",
+    async (id, text, expected) => {
+      const r = renderer(8);
+      await renderFontSamples(withFonts(id), text, dir, r);
+      const page = r.renderPage.mock.calls[0][0];
+      expect(
+        page.blocks.map((b) => parseRichText(b.translatedText).plainText),
+      ).toEqual(Array(6).fill(expected));
+    },
+  );
   it("allows the explicit Shilla punctuation fallback", async () => {
     await renderFontSamples(
       withFonts("shilla-culture"),

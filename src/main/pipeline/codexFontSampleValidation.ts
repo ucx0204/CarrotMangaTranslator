@@ -100,39 +100,37 @@ export function prepareSampleSpecimens(
   const ids = new Set(fonts.map(({ fontId }) => fontId));
   if (!ids.size || ids.size !== fonts.length)
     throw new Error("폰트 견본 목록이 비어 있거나 중복되었습니다.");
-  const text = specimens[0].replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+  const text = specimens[0].replace(/\p{Default_Ignorable_Code_Point}/gu, " ");
   const byFont = new Map<string, string[]>();
   for (const id of ids) {
     const fallback = resolveBlockFontPunctuationFallback(id);
-    if (!fallback) {
-      const compositions = checkFaces(id, text);
-      // Jua's CSS range excludes decomposed jamo. Paint the same supported
-      // clusters we inspect, or Chromium may select a system fallback.
-      if (id === "jua" && compositions.size)
-        byFont.set(
-          id,
-          specimens.map((sample) =>
-            segmentNaturalTextGraphemes(sample)
-              .map((g) =>
-                g.replace(
-                  /[^\p{Default_Ignorable_Code_Point}]+/gu,
-                  (part) => compositions.get(part) ?? part,
-                ),
-              )
-              .join(""),
-          ),
-        );
-      continue;
+    let primary = text;
+    if (fallback) {
+      const characters = Array.from(text);
+      const quotes = characters
+        .filter((c) => fallback.characters.includes(c))
+        .join("");
+      if (quotes) checkFaces(fallback.fontId, quotes);
+      primary = characters
+        .map((c) => (fallback.characters.includes(c) ? " " : c))
+        .join("");
     }
-    const characters = Array.from(text);
-    const quotes = characters
-      .filter((c) => fallback.characters.includes(c))
-      .join("");
-    checkFaces(
-      id,
-      characters.filter((c) => !fallback.characters.includes(c)).join(""),
-    );
-    if (quotes) checkFaces(fallback.fontId, quotes);
+    const compositions = checkFaces(id, primary);
+    // CSS-restricted faces must paint the same supported clusters we inspected.
+    if (compositions.size && (id === "jua" || additionalFontCoverage(id)))
+      byFont.set(
+        id,
+        specimens.map((sample) =>
+          segmentNaturalTextGraphemes(sample)
+            .map((g) =>
+              g.replace(
+                /[^\p{Default_Ignorable_Code_Point}]+/gu,
+                (part) => compositions.get(part) ?? part,
+              ),
+            )
+            .join(""),
+        ),
+      );
   }
   return (fontId: string) => byFont.get(fontId) ?? specimens;
 }
