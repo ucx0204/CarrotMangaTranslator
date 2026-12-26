@@ -316,6 +316,94 @@ describe("glyph overhang at fixed line edges", () => {
       }).overflow,
     ).toBe(true);
   });
+  it.each(["manual", "source-match"] as const)(
+    "keeps a failed %s bubble plan marked as overflowing",
+    (fontSizeIntent) => {
+      const block = makeBlock(true, { fontSizeIntent, textAlign: "left" });
+      const result = resolveBubbleWrappedText(
+        block,
+        "가",
+        20,
+        10,
+        50,
+        DEFAULT_BLOCK_FONT_CATALOG,
+      );
+      expect(result?.consumedAll).toBe(true);
+      expect(result?.fits).toBe(false);
+    },
+  );
+  it("considers another generated bubble wrap before reducing size", () => {
+    const block = makeBlock(true, {
+      fontSizeIntent: "source-match",
+      textAlign: "left",
+      wordBreak: "break-all",
+    });
+    const result = resolveBubbleWrappedText(
+      block,
+      "가나",
+      20,
+      20,
+      100,
+      DEFAULT_BLOCK_FONT_CATALOG,
+    );
+    expect(result?.lines.map((line) => line.runs[0].text)).toEqual([
+      "가",
+      "나",
+    ]);
+    expect(result?.fits).toBe(true);
+  });
+  it("retries a different break in the same two slots when the ranked split overhangs", () => {
+    vi.spyOn(context, "measureText").mockImplementation((text) => ({
+      width: text.length * 10,
+      actualBoundingBoxLeft: text === "나다" ? 4 : 0,
+      actualBoundingBoxRight: text.length * 10,
+    }));
+    const block = makeBlock(true, {
+      fontSizeIntent: "source-match",
+      textAlign: "left",
+      wordBreak: "break-all",
+      lineHeight: 1.25,
+    });
+    const result = resolveBubbleWrappedText(
+      block,
+      "가나다",
+      20,
+      21,
+      50,
+      DEFAULT_BLOCK_FONT_CATALOG,
+    );
+    expect(result?.lines.map((line) => line.runs[0].text)).toEqual([
+      "가나",
+      "다",
+    ]);
+    expect(result?.fits).toBe(true);
+  });
+  it("rejects a vertical glyph wider than the complete column after inline scaling", () => {
+    vi.spyOn(context, "measureText").mockReturnValue({
+      width: 20,
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: 20,
+    });
+    const result = layout({
+      renderDirection: "vertical",
+      translatedText: "[width=1.5]가[/width]",
+      bbox: { x: 0, y: 0, w: 25, h: 140 },
+    });
+    expect(result.overflow).toBe(true);
+  });
+  it("measures a vertical SVG dash independently of the source glyph", () => {
+    vi.spyOn(context, "measureText").mockReturnValue({
+      width: 40,
+      actualBoundingBoxLeft: 1,
+      actualBoundingBoxRight: 42,
+    });
+    const result = layout({
+      renderDirection: "vertical",
+      translatedText: "——",
+      bbox: { x: 0, y: 0, w: 25, h: 140 },
+    });
+    expect(result.overflow).toBe(false);
+  });
   it("does not reserve a transparent fringe reported by fractional metrics", () => {
     const data = new Uint8ClampedArray(16 * 4);
     const getImageData = vi.fn(() => ({ data }));

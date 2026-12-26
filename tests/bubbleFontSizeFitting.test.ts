@@ -18,6 +18,23 @@ function paragraph(parts: string[]): SlottedWrappedTextMeasurement {
 }
 
 describe("source matched paragraph size", () => {
+  it("searches below the preferred size until the ink fits", () => {
+    expect(
+      selectSourceMatchedParagraphSize("가나", 32, (size) => ({
+        ...paragraph(["가나"]),
+        fits: size <= 30,
+      })),
+    ).toBe(30);
+  });
+  it("does not replace a fitting size with a cleaner paragraph that spills ink", () => {
+    expect(
+      selectSourceMatchedParagraphSize("예상하고 있었으니까", 32, (size) =>
+        size === 32
+          ? paragraph(["예상하", "고 ", "있었으", "니까"])
+          : { ...paragraph(["예상하고 ", "있었으니까"]), fits: false },
+      ),
+    ).toBe(32);
+  });
   it("preserves readable glyphs when an intact long word requires a large reduction", () => {
     expect(
       selectSourceMatchedParagraphSize("예상하고 있었으니까", 32, (size) =>

@@ -14,7 +14,6 @@ import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
 import type { BlockFontCatalog } from "./fonts";
 import {
   measureBlockText,
-  fitLineInk,
   resolveHorizontalTextContentWidth,
 } from "./blockTextMeasurement";
 import { resolveBubbleWrappedText } from "./bubbleBlockTextLayout";
@@ -225,18 +224,8 @@ function createBubbleMeasurer(input: TextMetricsInput): BubbleMeasurer | null {
       fitInnerHeight,
       fontCatalog,
     );
-    if (!result) {
-      cache.set(fontSize, null);
-      return null;
-    }
-    const lines = fitLineInk(result.lines, block, fontSize, fitInnerWidth);
-    const measured = {
-      ...result,
-      lines: lines ?? result.lines,
-      fits: !!lines && result.fits,
-    };
-    cache.set(fontSize, measured);
-    return measured;
+    cache.set(fontSize, result);
+    return result;
   };
   return measure(MIN_FONT_SIZE_PX) ? measure : null;
 }

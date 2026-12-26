@@ -262,7 +262,9 @@ export function resolveRunWidthGeometry(
     glyph: {
       display: "inline-block",
       transform: `scaleX(${widthScale})`,
-      transformOrigin: "left center",
+      ...(direction === "vertical"
+        ? { width: `${font.size}px`, transformOrigin: "right center" }
+        : { transformOrigin: "left center" }),
       whiteSpace: "pre",
       letterSpacing: "normal",
     },

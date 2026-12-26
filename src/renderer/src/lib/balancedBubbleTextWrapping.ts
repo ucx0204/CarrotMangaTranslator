@@ -7,7 +7,7 @@ import {
   keepsWordsTogether,
   type TextWordBreak,
 } from "../../../shared/textWrapping";
-import type { TextLineSlot } from "./textLineTypes";
+import type { BlockTextLine, TextLineSlot } from "./textLineTypes";
 import {
   buildNaturalUnits,
   resolveGraphemeSpacing,
@@ -52,6 +52,7 @@ export function measureBalancedBubbleParagraph(
   lineHeightPx: number,
   letterSpacingPx: number,
   wordBreak: TextWordBreak,
+  acceptsLine?: (line: BlockTextLine) => boolean,
 ): BalancedParagraph | null {
   if (
     !graphemes.length ||
@@ -67,6 +68,7 @@ export function measureBalancedBubbleParagraph(
     lineHeightPx,
     letterSpacingPx,
     wordBreak,
+    acceptsLine,
   ).measure();
 }
 
@@ -85,6 +87,7 @@ class BalancedParagraphSolver {
     private readonly lineHeightPx: number,
     private readonly letterSpacingPx: number,
     private readonly wordBreak: TextWordBreak,
+    private readonly acceptsLine?: (line: BlockTextLine) => boolean,
   ) {
     this.boundaries = unitBoundaries(graphemes, !keepsWordsTogether(wordBreak));
     this.wordBoundaries = unitBoundaries(graphemes, false);
@@ -106,14 +109,7 @@ class BalancedParagraphSolver {
     if (!selected) return null;
     let start = 0;
     const lines = selected.ends.map((end, index) => {
-      const line = {
-        ...toBlockTextLine(
-          this.graphemes.slice(start, end),
-          this.width(start, end),
-          true,
-        ),
-        slot: this.slots[index],
-      };
+      const line = this.line(start, end, index);
       start = end;
       return line;
     });
@@ -127,6 +123,17 @@ class BalancedParagraphSolver {
       wordSplitCount: selected.splits,
       fragmentLineCount: selected.fragments,
       layoutCost: selected.cost,
+    };
+  }
+
+  private line(start: number, end: number, row: number) {
+    return {
+      ...toBlockTextLine(
+        this.graphemes.slice(start, end),
+        this.width(start, end),
+        true,
+      ),
+      slot: this.slots[row],
     };
   }
 
@@ -198,6 +205,13 @@ class BalancedParagraphSolver {
     };
   }
 
+  private acceptsContent(start: number, end: number, row: number): boolean {
+    return (
+      this.graphemes.slice(start, end).some((g) => !SPACE_GLYPH.test(g.text)) &&
+      (!this.acceptsLine || this.acceptsLine(this.line(start, end, row)))
+    );
+  }
+
   private solve(row: number, start: number): ParagraphPath | null {
     if (row === this.slots.length)
       return start === this.graphemes.length
@@ -213,11 +227,7 @@ class BalancedParagraphSolver {
       if (measuredWidth > this.slots[row].availableWidth + 1e-6) break;
       if (!this.allowsBreak(end)) continue;
       const tail = this.solve(row + 1, end);
-      if (
-        !tail ||
-        !this.graphemes.slice(start, end).some((g) => !SPACE_GLYPH.test(g.text))
-      )
-        continue;
+      if (!tail || !this.acceptsContent(start, end, row)) continue;
       const candidate = this.extend(tail, start, end, measuredWidth);
       if (!best || comparePaths(candidate, best) < 0) best = candidate;
     }
