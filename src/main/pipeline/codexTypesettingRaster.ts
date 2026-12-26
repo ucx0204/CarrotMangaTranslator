@@ -1,6 +1,6 @@
 import { nativeImage, type NativeImage } from "electron";
 import { codexBackgroundSupportRect } from "../../shared/codexTypesettingBlend";
-import { readFile, writeFile } from "node:fs/promises";
+import { open, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import type {
@@ -8,7 +8,10 @@ import type {
   CodexTypesettingOptions,
 } from "../../shared/codexTypesettingTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
-import { normalizedRegionToPixelRect } from "../../shared/region";
+import {
+  normalizedRegionToPixelRect,
+  type PixelRect,
+} from "../../shared/region";
 import {
   createCodexEraseMask,
   codexSourceContextRect,
@@ -20,12 +23,13 @@ import type {
 import type { PageExportRenderSession } from "../pageExport";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import { createCodexPageViews } from "../../shared/codexTypesettingViews";
-import {
-  normalizeParagraphWhitespace,
-  segmentNaturalTextGraphemes,
-} from "../../shared/naturalTextLayoutSegmentation";
 import { serializeRichTextRuns } from "../../shared/richTextMarkup";
-import { assertExactMembership } from "../application/codexTypesettingValidation";
+import {
+  compositeInkFits,
+  prepareSampleSpecimens,
+  requiredSampleFace,
+  validateSampleLayout,
+} from "./codexFontSampleValidation";
 import { readingEditProtection } from "../regionEditProtection";
 import { flattenImageRedaction } from "../imageRedactionPixels";
 
@@ -125,64 +129,140 @@ export async function sourceRegionCrops(
   return crops.flat();
 }
 
+let sampleBackground: Buffer | undefined;
+
+function getSampleBackground() {
+  if (!sampleBackground) {
+    const blank = new PNG({ width: 1200, height: 600 });
+    blank.data.fill(255);
+    sampleBackground = PNG.sync.write(blank);
+  }
+  return sampleBackground;
+}
+
 export async function renderFontSamples(
   options: CodexTypesettingOptions,
   sample: string,
   directory: string,
   renderer: PageExportRenderSession,
 ): Promise<TypesettingImage[]> {
-  const blank = new PNG({ width: 1200, height: 600 });
-  blank.data.fill(255);
+  const specimensFor = prepareSampleSpecimens(options.preset.fonts, sample);
   const imagePath = join(directory, "font-sample-background.png");
-  await writeFile(imagePath, PNG.sync.write(blank));
+  const created = new Set<string>();
+  const outputs = new Map<string, Buffer | string>();
   const images: TypesettingImage[] = [];
-  for (const font of options.preset.fonts) {
-    const { bytes, ...evidence } = await renderVerifiedFontSample(
-      font.fontId,
-      sample,
-      imagePath,
-      renderer,
+  try {
+    await writeNewSampleFile(imagePath, getSampleBackground(), created);
+    for (const font of options.preset.fonts) {
+      const { bytes, ...evidence } = await renderVerifiedFontSample(
+        font.fontId,
+        specimensFor(font.fontId),
+        imagePath,
+        renderer,
+      );
+      images.push({
+        label: `fontId=${font.fontId}; left=regular right=bold; rows=24px,40px,60px; specimen=${JSON.stringify(evidence.specimen)}; all six rows measured without overflow; purpose=${font.purpose}`,
+        dataUrl: `data:image/png;base64,${bytes.toString("base64")}`,
+      });
+      const name = `font-${font.fontId}`;
+      outputs.set(join(directory, `${name}.png`), bytes);
+      outputs.set(
+        join(directory, `${name}.json`),
+        JSON.stringify(evidence, null, 2),
+      );
+    }
+    // A failed unlink must not be retried against a possibly replaced file.
+    created.delete(imagePath);
+    await unlink(imagePath);
+    for (const [path, contents] of outputs)
+      await writeNewSampleFile(path, contents, created);
+    return images;
+  } catch (error) {
+    const cleanup = await Promise.allSettled(
+      Array.from(created, (path) => unlink(path)),
     );
-    images.push({
-      label: `fontId=${font.fontId}; left=regular right=bold; rows=24px,40px,60px; specimen=${JSON.stringify(evidence.specimen)}; all six rows measured without overflow; purpose=${font.purpose}`,
-      dataUrl: `data:image/png;base64,${bytes.toString("base64")}`,
-    });
-    const name = `font-${font.fontId.replace(/[^\w-]/g, "_")}`;
-    await writeFile(join(directory, `${name}.png`), bytes);
-    await writeFile(
-      join(directory, `${name}.json`),
-      JSON.stringify(evidence, null, 2),
-    );
+    const failures = cleanup.filter((result) => result.status === "rejected");
+    if (failures.length)
+      throw new AggregateError(
+        [error, ...failures.map((result) => result.reason)],
+        "폰트 견본 저장 및 정리 실패",
+        { cause: error },
+      );
+    throw error;
   }
-  return images;
+}
+
+async function writeNewSampleFile(
+  path: string,
+  contents: Buffer | string,
+  created: Set<string>,
+) {
+  const file = await open(path, "wx");
+  created.add(path);
+  try {
+    await file.writeFile(contents);
+  } finally {
+    await file.close();
+  }
 }
 
 async function renderVerifiedFontSample(
   fontId: string,
-  sample: string,
+  specimens: string[],
   imagePath: string,
   renderer: PageExportRenderSession,
 ) {
-  const graphemes = segmentNaturalTextGraphemes(
-    normalizeParagraphWhitespace(sample),
-  );
-  if (!graphemes.length) throw new Error("폰트 견본 문구가 비어 있습니다.");
-  if (!renderer.inspectLastLayout)
+  if (!renderer.inspectLastLayout || !renderer.renderTransparentPage)
     throw new Error("폰트 견본 측정 기능이 없습니다.");
-  for (const limit of [8, 4, 1]) {
-    const specimen = graphemes.slice(0, limit).join("");
+  for (const specimen of specimens) {
     const page = createFontSamplePage(fontId, imagePath, specimen);
-    const bytes = await renderer.renderPage(page);
-    const measurements = await renderer.inspectLastLayout();
-    assertExactMembership(
-      page.blocks.map((block) => block.id),
-      measurements.map((item) => item.blockId),
-      "Font sample measurements",
+    const bytes = await renderer.renderPage(page, {
+      format: "png",
+      observeReadiness: true,
+    });
+    const measurements = await renderer.inspectLastLayout(
+      requiredSampleFace(fontId, specimen),
     );
-    if (measurements.every((item) => !item.overflow))
+    validateSampleLayout(page, specimen, measurements);
+    if (
+      measurements.every((item) => item.overflow === false) &&
+      compositeInkFits(bytes, page) &&
+      (await sampleInkFits(page, renderer.renderTransparentPage))
+    ) {
       return { bytes, specimen, measurements };
+    }
   }
   throw new Error(`폰트 견본이 표시 영역을 넘습니다: ${fontId}`);
+}
+
+async function sampleInkFits(
+  page: MangaPage,
+  render: NonNullable<PageExportRenderSession["renderTransparentPage"]>,
+) {
+  // Check the largest bold sample first. Every accepted sheet still needs
+  // six isolated captures since a neighbour's overhang can hide an empty cell.
+  for (const block of [...page.blocks].reverse()) {
+    const bytes = await render(page, {
+      format: "png",
+      resolutionMode: "original",
+      visibleBlockIds: [block.id],
+      observeReadiness: true,
+    });
+    const image = PNG.sync.read(bytes);
+    if (image.width !== page.width || image.height !== page.height)
+      throw new Error("폰트 견본 해상도가 다릅니다.");
+    const ink = paintedPixelBounds(image);
+    if (!ink) throw new Error("폰트 견본에 표시된 글자가 없습니다.");
+    const { x, y, w, h } = normalizedRegionToPixelRect(block.bbox, page);
+    if (
+      ink.x < x ||
+      ink.y < y ||
+      ink.x + ink.w > x + w ||
+      ink.y + ink.h > y + h
+    )
+      return false;
+  }
+  return true;
 }
 
 function createFontSamplePage(
@@ -208,7 +288,7 @@ function createFontSamplePage(
       fontSizePx: size,
       fontSizeIntent: "manual",
       lineHeight: 1.25,
-      textAlign: "left",
+      textAlign: "center",
       textColor: "#000000",
       bold,
       outlineWidthPx: 0,
@@ -273,6 +353,17 @@ export async function measureCodexPaintedBounds(
 }
 
 function paintedRasterBounds(image: PNG): BBox | null {
+  const rect = paintedPixelBounds(image);
+  if (!rect) return null;
+  return {
+    x: (rect.x / image.width) * 1000,
+    y: (rect.y / image.height) * 1000,
+    w: (rect.w / image.width) * 1000,
+    h: (rect.h / image.height) * 1000,
+  };
+}
+
+function paintedPixelBounds(image: PNG): PixelRect | null {
   let left = image.width,
     top = image.height,
     right = -1,
@@ -289,10 +380,10 @@ function paintedRasterBounds(image: PNG): BBox | null {
   return right < left
     ? null
     : {
-        x: (left / image.width) * 1000,
-        y: (top / image.height) * 1000,
-        w: ((right - left + 1) / image.width) * 1000,
-        h: ((bottom - top + 1) / image.height) * 1000,
+        x: left,
+        y: top,
+        w: right - left + 1,
+        h: bottom - top + 1,
       };
 }
 
