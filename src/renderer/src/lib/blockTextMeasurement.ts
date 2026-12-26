@@ -11,6 +11,7 @@ import type { TranslationBlock } from "../../../shared/textTypes";
 import { resolveBlockFontFamily, type BlockFontCatalog } from "./fonts";
 import type { BlockTextLine } from "./textLineTypes";
 import {
+  buildFontForStyle,
   measureStyledWrappedText,
   measureUniformStyledWrappedText,
 } from "./overlayTextWrapping";
@@ -95,7 +96,7 @@ export function doesBlockTextFit(
   if (
     normalizeRenderDirection(block.renderDirection, "horizontal") === "vertical"
   ) {
-    return measureVerticalText(
+    const measured = measureVerticalText(
       runs,
       block,
       fontCatalog,
@@ -106,7 +107,10 @@ export function doesBlockTextFit(
       letterSpacingPx,
       scaleX,
       resolveBlockTextWordBreak(block.wordBreak, "vertical"),
-    ).fits;
+    );
+    return (
+      measured.fits && fitLineInk(measured.lines, block, fontSize, innerWidth)
+    );
   }
 
   const effectiveWidth = innerWidth / scaleX;
@@ -124,7 +128,8 @@ export function doesBlockTextFit(
   );
   return (
     measured.totalHeight <= innerHeight &&
-    measured.maxLineWidth <= effectiveWidth
+    measured.maxLineWidth <= effectiveWidth &&
+    fitLineInk(measured.lines, block, fontSize, innerWidth)
   );
 }
 
@@ -178,6 +183,156 @@ export function getTextMeasureContext(): CanvasRenderingContext2D {
   const context = measureCanvas.getContext("2d");
   if (!context) throw new Error("Canvas context is not available");
   return context;
+}
+
+// TextMetrics can include an antialiasing fringe even when it paints no pixels.
+// Probe only the narrow band at a threatened edge, at the actual subpixel origin.
+let edgeCanvas: HTMLCanvasElement | undefined;
+
+function edgeExtent(
+  font: string,
+  text: string,
+  origin: number,
+  metric: number,
+  right: boolean,
+  size: number,
+): number {
+  // Keep readback bounded. Use conservative metrics outside the probe area.
+  if (Math.abs(metric) >= 8 || size > 128) return Math.ceil(metric);
+  if (!edgeCanvas) {
+    edgeCanvas = document.createElement("canvas");
+    edgeCanvas.width = 16;
+    edgeCanvas.height = 512;
+  }
+  const ctx = edgeCanvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx?.getImageData) return Math.ceil(metric);
+  ctx.font = font;
+  const height = Math.ceil(size * 4);
+  ctx.clearRect(0, 0, 16, height);
+  ctx.fillText(text, 8 + origin, Math.floor(height / 2));
+  const { data } = ctx.getImageData(0, 0, 16, height);
+  let extent = -8;
+  for (let i = 3; i < data.length; i += 4) {
+    if (!data[i]) continue;
+    const column = (i >> 2) % 16;
+    extent = Math.max(extent, right ? column - 7 : 8 - column);
+  }
+  return extent;
+}
+
+function horizontalInk(
+  line: BlockTextLine,
+  block: TranslationBlock,
+  width: number,
+) {
+  const room = (line.slot?.availableWidth ?? width) - line.width;
+  const start =
+    block.textAlign === "right"
+      ? room
+      : block.textAlign === "center"
+        ? room / 2
+        : 0;
+  const ctx = getTextMeasureContext();
+  const edges = [false, true].map((right) => {
+    const run = right ? line.runs.at(-1) : line.runs[0];
+    if (!run?.renderedFontFamily || !run.renderedFontSizePx) return null;
+    const size = run.renderedFontSizePx;
+    ctx.font = buildFontForStyle(
+      size,
+      run.renderedFontFamily,
+      run.bold,
+      run.italic,
+      run.fontWeight,
+    );
+    const metric = ctx.measureText(run.text);
+    const scale = run.widthScale ?? 1;
+    const excess = right
+      ? metric.actualBoundingBoxRight - metric.width
+      : metric.actualBoundingBoxLeft;
+    const space = right ? room - start : start;
+    if (!Number.isFinite(excess)) return null;
+    const over = excess * scale - space;
+    const origin = right ? -space - metric.width : space;
+    return { over, origin, size, font: ctx.font, text: run.text, scale };
+  });
+  if (!edges.some((edge) => edge && edge.over > 0)) return 0;
+  const [left, right] = edges.map((edge, i) =>
+    !edge
+      ? 0
+      : edge.scale === 1
+        ? edgeExtent(
+            edge.font,
+            edge.text,
+            edge.origin,
+            edge.over,
+            i === 1,
+            edge.size,
+          )
+        : Math.ceil(edge.over),
+  );
+  // Each edge bounds the same translation. Keep the alignment if zero fits.
+  if (left + right > 0) return null;
+  return Math.max(left, Math.min(0, -right));
+}
+
+// Upright cells are centered in one em at the right of each vertical line box.
+function verticalInk(line: BlockTextLine, right: number, width: number) {
+  if (typeof document === "undefined") return 0;
+  measureCanvas ??= document.createElement("canvas");
+  const ctx = measureCanvas.getContext("2d");
+  if (!ctx?.measureText) return 0;
+  let leftLimit = -Infinity;
+  let rightLimit = Infinity;
+  for (const run of line.runs) {
+    const size = run.renderedFontSizePx;
+    if (!size || !run.renderedFontFamily) continue;
+    ctx.font = buildFontForStyle(
+      size,
+      run.renderedFontFamily,
+      run.bold,
+      run.italic,
+      run.fontWeight,
+    );
+    for (const glyph of segmentVerticalTextGraphemes(run.text)) {
+      const m = ctx.measureText(glyph);
+      const origin = right - (size + m.width) / 2;
+      if (Number.isFinite(m.actualBoundingBoxLeft))
+        leftLimit = Math.max(
+          leftLimit,
+          Math.ceil(m.actualBoundingBoxLeft - origin),
+        );
+      if (Number.isFinite(m.actualBoundingBoxRight))
+        rightLimit = Math.min(
+          rightLimit,
+          Math.floor(width - origin - m.actualBoundingBoxRight),
+        );
+    }
+  }
+  return leftLimit > rightLimit
+    ? null
+    : Math.max(leftLimit, Math.min(0, rightLimit));
+}
+
+export function fitLineInk(
+  lines: BlockTextLine[],
+  block: TranslationBlock,
+  size: number,
+  innerWidth: number,
+): boolean {
+  const width = innerWidth / resolveFontWidthScale(block.fontWidthScale);
+  const columnWidth = size * block.lineHeight;
+  return lines.every((line, index) => {
+    const right = line.slot
+      ? line.slot.blockOffsetPx + columnWidth
+      : (width + lines.length * columnWidth) / 2 - index * columnWidth;
+    const offset =
+      block.renderDirection === "vertical"
+        ? verticalInk(line, right, width)
+        : horizontalInk(line, block, width);
+    if (offset === null) return false;
+    if (offset) line.inkOffsetPx = offset;
+    return true;
+  });
 }
 
 function measureVerticalText(

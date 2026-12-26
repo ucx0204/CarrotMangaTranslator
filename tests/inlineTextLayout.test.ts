@@ -1,5 +1,14 @@
 /** @vitest-environment jsdom */
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { resolveBlockTextLayout } from "../src/renderer/src/lib/overlayLayout";
 import { DEFAULT_BLOCK_FONT_CATALOG } from "../src/renderer/src/lib/fonts";
 import { makeBlock } from "./helpers/workspacePointerFixtures";
@@ -23,6 +32,108 @@ afterAll(() =>
   }),
 );
 const size = { width: 1000, height: 1000 };
+describe("glyph overhang at fixed line edges", () => {
+  const context = {
+    font: "",
+    measureText: (text: string) => ({
+      width: 10 * text.length,
+      actualBoundingBoxLeft: 2,
+      actualBoundingBoxRight: 10 * text.length + 3,
+    }),
+  };
+  const layout = (patch: Parameters<typeof makeBlock>[1], bubble = false) => {
+    const block = makeBlock(bubble, {
+      translatedText: "가나",
+      fontSizePx: 20,
+      fontSizeIntent: "manual",
+      autoFitText: false,
+      ...patch,
+    });
+    return resolveBlockTextLayout(
+      block,
+      block.translatedText,
+      size,
+      size,
+      DEFAULT_BLOCK_FONT_CATALOG,
+    );
+  };
+  function useContext(value: typeof context) {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
+      value as CanvasRenderingContext2D,
+    );
+  }
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext");
+    useContext(context);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["left", 2],
+    ["center", undefined],
+    ["right", -3],
+  ] as const)(
+    "uses only the spare width needed for %s alignment",
+    (textAlign, offset) => {
+      for (const bubble of [false, true]) {
+        const result = layout({ textAlign }, bubble);
+        const line = result.lines?.[0];
+        expect(Boolean(line?.slot)).toBe(bubble);
+        expect(line?.inkOffsetPx).toBe(offset);
+        expect(line?.width).toBe(20);
+        expect(result.overflow).toBe(false);
+      }
+    },
+  );
+  it("reports an impossible fixed fit even when the advances fit exactly", () => {
+    const result = layout({
+      textAlign: "left",
+      bbox: { x: 0, y: 0, w: 20, h: 100 },
+    });
+    expect(result.fontSizePx).toBe(20);
+    expect(result.lines).toHaveLength(1);
+    expect(result.overflow).toBe(true);
+  });
+  it("respects the width scale on the last styled run", () => {
+    const result = layout({
+      textAlign: "right",
+      translatedText: "가[width=1.5]나[/width]",
+    });
+    expect(result.lines?.[0].inkOffsetPx).toBe(-5);
+  });
+  it("uses the cell origin for upright text rather than the line advance", () => {
+    vi.spyOn(context, "measureText").mockReturnValue({
+      width: 20,
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: 21,
+    });
+    const result = layout({
+      renderDirection: "vertical",
+      bbox: { x: 0, y: 0, w: 24, h: 150 },
+    });
+    expect(result.lines?.[0].inkOffsetPx).toBe(-1);
+    expect(result.overflow).toBe(false);
+  });
+  it("does not reserve a transparent fringe reported by fractional metrics", () => {
+    const data = new Uint8ClampedArray(16 * 4);
+    const getImageData = vi.fn(() => ({ data }));
+    const raster = {
+      ...context,
+      clearRect: vi.fn(),
+      fillText: vi.fn(),
+      getImageData,
+    };
+    useContext(raster);
+    const result = layout({ textAlign: "left" });
+    expect(getImageData).toHaveBeenCalled();
+    expect(result.lines?.[0].inkOffsetPx).toBeUndefined();
+    data[6 * 4 + 3] = 1;
+    expect(layout({ textAlign: "left" }).lines?.[0].inkOffsetPx).toBe(2);
+    data[10 * 4 + 3] = 1;
+    expect(layout({ textAlign: "right" }).lines?.[0].inkOffsetPx).toBe(-3);
+  });
+});
+
 describe("canonical inline spacing layout", () => {
   it("fails closed if reflow never settles instead of hanging the editor", () => {
     let calls = 0;

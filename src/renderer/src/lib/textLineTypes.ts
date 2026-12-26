@@ -15,6 +15,7 @@ export type BlockTextLine = {
   slot?: TextLineSlot;
   lineBoxHeightPx?: number;
   leadingOffsetPx?: number;
+  inkOffsetPx?: number;
 };
 
 export type TextLineSlot = {

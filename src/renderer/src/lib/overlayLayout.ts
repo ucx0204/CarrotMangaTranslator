@@ -14,6 +14,7 @@ import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
 import type { BlockFontCatalog } from "./fonts";
 import {
   doesBlockTextFit as doesTextFit,
+  fitLineInk,
   resolveFixedHorizontalTextLines,
   resolveFixedVerticalTextLines,
   resolveHorizontalTextContentWidth,
@@ -237,7 +238,13 @@ function createFitsAtFontSize(
   bubbleMeasurer: BubbleMeasurer | null,
 ): (fontSize: number) => boolean {
   if (bubbleMeasurer) {
-    return (fontSize) => Boolean(bubbleMeasurer(fontSize));
+    return (fontSize) => {
+      const measured = bubbleMeasurer(fontSize);
+      return (
+        !!measured &&
+        fitLineInk(measured.lines, input.block, fontSize, input.fitInnerWidth)
+      );
+    };
   }
   const { block, text, fitInnerWidth, fitInnerHeight, fontCatalog } = input;
   return (fontSize) =>
@@ -265,38 +272,33 @@ function resolveFinalTextMetrics(
     fitInnerWidth,
   );
   const bubbleMeasurement = bubbleMeasurer?.(fontSizePx) ?? null;
+  const lines =
+    bubbleMeasurement?.lines ??
+    resolveFixedVerticalTextLines(
+      block,
+      text,
+      fontSizePx,
+      fitInnerWidth,
+      fitInnerHeight,
+      fontCatalog,
+    ) ??
+    resolveFixedHorizontalTextLines(
+      block,
+      text,
+      fontSizePx,
+      textContentWidth,
+      fontCatalog,
+    );
+  const inkFits = !lines || fitLineInk(lines, block, fontSizePx, fitInnerWidth);
+  const fits =
+    bubbleMeasurement ||
+    !text.trim() ||
+    createFitsAtFontSize(input, null)(fontSizePx);
   return {
     fontSizePx,
     textContentWidth,
-    lines:
-      bubbleMeasurement?.lines ??
-      resolveFixedVerticalTextLines(
-        block,
-        text,
-        fontSizePx,
-        fitInnerWidth,
-        fitInnerHeight,
-        fontCatalog,
-      ) ??
-      resolveFixedHorizontalTextLines(
-        block,
-        text,
-        fontSizePx,
-        textContentWidth,
-        fontCatalog,
-      ),
-    overflow: bubbleMeasurement
-      ? false
-      : text.trim()
-        ? !doesTextFit(
-            block,
-            text,
-            fontSizePx,
-            fitInnerWidth,
-            fitInnerHeight,
-            fontCatalog,
-          )
-        : false,
+    lines,
+    overflow: !inkFits || !fits,
   };
 }
 

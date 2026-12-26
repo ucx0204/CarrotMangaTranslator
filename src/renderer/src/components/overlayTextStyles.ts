@@ -185,8 +185,12 @@ export function resolveFixedLineStyle(
   renderDirection: RenderTextDirection,
   fixedColumnFontSizePx: number,
 ): React.CSSProperties {
+  const adjustment = line.inkOffsetPx
+    ? { translate: `${line.inkOffsetPx}px` }
+    : {};
   if (!line.slot)
     return {
+      ...adjustment,
       display: "block",
       whiteSpace: "pre",
       ...(line.lineBoxHeightPx === undefined
@@ -214,6 +218,7 @@ export function resolveFixedLineStyle(
       fontSizePx,
     );
     return {
+      ...adjustment,
       display: "block",
       height: line.slot.availableWidth,
       left: line.slot.blockOffsetPx,
@@ -226,6 +231,7 @@ export function resolveFixedLineStyle(
     };
   }
   return {
+    ...adjustment,
     display: "block",
     left: line.slot.inlineOffsetPx,
     position: "absolute",
