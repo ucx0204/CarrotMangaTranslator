@@ -3,7 +3,7 @@ import { segmentNaturalTextGraphemes } from "../../../shared/naturalTextLayoutSe
 const VERTICAL_ASCII_SPACE_EM = 0.5;
 const VERTICAL_IDEOGRAPHIC_SPACE_EM = 1;
 const VERTICAL_DASH_SYMBOLS = new Set(["—", "―"]);
-const VERTICAL_WAVE_SYMBOLS = new Set(["〜", "～", "∼"]);
+const VERTICAL_WAVE_SYMBOLS = new Set(["〜", "～", "∼", "~"]);
 const VERTICAL_UPRIGHT_SYMBOLS = new Set(["♡", "♥", "♪", "♬"]);
 const VERTICAL_COMBINED_PUNCTUATION = new Set(["!!", "!?", "?!", "??"]);
 const VERTICAL_ELLIPSIS_PRESENTATION = "︙";
@@ -130,7 +130,7 @@ function createVerticalPresentationToken(
       kind: "ideographic",
     };
   }
-  if (character === "…" || character === "⋯") {
+  if (character === "…" || character === "⋯" || character === "‥") {
     return createSymbolToken(
       character,
       VERTICAL_ELLIPSIS_PRESENTATION,
@@ -201,6 +201,12 @@ export function resolveVerticalGraphemeAdvancePx(
       fontSizePx * VERTICAL_IDEOGRAPHIC_SPACE_EM + letterSpacingPx,
     );
   }
+  // These SVGs touch both ends of the em square even under tight tracking.
+  if (
+    VERTICAL_WAVE_SYMBOLS.has(grapheme) ||
+    VERTICAL_DASH_SYMBOLS.has(grapheme)
+  )
+    return Math.max(fontSizePx, defaultAdvancePx);
   return defaultAdvancePx;
 }
 
@@ -223,4 +229,49 @@ export function resolveStyledVerticalGraphemeAdvancePx(
     advance,
     spacing,
   );
+}
+
+export function verticalPunctuationStrokeEm(
+  presentation: VerticalTextSpacingToken["presentation"],
+  bold: boolean,
+) {
+  return presentation === "dash" ? (bold ? 0.085 : 0.055) : 0.1;
+}
+
+export function verticalGlyphBounds(
+  ctx: {
+    measureText(
+      text: string,
+    ): Pick<
+      TextMetrics,
+      "width" | "actualBoundingBoxLeft" | "actualBoundingBoxRight"
+    >;
+  },
+  glyph: string,
+  size: number,
+  scale = 1,
+  bold = false,
+) {
+  // Measure from the right edge of the unscaled cell. Inline scaling keeps
+  // its center fixed for both glyphs and punctuation.
+  const half = size / 2;
+  const presentation = tokenizeVerticalTextSpacing(glyph)[0]?.presentation;
+  if (presentation) {
+    // In the 100-unit viewBox the wave spans x=62..265 before its
+    // translate(33.65 88) scale(0.1 -0.1). Dots extend 0.01 past x=50.
+    const radius =
+      presentation === "wave"
+        ? ((265 - 62) * 0.1) / 200
+        : verticalPunctuationStrokeEm(presentation, bold) / 2;
+    const end = presentation === "ellipsis" ? 0.01 / 100 : 0;
+    return {
+      left: half + size * radius * scale,
+      right: half - size * (radius + end) * scale,
+    };
+  }
+  const m = ctx.measureText(glyph);
+  return {
+    left: half + (m.width / 2 + m.actualBoundingBoxLeft) * scale,
+    right: half + (m.width / 2 - m.actualBoundingBoxRight) * scale,
+  };
 }

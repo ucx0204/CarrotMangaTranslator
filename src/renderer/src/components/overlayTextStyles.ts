@@ -1,3 +1,4 @@
+import { resolveColumnFontSizePx } from "../lib/inlineLineMetrics";
 import { resolveFontWeight } from "../../../shared/blockFontWeight";
 import type React from "react";
 import type {
@@ -71,7 +72,7 @@ export function resolveOverlayTextContentStyle(
     hasBubbleSlots,
     layout,
     renderDirection,
-    block.textAlign,
+    scaleX,
   );
   return {
     boxSizing: "border-box",
@@ -104,7 +105,7 @@ function resolveTextContentGeometryStyle(
   hasBubbleSlots: boolean,
   layout: BlockTextLayout,
   renderDirection: RenderTextDirection,
-  textAlign: TranslationBlock["textAlign"],
+  scaleX: number,
 ): Pick<
   React.CSSProperties,
   "flexShrink" | "height" | "maxWidth" | "position" | "transformOrigin"
@@ -121,8 +122,9 @@ function resolveTextContentGeometryStyle(
   return {
     height:
       renderDirection === "vertical" ? `${layout.fitInnerHeight}px` : undefined,
-    maxWidth: "100%",
-    transformOrigin: resolveFontWidthOrigin(renderDirection, textAlign),
+    flexShrink: scaleX === 1 ? undefined : 0,
+    maxWidth: scaleX === 1 ? "100%" : "none",
+    transformOrigin: "center center",
   };
 }
 
@@ -168,16 +170,6 @@ function resolveBlockTextOutlineCss(
   } as React.CSSProperties;
 }
 
-function resolveFontWidthOrigin(
-  renderDirection: RenderTextDirection,
-  textAlign: TranslationBlock["textAlign"],
-): string {
-  if (renderDirection === "vertical") return "center center";
-  if (textAlign === "left") return "left center";
-  if (textAlign === "right") return "right center";
-  return "center center";
-}
-
 export function resolveFixedLineStyle(
   line: BlockTextLine,
   block: TranslationBlock,
@@ -185,8 +177,12 @@ export function resolveFixedLineStyle(
   renderDirection: RenderTextDirection,
   fixedColumnFontSizePx: number,
 ): React.CSSProperties {
+  const adjustment = line.inkOffsetPx
+    ? { translate: `${line.inkOffsetPx}px` }
+    : {};
   if (!line.slot)
     return {
+      ...adjustment,
       display: "block",
       whiteSpace: "pre",
       ...(line.lineBoxHeightPx === undefined
@@ -209,11 +205,9 @@ export function resolveFixedLineStyle(
           : undefined,
     };
   if (renderDirection === "vertical") {
-    const columnFontSizePx = line.runs.reduce(
-      (largest, run) => Math.max(largest, run.renderedFontSizePx ?? fontSizePx),
-      fontSizePx,
-    );
+    const columnFontSizePx = resolveColumnFontSizePx([line], fontSizePx);
     return {
+      ...adjustment,
       display: "block",
       height: line.slot.availableWidth,
       left: line.slot.blockOffsetPx,
@@ -226,6 +220,7 @@ export function resolveFixedLineStyle(
     };
   }
   return {
+    ...adjustment,
     display: "block",
     left: line.slot.inlineOffsetPx,
     position: "absolute",

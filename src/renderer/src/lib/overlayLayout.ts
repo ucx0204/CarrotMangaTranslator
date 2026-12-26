@@ -13,9 +13,7 @@ import { parseRichText } from "../../../shared/richTextMarkup";
 import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
 import type { BlockFontCatalog } from "./fonts";
 import {
-  doesBlockTextFit as doesTextFit,
-  resolveFixedHorizontalTextLines,
-  resolveFixedVerticalTextLines,
+  measureBlockText,
   resolveHorizontalTextContentWidth,
 } from "./blockTextMeasurement";
 import { resolveBubbleWrappedText } from "./bubbleBlockTextLayout";
@@ -237,18 +235,18 @@ function createFitsAtFontSize(
   bubbleMeasurer: BubbleMeasurer | null,
 ): (fontSize: number) => boolean {
   if (bubbleMeasurer) {
-    return (fontSize) => Boolean(bubbleMeasurer(fontSize));
+    return (fontSize) => bubbleMeasurer(fontSize)?.fits ?? false;
   }
   const { block, text, fitInnerWidth, fitInnerHeight, fontCatalog } = input;
   return (fontSize) =>
-    doesTextFit(
+    measureBlockText(
       block,
       text,
       fontSize,
       fitInnerWidth,
       fitInnerHeight,
       fontCatalog,
-    );
+    ).fits;
 }
 
 function resolveFinalTextMetrics(
@@ -264,39 +262,21 @@ function resolveFinalTextMetrics(
     block,
     fitInnerWidth,
   );
-  const bubbleMeasurement = bubbleMeasurer?.(fontSizePx) ?? null;
+  const { lines, fits } =
+    bubbleMeasurer?.(fontSizePx) ??
+    measureBlockText(
+      block,
+      text,
+      fontSizePx,
+      fitInnerWidth,
+      fitInnerHeight,
+      fontCatalog,
+    );
   return {
     fontSizePx,
     textContentWidth,
-    lines:
-      bubbleMeasurement?.lines ??
-      resolveFixedVerticalTextLines(
-        block,
-        text,
-        fontSizePx,
-        fitInnerWidth,
-        fitInnerHeight,
-        fontCatalog,
-      ) ??
-      resolveFixedHorizontalTextLines(
-        block,
-        text,
-        fontSizePx,
-        textContentWidth,
-        fontCatalog,
-      ),
-    overflow: bubbleMeasurement
-      ? false
-      : text.trim()
-        ? !doesTextFit(
-            block,
-            text,
-            fontSizePx,
-            fitInnerWidth,
-            fitInnerHeight,
-            fontCatalog,
-          )
-        : false,
+    lines,
+    overflow: !fits,
   };
 }
 

@@ -564,7 +564,7 @@ function normalizeNewlines(value: string): string {
   return value.replace(/\r\n?/g, "\n");
 }
 
-function buildFontForStyle(
+export function buildFontForStyle(
   fontSize: number,
   fontFamily: string,
   bold: boolean,

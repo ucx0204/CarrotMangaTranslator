@@ -11,6 +11,7 @@ import {
 import { resolveBlockTextWordBreak } from "../../../shared/textWrapping";
 import type { TranslationBlock } from "../../../shared/textTypes";
 import {
+  fitLineInk,
   getTextMeasureContext,
   resolveLetterSpacingPx,
 } from "./blockTextMeasurement";
@@ -55,6 +56,7 @@ export function resolveBubbleWrappedText(
   if (!context.plans.length) return null;
   // A failed balanced paragraph reaches size fitting, never greedy fallback.
   if (context.balanceParagraph) return measureBalancedPlans(context, fontSize);
+  let rejected = null;
   for (const slots of context.plans) {
     const measured = measureInlineBubblePlan(
       context,
@@ -69,10 +71,13 @@ export function resolveBubbleWrappedText(
       measured.fits &&
       measured.consumedAll &&
       measured.lineCount === slots.length
-    )
-      return measured;
+    ) {
+      const lines = context.position(measured.lines);
+      if (lines) return { ...measured, lines };
+      rejected ??= { ...measured, fits: false };
+    }
   }
-  return null;
+  return rejected;
 }
 
 function createBubbleParagraphContext(
@@ -114,6 +119,8 @@ function createBubbleParagraphContext(
   return {
     runs,
     plans,
+    position: (lines: Parameters<typeof fitLineInk>[0]) =>
+      fitLineInk(lines, block, fontSize, innerWidth),
     renderDirection,
     balanceParagraph,
     lineHeightPx,
@@ -140,6 +147,17 @@ function shouldBalanceParagraph(
   );
 }
 
+function cannotImproveBreaks(
+  best: NonNullable<ReturnType<typeof measureBalancedBubbleParagraph>>,
+  count: number,
+) {
+  return (
+    best.wordSplitCount === 0 &&
+    best.fragmentLineCount === 0 &&
+    count > best.lineCount
+  );
+}
+
 function measureBalancedPlans(
   context: BubbleParagraphContext,
   fontSize: number,
@@ -161,25 +179,34 @@ function measureBalancedPlans(
     resolveRunStyle,
   );
   let best: ReturnType<typeof measureBalancedBubbleParagraph> = null;
+  let rejected = null;
   for (const slots of plans) {
-    if (
-      best &&
-      best.wordSplitCount === 0 &&
-      best.fragmentLineCount === 0 &&
-      slots.length > best.lineCount
-    )
-      break;
-    const measured = measureBalancedBubbleParagraph(
+    if (best && cannotImproveBreaks(best, slots.length)) break;
+    const args = [
       graphemes,
       slots,
       lineHeightPx,
       letterSpacingPx,
       wordBreak,
-    );
-    if (measured && (!best || compareBalancedParagraphs(measured, best) < 0))
-      best = measured;
+    ] as const;
+    let measured = measureBalancedBubbleParagraph(...args);
+    if (!measured) continue;
+    let lines = context.position(measured.lines);
+    if (!lines) {
+      rejected ??= { ...measured, fits: false };
+      // Only retry the costlier, ink-constrained search when the best
+      // advance-only break failed in these same slots.
+      measured = measureBalancedBubbleParagraph(
+        ...args,
+        (line) => !!context.position([line]),
+      );
+      if (!measured) continue;
+      lines = context.position(measured.lines);
+    }
+    if (lines && (!best || compareBalancedParagraphs(measured, best) < 0))
+      best = { ...measured, lines };
   }
-  return best;
+  return best ?? rejected;
 }
 
 function measureBubbleTextPlan(

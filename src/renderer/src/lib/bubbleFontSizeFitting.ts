@@ -48,7 +48,7 @@ function measureDamage(
   text: string,
   measured: SlottedWrappedTextMeasurement | null,
 ): ParagraphDamage | null {
-  if (!measured) return null;
+  if (!measured?.fits) return null;
   if (measured.lines.length === 1)
     return { splits: 0, punctuation: 0, orphans: 0 };
   const quality = assessWrappedTextQuality(text, measured.lines);

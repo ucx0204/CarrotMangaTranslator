@@ -250,11 +250,13 @@ export function resolveRunWidthGeometry(
   const context = getTextMeasureContext();
   context.font = `${font.italic ? "italic " : ""}${font.weight} ${font.size}px ${font.family}`;
   const width =
-    direction === "vertical" ? font.size : context.measureText(text).width;
+    direction === "vertical"
+      ? font.size
+      : context.measureText(text).width * widthScale;
   return {
     container: {
       display: "inline-block",
-      width: `${width * widthScale}px`,
+      width: `${width}px`,
       ...(direction === "horizontal" && letterSpacing !== 0
         ? { marginRight: `${letterSpacing}px` }
         : {}),
@@ -262,7 +264,9 @@ export function resolveRunWidthGeometry(
     glyph: {
       display: "inline-block",
       transform: `scaleX(${widthScale})`,
-      transformOrigin: "left center",
+      ...(direction === "vertical"
+        ? { width: `${font.size}px`, transformOrigin: "center center" }
+        : { transformOrigin: "left center" }),
       whiteSpace: "pre",
       letterSpacing: "normal",
     },
