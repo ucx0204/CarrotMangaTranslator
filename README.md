@@ -21,7 +21,7 @@ Windows에서는 설치 파일을 실행합니다. macOS 14 이상에서는 DMG�
 1. [첫 화면](docs/images/readme-v312/ko/start.png)에서 **설정 열기 → 번역**을 선택합니다.
 2. **원문 언어**는 **자동**, **번역 언어**는 **한국어**로 둡니다.
 3. 번역 엔진을 하나 선택합니다. 아래 화면처럼 **Codex**를 사용한다면 **ChatGPT로 로그인**을 누릅니다. 설정을 변경한 경우 **저장**합니다.
-4. **설정 → 확인 · 업데이트 → [OCR/모델 확인](docs/images/readme-v312/ko/test.png)**을 실행합니다. OCR은 그림 속 글자를 읽는 기능입니다. 처음에는 필요한 파일을 내려받으므로 인터넷 연결과 저장 공간이 필요합니다.
+4. **설정 → 확인 · 업데이트 → [원문 읽기·번역 확인](docs/images/readme-v312/ko/test.png)**을 실행합니다. OCR은 그림 속 글자를 읽는 기능입니다. 처음에는 필요한 파일을 내려받으므로 인터넷 연결과 저장 공간이 필요합니다.
 
 ![번역 설정에서 엔진과 언어를 선택하고 ChatGPT로 로그인하는 위치](docs/images/readme-v312/ko/settings.png)
 
@@ -72,7 +72,7 @@ Windows에서는 설치 파일을 실행합니다. macOS 14 이상에서는 DMG�
 - [글꼴과 말풍선 편집](docs/guide/ko.md#대사와-식자-편집) · [원문 제거와 보정](docs/guide/ko.md#원문-제거와-수동-보정) · [효과음 번역](docs/guide/ko.md#효과음-번역)
 - [채팅으로 번역](docs/guide/ko.md#채팅으로-번역) · [외부 AI 앱 연결(MCP)](docs/mcp-user-guide.md) · [전체 기능 안내](docs/guide/ko.md)
 
-번역이 시작되지 않으면 **OCR/모델 확인** 결과와 번역 엔진의 로그인 상태를 확인합니다. [문제 해결](docs/guide/ko.md#문제-해결)로 해결되지 않으면 [이슈](https://github.com/ucx0204/CarrotMangaTranslator/issues)에 앱 버전, 운영체제, 사용한 엔진과 재현 순서를 적어 주세요. API 키와 비공개 원고는 첨부하지 마세요.
+번역이 시작되지 않으면 **원문 읽기·번역 확인** 결과와 번역 엔진의 로그인 상태를 확인합니다. [문제 해결](docs/guide/ko.md#문제-해결)로 해결되지 않으면 [이슈](https://github.com/ucx0204/CarrotMangaTranslator/issues)에 앱 버전, 운영체제, 사용한 엔진과 재현 순서를 적어 주세요. API 키와 비공개 원고는 첨부하지 마세요.
 
 ---
 

@@ -1,10 +1,7 @@
 import React from "react";
 import { ControlTooltip } from "../ui/ControlTooltip";
 import { useTranslation } from "react-i18next";
-import {
-  evaluateGemmaUnifiedMemory,
-  GEMMA_MODEL_DOWNLOAD_BYTES,
-} from "../../../../shared/gemmaMemoryPolicy";
+import { evaluateGemmaUnifiedMemory } from "../../../../shared/gemmaMemoryPolicy";
 import { MODEL_PRESETS, type ModelPresetId } from "../settingsOptions";
 import { formatDownloadGb, formatMemoryGb } from "./gemmaMemoryRisk";
 import type { EngineSettingsPanelProps } from "./EngineSettingsPanelTypes";
@@ -195,7 +192,7 @@ export function GemmaMemorySummary({
       <span>
         {t("settings.gemma.memory.summary", {
           available: formatMemoryGb(evaluation.availableMemoryMb),
-          download: formatDownloadGb(GEMMA_MODEL_DOWNLOAD_BYTES[mode]),
+          download: formatDownloadGb(selectedPreset),
           required: formatMemoryGb(evaluation.requiredMemoryMb),
         })}
       </span>

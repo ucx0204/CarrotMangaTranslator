@@ -1,10 +1,24 @@
+import { finishColumnResidues } from "./qwenColumnPaper";
+import type { CoverChecks } from "./ideogramTitleTypes";
+import { limitSoundEdit, type SoundEdit } from "./ideogramSoundScope";
+import type { IdeogramPenGap } from "./ideogramPenGaps";
+import { preserveIdeogramRules } from "./ideogramTitleRules";
+import type { MangaPage } from "../../shared/libraryTypes";
+import type { TranslationBlock } from "../../shared/textTypes";
+import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
+import { measureScreenedDialogue } from "./screenedDialoguePaper";
+import { measureScreenedSound } from "./screenedSoundPaper";
 import { measuredPaperStop, finishPaperStop } from "./qwenPaperStops";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
+import { finishQwenCaptions, type CaptionEdit } from "./qwenCaptionPaper";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   bboxToPixelRect,
+  resolveBlockSourceBboxInPixels as sourceBox,
   expandRect,
   mergeMaskIntoPage,
+  rectsTouchOrOverlap,
+  pointInRect,
   type PixelRect,
 } from "./maskGeometry";
 import type { SourceGlyphEvidence } from "./sourceGlyphResidual";
@@ -17,8 +31,22 @@ import {
   selectedPaperGradient,
   type MeasuredPaperPatch,
 } from "./qwenPaperGradient";
+import {
+  measureWhiteDialoguePaper as whitePaper,
+  measureWhiteDialogueResidue as measureResidue,
+  selectWhiteDialogueResidue as residue,
+  type WhiteDialogueReading,
+} from "./whiteDialoguePaper";
 
-export type PatternMaskContext = {
+type Options = Parameters<typeof selectedPaperGradient>[0];
+type ValidationBinding = {
+  blockId: string;
+  firstPassCore: InpaintingWindowMask;
+  sourceGlyphEvidence: SourceGlyphEvidence;
+};
+
+export type PatternMaskContext = CoverChecks & {
+  penGaps?: IdeogramPenGap[];
   pageMask: Uint8Array;
   inpaintWindows: PixelRect[];
   inpaintWindowMasks: InpaintingWindowMask[];
@@ -32,16 +60,10 @@ export type PatternMaskContext = {
   validationWindowMasks: InpaintingWindowMask[];
   validationBlockIds: string[];
   sourceGlyphEvidence: SourceGlyphEvidence[];
-  validationBindingsByBlockId: Map<
-    string,
-    {
-      blockId: string;
-      firstPassCore: InpaintingWindowMask;
-      sourceGlyphEvidence: SourceGlyphEvidence;
-    }
-  >;
+  validationBindingsByBlockId: Map<string, ValidationBinding>;
   blocksErased: number;
   otsuBlocks: number;
+  columnResidues?: MeasuredPaperPatch[];
   supplementalPaper?: Array<MeasuredPaperPatch & { stem?: number[] }>;
   measuredPaper?: Array<{
     blockId: string;
@@ -86,11 +108,8 @@ export function appendPatternValidationBinding(
   context.validationWindowMasks.push(firstPassCore);
   if (!sourceGlyphEvidence) return;
   context.sourceGlyphEvidence.push(sourceGlyphEvidence);
-  context.validationBindingsByBlockId.set(blockId, {
-    blockId,
-    firstPassCore,
-    sourceGlyphEvidence,
-  });
+  const binding = { blockId, firstPassCore, sourceGlyphEvidence };
+  context.validationBindingsByBlockId.set(blockId, binding);
 }
 export function finalizeMeasuredPaper(
   context: PatternMaskContext,
@@ -106,30 +125,131 @@ export function finalizeMeasuredPaper(
 }
 
 export function collectPaperGradient(
-  options: Parameters<typeof selectedPaperGradient>[0],
-  block: Parameters<typeof selectedPaperGradient>[1],
+  options: Options,
+  block: TranslationBlock,
   selection: PixelRect,
   context: PatternMaskContext,
   evidence?: SourceGlyphEvidence,
 ) {
-  if (options.sourceEraseConstraintsByBlock?.[block.id]?.outlinedReading)
+  if (
+    options.width !== options.page.width ||
+    options.height !== options.page.height ||
+    options.sourceEraseConstraintsByBlock?.[block.id]?.outlinedReading
+  )
     return false;
   collectPaperCorrection(options, block, selection, context);
-  const patch = selectedPaperGradient(
-    options,
-    block,
-    selection,
-    expandRect(selection, options.width, options.height, 14),
-  );
+  const bounds = expandRect(selection, options.width, options.height, 14);
+  const patch =
+    selectedPaperGradient(options, block, selection, bounds, bboxToPixelRect) ??
+    (block.textRole === "sound" &&
+    !options.page.blocks.some(
+      (peer) =>
+        peer.id !== block.id &&
+        rectsTouchOrOverlap(bounds, sourceBox(peer, options.page)),
+    )
+      ? measureScreenedSound(options, block, selection, bounds)
+      : undefined);
   if (!patch) return false;
   (context.measuredPaper ??= []).push({ blockId: block.id, patch, evidence });
   return true;
 }
 
+export function collectScreenedDialogue(
+  o: Options,
+  b: TranslationBlock,
+  plan: Parameters<typeof measureScreenedDialogue>[2],
+  context: PatternMaskContext,
+  evidence?: SourceGlyphEvidence,
+) {
+  if (context.supplementalPaper?.length) return false;
+  const patch = measureScreenedDialogue(o, b, plan);
+  if (!patch) return false;
+  if ("residue" in patch && patch.residue) {
+    (context.columnResidues ??= []).push(patch);
+    return false;
+  }
+  (context.measuredPaper ??= []).push({ blockId: b.id, patch, evidence });
+  return true;
+}
+
+function isolatedDialogue(options: Options, block: TranslationBlock) {
+  return (
+    block.textRole === "ordinary" &&
+    Boolean(block.sourceText?.trim()) &&
+    block.bubbleLayout?.origin !== "manual" &&
+    !options.sharedInpaintGroupIdsByBlock?.[block.id]?.length &&
+    !options.bubbleLayoutConstraintBlockIds?.includes(block.id) &&
+    !options.sourceEraseConstraintsByBlock?.[block.id]
+  );
+}
+
+/** Only the glyph pass has a protected native mask for this second check. */
+export function collectWhiteDialogue(
+  options: Options,
+  block: TranslationBlock,
+  selection: PixelRect,
+  glyph: InpaintingWindowMask,
+  context: PatternMaskContext,
+  evidence?: SourceGlyphEvidence,
+) {
+  const { page, width, height, bitmap } = options;
+  if (
+    options.mode !== "glyph" ||
+    options.conditionOnTypography ||
+    width !== page.width ||
+    height !== page.height ||
+    !isolatedDialogue(options, block)
+  )
+    return false;
+  const frame = expandRect(selection, width, height, 14);
+  const patch = whitePaper(bitmap, width, height, selection, frame);
+  if (
+    !patch ||
+    !keepOwnedInk(bitmap, width, selection, glyph, patch) ||
+    page.blocks.some(
+      (peer) =>
+        peer.id !== block.id &&
+        rectsTouchOrOverlap(selection, bboxToPixelRect(peer.bbox, page)),
+    )
+  )
+    return false;
+  (context.measuredPaper ??= []).push({ blockId: block.id, patch, evidence });
+  return true;
+}
+
+function keepOwnedInk(
+  bitmap: Buffer,
+  width: number,
+  word: PixelRect,
+  glyph: InpaintingWindowMask,
+  patch: MeasuredPaperPatch,
+) {
+  const { bounds, pixels, data } = patch;
+  for (let i = 0; i < data.length; i++) {
+    if (!data[i]) continue;
+    const px = bounds.x + (i % bounds.w);
+    const py = bounds.y + Math.floor(i / bounds.w);
+    if (
+      pointInRect({ x: px, y: py }, word) &&
+      pointInRect({ x: px, y: py }, glyph.bounds) &&
+      glyph.data[(py - glyph.bounds.y) * glyph.bounds.w + px - glyph.bounds.x]
+    )
+      continue;
+    const p = 4 * (py * width + px);
+    // Leave a faint fringe outside the selected text intact. A split letter
+    // would require another pass, so leave the entire edit to the model.
+    for (let c = 0; c < 3; c++)
+      if (Math.abs(bitmap[p + c] - pixels[c]) > 36) return;
+    data[i] = 0;
+  }
+  return true;
+}
+const geometry = { bboxToPixelRect, rectsTouchOrOverlap };
 export function pasteMeasuredPaper(
   context: PatternMaskContext,
   bitmap: Buffer,
   width: number,
+  edit?: SoundEdit,
 ) {
   for (const { patch } of context.measuredPaper ?? [])
     pasteQwenPaperGradient(patch, bitmap, width);
@@ -138,11 +258,12 @@ export function pasteMeasuredPaper(
       finishPaperStop({ ...patch, stem: patch.stem }, bitmap, width);
     else finishPaperLettering(patch, bitmap, width);
   }
+  if (edit) return limitSoundEdit(edit, bitmap, context, geometry);
 }
 
 function collectPaperCorrection(
-  options: Parameters<typeof selectedPaperGradient>[0],
-  block: Parameters<typeof selectedPaperGradient>[1],
+  options: Options,
+  block: TranslationBlock,
   selection: PixelRect,
   context: PatternMaskContext,
 ) {
@@ -152,16 +273,11 @@ function collectPaperCorrection(
     block.textRole === "ordinary" &&
     block.bubbleLayout?.origin !== "manual"
   ) {
-    const bounds = expandRect(selection, options.width, options.height, 8);
+    const { bitmap, width, height } = options;
+    const bounds = expandRect(selection, width, height, 8);
     const owner = options.sourceEraseConstraintsByBlock?.[block.id];
     const correction = owner
-      ? measuredPaperStop(
-          options.bitmap,
-          options.width,
-          selection,
-          owner,
-          block.sourceText,
-        )
+      ? measuredPaperStop(bitmap, width, selection, owner, block.sourceText)
       : measurePaperLettering({ ...options, bounds, selection });
     if (correction) {
       const protectedPlan = {
@@ -183,11 +299,7 @@ function collectPaperCorrection(
   }
 }
 
-function sharesStopCentre(
-  options: Parameters<typeof selectedPaperGradient>[0],
-  id: string,
-  dot: PixelRect,
-) {
+function sharesStopCentre(options: Options, id: string, dot: PixelRect) {
   const x = dot.x + dot.w / 2,
     y = dot.y + dot.h / 2;
   return options.page.blocks.some((peer) => {
@@ -195,4 +307,118 @@ function sharesStopCentre(
     const p = bboxToPixelRect(peer.bbox, options.page);
     return x >= p.x && y >= p.y && x < p.x + p.w && y < p.y + p.h;
   });
+}
+
+function detectedText(
+  segmentation: KoharuTypographySegmentation,
+  word: PixelRect,
+) {
+  let text = false;
+  for (const d of segmentation.detections) {
+    const {
+      label,
+      mask,
+      box: [x, y, r, b],
+    } = d;
+    if (
+      label === "onomatopoeia" &&
+      rectsTouchOrOverlap(word, { x, y, w: r - x, h: b - y })
+    )
+      return false;
+    if (
+      label === "text" &&
+      mask &&
+      pointInRect({ x: (x + r) / 2, y: (y + b) / 2 }, word)
+    )
+      text = true;
+  }
+  return text;
+}
+
+function uniformGaps(
+  source: Buffer,
+  width: number,
+  word: PixelRect,
+  patch: NonNullable<ReturnType<typeof whitePaper>>,
+) {
+  const { bounds: b, pixels, data } = patch;
+  let total = 0,
+    consistent = 0,
+    exact = 0;
+  // Include the unprinted banks even when measuring the original letters
+  // marked part of a very shallow gradient as possible compression noise.
+  for (let y = word.y - 4; y < word.y + word.h + 4; y++)
+    for (let x = word.x - 4; x < word.x + word.w + 4; x++) {
+      if (pointInRect({ x, y }, word) && data[(y - b.y) * b.w + x - b.x])
+        continue;
+      total++;
+      const delta = Math.abs(source[4 * (y * width + x) + 1] - pixels[1]);
+      consistent += Number(delta <= 1);
+      exact += Number(delta === 0);
+    }
+  return (
+    total >= 0.1 * word.w * word.h &&
+    consistent >= 0.97 * total &&
+    exact >= 0.75 * total
+  );
+}
+
+/** Keep final writes in the same context that measured and merged the other
+ * paper patches. A model edit must still respect the original partition. */
+export function repairWhiteDialogue(
+  source: Buffer,
+  result: Buffer,
+  page: MangaPage,
+  block: TranslationBlock,
+  reading: WhiteDialogueReading,
+  segmentation: KoharuTypographySegmentation,
+) {
+  const { width, height } = page;
+  const word = sourceBox(block, page);
+  if (!detectedText(segmentation, word)) return;
+  const frame = expandRect(word, width, height, 14);
+  const patch = measureResidue(source, result, page, block, word, frame);
+  if (!patch || !uniformGaps(source, width, word, patch)) return;
+  const peers = page.blocks
+    .filter((b) => b !== block)
+    .map((b) => expandRect(sourceBox(b, page), width, height, 2))
+    .filter((r) => rectsTouchOrOverlap(r, word));
+  const peer = (x: number, y: number) =>
+    peers.some((r) => pointInRect({ x, y }, r));
+  if (residue(source, result, width, word, reading, patch, peer))
+    pasteQwenPaperGradient(patch, result, width);
+}
+
+/** Bind a model window to exactly one OCR region before reading its margin. */
+export function repairCaptionPaper(
+  edit: CaptionEdit,
+  page: MangaPage,
+  source: Buffer,
+) {
+  finishColumnResidues(edit, page, source);
+  finishQwenCaptions(edit, page, source, (area) => {
+    const overlaps = (r: PixelRect) => rectsTouchOrOverlap(area, r);
+    const blocks = page.blocks.filter((b) => overlaps(sourceBox(b, page)));
+    if (blocks.length !== 1) return;
+    const block = blocks[0],
+      word = sourceBox(block, page);
+    const frame = expandRect(area, page.width, page.height, 10);
+    const inWord = (x: number, y: number) => pointInRect({ x, y }, word);
+    return { block, word, frame, overlaps, inWord };
+  });
+}
+
+export function restoreTitleRules(
+  page: MangaPage,
+  context: PatternMaskContext,
+  image?: Parameters<typeof preserveIdeogramRules>[0],
+) {
+  const boxes = [];
+  for (const block of page.blocks) {
+    if (!context.validationBlockIds.includes(block.id)) continue;
+    const box = bboxToPixelRect(block.bbox, page, "center");
+    if (image) preserveIdeogramRules(image, box);
+    boxes.push({ block, box, pointInRect });
+  }
+  return boxes;
 }

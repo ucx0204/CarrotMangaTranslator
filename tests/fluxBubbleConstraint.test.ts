@@ -3,6 +3,58 @@ import { compositeFluxOutput } from "../src/main/inpainting/imageRaster";
 import { prepareFluxComposite } from "../src/main/inpainting/fluxCompositeConstraint";
 
 describe("Flux bubble composite constraints", () => {
+  it("computes feather distance from the nearest permitted source ink", () => {
+    const rect = { x: 0, y: 0, w: 6, h: 1 };
+    const core = Uint8Array.of(1, 0, 0, 0, 1, 0);
+    const allowed = Uint8Array.of(0, 1, 1, 1, 1, 1);
+    const bitmap = createBitmap(6, 1, 10);
+    compositeFluxOutput(
+      bitmap,
+      createBitmap(6, 1, 220),
+      core,
+      6,
+      rect,
+      3,
+      rect,
+      allowed,
+    );
+    expect(Array.from(core, (_, x) => readValue(bitmap, 6, x, 0))).toEqual([
+      10, 10, 80, 150, 220, 150,
+    ]);
+  });
+
+  it("keeps a white RGB repair white across a transparent Qwen feather", () => {
+    const width = 9,
+      height = 1;
+    const bounds = { x: 0, y: 0, w: width, h: height };
+    const core = new Uint8Array(width);
+    const envelope = new Uint8Array(width);
+    core[4] = 1;
+    envelope.fill(1, 3, 7);
+    const bitmap = Buffer.alloc(width * 4);
+    bitmap.fill(96, 12, 16);
+    const output = Buffer.alloc(bitmap.length, 255);
+    prepareFluxComposite({
+      compositeConstraints: [{ bounds, data: envelope }],
+      compositeMasks: [{ bounds, data: core }],
+      effectiveMask: core,
+      featherPx: 4,
+      height,
+      index: 0,
+      width,
+      useGeneratedAlpha: false,
+    })(bitmap, output, {
+      localMask: core,
+      paddedBounds: bounds,
+      processSize: { width, height },
+      validationMask: core,
+      writeBounds: bounds,
+    });
+    // Premultiplied white always has B = G = R = alpha.
+    const expected = [0, 0, 0, 215, 255, 191, 128, 0, 0];
+    for (const [x, level] of expected.entries())
+      expect(bitmap.subarray(x * 4, x * 4 + 4)).toEqual(Buffer.alloc(4, level));
+  });
   it("matches Euclidean falloff for non-binary mask values and blends the native alpha at the same weight", () => {
     const width = 17,
       height = 11,

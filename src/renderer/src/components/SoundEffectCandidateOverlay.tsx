@@ -4,11 +4,13 @@ import { useTranslation } from "react-i18next";
 import { type SoundEffectDraftRegion } from "./soundEffectTranslationDraftModel";
 import { RegionSelectionOverlay } from "./ui/RegionSelectionOverlay";
 
+const arrowKeys = "ArrowLeft ArrowRight ArrowUp ArrowDown";
 export function SoundEffectCandidateOverlay({
   index,
   region,
   selected,
   onClick,
+  onStep,
   onPointerDown,
   onResizePointerDown,
 }: {
@@ -16,6 +18,10 @@ export function SoundEffectCandidateOverlay({
   region: SoundEffectDraftRegion;
   selected: boolean;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onStep: (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    direction?: ResizeDirection,
+  ) => void;
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onResizePointerDown: (
     event: React.PointerEvent<HTMLButtonElement>,
@@ -41,7 +47,9 @@ export function SoundEffectCandidateOverlay({
       })}
       targetProps={{
         "aria-pressed": region.included,
-        title: text,
+        title: selected ? text + "\n" + t("soundEffectReview.nudge") : text,
+        "aria-keyshortcuts": selected ? arrowKeys : undefined,
+        onKeyDown: selected ? (event) => onStep(event) : undefined,
         onClick: (event) => {
           event.stopPropagation();
           onClick(event);
@@ -49,7 +57,15 @@ export function SoundEffectCandidateOverlay({
         onPointerDown,
       }}
       resizeProps={(direction) => ({
+        title: t("soundEffectReview.nudge"),
+        "aria-keyshortcuts":
+          direction.length > 1
+            ? arrowKeys
+            : direction === "s" || direction === "n"
+              ? "ArrowUp ArrowDown"
+              : "ArrowLeft ArrowRight",
         onPointerDown: (event) => onResizePointerDown(event, direction),
+        onKeyDown: (event) => onStep(event, direction),
       })}
     />
   );

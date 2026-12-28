@@ -211,8 +211,7 @@ function reportInstalledFluxCudaRuntime(
   options: EnsureFluxCudaRuntimeOptions,
 ): void {
   options.onProgress?.({
-    progressText: "Flux CUDA 런타임 설치 완료",
-    detail: FLUX_CUDA_RUNTIME_DIR,
+    progressText: "Flux CUDA 설치 완료",
     progressMode: "determinate",
     progressPercent: 1,
     installLogLine: "Flux CUDA/cuDNN 런타임 준비가 완료되었습니다.",

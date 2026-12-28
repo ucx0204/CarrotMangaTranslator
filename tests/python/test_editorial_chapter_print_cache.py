@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/font-editorial"))
-from chapter_print_cache import ChapterPrintCache
+from chapter_print_cache import ChapterPrintCache, chapter_record_digest
 from confirmed_types import cache_key
 
 
@@ -81,6 +81,29 @@ class ChapterPrintCacheTest(unittest.TestCase):
         record["printSeries"] = 3
         cache.path.write_text(json.dumps(record))
         self.assertIsNone(self.cache().read())
+
+    def test_cached_alternative_preserves_the_cast_used_for_previous_page_reviews(self):
+        original = [(p["id"], p["blocks"][0], self.styles[0]) for p in self.pages]
+        automatic = [(p["id"], p["blocks"][0], self.styles[1]) for p in self.pages]
+        cache = self.cache()
+        cache.observe(self.pages)
+        cache.alternatives = {0: 1}
+        cache.store(original)
+        self.assertEqual(cache.unreviewed_choices(original), automatic)
+        restored = self.cache()
+        rows = restored.read()
+        self.assertEqual(rows, original)
+        self.assertEqual(restored.unreviewed_choices(rows), automatic)
+        self.assertEqual(restored.read(), original)
+        record = json.loads(cache.path.read_text())
+        record["alternatives"] = []
+        cache.path.write_text(json.dumps(record))
+        self.assertIsNone(self.cache().read())
+        for invalid in (None, [0], [[0, False]], [[2, 1]], [[0, -1]]):
+            record["alternatives"] = invalid
+            record["digest"] = chapter_record_digest(record)
+            cache.path.write_text(json.dumps(record))
+            self.assertIsNone(self.cache().read())
 
     def test_only_a_strong_hit_on_distinct_originals_from_the_same_work_can_confirm_a_candidate(self):
         donor = self.cache()

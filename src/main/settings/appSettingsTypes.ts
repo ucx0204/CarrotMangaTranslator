@@ -184,6 +184,10 @@ export type TranslationOptions = {
   ocrBboxRegionsPath?: string;
   /** Internal input identity: a validated saved-block crop must not be redetected as a page. */
   ocrInputKind?: "page" | "known-block-crop";
+  /** Approved new-page candidate order shared by the request and completion. */
+  panelOrder?: number[];
+  /** User-approved order expressed in the original, sequential kept-block IDs. */
+  keptCandidateOrder?: number[];
   ocrBboxHints?: unknown;
   ocrBboxResult?: {
     hints?: unknown[];

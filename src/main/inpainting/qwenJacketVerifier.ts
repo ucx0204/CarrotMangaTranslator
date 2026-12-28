@@ -1,6 +1,7 @@
 import type { NativeImage } from "electron";
 import { createQwenFloatProcess } from "./qwenFloatInference";
 import { ensureQwenJacketVerifier } from "./qwenImageAssets";
+import { prepareQwenAsset } from "./qwenImageProgress";
 import { maskComponents } from "./rasterMasks";
 import type { PixelRect } from "./maskGeometry";
 
@@ -13,10 +14,11 @@ export class QwenJacketVerifier {
 
   async lines(image: NativeImage, signal: AbortSignal) {
     signal.throwIfAborted();
-    this.weights ??= ensureQwenJacketVerifier({
-      modelDir: this.modelDir,
+    this.weights ??= prepareQwenAsset(
+      ensureQwenJacketVerifier,
+      this.modelDir,
       signal,
-    }).catch((error: unknown) => {
+    ).catch((error: unknown) => {
       this.weights = undefined;
       throw error;
     });

@@ -605,7 +605,9 @@ describe("production cleanup coverage floor gate", () => {
     // Download timeout messages retain the measured range and stream transport floors.
     // Region batch uses the original OCR and selection handler floors.
     // Issue #216 splits local and remote time limits in the measured network budgets module.
-    expect(scope.existing).toHaveLength(900);
+    // The font catalog, model download utilities and Koharu runner use their original measurements.
+    // Registered font coverage, font matching contracts and Gemma memory estimates.
+    expect(scope.existing).toHaveLength(914);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -654,7 +656,13 @@ describe("production cleanup coverage floor gate", () => {
     // Partial translation no longer has a worker that OCRs unselected font context pages.
     // Dragging the checked chapters has a measured renderer hook.
     // Qwen archive and multi-region modules.
-    expect(scope.added).toHaveLength(1781);
+    // Includes OCR, reading order, typography, export, local model management
+    // and inpainting with Ideogram lettering, line repair and ruby text removal.
+    // Includes reviewed effects, lettering placement, punctuation and title styling.
+    // Title borders, pen outlines and the relative size of the last glyph.
+    // Ten modules cover automatic Qwen dialogue repairs and Ideogram screentone recovery.
+    // Ideogram SFX layout, style sampling and glyph verification.
+    expect(scope.added).toHaveLength(2048);
     expect(scope.deleted).toHaveLength(12);
   });
 });

@@ -2,6 +2,7 @@
 /** @typedef {import("../runtime-jsdoc-types").RuntimeOptions & { onProgress?: ((progress: Record<string, unknown>) => void) | null } & Record<string, any>} CalibrationOptions */
 /** @typedef {{ isMemoryEstimateMissing: () => boolean; restart: (fitTargetMiB: number) => Promise<void> }} FitRecovery */
 const {
+  initialMtpFitOptions,
   measureNvidiaFreeVramMiB,
   probeMtpServerPerformance,
   shouldCalibrateMtpFit,
@@ -30,15 +31,18 @@ const DEFAULT_CALIBRATION_DEPENDENCIES = Object.freeze({
  * @param {(baseUrl: string, serverPath: string, options: CalibrationOptions) => Promise<T>} start
  */
 async function withMtpFitCache(baseUrl, serverPath, options, start) {
-  const cache = await prepareMtpFitCache(serverPath, options);
+  // Cache lookup, correction and invalidation must all use the actual launch
+  // identity. A success with a different draft length cannot validate this one.
+  const initial = initialMtpFitOptions(serverPath, options);
+  const cache = await prepareMtpFitCache(serverPath, initial);
   const cached = cache.cached;
   const launchOptions = cached
     ? {
-        ...options,
+        ...initial,
         fitTargetMb: cached.target,
         mtpFitRequestedTargetMiB: options.fitTargetMb,
       }
-    : options;
+    : initial;
   if (cached) {
     emitCalibrationProgress(
       options,
@@ -48,6 +52,17 @@ async function withMtpFitCache(baseUrl, serverPath, options, start) {
       {
         progressMode: "log-only",
         installLogLine: `MTP fit 캐시 적용: ${options.fitTargetMb} → ${cached.target} MiB (시작 성능 검사는 유지).`,
+      },
+    );
+  } else if (initial !== options) {
+    emitCalibrationProgress(
+      options,
+      "booting",
+      "MTP 메모리 배분 준비",
+      "현재 GPU의 메모리 여유를 확인했습니다.",
+      {
+        progressMode: "log-only",
+        installLogLine: `MTP 사전 설정 적용 (fit ${initial.fitTargetMb} MiB, 초안 ${initial.draftMaxTokens}토큰). 시작 성능 검사는 유지합니다.`,
       },
     );
   }

@@ -26,7 +26,7 @@ describe("WorkspaceOriginalOpacityControl", () => {
     expect(screen.queryByRole("group")).toBeNull();
     expect(
       screen.getByRole("tooltip", {
-        name: "인페인트 결과가 있는 페이지에서 원본 불투명도를 조절할 수 있습니다.",
+        name: "원문을 지운 페이지에서 원본의 불투명도를 조절할 수 있습니다.",
       }),
     ).not.toBeNull();
   });

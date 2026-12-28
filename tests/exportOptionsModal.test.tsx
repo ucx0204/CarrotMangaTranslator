@@ -204,7 +204,7 @@ describe("ExportOptionsModal", () => {
   it("shows the selected collision policy for fixed-folder exports", async () => {
     await renderModal(false);
     expect(screen.getByText("기존 파일 덮어쓰지 않음")).toBeTruthy();
-    chooseCustomSelectOption("저장 위치 방식", "선택한 폴더에 바로 저장");
+    chooseCustomSelectOption("저장 위치", "선택한 폴더에 바로 저장");
     expect(
       await screen.findByText("같은 이름의 파일이 있으면 출력 취소"),
     ).toBeTruthy();
@@ -543,9 +543,7 @@ describe("ExportOptionsModal", () => {
     fireEvent.click(screen.getByRole("switch", { name: "글자 없이 출력" }));
 
     expect(
-      await screen.findByText(
-        "인페인팅 결과가 없어 글자 없는 출력을 만들 수 없습니다.",
-      ),
+      await screen.findByText("글자 없이 출력하려면 먼저 원문을 지우세요."),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "결과물 출력" })).toHaveProperty(
       "disabled",
@@ -593,7 +591,7 @@ describe("remembered export choices", () => {
       screen.getByRole("combobox", { name: "파일 형식" }).textContent,
     ).toBe("WebP");
     expect(
-      screen.getByRole("combobox", { name: "저장 위치 방식" }).textContent,
+      screen.getByRole("combobox", { name: "저장 위치" }).textContent,
     ).toBe("선택한 폴더에 바로 저장");
     expect(
       screen.getByRole("combobox", { name: "같은 이름의 파일" }).textContent,
@@ -663,7 +661,7 @@ describe("remembered export choices", () => {
       undefined,
       vi.fn(async () => false),
     );
-    chooseCustomSelectOption("저장 위치 방식", "선택한 폴더에 바로 저장");
+    chooseCustomSelectOption("저장 위치", "선택한 폴더에 바로 저장");
     expect(
       await screen.findByText(/출력 설정을 저장하지 못했습니다/),
     ).toBeTruthy();

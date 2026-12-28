@@ -2,6 +2,7 @@ import React from "react";
 import { IconSettings } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { FontManagerModal } from "./FontManagerModal";
+import { BlockFontSample } from "./BlockFontSample";
 import styles from "./FontSelect.module.css";
 import { Select } from "./ui/Select";
 import { FavoriteToggleButton } from "./ui/FavoriteToggleButton";
@@ -44,13 +45,11 @@ export function FontSelect(props: FontSelectProps): React.JSX.Element {
           placeholder={props.placeholder}
           triggerExtra={
             props.mixed || empty ? null : (
-              <span
+              <BlockFontSample
                 className={styles.triggerSample}
-                style={{ fontFamily: model.selected.cssFamily }}
-                aria-hidden="true"
-              >
-                {model.selected.sample}
-              </span>
+                option={model.selected}
+                decorative
+              />
             )
           }
           value={
@@ -101,13 +100,11 @@ function useFontSelectOptions(
         label: option.label,
         searchText: `${option.label} ${option.sample}`,
         preview: (
-          <span
+          <BlockFontSample
             className={styles.optionSample}
-            style={{ fontFamily: option.cssFamily }}
-            aria-hidden="true"
-          >
-            {option.sample}
-          </span>
+            option={option}
+            decorative
+          />
         ),
         actions: (
           <FontOptionActions

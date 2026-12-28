@@ -153,6 +153,7 @@ function reportFluxEngineReady(
     progressText: tMain("inpainting.runtime.fluxReady"),
     detail,
     progressMode: "log-only",
+    assetsReady: true,
     installLogLine: tMain("inpainting.runtime.fluxReadyLog"),
   });
 }

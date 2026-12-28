@@ -4,5 +4,16 @@
   },
   "panel": {
     "editorTitle": "ブロック編集"
+  },
+  "ideogram": {
+    "sfxGenerating": "Ideogram で効果音の文字を生成中",
+    "sfxErasing": "元の効果音を消去中",
+    "sfxPreparing": "Ideogram モデルを準備中",
+    "sfxDownloading": "Ideogram モデルをダウンロード中",
+    "waiting": {
+      "memory": "GPU メモリに空きができるのを待っています。",
+      "inference": "他の GPU 推論が終わるのを待っています。",
+      "telemetry": "GPU メモリの状態を再取得しています。"
+    }
   }
 }

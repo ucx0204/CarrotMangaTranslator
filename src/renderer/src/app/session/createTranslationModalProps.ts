@@ -1,7 +1,90 @@
+import { supportsIdeogramQ4LowMemory } from "../../components/settingsModalHelpers";
+import { DEFAULT_IDEOGRAM_MODEL } from "../../../../shared/ideogramModels";
 import { addRegion, regionBatchState } from "../../lib/regionBatchSelection";
+import { pendingPageEdits } from "../../lib/pageEditBarrier";
+import {
+  applyApprovedIdeogramLettering,
+  assertIdeogramLetteringTarget,
+} from "../../../../shared/ideogramLettering";
+import type { createPageRevision } from "../../../../shared/pageRevision";
+import type { MangaPage } from "../../../../shared/libraryTypes";
 import type { UiSettings } from "../../../../shared/settingsTypes";
 import type { AppSessionViewProps } from "./AppSessionView";
 import type { AppSessionViewModel } from "./appSessionViewModel";
+
+export function ideogramMemoryPreference(
+  settings: AppSessionViewModel["settingsDialog"]["settings"],
+): NonNullable<AppSessionViewProps["letteringEditorProps"]>["q4LowMemory"] {
+  if (!supportsIdeogramQ4LowMemory(settings)) return "unavailable";
+  return settings?.ideogramLettering?.q4LowMemory ? "on" : "off";
+}
+
+export function createLetteringReview(
+  model: AppSessionViewModel,
+  page: MangaPage,
+  selection: NonNullable<AppSessionViewModel["uiState"]["letteringSelection"]>,
+  revisionOf: typeof createPageRevision,
+): NonNullable<AppSessionViewProps["letteringEditorProps"]> {
+  const { core, derivedState, persistence, updateCurrentChapter, uiState } =
+    model;
+  const { settings } = model.settingsDialog;
+  const { chapterId, pageId, blockIds } = selection;
+  const target = { chapterId, pageId, revision: revisionOf(page) };
+  const check = () => {
+    const chapter = core.currentChapterRef.current;
+    const latest = chapter?.pages.find((item) => item.id === pageId);
+    if (!latest || !chapter || core.selectedPageIdRef.current !== pageId)
+      throw new Error("Lettering selection expired");
+    assertIdeogramLetteringTarget(chapter.id, latest, target, revisionOf);
+  };
+  return {
+    target,
+    page,
+    blockIds,
+    initialModel: settings?.ideogramLettering?.model ?? DEFAULT_IDEOGRAM_MODEL,
+    q4LowMemory: ideogramMemoryPreference(settings),
+    image:
+      derivedState.selectedPageImageDataUrlPageId === pageId
+        ? derivedState.selectedPageImageDataUrl
+        : "",
+    original:
+      derivedState.selectedPageOriginalImageDataUrlPageId === pageId
+        ? derivedState.selectedPageOriginalImageDataUrl
+        : "",
+    check,
+    async save() {
+      await pendingPageEdits.flushEditors(chapterId, pageId);
+      check();
+      await persistence.savePageNow(chapterId, pageId);
+      check();
+      return target;
+    },
+    apply(approved) {
+      check();
+      updateCurrentChapter(
+        pageId,
+        (chapter) => {
+          const latest = chapter.pages.find((item) => item.id === pageId);
+          if (!latest) throw new Error("Lettering page missing");
+          const updated = applyApprovedIdeogramLettering(
+            chapter.id,
+            latest,
+            approved,
+            revisionOf,
+          );
+          return {
+            ...chapter,
+            pages: chapter.pages.map((item) =>
+              item.id === pageId ? updated : item,
+            ),
+          };
+        },
+        { label: model.commandRegistry.labels["generate-ideogram-lettering"] },
+      );
+    },
+    onClose: () => uiState.setLetteringSelection(null),
+  };
+}
 
 export function createRegionDialogProps({
   core,

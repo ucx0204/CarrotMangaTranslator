@@ -1,9 +1,11 @@
-import { basename } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
+import { sha256FileSync } from "../runtimeSupport/fileProbe";
 import {
   ensureRemoteFile,
   hfResolveUrl,
 } from "../runtimeSupport/modelDownloads";
-import { createCombinedDownloadProgress } from "./fluxAssets/progress";
+import { createSequentialDownloadProgress } from "./fluxAssets/progress";
 import type { InpaintingRuntimeProgress } from "./inpaintingEngine";
 
 const textRepo = "Qwen/Qwen3-VL-8B-Instruct-GGUF";
@@ -67,6 +69,22 @@ type DownloadOptions = {
   onProgress?: (event: InpaintingRuntimeProgress) => void;
 };
 
+export function verifiedQwenAdapter(modelDir: string) {
+  const directory = join(modelDir, "adapters");
+  const name = "qwen21-printed-focus";
+  const adapterFile = join(directory, name + ".safetensors");
+  const hasAdapter = existsSync(adapterFile);
+  if (
+    hasAdapter &&
+    sha256FileSync(adapterFile) !==
+      "233564638432a0c9bcce77827a06d99cd5e38432f258605858ee8e8beb5db601"
+  )
+    throw new Error(
+      "Qwen 인페인팅 어댑터의 SHA-256이 검증된 가중치와 다릅니다.",
+    );
+  return hasAdapter ? { directory, name, strength: 0.65 } : undefined;
+}
+
 type ModelAsset = {
   repo: string;
   revision: string;
@@ -84,36 +102,38 @@ export function ensureQwenControlModels(options: DownloadOptions) {
   return downloadModels({ ...files, ...controlFiles }, options);
 }
 
+const turboAsset = {
+  repo: files.vae.repo,
+  revision: files.vae.revision,
+  file: "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+  bytes: 7_256_787_829,
+  sha256: "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c",
+} as const;
+
 export async function ensureQwenTurboModel(options: DownloadOptions) {
-  const { turbo } = await downloadModels(
-    {
-      turbo: {
-        repo: files.vae.repo,
-        revision: files.vae.revision,
-        file: "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
-        bytes: 7_256_787_829,
-        sha256:
-          "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c",
-      },
-    },
-    options,
-  );
+  const { turbo } = await downloadModels({ turbo: turboAsset }, options);
   return turbo;
 }
+
+const verifierAsset = {
+  repo: "Kellenok/PP-OCRv6_manga",
+  revision: "d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a",
+  file: "det/manga_det.onnx",
+  bytes: 1816958,
+  sha256: "97c434ae8deaad83513fb132b605d5085a3af8ffac2cb15e2aa096815c206172",
+} as const;
+
+export const qwenImageModelAssets = {
+  ...files,
+  ...controlFiles,
+  turbo: turboAsset,
+  verifier: verifierAsset,
+} as const;
 
 /** CPU-only printed-line verification of an already edited miniature jacket. */
 export async function ensureQwenJacketVerifier(options: DownloadOptions) {
   const { verifier } = await downloadModels(
-    {
-      verifier: {
-        repo: "Kellenok/PP-OCRv6_manga",
-        revision: "d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a",
-        file: "det/manga_det.onnx",
-        bytes: 1816958,
-        sha256:
-          "97c434ae8deaad83513fb132b605d5085a3af8ffac2cb15e2aa096815c206172",
-      },
-    },
+    { verifier: verifierAsset },
     options,
   );
   return verifier;
@@ -123,26 +143,30 @@ async function downloadModels<K extends string>(
   assets: Record<K, ModelAsset>,
   options: DownloadOptions,
 ) {
-  const progress = createCombinedDownloadProgress(
+  const keys = Object.keys(assets) as K[];
+  const download = createSequentialDownloadProgress(
     options.onProgress,
     "Qwen Image 2.1",
+    keys.reduce((sum, key) => sum + assets[key].bytes, 0),
   );
   const paths = {} as Record<K, string>;
-  for (const key of Object.keys(assets) as K[]) {
+  for (const key of keys) {
     const file = assets[key];
     options.signal?.throwIfAborted();
-    paths[key] = await ensureRemoteFile({
-      modelDir: options.modelDir,
-      url: hfResolveUrl(file.repo, file.file, file.revision),
-      fileName: basename(file.file),
-      label: `Qwen Image 2.1 ${key}`,
-      expectedSha256: file.sha256,
-      minimumBytes: file.bytes,
-      maximumBytes: file.bytes,
-      expectedTotalBytes: file.bytes,
-      signal: options.signal,
-      onProgress: progress.forFile(),
-    });
+    paths[key] = await download(file.bytes, (onProgress) =>
+      ensureRemoteFile({
+        modelDir: options.modelDir,
+        url: hfResolveUrl(file.repo, file.file, file.revision),
+        fileName: basename(file.file),
+        label: `Qwen Image 2.1 ${key}`,
+        expectedSha256: file.sha256,
+        minimumBytes: file.bytes,
+        maximumBytes: file.bytes,
+        expectedTotalBytes: file.bytes,
+        signal: options.signal,
+        onProgress,
+      }),
+    );
   }
   return paths;
 }

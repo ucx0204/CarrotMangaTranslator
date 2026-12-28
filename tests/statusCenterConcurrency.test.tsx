@@ -43,11 +43,11 @@ function operation(
     mutatesLibrary: false,
   };
 }
-function bridge() {
+function bridge(snapshot: JobState = model) {
   let emitJob: (job: JobEvent) => void = () => {};
   let emitOperation: (event: AppOperationActivityEvent) => void = () => {};
   window.mangaApi = createTestMangaGatewayStub({
-    getActiveJobs: async () => [model],
+    getActiveJobs: async () => [snapshot],
     getActiveAppOperations: async () => [],
     onJobEvent: (callback) => {
       emitJob = callback;
@@ -63,6 +63,102 @@ function bridge() {
     operation: (event: AppOperationActivityEvent) => emitOperation(event),
   };
 }
+
+const transfer: JobEvent = {
+  ...model,
+  phase: "model_downloading",
+  progressText: "Downloading model",
+  progressMode: "determinate",
+  progressBytes: 240,
+  progressTotalBytes: 800,
+  progressBytesPerSecond: 40,
+};
+const installLog: JobEvent = {
+  ...model,
+  progressMode: "log-only",
+  installLogLine: "Installing a dependency",
+};
+
+it("keeps a startup transfer visible when installer output arrives before the snapshot", async () => {
+  const events = bridge(transfer);
+  const { result } = renderHook(() => useStatusCenterTasks(model));
+  act(() => events.job(installLog));
+  await waitFor(() => expect(result.current.selected.job).toEqual(transfer));
+  act(() => events.job(installLog));
+  expect(result.current.selected.job).toEqual(transfer);
+  expect(result.current.tasks).toHaveLength(1);
+});
+
+it("keeps concurrent transfers independent of late snapshots and installer output", async () => {
+  const events = bridge(transfer);
+  const { result } = renderHook(() => useStatusCenterTasks(model));
+  const current = { ...transfer, progressBytes: 480 };
+  const background: JobEvent = {
+    ...transfer,
+    id: "background",
+    phase: "ocr_downloading",
+    progressText: "Downloading OCR",
+  };
+  await act(async () => {
+    events.job(current);
+    events.job(background);
+    result.current.select(background.id);
+    events.job({ ...installLog, id: background.id });
+    events.job(installLog);
+  });
+  expect(result.current.selected.job).toEqual(background);
+  expect(result.current.tasks.map((task) => task.job)).toEqual([
+    current,
+    background,
+  ]);
+});
+
+it("replaces a finished workflow with its resumed attempt and rejects the old attempt", async () => {
+  const events = bridge(transfer);
+  const { result } = renderHook(() => useStatusCenterTasks(model));
+  await waitFor(() => expect(result.current.selected.job).toEqual(transfer));
+  const first = { ...transfer, id: "workflow", executionId: "first" };
+  const resumed = { ...first, executionId: "second", progressBytes: 40 };
+  act(() => {
+    events.job(first);
+    result.current.select(first.id);
+    events.job({ ...first, status: "cancelled" });
+  });
+  expect(result.current.selected.job?.status).toBe("cancelled");
+  act(() => events.job({ ...resumed, status: "starting" }));
+  expect(result.current.selected.job?.status).toBe("starting");
+  expect(result.current.completed).toEqual([]);
+  act(() => {
+    events.job(resumed);
+    events.job(first);
+    events.job({ ...first, status: "completed" });
+  });
+  expect(result.current.selected.job).toEqual(resumed);
+  expect(result.current.tasks.map((task) => task.id)).toEqual([
+    model.id,
+    first.id,
+  ]);
+  act(() => events.job({ ...resumed, status: "completed" }));
+  expect(result.current.completed[0]?.job).toEqual({
+    ...resumed,
+    status: "completed",
+  });
+});
+
+it("ignores a stale terminal operation without blocking its next progress event", async () => {
+  const events = bridge();
+  const { result } = renderHook(() => useStatusCenterTasks(model));
+  await act(async () => {
+    events.operation(operation("download", "running", 20));
+    result.current.select("download");
+    events.operation(operation("download", "completed", 10));
+    events.operation(operation("download", "running", 30));
+  });
+  expect(result.current.selected.operation).toEqual(
+    operation("download", "running", 30),
+  );
+});
+
 it("retains active tasks while many independent tasks finish and ignores late progress", async () => {
   const events = bridge();
   const { result } = renderHook(() => useStatusCenterTasks(model));

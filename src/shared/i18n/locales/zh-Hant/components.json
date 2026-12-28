@@ -1,4 +1,84 @@
 {
+  "ideogram": {
+    "name": "Ideogram 4.6",
+    "description": "當音效字和畫面重疊，或文字下方有許多線條和網點時，建議先試這個模型。",
+    "version": "版本 (VRAM)",
+    "versions": {
+      "q4": "Q4(12GB)",
+      "lowMemory": "Q4(8GB)",
+      "q8": "Q8(16GB)"
+    },
+    "title": "Ideogram 產生文字",
+    "keywords": "韓文 對白 音效 字型 本機",
+    "backend": "Ideogram 執行方式",
+    "lowMemory": {
+      "warning": "會使用更多記憶體，處理速度可能變慢。",
+      "unavailable": "目前的設定無法使用 Q4(8GB)。",
+      "unsupportedDevice": "此裝置不支援 Q4(8GB)。"
+    },
+    "chooseBackend": "請選擇 GPU 的使用方式。",
+    "unsupported": "需要 Windows NVIDIA CUDA、Radeon Vulkan 或 macOS 26 以上 Apple Silicon Metal。",
+    "compare": "比較影像",
+    "zoom": "預覽範圍",
+    "page": "整頁",
+    "block": "放大文字區塊",
+    "views": {
+      "original": "原稿",
+      "current": "目前",
+      "guide": "參考字形",
+      "generated": "產生結果"
+    },
+    "imagePending": "正在等待頁面影像…",
+    "previous": "上一個文字區塊",
+    "next": "下一個文字區塊",
+    "blocks": "要檢查的文字區塊",
+    "source": "原文",
+    "target": "譯文",
+    "noSource": "無原文",
+    "choice": "此區塊使用的文字",
+    "keep": "維持原樣",
+    "held": "如要重新產生，請選擇「維持原樣」。",
+    "hollow": "筆畫可能空心。請放大並對照參考字形。",
+    "method": "產生方式",
+    "guideOnly": "僅製作參考字形",
+    "style": "參考字型",
+    "currentStyle": "目前樣式",
+    "myeongjo": "Nanum 明朝粗體",
+    "seed": "種子",
+    "regenerateRemaining": "保留選擇並產生剩餘 {{count}} 項",
+    "generateGuide": "製作參考字形",
+    "newSeed": "換種子重新產生",
+    "generate": "產生文字",
+    "apply": "套用選取的 {{count}} 項",
+    "stop": "停止",
+    "rendering": "正在準備文字 {{done}} / {{total}}",
+    "downloading": "正在下載檔案 {{percent}}",
+    "stage": {
+      "saving": "正在儲存頁面編輯…",
+      "approving": "正在檢查選擇…",
+      "preview": "正在準備預覽…",
+      "applying": "正在套用選擇…",
+      "stopping": "正在停止…"
+    },
+    "issue": {
+      "blocked": "此區塊已限制影像產生。",
+      "empty": "請先輸入譯文。",
+      "guide": "參考字形製作失敗。請檢查字型及區塊大小。",
+      "generation": "產生失敗。請使用參考字形或重試。",
+      "matte": "無法分離背景，已排除產生結果。",
+      "edge": "文字可能遭裁切，已排除產生結果。",
+      "coverage": "文字面積與參考字形差異過大，已排除產生結果。",
+      "storage": "預覽容量已滿。請減少選取的區塊。"
+    },
+    "error": {
+      "changed": "頁面已變更。請關閉視窗並重新選擇。",
+      "saving": "無法儲存頁面。請檢查編輯狀態後重試。",
+      "approving": "預覽已過期或選擇驗證失敗。請重新產生。",
+      "preview": "無法建立預覽。請檢查工作記錄和影像設定後重試。",
+      "applying": "無法套用文字。請檢查頁面是否已鎖定。",
+      "stopping": "無法確認是否已停止。請檢查工作記錄。"
+    }
+  },
   "common": {
     "add": "新增",
     "all": "全部",
@@ -17,7 +97,7 @@
     "collapseSection": "收合{{title}}",
     "expandSection": "展開{{title}}",
     "import": "匯入",
-    "inpainting": "影像修補",
+    "inpainting": "清除原文",
     "inProgress": "進行中",
     "loading": "載入中…",
     "original": "原圖",
@@ -63,7 +143,7 @@
     }
   },
   "sidebar": {
-    "exitInpainting": "結束影像修補",
+    "exitInpainting": "結束原文清除",
     "noCurrentChapter": "尚未開啟章節",
     "translate": "新增原稿",
     "batchTranslate": "新增多個章節",
@@ -92,9 +172,9 @@
       "ellipsisHelp": "把譯文中的 ... 改為 …，並將連續空格合併為一個。",
       "unsaved": "尚未儲存的新規則",
       "new": "新增規則",
-      "save": "儲存到 YAML",
+      "save": "儲存規則",
       "delete": "刪除已儲存規則",
-      "yamlHint": "規則會保存在 batch-edit-schemes.yaml。",
+      "yamlHint": "下次編輯時也能使用已儲存的規則。",
       "name": "規則名稱",
       "descriptionOptional": "說明（選填）"
     },
@@ -114,7 +194,7 @@
       "all": "全部符合",
       "any": "任一符合",
       "allBlocks": "所有對話框",
-      "allBlocksHelp": "不檢查條件，選取範圍內的所有文字區塊。",
+      "allBlocksHelp": "套用至所選範圍內的所有文字區塊。",
       "allBlocksWarning": "已選取所有對話框。",
       "allBlocksDetail": "套用前請仔細檢查預覽和結果數量。",
       "add": "新增條件",
@@ -134,7 +214,7 @@
     },
     "then": {
       "title": "取代",
-      "target": "取代的文字",
+      "target": "要變更的文字",
       "targets": {
         "translatedText": "譯文",
         "sourceText": "原文",
@@ -197,9 +277,9 @@
       "import": "匯入",
       "yamlLabel": "批次編輯 YAML",
       "yamlError": "YAML 錯誤",
-      "reflect": "套用至規則",
+      "reflect": "套用至編輯器",
       "importNew": "匯入為新規則",
-      "overwrite": "覆寫相同 ID",
+      "overwrite": "覆寫 ID 相同的規則",
       "close": "關閉",
       "rules": "批次編輯規則",
       "scope": "範圍",
@@ -232,7 +312,7 @@
       "original": "原圖",
       "showControl": "開啟原圖不透明度調整",
       "hideControl": "關閉原圖不透明度調整",
-      "unavailable": "可在已有修補結果的頁面調整原圖不透明度。"
+      "unavailable": "清除原文後可調整原圖的不透明度。"
     },
     "quickRail": {
       "hideTop": "隱藏上方工具",
@@ -242,7 +322,7 @@
     },
     "empty": {
       "title": "開始翻譯漫畫",
-      "description": "匯入圖片、資料夾或 ZIP 檔案，依作品和章節儲存，接著逐頁進行翻譯、影像修補和編輯。",
+      "description": "匯入圖片、資料夾或 ZIP 檔案，逐頁翻譯和編輯。",
       "startTranslation": "新增原稿",
       "importSharedCopy": "匯入專案",
       "openSettings": "開啟設定",
@@ -253,8 +333,8 @@
       },
       "steps": {
         "engine": {
-          "title": "設定翻譯引擎",
-          "description": "請先檢查模型、OCR 和硬體。"
+          "title": "設定翻譯方式",
+          "description": "選擇原文辨識和翻譯方式。"
         },
         "import": {
           "title": "匯入原稿",
@@ -321,7 +401,7 @@
     "fontSizeIncrease": "放大字級",
     "decreaseValue": "縮小{{label}}",
     "increaseValue": "放大{{label}}",
-    "autoFitTitle": "自動配合文字框大小",
+    "autoFitTitle": "自動調整字級以符合文字框大小",
     "auto": "自動",
     "rotation": "旋轉",
     "textOpacity": "文字不透明度",
@@ -388,14 +468,14 @@
       },
       "selectAll": "全選",
       "selectAllTitle": "選取整段譯文，逐字套用格式",
-      "selectOutputLine": "選取輸出行",
-      "selectOutputLineTitle": "選取畫布上目前輸出的整行",
+      "selectOutputLine": "選取目前這一行",
+      "selectOutputLineTitle": "依頁面顯示的結果選取目前整行。",
       "finishEditing": "結束編輯",
       "finishEditingTitle": "結束文字編輯並將格式套用至整個文字區塊"
     },
     "blockSettings": {
       "title": "整個文字區塊設定",
-      "description": "無論選取哪些字元，一律套用至整個文字區塊。",
+      "description": "即使只選取部分文字，也會套用至整個文字區塊。",
       "descriptionMultiple": "套用至選取的全部 {{count}} 個文字區塊。"
     },
     "bubblePadding": {
@@ -523,7 +603,7 @@
       }
     },
     "warp": {
-      "disabledDescription": "使用平滑網格變形整段文字，同時保留字型、描邊、局部強調與曲線。",
+      "disabledDescription": "拖曳格線調整文字形狀，保留字型、外框、強調和曲線。",
       "start": "開始網格變形",
       "remove": "取消網格變形",
       "gridSize": "網格",
@@ -540,7 +620,7 @@
         "archDown": "向下拱形",
         "archLeft": "向左拱形",
         "archRight": "向右拱形",
-        "bulge": "膨脹",
+        "bulge": "凸起",
         "squeeze": "壓縮",
         "flag": "旗幟",
         "wave": "波浪"
@@ -550,11 +630,11 @@
   "editor": {
     "text": "文字",
     "translatedText": "譯文",
-    "sourceText": "原文 OCR",
+    "sourceText": "原文",
     "eraseOriginal": "清除原文",
     "fitBubble": "對話框適配",
     "moreActions": "更多文字區塊操作",
-    "sourceEmpty": "無 OCR 文字",
+    "sourceEmpty": "未辨識到原文。",
     "tabs": {
       "label": "文字區塊編輯區域",
       "text": "文字",
@@ -572,12 +652,12 @@
     "inpainting": {
       "title": "自動清除",
       "exclude": "從自動清除中排除",
-      "excludeHint": "自動修補不會清除這個文字區塊內的文字。"
+      "excludeHint": "自動清除時保留此文字區塊的原文。"
     },
     "bubbleLayout": {
       "active": "已套用對話框適配",
       "remove": "取消對話框適配",
-      "removeHint": "移除自動或手動設定的對話框區域，並恢復為原始OCR文字區域。"
+      "removeHint": "取消對話框適配，還原到原文所在區域。"
     },
     "markupHint": {
       "emphasis": "局部強調：",
@@ -653,6 +733,15 @@
     "manageFonts": "管理字體"
   },
   "fontManager": {
+    "match": "自動配對",
+    "matchNamedFont": "將 {{label}} 加入自動字型配對候選",
+    "checking": "比對中…",
+    "matchHint": "將日文漫畫翻譯成韓文時，也可自動配對此字型。",
+    "matchedFace": "用於與 {{label}} {{weight}} 相似的字形。",
+    "emphasisOnly": "僅限強調和標題",
+    "emphasisNamedFont": "僅為強調和標題自動配對 {{label}}",
+    "emphasisMatch": "筆畫與 {{label}} {{weight}} 不同，僅自動用於強調的對白和標題。",
+    "matchUnavailable": "無法自動配對此字型，請選擇其他韓文字型。",
     "title": "管理字體",
     "favorites": "收藏",
     "otherFonts": "其他字體",
@@ -693,16 +782,16 @@
     "approximately": "約",
     "selectionSummary": "{{chapterCount}}話 · {{approximate}}{{pageCount}}頁",
     "resumeTooltip": {
-      "translation": "重用翻譯結果 · 從字型配對繼續",
-      "typography": "重用翻譯與字型設定 · 從清除原文繼續",
-      "erasePartial": "重用已完成的清除結果 · 從剩餘部分繼續"
+      "translation": "保留譯文，從字型配對繼續。",
+      "typography": "保留譯文和字型，從清除原文繼續。",
+      "erasePartial": "只清除剩餘原文。"
     },
     "resumeSummary": {
-      "contiguous": "重用第{{resumeStart}}–{{resumeEnd}}頁翻譯 · 從第{{restartStart}}頁重新翻譯",
-      "contiguousSingle": "重用第{{resumePage}}頁翻譯 · 從第{{restartStart}}頁重新翻譯",
-      "postprocess": "重用第{{resumeStart}}–{{resumeEnd}}頁翻譯與字型 · 從清除原文繼續",
-      "postprocessSingle": "重用第{{resumePage}}頁翻譯與字型 · 從清除原文繼續",
-      "mixed": "重用{{resumeCount}}頁 · 重新翻譯{{restartCount}}頁",
+      "contiguous": "保留第 {{resumeStart}}–{{resumeEnd}} 頁譯文 · 從第 {{restartStart}} 頁開始翻譯",
+      "contiguousSingle": "保留第 {{resumePage}} 頁譯文 · 從第 {{restartStart}} 頁開始翻譯",
+      "postprocess": "保留第 {{resumeStart}}–{{resumeEnd}} 頁譯文和字型 · 繼續清除原文",
+      "postprocessSingle": "保留第 {{resumePage}} 頁譯文和字型 · 繼續清除原文",
+      "mixed": "繼續處理 {{resumeCount}} 頁 · 重新翻譯 {{restartCount}} 頁",
       "resumeOnly": "繼續處理{{resumeCount}}頁",
       "restartOnly": "重新翻譯{{restartCount}}頁"
     }
@@ -720,7 +809,7 @@
     "starting": "正在準備匯出…",
     "omitText": "無文字匯出",
     "omitTextHint": "不合成翻譯文字，只匯出修復後的背景 PNG。",
-    "omitTextHintPsd": "不包含文字圖層，只匯出原圖與修補背景圖層。",
+    "omitTextHintPsd": "只將原圖和清除文字後的背景儲存為 PSD 圖層。",
     "outputFormat": "檔案格式",
     "formats": {
       "source": "原始格式",
@@ -730,9 +819,9 @@
       "psd": "分層文件 (PSD)"
     },
     "quality": "品質",
-    "destination": "儲存位置方式",
+    "destination": "儲存位置",
     "destinations": {
-      "timestamped": "新增時間戳記資料夾",
+      "timestamped": "新增以日期和時間命名的資料夾",
       "fixed": "直接儲存到所選資料夾"
     },
     "collision": "同名檔案",
@@ -750,7 +839,7 @@
       "title": "匯出前檢查",
       "nextStep": "確認後選擇儲存資料夾。",
       "checking": "正在檢查所選頁面…",
-      "failed": "預先檢查失敗，請重新選擇範圍。",
+      "failed": "無法檢查頁面，請重新選擇匯出範圍。",
       "ready": "可以匯出",
       "warningCount": "{{count}}個警告",
       "chapterCount": "{{count}}話",
@@ -768,10 +857,10 @@
       "moreIssues": "另有{{count}}個問題",
       "issues": {
         "job-running": "此頁面正在處理中。",
-        "translation-failed": "翻譯或後處理失敗。",
+        "translation-failed": "翻譯或後續處理失敗。",
         "translation-pending": "翻譯尚未完成。",
-        "postprocess-pending": "翻譯已完成，但擦除或後處理尚未完成。",
-        "inpainted-image-missing": "沒有修復結果，無法建立無文字輸出。",
+        "postprocess-pending": "翻譯完成 · 等待清除原文等後續處理",
+        "inpainted-image-missing": "若要匯出無字圖片，請先清除原文。",
         "empty-translation": "有翻譯內容為空的文字區塊。"
       }
     },
@@ -780,21 +869,21 @@
     "preferencesSaveFailed": "無法儲存匯出設定。"
   },
   "autoInpaintingOptions": {
-    "title": "選擇要清除的頁面",
-    "prompt": "請選擇要自動清除的頁面。",
+    "title": "選擇要清除原文的頁面",
+    "prompt": "選擇要自動清除原文的頁面。",
     "currentChapter": "目前章節",
     "chapterSummary": "{{count}}頁",
     "noSelectedPages": "未選擇頁面。",
     "selectionSummary": "{{chapterCount}}話 · {{pageCount}}頁",
     "start": "開始自動清除",
     "workUnavailable": "無法載入作品資訊。將只處理目前頁面。",
-    "currentPageSummary": "只清除目前頁面。",
-    "allPagesSummary": "清除目前章節的全部{{count}}頁。",
-    "bubbleLayout": "影像修補後進行對話框適配",
-    "bubbleLayoutHint": "從清除後的圖片偵測對話框區域，並自動調整譯文排版。"
+    "currentPageSummary": "僅清除本頁的原文。",
+    "allPagesSummary": "清除本章全部 {{count}} 頁的原文。",
+    "bubbleLayout": "清除原文後讓譯文符合對話框大小",
+    "bubbleLayoutHint": "清除原文後，將譯文排入對話框內。"
   },
   "translationOptions": {
-    "codexErasure": "用 Codex 擦除",
+    "codexErasure": "用 Codex 清除",
     "title": "執行翻譯",
     "workspaceAction": "一般翻譯",
     "workspaceUndoWarning": "重新翻譯的頁面會用新結果取代現有結果。",
@@ -823,27 +912,27 @@
     "workflowOptions": {
       "standard": {
         "label": "快速單次翻譯",
-        "description": "每頁只翻譯一次，僅參考簡短的近期前後文。這是最快的選項。"
+        "description": "只參考前面的一小段內容，快速逐頁翻譯。"
       },
       "cumulative": {
-        "label": "累積前後文（建議）",
-        "description": "翻譯時逐頁累積場景摘要、術語和角色資訊，並從下一頁起用於參考。"
+        "label": "記住前文（建議）",
+        "description": "參考前面頁面的情節、人物和術語，繼續翻譯。"
       }
     },
     "cumulativeDetail": {
-      "label": "前後文記錄範圍",
+      "label": "記住哪些內容",
       "options": {
         "detailed": {
-          "label": "詳細記錄（原方式）",
-          "description": "維持目前方式，廣泛記錄場景、角色和術語資訊。"
+          "label": "詳細記錄",
+          "description": "詳細記錄情節、人物和術語。"
         },
         "balanced": {
           "label": "均衡記錄",
-          "description": "著重記錄角色、地點以及可能跨頁保持重要的術語。"
+          "description": "記錄人物、地點和多頁出現的重要術語。"
         },
         "essential": {
           "label": "僅必要術語",
-          "description": "僅記錄角色名、別名、地點名和重複出現的作品專有術語。"
+          "description": "只記錄人名、別名、地名和反覆出現的作品專有名詞。"
         }
       }
     },
@@ -856,13 +945,13 @@
     "naturalTextLayoutOn": "開啟",
     "naturalTextLayoutHint": "依文字區塊大小直接在譯文中加入換行。特別窄而高的新文字區塊只有在單欄可容納時才會切換為直排，且不會更改文字區塊的自動換行方式。",
     "naturalTextLayoutSummaries": {
-      "off": "由文字區塊自行處理譯文換行。",
+      "off": "沿用文字區塊的換行設定。",
       "on": "依文字區塊大小整理譯文換行。"
     },
     "autoFontMatching": "自動配對字型",
-    "autoFontMatchingSummary": "為每個文字區塊自動套用符合原文氛圍的韓文字型。",
+    "autoFontMatchingSummary": "為每個文字區塊選擇符合原文風格的韓文字型。",
     "fontSizeAutoFit": "AI 字號配對",
-    "fontSizeAutoFitSummary": "AI 根據原文字形估算字號。",
+    "fontSizeAutoFitSummary": "依原文字級調整譯文字級。",
     "completionMode": "完成方式",
     "completionModeTranslate": "僅翻譯",
     "completionModeErase": "清除原文",
@@ -886,8 +975,8 @@
     "start": "重新翻譯此頁",
     "context": "頁面：{{pageName}}（{{count}}個文字區塊）",
     "keepBlocksHint": "保留目前文字區塊的區域和格式，只重新填入各區域的文字。",
-    "autoBlocksHint": "刪除所有現有文字區塊並自動偵測新文字區塊。",
-    "overwriteTitle": "既有結果將儲存為檢查點"
+    "autoBlocksHint": "刪除現有的所有文字區塊，重新從原圖中尋找。",
+    "overwriteTitle": "重新翻譯前會另存目前結果"
   },
   "translateSource": {
     "title": "新增原稿",
@@ -923,7 +1012,7 @@
     "clearAll": "全部取消",
     "selectedSummary": "已選取 {{selected}}/{{visible}} 張",
     "noMatchingImages": "沒有符合此大小的圖片",
-    "tryAnotherFilter": "請選擇全部或中等以上以擴大範圍。",
+    "tryAnotherFilter": "試著選擇「全部」或「中等以上」。",
     "skippedResult": "已略過 {{skipped}} 張不支援、重複或損壞的圖片。",
     "partialResult": "已達限制，僅顯示部分結果。已略過 {{skipped}} 項。",
     "skipReasons": {
@@ -935,10 +1024,10 @@
     "imageSelectionLabel": "選取第 {{index}} 張圖片，{{width}}×{{height}}",
     "progress": {
       "starting": "正在準備頁面。",
-      "validating": "正在安全檢查連結。",
+      "validating": "正在檢查連結安全性…",
       "loading": "正在開啟網頁。",
       "scrolling": "正在尋找頁面下方的圖片。",
-      "discovering": "正在確認圖片位置。",
+      "discovering": "正在尋找網頁中的圖片…",
       "downloading": "正在檢查圖片 {{completed}}/{{total}}"
     },
     "errors": {
@@ -950,7 +1039,7 @@
       "busy": "其他工作正在進行，請完成後再試。",
       "cancelled": "已取消載入圖片。",
       "scanFailed": "無法載入網頁圖片。",
-      "prepareFailed": "無法將所選圖片送到匯入視窗。"
+      "prepareFailed": "無法匯入所選圖片。"
     }
   },
   "libraryDrop": {
@@ -970,7 +1059,7 @@
     "selectWork": "選擇作品",
     "chaptersToCreate": "要建立的章節",
     "chapterTitle": "章節標題",
-    "excludedImagesTitle": "匯入預檢已排除 {{count}} 個影像",
+    "excludedImagesTitle": "已略過 {{count}} 張圖片",
     "excludedImagesDetail": "這些檔案已損壞，或實際格式不是 PNG、JPEG 或 WebP：{{files}}{{more}}",
     "excludedImagesMore": "，另有 {{count}} 個",
     "liveResults": {
@@ -998,7 +1087,7 @@
       "openTranslation": "匯入後開啟翻譯設定",
       "openTranslationHint": "翻譯不會自動開始。請確認設定後手動開始。",
       "skipDuplicates": "略過標題已存在的章節",
-      "skipDuplicatesHint": "去除前後空白後的標題與此作品現有章節完全相同（包括大小寫）時不匯入。所選章節之間標題相同時，只匯入清單中較前面的章節。",
+      "skipDuplicatesHint": "略過已有的同名章節。新增章節重名時只匯入第一筆。比對標題時忽略前後空白，區分大小寫。",
       "noDuplicates": "無重複",
       "allDuplicates": "略過全部 {{count}} 項",
       "duplicateCounts": "略過 {{skipped}} 項 · 匯入 {{remaining}} 項"
@@ -1118,22 +1207,22 @@
       "grandTotal": "全部總耗時",
       "recordedPages": "已測量 {{count}} 頁",
       "emptyTitle": "目前沒有耗時記錄。",
-      "emptyDescription": "完成新的翻譯後，逐頁詳細耗時會儲存在這裡。",
+      "emptyDescription": "翻譯完成後會顯示每頁的耗時。",
       "page": "頁面",
       "total": "頁面合計",
-      "preparingHelp": "包含執行前儲存、設定與輸出準備、模型/API 端點啟動、字型與影像修復執行環境準備、階段切換及結果儲存等共用耗時。",
+      "preparingHelp": "包含準備工作、切換步驟和儲存結果所花的時間。",
       "states": {
         "running": "進行中",
         "interrupted": "已中斷",
         "completed": "已完成"
       },
       "stages": {
-        "preparing": "準備與模型載入",
-        "ocr": "OCR",
+        "preparing": "工作準備",
+        "ocr": "辨識原文",
         "translation": "AI 翻譯",
         "postprocessing": "結果整理",
         "typography": "文字與字型",
-        "inpainting": "影像修復",
+        "inpainting": "清除原文",
         "bubbleLayout": "對話框配置"
       },
       "duration": {
@@ -1158,11 +1247,11 @@
         "notFinished": "尚未結束",
         "coverage": "執行範圍",
         "coverageValue": "{{chapters}} 個章節 · {{pages}} 頁",
-        "runningNote": "仍在執行。顯示的是最後儲存時的耗時，此視窗開啟期間會自動更新。",
-        "interruptedNote": "執行結束前應用程式已關閉。僅顯示先前儲存的耗時。",
+        "runningNote": "工作進行中，記錄的耗時會自動更新。",
+        "interruptedNote": "應用程式在工作途中關閉，只顯示到上次儲存時為止的耗時。",
         "multiChapterNote": "此次執行還包含其他章節。「整個執行」欄包含所有章節，頁面欄顯示本章節的頁面。",
         "pageSelect": "本章節頁面",
-        "noChapterPages": "此次執行中沒有本章節的頁面記錄。",
+        "noChapterPages": "這項工作沒有本章的頁面記錄。",
         "stage": "階段",
         "wholeRun": "整個執行",
         "selectedPage": "所選頁面",
@@ -1179,8 +1268,8 @@
           "interrupted": "已中斷"
         },
         "stages": {
-          "detect": "區塊偵測",
-          "ocr": "原文辨識 · OCR",
+          "detect": "尋找文字區塊",
+          "ocr": "辨識原文",
           "source-rules": "原文批次編輯",
           "translate": "翻譯",
           "translation-rules": "譯文批次編輯",
@@ -1189,7 +1278,7 @@
           "erase": "原文去除",
           "layout": "對話框與換行配置",
           "review": "自動檢查",
-          "preparing": "準備與模型載入"
+          "preparing": "工作準備"
         },
         "measuredTotal": "已記錄階段總計",
         "recorded": "記錄時間",
@@ -1363,12 +1452,12 @@
     "styleGuide": "術語／記憶"
   },
   "overlay": {
-    "sexualImageBlocked": "被判定為 sexual",
+    "sexualImageBlocked": "判定為色情內容，未產生",
     "exclude": "排除",
     "excluded": "已排除",
     "resize": "調整大小",
-    "includeInInpainting": "重新納入影像修補",
-    "excludeFromInpainting": "從影像修補中排除",
+    "includeInInpainting": "重新納入自動清除範圍",
+    "excludeFromInpainting": "從自動清除中排除",
     "excludedFromInpainting": "已從自動清除中排除"
   },
   "imageStage": {
@@ -1378,7 +1467,7 @@
     "logLabel": "安裝記錄",
     "checkingLogs": "正在檢查記錄",
     "preparingModel": "正在準備 Gemma 4 模型",
-    "installingOcr": "正在安裝 OCR"
+    "installingOcr": "正在安裝文字辨識工具"
   },
   "toast": {
     "close": "關閉通知",
@@ -1386,7 +1475,7 @@
   },
   "errorBoundary": {
     "title": "出現問題",
-    "description": "轉譯介面時發生錯誤。工作內容可能已儲存在資料庫中。重新啟動通常可以恢復正常。",
+    "description": "無法顯示畫面。請重新啟動應用程式，並在書庫中確認工作是否已儲存。",
     "report": "回報錯誤",
     "restart": "重新啟動",
     "openLogs": "開啟記錄資料夾",
@@ -1413,7 +1502,7 @@
     "retry": "重試",
     "preparing": "正在準備診斷資訊…",
     "copySuccess": "已複製診斷預覽。",
-    "clipboardFallback": "為配合瀏覽器網址長度，內文已縮短。更詳細的報告已複製到剪貼簿，可視需要貼上。",
+    "clipboardFallback": "回報內容已縮短，請從剪貼簿貼上詳細內容。",
     "githubOpened": "已開啟GitHub議題建立頁面。請檢查內容後再提交。",
     "openLogs": "開啟記錄資料夾",
     "openingLogs": "正在開啟記錄資料夾…",
@@ -1445,7 +1534,7 @@
     "deviceReopen": "重新開啟瀏覽器",
     "retrySubmit": "重試提交",
     "openSubmittedIssue": "開啟已提交的議題",
-    "accountUnconfigured": "此版本未設定GitHub登入。請更新至最新版。",
+    "accountUnconfigured": "目前版本無法登入 GitHub，請更新應用程式。",
     "accountError": "GitHub 登入失敗，請重新登入。",
     "submitted": "已提交回報。{{url}}",
     "submittedBrowserFailed": "議題已建立。請在瀏覽器中開啟此網址：{{url}}"
@@ -1458,7 +1547,7 @@
       "chapterSelection": "在章節選取清單中移動已勾選的章節",
       "previousNextPage": "上一頁／下一頁",
       "previousNextPageCenter": "上一頁／下一頁（中央面板）",
-      "escape": "關閉對話框 · 取消拖曳／區域選取",
+      "escape": "關閉對話框，或取消拖曳或區域選取",
       "wheelPages": "在頂端或底端切換頁面",
       "fitHeight": "使頁面符合工作區高度",
       "toggleSelection": "加入或移除所選文字區塊",
@@ -1478,9 +1567,9 @@
     "entireChapter": "整章",
     "display": "顯示",
     "fields": {
-      "both": "譯文 + OCR",
+      "both": "譯文＋原文",
       "translated": "僅譯文",
-      "source": "僅 OCR"
+      "source": "僅原文"
     },
     "reviewWarnings": "校對表警告 {{count}}則",
     "copySuccess": "文字已複製到剪貼簿。",
@@ -1525,10 +1614,10 @@
     "toggleOff": "關閉",
     "importTxt": {
       "button": "匯入譯文 TXT",
-      "title": "新 TXT 使用儲存的識別資訊。舊檔案請選擇對應的文字格式。",
+      "title": "新版 TXT 會自動比對文字區塊。舊版請選擇只含譯文的檔案。",
       "noChanges": "沒有已更改的譯文。",
       "noApplicableText": "沒有可套用的文字，請檢查警告。",
-      "confirm": "將 {{count}} 條譯文替換為 TXT 內容？OCR 原文將保留。",
+      "confirm": "要將 {{count}} 筆譯文替換成 TXT 的內容嗎？原文保持不變。",
       "updated": "已更新{{count}}個文字區塊的譯文。",
       "warnings": "TXT 匯入有{{count}}則警告。",
       "failed": "無法匯入 TXT 檔案。",
@@ -1538,7 +1627,7 @@
       "title": "校對表",
       "saveSuccess": "校對表已儲存。",
       "saveFailed": "無法儲存校對表。",
-      "importConfirm": "匯入校對表時只會更新譯文、校對狀態和備註。\nOCR 原文不會變更，僅套用 block_id 相符的資料列。",
+      "importConfirm": "只更新文字區塊編號相符的列中的譯文、校對狀態和備註。\n原文保持不變。",
       "updated": "已更新{{count}}個文字區塊。",
       "warnings": "校對表有{{count}}則警告。",
       "importFailed": "無法匯入校對表。",
@@ -1602,32 +1691,32 @@
           "preparing": {
             "short": "準備資料",
             "title": "正在準備調查資料",
-            "description": "整理已儲存的術語、角色和可用的OCR文字。"
+            "description": "正在整理已儲存的術語、人物和已辨識的原文。"
           },
           "planning": {
             "short": "搜尋計畫",
-            "title": "正在建立搜尋順序",
-            "description": "優先調查影響角色名稱和翻譯一致性的項目。"
+            "title": "正在選擇優先查詢的內容",
+            "description": "先查找人名和需要統一譯法的術語。"
           },
           "searching": {
             "short": "收集依據",
-            "title": "正在從網路收集依據",
-            "description": "尋找與作品直接相關的來源，並排除無關結果。"
+            "title": "正在尋找相關資料",
+            "description": "正在網路上尋找這部作品的資料。"
           },
           "synthesizing": {
             "short": "整理項目",
             "title": "正在整理術語和角色",
-            "description": "根據收集的依據建立新增和修正建議。"
+            "description": "正在依據資料篩選要新增或修改的項目。"
           },
           "auditing": {
-            "short": "交叉核驗",
-            "title": "正在交叉核驗建議",
-            "description": "過濾誤判和重複項，並確認手動項目受到保護。"
+            "short": "核對內容",
+            "title": "正在核對修改建議",
+            "description": "正在排除錯誤和重複內容，保留手動輸入的項目。"
           },
           "finalizing": {
             "short": "完成",
             "title": "正在完成待審核建議",
-            "description": "比對網路依據和本機出現資訊，整理最終建議。"
+            "description": "正在比對搜尋結果和作品原文。"
           }
         }
       },
@@ -1646,7 +1735,7 @@
         "high": "高可信度",
         "medium": "需要審核"
       },
-      "localEvidence": "本機出現 {{pages}}頁 · {{mentions}}次",
+      "localEvidence": "作品中共 {{pages}} 頁提及 {{mentions}} 次",
       "previewReady": "已建立 {{count}}項未儲存建議。",
       "failed": "網路調查失敗。",
       "cancelled": "已取消網路調查。",
@@ -1701,7 +1790,7 @@
     },
     "budget": {
       "total": "術語／記憶 {{tokens}}",
-      "outputHeadroom": "輸出預留空間 {{percent}}%",
+      "outputHeadroom": "譯文可用空間 {{percent}}%",
       "breakdown": "劇情 {{story}} · 術語表 {{glossary}} · 角色 {{characters}}",
       "tokenCount": "{{count}}個權杖",
       "effectiveHeadroom": "{{tokens}} · {{percent}}%",
@@ -1710,12 +1799,12 @@
         "glossary": "術語表",
         "characters": "角色記憶"
       },
-      "warningInsufficient": "當輸出預留空間低於{{minimum}}時，將依序省略劇情記憶、術語表和角色記憶。即使省略{{omitted}}，預估預留空間也只有{{effective}}，回應可能會被截斷。",
-      "warningAdjusted": "當輸出預留空間低於{{minimum}}時，將依序省略劇情記憶、術語表和角色記憶。省略{{omitted}}後，預估預留空間可提高到{{effective}}。"
+      "warningInsufficient": "即使不參考{{omitted}}，譯文可用空間也只有 {{effective}}，低於所需的 {{minimum}}。翻譯可能會中途截斷。",
+      "warningAdjusted": "譯文可用空間不足 {{minimum}}。這次翻譯不參考{{omitted}}，預計可用空間為 {{effective}}。"
     },
     "glossary": {
       "empty": "尚未建立任何術語。請從「分析目前章節」、「整個作品」或「新增行」開始。",
-      "omissionHint": "將啟用項目的譯文留空，可從翻譯輸入與輸出中排除該原文及其別名。",
+      "omissionHint": "已啟用的項目若譯文留空，該術語及其別名將不參與翻譯，也不會出現在譯文中。",
       "source": "原文",
       "translation": "譯文",
       "category": "分類",
@@ -1781,14 +1870,14 @@
       "groupLabel": "術語檔案",
       "import": "匯入",
       "export": "匯出",
-      "importHint": "將 JSON 術語檔案中的術語表和角色加入目前草稿。不會刪除現有項目。",
-      "exportHint": "將此處顯示的術語表和角色儲存為 JSON 檔案，可用於備份或匯入其他作品。",
+      "importHint": "保留現有項目，將檔案中的術語和人物加入草稿。",
+      "exportHint": "將術語表和人物資料儲存為檔案，供其他作品使用。",
       "fileName": "{{title}} 術語表",
       "exported": "已匯出 {{glossary}} 個術語和 {{characters}} 個角色。",
       "exportFailed": "無法儲存術語檔案。",
       "openFailed": "無法開啟術語檔案。",
       "errors": {
-        "invalid-json": "此檔案不是 JSON 格式。請選擇透過匯出建立的術語檔案。",
+        "invalid-json": "檔案格式不符，請選擇此應用程式匯出的術語檔案。",
         "unrecognized": "找不到術語表或角色列表。請確認該檔案由本應用程式匯出。",
         "unsupported-version": "目前應用程式版本無法讀取此術語檔案。請更新後重試。",
         "empty": "檔案中沒有可匯入的術語或角色。",
@@ -1835,12 +1924,12 @@
       "completed": "完成 {{count}}"
     },
     "guide": {
-      "title": "影像修補指南",
+      "title": "清除原文指南",
       "hideNextTime": "不再顯示",
-      "imageAlt": "影像修補指南：第一步自動清除背景，第二步修整殘留痕跡，最後匯出結果。"
+      "imageAlt": "清除原文指南。先自動清除原文，修補殘留痕跡，再匯出。"
     },
     "steps": {
-      "label": "影像修補步驟",
+      "label": "清除原文步驟",
       "auto": "自動",
       "retouch": "修整",
       "export": "匯出",
@@ -1848,7 +1937,7 @@
       "toggleBorders": "切換背景／邊框顯示",
       "borders": "邊框",
       "guide": "指南",
-      "guideTitle": "影像修補使用方法"
+      "guideTitle": "如何清除原文"
     },
     "tools": {
       "brush": "畫筆",
@@ -1863,23 +1952,23 @@
       "heal": "修復筆刷"
     },
     "auto": {
-      "description": "先自動清除原文文字。可以逐頁處理，也可以一次處理所有剩餘頁面。",
+      "description": "可逐頁清除原文，也可一次處理所有剩餘頁面。",
       "currentPageAction": "清除目前頁面原文",
       "eraseShort": "清除原文",
       "bubbleLayoutAction": "自動偵測目前頁面的對話框",
       "bubbleLayoutShort": "對話框適配",
-      "bubbleLayoutRequiresBlocks": "請先清除目前頁面。",
+      "bubbleLayoutRequiresBlocks": "請選擇有文字區塊的頁面，先清除原文。",
       "nextRetouch": "下一步：修整 →",
       "noOpenChapter": "尚未開啟章節。",
       "remainingSummary": "剩餘 {{pendingPages}}／{{totalPages}}頁 · {{blockCount}}個文字區塊",
       "remainingPages": "剩餘頁面",
       "showingOriginal": "正在顯示原圖（點按以關閉）",
       "compareOriginal": "比較原圖",
-      "excludeHint": "可使用文字區塊角落的「排除」按鈕，將該文字區塊從影像修補中排除或重新加入。",
-      "revert": "復原影像修補"
+      "excludeHint": "點選文字區塊角落的「排除」可略過自動清除，再按一次即可恢復。",
+      "revert": "復原原文清除"
     },
     "retouch": {
-      "description": "用遮罩畫筆塗抹並清除擬聲詞，再用畫筆和復原工具修整細小痕跡。",
+      "description": "塗抹要清除的擬聲詞，再用畫筆或還原工具修整小痕跡。",
       "undoLabel": "復原（Ctrl+Z）",
       "redoLabel": "重做（Ctrl+Y）",
       "redoTitle": "重做（Ctrl+Y／Ctrl+Shift+Z）",
@@ -1905,7 +1994,7 @@
       "syncFailed": "自動儲存失敗",
       "syncDisabled": "結果自動儲存已關閉",
       "synced": "最新結果已儲存",
-      "description": "調整文字區塊的字體、顏色和位置，然後匯出完成 PNG 或分層 PSD。",
+      "description": "調整字型、顏色和位置，再儲存為圖片或分層 PSD。",
       "result": "匯出結果",
       "pagesSaved": "已儲存{{count}}頁",
       "allPages": "全部頁面",
@@ -1913,16 +2002,16 @@
     },
     "progress": {
       "processingPages": "正在處理{{count}}頁",
-      "inProgress": "影像修補進行中"
+      "inProgress": "正在清除原文"
     },
     "stamp": {
       "source": "取樣",
       "current": "目前結果",
       "original": "頁面原圖",
-      "currentTooltip": "從目前顯示的修補結果複製。不包含文字圖層。",
+      "currentTooltip": "複製目前修補後的圖片，不含譯文。",
       "originalTooltip": "從修補前的原始頁面複製。",
       "aligned": "對齊",
-      "alignedTooltip": "開啟：來源點隨筆刷持續移動。關閉：每一筆都從最初指定的位置重新複製。",
+      "alignedTooltip": "開啟後，取樣點會跟著畫筆移動。關閉後，每一筆都從最初的取樣點開始。",
       "opacity": "不透明度",
       "hardness": "硬度",
       "pick": "指定來源",
@@ -1940,6 +2029,107 @@
   },
   "settings": {
     "title": "設定",
+    "models": {
+      "summary": "模型檔案 {{amount}} 個 · {{size}}",
+      "available": "可刪除 {{size}}。目前選用的模型和共用檔案受到保護。",
+      "refresh": "重新整理",
+      "search": "搜尋名稱、用途、路徑",
+      "filter": "篩選模型",
+      "sort": "排序方式",
+      "filters": {
+        "all": "所有模型",
+        "removable": "可刪除",
+        "legacy": "舊版本",
+        "selected": "目前選用",
+        "protected": "已保護",
+        "translation": "翻譯",
+        "ocr": "文字辨識",
+        "erase": "移除原文",
+        "font": "字型比對"
+      },
+      "sorts": {
+        "largest": "由大到小",
+        "smallest": "由小到大",
+        "name": "依名稱",
+        "role": "依用途"
+      },
+      "roles": {
+        "translation": "文字翻譯",
+        "vision": "翻譯用影像分析",
+        "speed": "翻譯加速",
+        "ocr": "文字辨識",
+        "detection": "找出原文位置",
+        "layout": "頁面配置分析",
+        "erase": "清除原文及還原背景",
+        "eraseText": "讀取原文清除指示",
+        "eraseSharedInstructions": "讀取 Qwen 和 Ideogram 共用指示",
+        "eraseLettering": "清除原文及產生韓文",
+        "eraseLetteringDecoder": "還原背景及產生韓文圖像",
+        "eraseVision": "分析要清除原文的圖片",
+        "eraseDecoder": "產生還原後的背景圖",
+        "eraseDetection": "檢查原文是否有殘留",
+        "eraseControl": "調整原文清除範圍",
+        "font": "自動比對字型",
+        "glyph": "字形比對",
+        "unknown": "用途不明"
+      },
+      "selected": "目前選用",
+      "research": "用於網路調查",
+      "legacy": "舊版本",
+      "locks": {
+        "shared": "共用檔案",
+        "custom": "自訂檔案",
+        "unverified": "來源未驗證",
+        "download": "下載中",
+        "required": "必要檔案"
+      },
+      "explain": {
+        "shared": "其他應用程式或模型也可能使用此檔案。",
+        "custom": "此處無法刪除手動指定的檔案。",
+        "unverified": "無法確認檔案是否由應用程式下載，因此不會刪除。",
+        "download": "下載完成後請重新整理清單。",
+        "required": "應用程式需要此檔案。",
+        "selected": "選擇其他模型並儲存設定後即可刪除此檔案。"
+      },
+      "details": "{{name}} 詳細資訊",
+      "reveal": "在資料夾中顯示",
+      "restore": "只要發布者仍提供此檔案，就能在應用程式中重新下載。",
+      "retired": "刪除後可能無法在應用程式中重新下載此檔案。",
+      "shown": "顯示 {{amount}} 個",
+      "checkAll": "選取全部 {{amount}} 個可刪除檔案",
+      "estimate": "已選 {{amount}} 個 · 預計釋放 {{size}}",
+      "hidden": "含篩選隱藏的 {{amount}} 個檔案",
+      "clear": "取消選取",
+      "remove": "刪除所選項目",
+      "review": "刪除所選模型？",
+      "confirm": "永久刪除",
+      "warning": "應用程式會先驗證所選的模型檔案，再立即永久刪除。書庫、原稿和匯出檔案都會保留。下次使用時可能需要重新下載。",
+      "verifying": "正在驗證檔案",
+      "stop": "停止驗證",
+      "removing": "正在刪除",
+      "removed": "已刪除 {{amount}} 個檔案 · {{size}}",
+      "notRemoved": "未刪除任何檔案。",
+      "cancelled": "已取消刪除。",
+      "reasons": {
+        "busy": "工作完成後請重試。",
+        "changed": "檔案或設定已變更。請重新檢查清單。",
+        "verification": "與原始檔案不符，已保留。",
+        "access": "請檢查檔案權限和使用狀態。",
+        "metadata": "模型已刪除，驗證記錄仍保留。",
+        "cancelled": "已停止檢查，檔案未刪除。"
+      },
+      "revealFailed": "找不到檔案。請重新整理清單。",
+      "removeFailed": "無法確認刪除結果。請重新整理清單。",
+      "cancelFailed": "無法停止驗證。請重試。",
+      "listFailed": "無法載入模型清單，請重新整理。",
+      "incomplete": "無法檢查的資料夾未列出，也未計入總容量。",
+      "busy": "模型使用中。工作完成後即可刪除。",
+      "dirty": "選用狀態以已儲存的設定為準。即使不儲存設定，檔案也會立即刪除。",
+      "loading": "正在檢查模型檔案",
+      "empty": "尚未下載模型。",
+      "noMatches": "沒有符合條件的模型。",
+      "reset": "清除搜尋及篩選"
+    },
     "tabs": {
       "ariaLabel": "設定區域",
       "llmAriaLabel": "AI",
@@ -1949,6 +2139,7 @@
       "translation": "翻譯",
       "research": "網路調查",
       "hardware": "硬體",
+      "models": "已下載的模型",
       "format": "預設格式",
       "results": "結果自動儲存",
       "shortcuts": "快速鍵",
@@ -1966,7 +2157,7 @@
       "languageDescription": "變更整個應用程式使用的介面語言。",
       "wheelZoom": {
         "title": "滾輪縮放",
-        "description": "設定滑鼠滾輪每一格的縮放幅度。數值越低，調整越精細。",
+        "description": "數值越小，使用滑鼠滾輪時縮放越精細。",
         "label": "滾輪縮放靈敏度"
       }
     },
@@ -2014,34 +2205,34 @@
       "limits": {
         "title": "生成限制",
         "recommendedFor": "{{model}} 建議值",
-        "recommendedValuesGemma": "最大輸出 {{maxTokens}} · 前後文長度 {{contextTokens}}",
-        "recommendedValuesRemote": "最大輸出 {{maxTokens}} · 作品資訊預算 {{contextTokens}}",
-        "publicLimits": "公開模型上限：輸出 {{maxOutput}} · 前後文 {{contextWindow}}",
-        "publicContextOnly": "公開模型前後文：{{contextWindow}} · 最大輸出未公開",
-        "unknownLimits": "沒有公開的模型上限資訊，因此使用安全的通用建議值。",
+        "recommendedValuesGemma": "最大輸出 {{maxTokens}} · 輸入輸出合計 {{contextTokens}}",
+        "recommendedValuesRemote": "最大輸出 {{maxTokens}} · 作品資訊上限 {{contextTokens}}",
+        "publicLimits": "模型上限 · 輸出 {{maxOutput}} · 輸入輸出合計 {{contextWindow}}",
+        "publicContextOnly": "輸入輸出合計 {{contextWindow}} · 輸出上限未公開",
+        "unknownLimits": "模型未公布上限，使用預設值。",
         "applyRecommended": "套用建議值",
         "recommendedApplied": "正在使用建議值"
       },
       "provider": {
-        "label": "翻譯引擎"
+        "label": "翻譯方式"
       },
       "maxTokens": {
         "label": "最大輸出權杖數",
-        "remoteDescription": "限制包含可見文字與推理在內的完整回應。使用工作建議值比直接使用模型上限更穩妥。",
-        "gemmaDescription": "限制本機模型單次生成量。數值越高，處理時間與記憶體使用量可能越大。"
+        "remoteDescription": "限制單次回答與推理的總長度。使用建議值通常較穩定。",
+        "gemmaDescription": "限制單次回答的長度。調高後可能更費時，也會使用更多記憶體。"
       },
       "contextTokens": {
-        "remoteLabel": "作品資訊預算",
-        "remoteDescription": "用於作品記憶、術語表與角色資訊的最大權杖數。",
+        "remoteLabel": "作品資訊上限",
+        "remoteDescription": "作品筆記、詞彙表和角色資訊合計可用的權杖上限。",
         "gemmaLabel": "前後文長度",
-        "gemmaDescription": "本機 Gemma 的實際前後文長度。提高後可能使用更多顯示記憶體。",
+        "gemmaDescription": "Gemma 一次可讀寫的權杖總數。調高後可能使用更多 GPU 記憶體。",
         "modelLabel": "前後文長度",
-        "modelDescription": "用於網際網路調查輸入與輸出的總前後文長度。"
+        "modelDescription": "限制單次調查中閱讀的資料與回答的總長度。"
       }
     },
     "research": {
       "analyzer": {
-        "label": "Tavily 搜尋結果分析 LLM",
+        "label": "分析 Tavily 搜尋結果的 AI",
         "gemma": "Gemma",
         "api": "API"
       },
@@ -2061,11 +2252,11 @@
       },
       "codex": {
         "title": "Codex",
-        "description": "使用內建網頁搜尋查找資料並建立變更建議。"
+        "description": "Codex 會上網查找作品資訊並提出修改建議。"
       },
       "tavily": {
         "title": "Tavily",
-        "description": "收集網頁搜尋結果，並由 Gemma 或 API 分析。",
+        "description": "Gemma 或 API 模型會分析 Tavily 的搜尋結果。",
         "connection": "搜尋 API",
         "apiKey": "Tavily API 金鑰",
         "apiKeyPlaceholder": "輸入 API 金鑰",
@@ -2080,7 +2271,7 @@
         "checking": "檢查中…",
         "checkFailed": "無法檢查 Tavily 連線，請稍後重試。",
         "invalidKey": "Tavily API 金鑰無效。",
-        "quotaReached": "Tavily 方案內點數已用完。",
+        "quotaReached": "方案內的 Tavily 額度已用完。",
         "rateLimited": "Tavily 請求過多，請稍後重試。",
         "invalidResponse": "無法讀取 Tavily 使用量回應。",
         "networkFailed": "無法連線 Tavily，請檢查網路。"
@@ -2097,51 +2288,51 @@
         },
         "minimum12b": {
           "label": "12B (8GB)",
-          "description": "適合 8GB GPU 記憶體的舊版 12B 模型。需要與早期版本保持相同設定時可選擇它。"
+          "description": "GPU 記憶體為 8GB 且想繼續使用舊版 12B 模型時，請選擇此項。"
         },
         "qat12b": {
           "label": "12B (8GB)",
-          "description": "適合 8GB GPU 記憶體。速度最快、佔用最少，適合大多數工作。"
+          "description": "適合 8GB GPU 記憶體。速度最快、資源用量最低，建議用於日常翻譯。"
         },
         "economy26b": {
           "label": "26B (16GB)",
-          "description": "適合 16GB GPU 記憶體的舊版 26B 模型。品質高於 12B，但執行較慢。"
+          "description": "適合 16GB GPU 記憶體的舊版模型。速度比 12B 慢，但翻譯品質更好。"
         },
         "qat26b": {
           "label": "26B (16GB)",
-          "description": "適合 16GB GPU 記憶體。翻譯品質高於 12B，並兼顧速度與記憶體用量。"
+          "description": "適合 16GB GPU 記憶體。翻譯品質比 12B 更好，同時兼顧速度和記憶體用量。"
         },
         "full31b": {
           "label": "31B (24GB)",
-          "description": "適合 24GB GPU 記憶體的舊版 31B 模型。以最高品質為目標，但也是最重的選項。"
+          "description": "適合 24GB GPU 記憶體的舊版模型。優先考量翻譯品質，記憶體用量最高。"
         },
         "qat31b": {
           "label": "31B (24GB)",
-          "description": "適合 24GB GPU 記憶體。以最高翻譯品質為目標，記憶體用量高於 12B 和 26B。"
+          "description": "適合 24GB GPU 記憶體。優先考量翻譯品質，記憶體用量比 12B 和 26B 高。"
         }
       },
       "modelSources": {
         "huggingface": {
           "label": "Hugging Face",
-          "description": "從 Hugging Face 儲存庫自動下載模型。"
+          "description": "自動從 Hugging Face 下載模型。"
         },
         "local": {
           "label": "本機檔案",
-          "description": "使用自行準備的 GGUF 和 mmproj 檔案。"
+          "description": "選擇電腦上儲存的 GGUF 和 mmproj 檔案。"
         }
       },
       "providers": {
         "gemma": {
           "label": "本機 Gemma",
-          "description": "直接在此電腦上執行 Gemma 模型。"
+          "description": "在這台電腦上使用 Gemma 翻譯。"
         },
         "codex": {
           "label": "Codex",
-          "description": "使用應用程式內建的官方 Codex App Server 與 ChatGPT 帳戶進行翻譯。"
+          "description": "登入 ChatGPT 帳號後翻譯。"
         },
         "api": {
           "label": "API",
-          "description": "使用 OpenAI 相容 API 端點。"
+          "description": "連接與 OpenAI 相容的 API 進行翻譯。"
         },
         "claude": {
           "label": "Claude Code",
@@ -2155,7 +2346,7 @@
         },
         "low": {
           "label": "低",
-          "description": "快速、輕量的推理。"
+          "description": "適合快速翻譯簡單的句子。"
         },
         "medium": {
           "label": "中",
@@ -2163,11 +2354,11 @@
         },
         "high": {
           "label": "高",
-          "description": "使用更多推理以提高品質。"
+          "description": "更仔細地分析複雜台詞，可能需要較長時間。"
         },
         "xhigh": {
           "label": "非常高",
-          "description": "為複雜翻譯使用更多推理。"
+          "description": "適合上下文較難理解的台詞，可能較費時。"
         },
         "max": {
           "label": "最大",
@@ -2190,98 +2381,104 @@
       "ocrDevices": {
         "xpu": {
           "label": "Intel XPU",
-          "description": "在 Intel Arc 上執行 HayaiOCR。首次使用時 PyTorch 會檢查裝置。"
+          "description": "在 Intel Arc 上使用 HayaiOCR 辨識原文。首次執行時會檢查相容性。"
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "在 NVIDIA GPU 上執行 OCR。"
+          "description": "使用 NVIDIA GPU 辨識原文。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "使用適用於 AMD GPU 的實驗性 OCR 引擎。"
+          "description": "使用 AMD GPU 辨識原文是實驗功能。若遇到問題，請選擇 CPU。"
         },
         "cpu": {
           "label": "CPU",
-          "description": "不使用 GPU，在 CPU 上執行 OCR。"
+          "description": "不需 GPU 也能辨識原文，速度可能較慢。"
         }
       },
       "ocrQuality": {
         "economy": {
           "label": "節省",
-          "description": "平衡速度和準確度。"
+          "description": "使用較小的模型節省記憶體。使用 CPU 辨識原文時也會採用此模式。"
         },
         "full": {
           "label": "完整",
-          "description": "由 Gemma 4 根據座標將高品質 OCR 片段合併為語意單元。"
+          "description": "使用比節省模式更大的模型辨識原文。選擇後會切換至 GPU。"
         }
       },
       "llamaRuntimes": {
         "cpu": {
-          "description": "使用系統記憶體，在 CPU 上執行本機模型。"
+          "description": "使用 CPU 和系統記憶體執行模型。"
         },
         "metal": {
           "label": "Apple Metal",
-          "description": "適用於 Apple Silicon 的 Metal llama.cpp 執行環境。"
+          "description": "適用於配備 Apple 晶片的 Mac。"
         },
         "cuda12": {
           "label": "CUDA 12",
-          "description": "適用於 NVIDIA CUDA 12 的 llama.cpp 執行階段。"
+          "description": "適用於支援 CUDA 12 的 NVIDIA GPU。RTX 50 系列請選擇 RTX 50。"
         },
         "rtx50": {
           "label": "RTX 50",
-          "description": "針對 RTX 50 系列最佳化的 CUDA 執行階段。"
+          "description": "建議 NVIDIA RTX 50 系列使用。"
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "Vulkan GPU執行階段。"
+          "description": "適用於支援 Vulkan 的 GPU。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD ROCm／HIP llama.cpp 執行階段。"
+          "description": "適用於支援 ROCm 的 AMD GPU。"
         }
       },
       "fluxBackends": {
         "metal": {
           "label": "Apple Metal",
-          "description": "在 Apple Silicon 上執行 Flux Klein 所必需的原生 Metal 執行環境。"
+          "description": "配備 Apple 晶片的 Mac 需要透過 Metal 執行 Flux。"
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "RTX GPU 上最快的 Flux 原生執行階段。"
+          "description": "在 NVIDIA RTX 上執行 Flux 時速度最快。"
         },
         "sm75": {
           "label": "SM75 CUDA",
-          "description": "適用於 RTX 20 系列（SM 7.5）的 FP16 CUDA 相容路徑。"
+          "description": "適用於 RTX 20 和 GTX 16 系列（SM 7.5）。"
         },
         "cpu": {
           "label": "CPU",
-          "description": "不使用 Python 或 Diffusers 的純 CPU Flux 相容模式。每頁可能需要數分鐘以上；實用的 CPU 修補建議使用 LaMa 或 AOT。"
+          "description": "沒有 GPU 時，每頁可能需要幾分鐘甚至更久。使用 CPU 清除原文時，建議選擇 LaMa 或 AOT。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "在 AMD GPU 上執行 ROCm 10 原生引擎。應用程式會自動準備所需執行環境。"
+          "description": "在 AMD GPU 上使用 ROCm 10。應用程式會自動下載所需檔案。"
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "在 Intel 或 AMD GPU 上使用 Vulkan，需要最新的顯示卡驅動程式。"
+          "description": "適用於 Intel 和 AMD GPU。請將顯示卡驅動程式更新至最新版。"
         }
       },
       "inpaintingModels": {
+        "q8": {
+          "label": "Ideogram 4.6 Dev Q8"
+        },
+        "q4": {
+          "label": "Ideogram 4.6 Dev Q4"
+        },
         "qwen": {
           "label": "Qwen Image 2.1",
-          "description": "使用 NVIDIA CUDA、AMD ROCm、Intel 或 AMD Vulkan，以及 Apple Silicon Metal（macOS 26+）移除選取範圍內的原文。"
+          "description": "適合在一般翻譯時，同時清除對話框內和畫面上的文字。"
         },
         "aot": {
-          "label": "AOT 最小",
-          "description": "最輕量的 Koharu AOT 影像修補模型。"
+          "label": "AOT",
+          "description": "適合記憶體不足或沒有獨立顯示卡的電腦。複雜的背景上可能會留下痕跡。"
         },
         "lama": {
-          "label": "LaMa 節省",
-          "description": "針對漫畫的輕量快速 LaMa 模型。"
+          "label": "LaMa",
+          "description": "用較少的記憶體快速清除白色對話框或簡單背景上的文字。"
         },
         "flux": {
-          "label": "Flux 完整",
-          "description": "預設的品質優先 Flux 影像修補模型。"
+          "label": "Flux",
+          "description": "重新繪製文字下方的畫面。若其他模型修復的背景不自然，可以試試這個模型。"
         }
       }
     },
@@ -2318,32 +2515,32 @@
       "hfRepo": "Hugging Face 儲存庫",
       "ggufFile": "GGUF 檔案",
       "runtime": {
-        "label": "llama.cpp 執行階段",
-        "appleNote": "Apple Silicon 僅顯示 Metal 執行環境。",
-        "mismatchTitle": "執行階段與偵測到的GPU不相符",
-        "rtx50UsingCuda12Warning": "{{gpu}}屬於RTX 50系列。建議使用RTX 50執行階段，而不是CUDA 12。",
-        "nonRtx50UsingRtx50Warning": "{{gpu}}不屬於RTX 50系列。RTX 50執行階段可能無法啟動，建議使用CUDA 12。"
+        "label": "Gemma 執行方式",
+        "appleNote": "配備 Apple 晶片的 Mac 只能使用 Metal。",
+        "mismatchTitle": "選擇的執行方式與 GPU 不符",
+        "rtx50UsingCuda12Warning": "{{gpu}} 建議選擇 RTX 50。",
+        "nonRtx50UsingRtx50Warning": "{{gpu}} 建議選擇 CUDA 12。選擇 RTX 50 可能無法啟動。"
       },
       "vramTuning": {
         "reserveLabel": "可用VRAM",
         "reserveOption": "{{value}} MiB",
         "reserveInputAria": "可用VRAM（MiB）",
         "reserveAddAria": "為可用VRAM增加{{value}} MiB",
-        "reserveDescription": "模型載入後保留的VRAM。調低可能更快，但過低會溢出到共享記憶體，使翻譯和整台電腦極度卡頓。只在同時使用其他GPU程式時調高。",
-        "mmprojLabel": "mmproj處理位置",
+        "reserveDescription": "為其他應用程式保留的 GPU 記憶體。調低可能加快速度，但過低會讓電腦變得很慢。僅在其他應用程式也要使用 GPU 時調高。",
+        "mmprojLabel": "圖像處理裝置（mmproj）",
         "mmprojGpu": "GPU（速度優先）",
         "mmprojCpu": "CPU（節省VRAM）",
-        "mmprojGpuDescription": "將mmproj保留在GPU上，以優先確保圖片輸入速度。",
-        "mmprojCpuDescription": "在CPU上處理mmproj以節省VRAM。圖片輸入可能變慢，並會自動關閉MTP。"
+        "mmprojGpuDescription": "使用 GPU 加快圖片讀取速度。",
+        "mmprojCpuDescription": "節省 GPU 記憶體，但讀取圖片可能變慢。翻譯加速功能（MTP）會自動關閉。"
       },
       "memory": {
-        "summary": "統一記憶體 {{available}} · 建議 {{required}} · 首次下載約 {{download}}",
-        "sufficient": "這是此記憶體等級的建議模型。",
-        "insufficient": "比建議容量少 {{shortage}}。選擇該模型後可確認並進行有風險的執行。",
-        "unsafeAllowed": "此設定已允許在少 {{shortage}} 的情況下進行風險執行。",
-        "unsafeConfirm": "此 Mac 的統一記憶體為 {{available}}，所選模型建議 {{required}}。首次下載約 {{download}}，可能需要較長時間。應用程式可能結束或使系統極度緩慢。是否允許此次風險執行？",
+        "summary": "統一記憶體 {{available}} · 建議 {{required}} · 全新下載約 {{download}}",
+        "sufficient": "記憶體已達此模型的建議容量。",
+        "insufficient": "記憶體比建議容量少 {{shortage}}。執行前請確認風險。",
+        "unsafeAllowed": "已允許在記憶體不足 {{shortage}} 的情況下執行。",
+        "unsafeConfirm": "這台 Mac 的統一記憶體為 {{available}}，低於建議的 {{required}}。應用程式可能會結束，Mac 也可能變得很慢。完整下載約需 {{download}}。仍要允許執行嗎？",
         "vramInsufficientTitle": "GPU 記憶體不足以執行所選模型。",
-        "vramInsufficientDescription": "偵測到的 GPU 記憶體為 {{available}}，而此模型適用於 {{required}} 級 GPU。部分模型可能移至系統記憶體，導致速度極慢或載入失敗。"
+        "vramInsufficientDescription": "目前的 GPU 記憶體為 {{available}}，此模型適合 {{required}} 等級的 GPU。改用系統記憶體可能導致執行速度極慢，或無法載入模型。"
       },
       "local": {
         "modelFile": "本機模型檔案",
@@ -2354,10 +2551,10 @@
       },
       "sampling": {
         "title": "翻譯生成設定",
-        "description": "套用於譯文生成。氣泡分組保留原有固定設定。如果設定了環境變數，則優先使用環境變數。",
-        "temperature": "較低的值傾向於選擇機率較高的表達。較高的值會增加表達變化，但不保證翻譯更準確。",
-        "topP": "依累積機率限制下一個詞元的候選範圍。建議先使用預設值0.95。",
-        "topK": "將候選範圍限制為機率最高的K個詞元。建議先使用預設值64。",
+        "description": "只影響譯文的措辭，不會改變對話框的分組方式。",
+        "temperature": "調低後措辭更一致，調高後表達更多樣。這項設定不代表準確度。",
+        "topP": "數值越低，越傾向選擇可能性高的表達。建議值為 0.95。",
+        "topK": "限制每次考慮的候選數量。建議值為 64。",
         "reset": "還原預設值"
       }
     },
@@ -2388,10 +2585,10 @@
       "reviewReasoning": "僅 Codex 審查的推理強度",
       "imageGenerationModel": "圖像模型",
       "imageGenerationAuto": "Codex 預設",
-      "imageGenerationAutoHint": "使用 Codex 內建圖像工具。",
+      "imageGenerationAutoHint": "使用 Codex 預設圖像模型產生及編輯圖片。",
       "imageGenerationFlareHint": "適合快速產生與編輯圖像。",
       "imageGenerationSunburstHint": "適合精細編輯圖像。",
-      "imageModelWarning": "此模型可能無法正確完成圖像作業。強烈建議使用 Astra。",
+      "imageModelWarning": "此模型可能無法完成圖像工作。建議使用 Astra。",
       "modelUnavailable": "目前帳戶清單中沒有所選模型。已保留您的選擇。請重新登入或選擇可用模型。"
     },
     "api": {
@@ -2411,8 +2608,8 @@
         "ollama": "Ollama（本地）",
         "openCodeGo": "OpenCode GO"
       },
-      "providerHintCustom": "直接輸入 Base URL 和模型 ID。金鑰、模型與生成上限會依供應商分別儲存。",
-      "providerHintVerified": "只載入已驗證支援圖片輸入的模型。金鑰、模型與生成上限會依供應商分別儲存。",
+      "providerHintCustom": "請輸入 Base URL 和模型 ID。API 金鑰、模型與產生上限會依服務商分別儲存。",
+      "providerHintVerified": "只顯示已確認支援圖片輸入的模型。API 金鑰、模型與產生上限會依服務商分別儲存。",
       "vertexProject": "Google Cloud 專案 ID",
       "vertexLocation": "Vertex 區域",
       "vertexAuthMode": "Vertex 驗證方式",
@@ -2423,16 +2620,16 @@
       "vertexServiceAccountSelect": "選擇 JSON",
       "vertexServiceAccountChange": "變更",
       "vertexServiceAccountClear": "移除",
-      "vertexServiceAccountDescription": "JSON 金鑰內容不會複製到應用程式設定，只會從此電腦上選擇的檔案讀取。該服務帳戶需要目標專案的 Vertex AI User 角色。請勿分享金鑰檔案或將其提交至程式碼儲存庫。",
+      "vertexServiceAccountDescription": "應用程式會從本機的 JSON 檔案讀取金鑰，不會將金鑰複製到設定中。請授予服務帳戶該專案的「Vertex AI 使用者」角色。請勿分享金鑰檔案或將其上傳至程式碼儲存庫。",
       "availableModel": "可用模型",
       "modelListLoaded": "已載入 {{count}} 個模型。",
       "providerHintCatalog": "載入供應商的模型清單。",
-      "discoveredModel": "已驗證的圖片輸入模型",
+      "discoveredModel": "支援圖片輸入的模型",
       "chooseModel": "選擇模型…",
       "loadModels": "載入模型",
       "loadingModels": "正在驗證…",
       "modelLoadError": "無法載入模型：{{message}}",
-      "modelLoadSuccess": "已檢查 {{checked}} 個模型，找到 {{count}} 個已驗證的圖片輸入模型。為安全起見，已排除 {{excluded}} 個無法驗證的模型。",
+      "modelLoadSuccess": "已檢查 {{checked}} 個 · 支援圖片 {{count}} 個 · 未確認支援，已排除 {{excluded}} 個",
       "baseUrl": "API Base URL",
       "model": "API 模型",
       "key": "API金鑰",
@@ -2444,7 +2641,7 @@
       "openVertexAuth": "開啟 Vertex 驗證指南",
       "vertexGuide": {
         "title": "設定Vertex服務帳戶JSON",
-        "intro": "服務帳戶JSON連接一次後，應用程式會自動更新所需的存取權杖，無需每小時重新貼上權杖。",
+        "intro": "連接服務帳戶 JSON 檔案後，存取權杖會自動更新，不必每小時重新輸入。",
         "project": {
           "title": "建立Google Cloud專案",
           "description": "建立新專案或使用現有專案，以連結<highlight>Vertex AI用量與贈送額度</highlight>。",
@@ -2489,11 +2686,11 @@
         "extraBody": "Extra body JSON",
         "customHeaders": "Custom headers JSON",
         "help": {
-          "temperature": "控制輸出的隨機性。數值越高，措辭越多樣。",
-          "topP": "按累積機率限制候選詞。",
-          "topK": "限制機率最高的候選詞數量。",
-          "reasoningEffort": "設定推理強度。支援的值取決於服務商和模型。",
-          "extraBody": "加入請求本文的JSON物件。請僅填寫服務商支援的屬性。",
+          "temperature": "調高後表達更多樣，調低後措辭更一致。",
+          "topP": "數值越低，越傾向選擇可能性高的表達。",
+          "topK": "限制每次考慮的候選數量。數值越低，可選項目越少。",
+          "reasoningEffort": "設定 AI 回答前的思考深度。可選層級依服務商而異。",
+          "extraBody": "請以 JSON 物件輸入額外的請求設定，僅限服務商支援的欄位。",
           "customHeaders": "以JSON物件填寫附加的HTTP請求標頭。"
         }
       },
@@ -2501,51 +2698,51 @@
       "customProfiles": {
         "session": "傳送對話工作階段標頭",
         "header": "工作階段標頭名稱",
-        "invalidHeader": "請輸入有效的非保留名稱，且不能與自訂標頭重複。",
+        "invalidHeader": "請輸入有效的標頭名稱。不能使用驗證或傳輸控制專用名稱，也不能與現有自訂標頭重複。",
         "client": "用戶端識別"
       }
     },
     "hardware": {
-      "summaryTitle": "自動偵測GPU與目前路徑",
-      "intelVulkan": "此 Intel GPU 可透過 Vulkan 執行 Gemma、HunyuanOCR、FLUX 和 Qwen。",
-      "intelCpu": "未偵測到 Vulkan 裝置。建議使用 CPU 進行 OCR 和原文移除。",
-      "detectedTitle": "自動偵測依據GPU",
+      "summaryTitle": "偵測到的 GPU 與目前設定",
+      "intelVulkan": "此 Intel GPU 可透過 Vulkan 執行 Gemma、HunyuanOCR、Flux 和 Qwen。",
+      "intelCpu": "找不到支援 Vulkan 的 GPU。建議使用 CPU 辨識及清除原文。",
+      "detectedTitle": "偵測到的 GPU",
       "detectedUnknown": "無法取得GPU資訊",
-      "memoryValue": "偵測到的記憶體 {{memory}}",
-      "computeRoute": "本機AI運算裝置",
+      "memoryValue": "記憶體 {{memory}}",
+      "computeRoute": "本機 AI 裝置",
       "computeRouteAuto": "自動選擇",
       "computeRouteManual": "裝置 {{index}}（手動）",
-      "ocrRoute": "目前OCR",
-      "inpaintingRoute": "目前影像修補",
-      "recommendedMatch": "正在使用此硬體的建議設定。",
-      "recommendedDifferent": "部分進階設定與建議值不同。",
+      "ocrRoute": "原文辨識",
+      "inpaintingRoute": "清除原文",
+      "recommendedMatch": "正在使用此裝置的建議設定。",
+      "recommendedDifferent": "部分設定與此裝置的建議值不同。",
       "applyRecommended": "套用建議值",
       "gpuAdvanced": "GPU分配進階設定",
       "ocrAdvanced": "OCR裝置進階設定",
       "inpaintingBackendAdvanced": "影像修補後端進階設定",
-      "gpuSection": "GPU 分配",
-      "graphicsGpu": "應用程式圖形 GPU",
+      "gpuSection": "選擇 GPU",
+      "graphicsGpu": "畫面顯示用 GPU",
       "graphicsGpuAuto": "自動（使用系統設定）",
       "graphicsGpuHighPerformance": "優先使用高效能 GPU（RTX/獨立顯示卡）",
-      "computeGpu": "本機 AI 運算 GPU",
+      "computeGpu": "本機 AI 用 GPU",
       "computeGpuAuto": "自動（建議）",
-      "computeGpuOption": "運算裝置 {{index}}（CUDA/HIP/Vulkan）",
-      "graphicsGpuRestartNote": "變更圖形GPU後，請儲存並重新啟動應用程式。",
+      "computeGpuOption": "GPU {{index}}（CUDA/HIP/Vulkan）",
+      "graphicsGpuRestartNote": "變更畫面顯示用 GPU 後，請儲存設定並重新啟動應用程式。",
       "ocrSection": "OCR",
       "inpaintingSection": "影像修補",
-      "ocrPipeline": "文字區域偵測方式",
+      "ocrPipeline": "原文辨識方式",
       "ocrPipelines": {
         "hayai": {
           "label": "HayaiOCR",
-          "description": "文字偵測器分離正文與擬聲詞區域，Hayai OCR只辨識固定裁切區域。擬聲詞不會進入一般翻譯，而是儲存為待審項目。"
+          "description": "適合日文漫畫。一般翻譯會略過擬聲詞，方便稍後另行檢查。"
         },
         "paddle-legacy": {
           "label": "PaddleOCR（舊版）",
-          "description": "保留原有Paddle OCR碎片與Gemma合併行為。"
+          "description": "沿用舊版方式，由 Gemma 將 PaddleOCR 辨識的文字依台詞分組。"
         },
         "hunyuan": {
           "label": "HunyuanOCR 1.5",
-          "description": "逐個辨識固定區域的多語言OCR。預設F16，Q4可選。"
+          "description": "適合辨識多種語言。GPU 記憶體不足時可選 Q4。"
         }
       },
       "ocrQuality": "Paddle OCR品質",
@@ -2555,28 +2752,30 @@
         "rocm-transformers": "使用AMD ROCm執行HayaiOCR。",
         "cpu": "使用CPU執行HayaiOCR，速度可能比GPU慢。"
       },
-      "fluxMode": "FLUX 影像修補模式",
+      "fluxMode": "Flux 模式",
       "fluxModeNormal": "一般",
       "fluxModeLight": "輕量",
-      "qwenBackend": "Qwen 執行後端",
-      "fluxBackend": "Flux 影像修補後端",
-      "inpaintingModel": "影像修補模型",
+      "qwenBackend": "Qwen 執行方式",
+      "qwenAutoGpu": "Qwen 會自動選擇 GPU。若要用 Ideogram 產生文字，請選擇 GPU。",
+      "fluxBackend": "Flux 執行方式",
+      "inpaintingModel": "原文清除模型",
+      "inpaintingRecommendation": "推薦順序 {{order}}",
       "amdOcrExperimental": "AMD GPU OCR 為實驗功能。如失敗，可僅將 OCR 切換到 CPU。",
-      "fluxAppleNote": "Apple Silicon 僅使用原生 Metal 後端。Flux 建議至少 16GB 統一記憶體。",
+      "fluxAppleNote": "Apple 晶片僅支援 Metal。建議使用至少 16GB 統一記憶體執行 Flux。",
       "fluxOnlyNote": "此後端設定僅適用於 Flux Klein 模型。",
-      "fluxLowMemoryConfirm": "統一記憶體 {{available}} 低於 Flux 建議的 16GB。應用程式可能結束或使系統極度緩慢。是否允許此次風險執行？",
+      "fluxLowMemoryConfirm": "這台 Mac 的統一記憶體為 {{available}}，低於 Flux 建議的 16GB。應用程式可能會結束，Mac 也可能變得很慢。仍要允許執行嗎？",
       "fluxLowMemoryOverride": "允許在 {{available}} 統一記憶體下風險執行 Flux",
       "sm75FluxWarningTitle": "僅限 RTX 20 系列",
       "sm75FluxWarningDetail": "其行為或結果可能與標準 NVIDIA CUDA 略有不同。",
-      "fluxAmdUnsupportedTitle": "需要確認 AMD GPU 執行階段相容性",
-      "fluxAmdUnsupportedDetail": "未能確認 {{gpu}} 對應的 ROCm 執行環境。啟動時將再次檢查 GPU 相容性。",
-      "fluxAmdUseCpu": "切換到CPU後端",
+      "fluxAmdUnsupportedTitle": "請確認 AMD GPU 相容性",
+      "fluxAmdUnsupportedDetail": "執行時會再次確認 {{gpu}} 是否支援 ROCm。若失敗，請切換至 CPU。",
+      "fluxAmdUseCpu": "切換至 CPU",
       "downloadHipSdk": "下載AMD HIP SDK",
       "openLinkFailed": "無法開啟連結。請檢查預設瀏覽器。",
-      "resetGemmaHint": "同時重設翻譯和研究的本機 Gemma 設定。",
+      "resetGemmaHint": "翻譯和網路調查使用的 Gemma 設定也會恢復為建議值。",
       "resetFailed": "無法載入建議設定，請重試。",
       "fluxRequirements": {
-        "cuda-native": "需要 SM75 以外的 NVIDIA GPU",
+        "cuda-native": "需要 NVIDIA GPU。RTX 20 或 GTX 16 請選擇 SM75 CUDA。",
         "cuda-sm75-experimental": "僅限 RTX 20 / GTX 16 (SM75)",
         "cpu-native": "無需 GPU · 較慢",
         "metal-native": "需要 Apple Silicon",
@@ -2596,10 +2795,10 @@
         "apply": "套用建議",
         "model": "Hunyuan模型",
         "autoModel": "自動 (F16)",
-        "modelHelp": "預設使用F16。Q4可節省顯示記憶體，兩者使用相同影像模型。",
+        "modelHelp": "預設使用 F16。若要節省 GPU 記憶體，請選擇 Q4。",
         "device": "執行裝置",
         "autoDevice": "自動",
-        "deviceHelp": "GPU初始化失敗或記憶體不足時，同一模型會在CPU上重試一次。"
+        "deviceHelp": "若 GPU 無法啟動或記憶體不足，會改用 CPU 和相同模型重試一次。"
       }
     },
     "format": {
@@ -2633,7 +2832,7 @@
       },
       "bubbleLayout": {
         "title": "對話框適配",
-        "description": "在偵測到的對話框邊界內側保留的間距",
+        "description": "文字與對話框邊緣的距離。",
         "padding": "內距"
       },
       "color": {
@@ -2661,7 +2860,7 @@
         "view": "顯示／檢視",
         "tool": "工具",
         "translate": "翻譯",
-        "inpaint": "影像修補",
+        "inpaint": "清除原文",
         "edit": "文字區塊編輯",
         "global": "全域"
       },
@@ -2687,7 +2886,7 @@
         "retouch-redo": "重做修整",
         "delete-block": "刪除所選文字區塊",
         "duplicate-block": "複製所選文字區塊",
-        "toggle-block-excluded": "切換文字區塊的影像修補排除狀態",
+        "toggle-block-excluded": "切換選取的區塊是否納入原文清除",
         "toggle-command-palette": "命令選擇區",
         "toggle-shortcut-help": "快速鍵說明",
         "open-settings": "開啟設定"
@@ -2695,7 +2894,7 @@
     },
     "test": {
       "title": "安裝／執行檢查",
-      "run": "檢查 OCR／模型",
+      "run": "檢查原文辨識與翻譯",
       "running": "檢查中…",
       "description": "檢查所選 OCR 與翻譯引擎能否正確準備並啟動。",
       "logAria": "安裝／執行檢查記錄",
@@ -2705,7 +2904,7 @@
         "endpoint": "端點：{{endpoint}}"
       },
       "status": {
-        "running": "正在依序檢查 OCR、模型執行階段和簡單文字回應…",
+        "running": "正在檢查原文辨識和翻譯…",
         "gemmaDetail": "顯示所選 OCR 和 Gemma 執行階段的準備記錄。",
         "codexDetail": "同時檢查所選 OCR 和 Codex 端點。",
         "apiDetail": "同時檢查所選 OCR 和 API 端點回應。"
@@ -2755,17 +2954,17 @@
       "preferenceError": "無法儲存設定。"
     },
     "validation": {
-      "languageCode": "翻譯語言代碼必須使用 en、ja、zh-Hans、pt-BR 等格式。",
-      "apiBaseUrl": "API Base URL 必須是 http 或 https 網址。",
+      "languageCode": "請輸入 en、ja、zh-Hans 或 pt-BR 等格式的語言代碼。",
+      "apiBaseUrl": "API Base URL 必須以 http:// 或 https:// 開頭。",
       "apiAdvanced": "請檢查進階 API 設定。",
-      "maxTokens": "最大輸出權杖數必須是{{min}}到{{max}}之間的整數。",
-      "contextTokens": "前後文長度必須是至少{{min}}的整數。",
-      "apiNumberRange": "API 數值設定必須在{{min}}到{{max}}之間。",
-      "apiIntegerRange": "API 整數設定必須是{{min}}到{{max}}之間的整數。",
-      "apiJsonInvalid": "API JSON 設定必須是有效的 JSON 物件。",
-      "apiJsonObject": "API JSON 設定必須是物件。",
+      "maxTokens": "最大輸出權杖數請輸入 {{min}} 到 {{max}} 之間的整數。",
+      "contextTokens": "前後文長度請輸入不小於 {{min}} 的整數。",
+      "apiNumberRange": "API 設定請輸入 {{min}} 到 {{max}} 之間的數值。",
+      "apiIntegerRange": "API 設定請輸入 {{min}} 到 {{max}} 之間的整數。",
+      "apiJsonInvalid": "請檢查 API 設定中的 JSON 格式。",
+      "apiJsonObject": "請在 API 設定中輸入 JSON 物件。",
       "customHeaderBlocked": "{{name}}標頭不能在 Custom headers 中覆寫。",
-      "customHeaderValue": "Custom header 值只能是字串、數字或布林值。",
+      "customHeaderValue": "自訂標頭的值只能是字串、數字、true 或 false。",
       "apiKeyCount": "最多可輸入 {{max}} 個 API 金鑰。",
       "reviewField": "請檢查 {{field}} 的輸入值。",
       "modelLocation": "模型檔案 / 儲存庫",
@@ -2794,27 +2993,27 @@
       "includes": "包含資料庫原圖與編輯資料、設定、自訂字型、預設和遮蓋草稿。",
       "excludes": "不包含憑證、模型、執行工具及外部資料夾中的檔案。",
       "counts": "{{works}} 部作品 · {{pages}} 頁",
-      "dirty": "請先儲存或取消設定變更，再開始移轉。",
+      "dirty": "請先儲存或放棄設定變更，再繼續操作。",
       "export": "匯出備份",
       "import": "匯入備份",
       "recover": "開啟先前的環境",
       "confirmTitle": "確認還原環境",
-      "confirmDescription": "以備份取代目前的資料庫與設定，並另行保留目前環境。",
+      "confirmDescription": "將以備份取代目前的書庫和設定，並另存一份取代前的書庫和設定。",
       "details": "詳細資料",
       "previousLocation": "目前環境的保存位置",
       "restoreFrom": "備份來源",
       "reconnectFolders": "需要重新連接的資料夾",
       "apply": "還原並重新啟動應用程式",
       "close": "關閉",
-      "progress": "正在處理工作環境。完成前將暫停編輯。",
+      "progress": "備份作業完成後即可繼續編輯。",
       "cancel": "取消操作",
       "saved": "備份已儲存：{{path}}",
-      "restored": "環境已還原。請檢查 API 金鑰、登入、外部資料夾、自訂模型路徑，並重新設定 API 自訂標頭與附加請求本文。",
+      "restored": "已還原。請檢查登入狀態、API 金鑰、外部資料夾連結及自訂模型路徑。請重新設定 API 自訂標頭和額外的請求內容。",
       "excludesHelp": "不包含憑證、模型、執行工具及外部資料夾。請在新電腦登入並重新下載所需模型。",
       "mode": "還原方式",
       "addMode": "加入目前的資料庫",
       "replaceMode": "全部取代",
-      "addDescription": "保留目前設定，同名作品會以獨立副本加入。",
+      "addDescription": "保留目前設定。同名作品會以副本加入，不會覆寫現有作品。",
       "empty": "沒有可加入的作品。",
       "selectedWorks": "要加入的作品 {{selected}} / {{total}}",
       "selectAll": "全選",
@@ -2832,7 +3031,7 @@
       "testing": "檢查 Claude Code 連線與模型回應。"
     },
     "accountRuntime": {
-      "missingTitle": "尚未安裝 {{name}} 執行階段",
+      "missingTitle": "首次使用 {{name}} 前，請下載所需檔案",
       "missingDetail": "首次連線時會下載一次官方 {{name}} 執行階段並儲存在這台電腦上，之後的連線與工作會直接重複使用已儲存的檔案。",
       "downloading": "正在下載…",
       "downloadFailed": "無法下載 {{name}} 執行階段",
@@ -2867,14 +3066,14 @@
       "logs": "開啟記錄資料夾",
       "retry": "重新載入設定",
       "credentialsTitle": "無法讀取已儲存的憑證",
-      "credentialsDetail": "目前應用程式的加密金鑰無法解密已儲存的 API 憑證。若是暫時性問題，請嘗試重新載入。",
+      "credentialsDetail": "無法讀取已儲存的 API 憑證。請先嘗試重新載入。",
       "loadTitle": "無法載入設定",
-      "loadDetail": "請嘗試重新載入設定。若問題持續發生，可開啟記錄資料夾查看詳情。",
+      "loadDetail": "請重新載入。若仍失敗，請在記錄資料夾查看錯誤詳情。",
       "preserve": "復原會先備份加密設定，再清除 API 金鑰和驗證標頭。翻譯、字型、顯示設定與作品資料都會保留。",
       "confirm": "我了解復原後需要重新輸入 API 憑證",
       "recover": "備份並重設憑證",
       "busy": "正在處理設定…",
-      "waitForJob": "請等待目前工作結束後再復原憑證。"
+      "waitForJob": "請等目前的工作完成後再重設憑證。"
     }
   },
   "pageBlocks": {
@@ -2946,7 +3145,7 @@
         "gemma-analysis": "翻譯",
         "mcp-edit": "MCP 編輯",
         "internet-research": "網際網路研究",
-        "inpainting": "擦除與修復",
+        "inpainting": "清除與修補",
         "page-export": "匯出",
         "library-import": "加入資料庫",
         "library-import-preview": "準備匯入",
@@ -2956,6 +3155,8 @@
         "environment-backup": "環境備份",
         "environment-backup-preview": "驗證備份 ZIP",
         "environment-restore": "排定備份還原",
+        "model-removal": "刪除模型",
+        "ideogram-lettering": "本機文字預覽",
         "model-test": "模型檢查",
         "codex-auth": "ChatGPT 帳戶",
         "grok-auth": "Grok Build",
@@ -2977,7 +3178,7 @@
       "summary": "{{kind}} · {{state}}",
       "replacePrefix": "{{kind}}",
       "cancelFailed": "無法要求取消工作。",
-      "waitingForUser": "正在等待您於瀏覽器中操作",
+      "waitingForUser": "請在瀏覽器中繼續操作",
       "progressLabel": "工作進度",
       "percent": "{{value}}%",
       "kind": {
@@ -3052,6 +3253,21 @@
     "deleteFailed": "無法刪除文字區塊。"
   },
   "soundEffectReview": {
+    "letteringEngine": "文字產生",
+    "resumeImages": "繼續產生圖片 · {{engine}} · {{pages}} 頁",
+    "resumeImagesHint": "依已儲存的範圍繼續。剛才的變更只會套用到新工作。",
+    "resumeReadFailed": "無法載入上次的圖片工作。{{error}}",
+    "nudge": "使用方向鍵移動選取範圍或控制點，每次移動原圖的一個像素。",
+    "zoomSelection": "放大選取範圍",
+    "textEntry": "手動輸入",
+    "textHint": "請選取一個要輸入文字的區域。",
+    "textTranslation": "譯文",
+    "textOnly": "僅儲存第 {{page}} 頁第 {{number}} 個區域的文字，圖片維持不變。",
+    "textSave": "儲存文字",
+    "textSaved": "已儲存所選音效的文字。",
+    "textDirty": "請先儲存編輯中的頁面。",
+    "textStale": "章節已變更。請重新開啟審閱視窗。",
+    "textError": "無法儲存文字，請再試一次。",
     "reset": "重設",
     "resetting": "正在重設…",
     "resetHint": "恢復本話中刪除或排除的音效候選區域。保留區域調整和翻譯結果。",
@@ -3064,7 +3280,7 @@
     "unreadable": "辨識不確定",
     "boxTag": "擬聲詞？",
     "reviewTitle": "待複核擬聲詞",
-    "inpaintHint": "單一區域翻譯會保留原文。可在擬聲詞批次翻譯視窗中啟用原文抹除。",
+    "inpaintHint": "只翻譯此區域會保留原文。若要一併清除原文，請開啟「翻譯全部擬聲詞」。",
     "runAll": "翻譯全部擬聲詞",
     "translateOne": "只翻譯此區域",
     "modalTitle": "執行擬聲詞翻譯",
@@ -3078,11 +3294,13 @@
     "included": "納入",
     "excluded": "排除",
     "candidateToggleLabel": "擬聲詞候選 {{index}}，{{state}}：{{text}}",
-    "inpaintAfterTranslation": "翻譯後抹除原文（修補）",
+    "inpaintAfterTranslation": "翻譯後清除原文",
     "startSelected": "翻譯選取的 {{count}} 個擬聲詞",
     "allComplete": "沒有待處理的擬聲詞候選。",
-    "allCompleteHint": "偵測與翻譯歷史會保留；有新候選時會顯示在這裡。",
+    "allCompleteHint": "新找到的擬聲詞會顯示在這裡。",
     "dismiss": "從複核中移除",
+    "drawingHints": "額外建議 ({{count}})",
+    "addDrawingHint": "將建議 {{number}} 加入為手動區域",
     "showAllPages": "顯示所有頁面",
     "showTranslations": "顯示譯文",
     "saveAsDefault": "儲存為下次翻譯的預設值",
@@ -3120,7 +3338,7 @@
     "editorTitle": "預設 · {{name}}",
     "includedGroups": "預設套用項目",
     "includedGroupsHint": "目前套用 {{count}} 項",
-    "disabledGroupTooltip": "此項未包含在預設中。請向下捲動，在「預設套用項目」中啟用。",
+    "disabledGroupTooltip": "請在下方的「預設套用項目」中開啟此項。",
     "minimumGroupRequired": "預設必須至少套用一個格式項目。",
     "createQuick": "新增預設",
     "backToEditor": "返回編輯",
@@ -3133,28 +3351,28 @@
     "emptyGroup": "此群組中沒有預設。"
   },
   "codexTypesetting": {
-    "title": "Astra translation & lettering",
-    "description": "Use Astra with your ChatGPT account to read, translate and choose fonts, sizes and line breaks.",
-    "process": "Compare source crops → group font families → translate and typeset → inspect the rendered page. Preserve weight and effects within each family.",
-    "engine": "Translation method",
-    "preset": "Font preset",
-    "copyPreset": "Duplicate preset",
-    "presetName": "Preset name",
-    "fontCount": "Selected fonts: {{count}} / 10",
-    "font": "Font {{index}}",
-    "removeFont": "Remove font {{index}}",
-    "remove": "Remove",
-    "purpose": "Intended use",
-    "purposeHint": "For example: calm dialogue; keep the same family for bold emphasis.",
-    "addFont": "Add font",
-    "imageActive": "圖片音效。修改文字後將切換為可編輯文字。",
-    "imageEdited": "可編輯文字。已清除原文的背景保持不變。",
+    "title": "Astra 翻譯與排版",
+    "description": "Astra 使用你的 ChatGPT 帳戶辨識並翻譯原文，再調整字型、字級和換行。",
+    "process": "統一每話的字型和粗細，並檢查完成的頁面。",
+    "engine": "翻譯方式",
+    "preset": "字型預設",
+    "copyPreset": "複製預設",
+    "presetName": "預設名稱",
+    "fontCount": "已選字型 {{count}} / 10",
+    "font": "字型 {{index}}",
+    "removeFont": "移除字型 {{index}}",
+    "remove": "移除",
+    "purpose": "字型用途",
+    "purposeHint": "用於平靜的對白，需要強調時用同一字型加粗。",
+    "addFont": "新增字型",
+    "imageActive": "修改文字後，擬聲詞圖片會變成可編輯的文字。",
+    "imageEdited": "編輯文字不會改變已清除原文的背景。",
     "editableText": "切換為可編輯文字",
     "restoreImage": "使用圖片音效",
     "sfxRendering": "音效呈現方式",
     "sfxImage": "生成圖像",
     "sfxFont": "字型",
-    "sfxImageDescription": "將保留音效筆畫和質感的圖像放在獨立圖層中。修改文字後會切換為可編輯文字。",
+    "sfxImageDescription": "產生保留原本筆畫和質感的擬聲詞圖片。修改文字後會變成可編輯的文字。",
     "sfxFontDescription": "使用所選字型排版音效，可直接修改文字、字級和字重。"
   },
   "codexDelegation": {
@@ -3173,7 +3391,7 @@
     "image": "音效圖片",
     "erase": "擦除原文",
     "invertColors": "反色處理",
-    "invertColorsHint": "將原文效果字反色後傳送進行圖像生成，再將生成結果反色還原後合成。",
+    "invertColorsHint": "反轉擬聲詞的顏色後傳送，再將產生的結果反轉回來顯示。",
     "cancel": "取消",
     "run": "執行",
     "unavailable": "請檢查Codex連線。",
@@ -3273,7 +3491,7 @@
   },
   "imageOptions": {
     "default": "預設",
-    "connect": "連接 Codex：設定 → AI → 圖像"
+    "connect": "若要連接 Codex，請在設定 → 圖像中選擇「使用 ChatGPT 登入」。"
   },
   "imageRedaction": {
     "enabled": "遮蔽傳送的圖像",
@@ -3349,10 +3567,10 @@
     "replaceExisting": "取代現有遮擋",
     "copyReviewHint": "套用後請檢查位置。批次操作可一併復原。",
     "examplePreview": "套用預覽 · {{name}}",
-    "chooseScaling": "選擇尺寸處理方式以顯示預覽。",
+    "chooseScaling": "選擇縮放方式後即可預覽效果。",
     "close": "關閉",
     "usePreset": "使用預設",
-    "presetHint": "儲存所選遮擋；未選取時儲存本頁全部遮擋。最多30個預設。",
+    "presetHint": "儲存選取的遮擋。未選取時會儲存本頁的所有遮擋。最多可儲存 30 個預設。",
     "presetName": "預設名稱",
     "presetNameHint": "例如：頂部浮水印",
     "savePreset": "儲存為預設",
@@ -3402,7 +3620,7 @@
   },
   "soundEffectTextReview": {
     "title": "確認音效譯文",
-    "hint": "確認所有頁面後開始移除原文並產生影像。",
+    "hint": "請檢查所有頁面的文字。確認後會依所選設定產生擬聲詞圖片。",
     "generate": "全部確認並生成",
     "pages": "已翻譯頁面",
     "count": "{{count}} 個音效",
@@ -3583,7 +3801,7 @@
       "pages": "{{count}} 頁"
     },
     "redo": "檢查能否重新套用",
-    "redoRequest": "請檢查 {{tool}} 的復原記錄和目前修訂，只在不會覆蓋後續手動編輯且仍可復原時重新套用。結果：{{result}}",
+    "redoRequest": "請比對 {{tool}} 的復原紀錄與目前狀態，僅在仍可安全重新套用時執行。請勿覆寫後續的手動編輯。上次的結果為 {{result}}",
     "runtime": "AI",
     "claudeLoginHint": "請登入 Claude 帳戶。",
     "claudeLogin": "登入 Claude",
@@ -3618,7 +3836,7 @@
   },
   "mcp": {
     "title": "AI 連線",
-    "description": "透過 MCP 應用程式瀏覽、翻譯與編輯。",
+    "description": "在已連線的 AI 應用程式中開啟書庫，翻譯和編輯漫畫。",
     "checking": "正在檢查狀態…",
     "copy": "複製位址",
     "connectedApps": "已連線的應用程式",
@@ -3633,15 +3851,15 @@
     "permissionLabel": "MCP 權限",
     "images": "傳送影像及輸出檔案",
     "editing": "編輯文字、格式和上下文",
-    "processing": "管理文字區塊與書庫，執行 OCR 和翻譯",
+    "processing": "管理文字區塊和書庫、辨識原文和翻譯",
     "cost": "使用外部 AI 會傳送文字及影像，並可能產生費用。",
     "help": "連線說明",
     "diagnose": "檢查連線",
     "lifecycle": "關閉本應用程式會停止連線，中斷連線會撤銷對方的存取權限。",
-    "processingHelp": "包含影像的檔案也受影像權限控制。處理使用已設定的引擎，僅核准連線不會啟動工作。",
+    "processingHelp": "含圖片的檔案也受圖片傳送權限限制。只有在已連線的 AI 應用程式提出要求時，才會依你的設定開始工作。",
     "passed": "連線檢查通過",
     "needsAttention": "請檢查連線",
-    "diagnosticNote": "僅檢查公開連線設定，不檢查 AI 登入和工具執行。",
+    "diagnosticNote": "只檢查公開連線設定。請另外確認 AI 應用程式能否登入和執行工具。",
     "pass": "通過",
     "fail": "失敗",
     "off": "已關閉",
@@ -3706,7 +3924,7 @@
     "addConditionGroup": "新增條件群組",
     "speakerConditionValue": "說話者條件值",
     "fontConditionValue": "字型條件值",
-    "comparesSavedRuleIdsAsTextToSelectBy": "以文字比較已儲存規則的 ID。若要依名稱選取，請將比較方式改為「等於」或「不等於」。",
+    "comparesSavedRuleIdsAsTextToSelectBy": "這裡比對說話者 ID。若要依姓名選取，請選「等於」或「不等於」。",
     "valueToCompare": "要比較的值",
     "conditionValue": "條件值",
     "minimum": "最小值",
@@ -3783,7 +4001,7 @@
     "on": "開啟",
     "off": "關閉",
     "useNewValue": "使用新值",
-    "clearsThisPropertySSavedValueInTheSelected": "清除所選對話框中此屬性的儲存值。",
+    "clearsThisPropertySSavedValueInTheSelected": "清除所選對話框中的這項設定。",
     "speakerToApply": "要套用的說話者",
     "fontToApply": "要套用的字型",
     "valueToApply": "要套用的值",
@@ -3828,7 +4046,7 @@
     "sourceDirection": "原文方向",
     "outputDirection": "輸出方向",
     "reviewStatus": "校對狀態",
-    "ocrConfidence": "OCR 信賴度",
+    "ocrConfidence": "原文辨識可信度",
     "fontConfidence": "字型信賴度",
     "outlineScale": "描邊倍率",
     "pageIndex": "頁面序號",
@@ -3840,7 +4058,7 @@
     "balloonHeight": "對話框高度",
     "balloonAspectRatio": "對話框長寬比",
     "textAreaBackgroundColor": "文字區域背景色",
-    "excludedFromInpainting": "排除修補",
+    "excludedFromInpainting": "排除在自動清除範圍外",
     "hasInlineFormatting": "包含局部格式",
     "hasSpeaker": "包含說話者",
     "hasGlossaryLink": "包含術語關聯",
@@ -3901,38 +4119,38 @@
     "workflowConfiguration": "工作流程組態",
     "resumePreviousPageWorkflow": "繼續上次頁面工作流程",
     "resumePreviousRun": "繼續上次執行",
-    "resumeSavedRunChangedSettingsStartANewRun": "繼續已儲存的執行 · 修改設定將開始新執行",
-    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "先前工作流程未關聯目前頁面。請為目前選取項目開始新執行。",
+    "resumeSavedRunChangedSettingsStartANewRun": "繼續上次的工作。變更設定會開始新工作。",
+    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "無法在目前頁面繼續上次的工作。請開始新工作。",
     "saveChanges": "儲存變更",
     "saveAsNew": "另存新項目",
     "customPresetName": "自訂預設名稱",
     "workflowPreset": "工作流程預設",
     "customConfiguration": "自訂組態",
-    "findTextBlocksAndReadingOrderInTheSource": "在原圖中尋找文字區塊與閱讀順序。",
-    "fillEmptySourceTextInExistingBlocksWithOcr": "使用 OCR 填入現有文字區塊的空白原文。",
+    "findTextBlocksAndReadingOrderInTheSource": "找出原圖中的文字位置和閱讀順序。",
+    "fillEmptySourceTextInExistingBlocksWithOcr": "只辨識原文空白的文字區塊。",
     "correctSourceTextWithSelectedRulesBeforeTranslation": "使用所選規則校正翻譯前的原文。",
-    "fillEmptyTranslationsUsingSavedSourceText": "依據已儲存的原文填入空白譯文。",
+    "fillEmptyTranslationsUsingSavedSourceText": "只翻譯譯文空白的文字區塊，使用已儲存的原文。",
     "cleanUpTranslationsWithSelectedRules": "使用所選規則整理譯文。",
     "matchTranslatedTextFontsAndSizesToTheSource": "使譯文字型與字級符合原文。",
     "applyFontSizeAndEmphasisRulesAfterAutomaticFormatting": "自動格式設定後套用字型、字級與強調規則。",
     "eraseSourceTextWithinBlockAreas": "清除文字區塊範圍內的原文。",
     "fitTranslationsIntoBalloonsAndAdjustLineBreaks": "將譯文適配至對話框中並調整換行。",
-    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "檢查空白譯文、數字、括號、空白與術語表不一致。",
+    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "檢查漏譯、數字、括號和空格錯誤，以及與術語表不一致的用詞。",
     "automaticallyChooseAFontThatMatchesTheSource": "自動選擇符合原文的字型。",
     "matchTranslationTextSizeToTheSourceTextSize": "使譯文字級符合原文字級。",
     "fitTranslationsInsideTheirBalloons": "將譯文適配至對話框內部。",
     "breakTranslatedTextAtNaturalReadingBoundaries": "依自然閱讀邊界為譯文換行。",
-    "carryTranslationContextFromPreviousPagesToTheNext": "將前頁翻譯上下文延續至下一頁。",
+    "carryTranslationContextFromPreviousPagesToTheNext": "參考先前的譯文繼續翻譯。",
     "showIssuesOnly": "僅顯示問題",
-    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "以新偵測結果取代現有文字區塊、原文、譯文與手動格式。",
-    "reapplyToCompletedItemsAndManualSettingsToo": "也重新套用至已完成項目與手動設定。",
+    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "刪除現有的所有文字區塊、原文、譯文和手動設定的格式，再重新尋找文字區塊。",
+    "reapplyToCompletedItemsAndManualSettingsToo": "也會覆寫已完成的項目和手動變更的設定。",
     "replaceExistingBlocksDeletesSourceTranslationAndManualFormatting": "取代現有文字區塊（刪除原文、譯文與手動格式）",
     "reapplyToExistingValues": "重新套用至現有值",
     "ruleSelected": "已選規則",
     "selectRule": "選取規則",
     "overwrite": "覆寫",
     "cumulativeTranslation": "累積翻譯",
-    "localEngine": "本機引擎",
+    "localEngine": "本機",
     "preserveExistingBlocks": "保留現有文字區塊",
     "emptySourceTextOnly": "僅空白原文",
     "configurationRequired": "需要設定",
@@ -3940,11 +4158,11 @@
     "matchFont": "比對字型",
     "matchSourceTextSize": "比對原文字級",
     "naturalLineBreaks": "自然換行",
-    "chooseTheEngineUsedToEraseSourceText": "選擇用於清除原文的引擎。",
-    "sourceErasureEngine": "原文清除引擎",
-    "configuredLocalErasureEngine": "已設定的本機清除引擎",
-    "setHowMuchTranslationMemoryToCarryToThe": "設定傳遞至下一頁的翻譯記憶量。",
-    "cumulativeMemoryDetail": "累積記憶詳細程度",
+    "chooseTheEngineUsedToEraseSourceText": "選擇在本機清除原文，或使用 Codex 清除。",
+    "sourceErasureEngine": "原文清除方式",
+    "configuredLocalErasureEngine": "本機預設清除工具",
+    "setHowMuchTranslationMemoryToCarryToThe": "選擇要記住前文的哪些細節。",
+    "cumulativeMemoryDetail": "記住哪些內容",
     "detailed": "詳細",
     "balanced": "均衡",
     "essential": "重點",
@@ -3952,7 +4170,7 @@
     "preserveExistingResultsProcessEmptyItemsOnly": "保留現有結果 · 僅處理空白項目",
     "hideDetails": "收合詳情",
     "processingDetails": "處理詳情",
-    "ocrRequiredForFontAnalysis": "字型分析需要 OCR",
+    "ocrRequiredForFontAnalysis": "若要自動配對字型，請開啟「辨識原文」。",
     "workflowOrder": "工作流程順序",
     "process": "處理",
     "preserve": "保留",
@@ -3998,7 +4216,7 @@
     "applyPreset": "套用預設 {{p0}}",
     "applyPartialFormattingTo": "對 {{p0}} 套用局部格式",
     "clearOverride": "清除 {{p0}} 設定",
-    "savedSnapshot": "{{p0}}（已儲存的快照）",
+    "savedSnapshot": "{{p0}}（儲存時的格式）",
     "matches": "符合 {{p0}}",
     "applyTo": "套用目標 {{p0}}/{{p1}}",
     "itemsMatchedButNoValuesWouldChange": "有 {{p0}} 項符合，但沒有需要變更的值。",
@@ -4019,7 +4237,7 @@
     "resultFor": "{{p0}} 的套用結果",
     "enableForAllSelectedBalloons": "為所有選取氣泡啟用 {{p0}}。",
     "disableForAllSelectedBalloons": "為所有選取氣泡停用 {{p0}}。",
-    "clearTheSavedValueAndUseTheApp": "清除已儲存的 {{p0}} 值並使用應用程式預設行為。",
+    "clearTheSavedValueAndUseTheApp": "清除 {{p0}} 的設定並還原應用程式預設值。",
     "setToTheValueBelow": "將 {{p0}} 設為以下值。",
     "valueFor": "{{p0}} 的值",
     "colorFor": "{{p0}} 的色彩",

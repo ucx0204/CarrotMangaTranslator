@@ -1,8 +1,11 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { CodexPageReading } from "../shared/codexTypesettingTypes";
-import type { ChapterSnapshot } from "../shared/libraryTypes";
+import type { CodexPageRegion } from "../shared/codexTypesettingTypes";
+import type { BBox, TranslationBlock } from "../shared/textTypes";
+import type { ChapterSnapshot, MangaPage } from "../shared/libraryTypes";
+import { getActiveGeneratedLettering } from "../shared/generatedLettering";
 import type { SoundEffectImageRecovery } from "../shared/analysisTypes";
+import { SoundEffectIdeogramOptionsSchema } from "../shared/ideogramGenerationSchemas";
 import {
   createPageRevision,
   createSoundEffectReviewPageRevision,
@@ -10,26 +13,11 @@ import {
 import { getRunPaths, openChapter } from "./library";
 import { readJsonFile, writeJsonFile } from "./libraryStore/storage";
 import { translatedPageReading } from "./codexImageEditing";
-
-const FILE = "sound-effect-image-recovery.json";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export type SoundEffectImageRecoveryPlan = {
-  version: 1;
-  runId: string;
-  chapterId: string;
-  eraseOriginal: boolean;
-  output: "text" | "image";
-  pages: Array<{
-    pageId: string;
-    revision: string;
-    blockIds: string[];
-    reading: CodexPageReading;
-    erasedBlockIds: string[];
-    completed: boolean;
-    error?: string;
-  }>;
-};
+import {
+  SOUND_EFFECT_IMAGE_RECOVERY_FILE as FILE,
+  SOUND_EFFECT_IMAGE_RECOVERY_RUN_ID as UUID,
+  type SoundEffectImageRecoveryPlan,
+} from "./soundEffectImageRecoveryPlan";
 
 /** Sidecar under the existing run directory; chapter/library formats are unchanged. */
 export async function saveSoundEffectImageRecovery(
@@ -48,25 +36,164 @@ export async function loadSoundEffectImageRecovery(
   if (!UUID.test(runId))
     throw new Error("효과음 복구 작업 ID가 올바르지 않습니다.");
   const { runDir } = await getRunPaths(chapter.id, runId);
-  const plan = await readJsonFile<SoundEffectImageRecoveryPlan | null>(
-    join(runDir, FILE),
-    null,
+  const missing = Symbol("missing");
+  const plan = await readJsonFile<
+    SoundEffectImageRecoveryPlan | typeof missing
+  >(join(runDir, FILE), missing);
+  if (plan === missing)
+    return legacySoundEffectImageRecovery(chapter, runId, runDir);
+  if (
+    !plan ||
+    plan.runId !== runId ||
+    plan.chapterId !== chapter.id ||
+    typeof plan.eraseOriginal !== "boolean" ||
+    !validImageEngine(plan) ||
+    !Array.isArray(plan.pages) ||
+    !plan.pages.every((page) => validRecoveryPage(page, plan.version)) ||
+    new Set(plan.pages.map((page) => page.pageId)).size !== plan.pages.length
+  )
+    throw new Error("효과음 복구 기록이 올바르지 않습니다.");
+  return plan;
+}
+
+function validImageEngine(plan: SoundEffectImageRecoveryPlan): boolean {
+  if (plan.version === 1)
+    return (
+      !Object.hasOwn(plan, "ideogramLettering") &&
+      ["image", "text"].includes(plan.output)
+    );
+  return (
+    plan.version === 2 &&
+    plan.output === "image" &&
+    SoundEffectIdeogramOptionsSchema.safeParse(plan.ideogramLettering).success
   );
-  if (plan) {
-    if (
-      plan.version !== 1 ||
-      plan.runId !== runId ||
-      plan.chapterId !== chapter.id ||
-      typeof plan.eraseOriginal !== "boolean" ||
-      !["image", "text"].includes(plan.output) ||
-      !Array.isArray(plan.pages) ||
-      !plan.pages.every(validRecoveryPage) ||
-      new Set(plan.pages.map((page) => page.pageId)).size !== plan.pages.length
-    )
-      throw new Error("효과음 복구 기록이 올바르지 않습니다.");
-    return plan;
+}
+
+function countPendingSoundEffectLetters(
+  page: MangaPage | undefined,
+  blockIds: readonly string[],
+): number {
+  const pending = new Set(blockIds);
+  for (const block of page?.blocks ?? []) {
+    if (getActiveGeneratedLettering(block)) pending.delete(block.id);
   }
-  return legacySoundEffectImageRecovery(chapter, runId, runDir);
+  return pending.size;
+}
+
+/** Produce a detached candidate. The job publishes it only after the library commit. */
+export function nextSoundEffectImageTarget(
+  plan: SoundEffectImageRecoveryPlan,
+  previous: SoundEffectImageRecoveryPlan["pages"][number],
+  stored: MangaPage,
+  erased?: string | readonly string[],
+) {
+  const target = {
+    ...previous,
+    revision: createPageRevision(stored),
+    erasedBlockIds: [...previous.erasedBlockIds],
+  };
+  const blocks = new Map(stored.blocks.map((block) => [block.id, block]));
+  target.reading = {
+    ...target.reading,
+    regions: target.reading.regions.map((region) => {
+      const block = blocks.get(region.id);
+      return block
+        ? {
+            ...region,
+            sourceBbox: block.bbox,
+            renderBbox: block.renderBbox ?? block.bbox,
+          }
+        : region;
+    }),
+  };
+  for (const id of typeof erased === "string" ? [erased] : (erased ?? [])) {
+    if (target.blockIds.includes(id) && !target.erasedBlockIds.includes(id))
+      target.erasedBlockIds.push(id);
+  }
+  // A cancellation after the last accepted candidate must not requeue this page.
+  if (plan.ideogramLettering && !erased && !target.error)
+    target.completed =
+      countPendingSoundEffectLetters(stored, target.blockIds) === 0;
+  return target;
+}
+
+/** A saved SFX position may change between erasure and an explicit lettering retry.
+ * Reconstruct only the old display coordinates and the two defaults emitted by
+ * review and editor saves. Every other field must still match the saved revision. */
+export function matchesMovedSoundEffectRevision(
+  plan: SoundEffectImageRecoveryPlan,
+  target: SoundEffectImageRecoveryPlan["pages"][number],
+  page: MangaPage,
+  approvedRevision: string | undefined,
+): boolean {
+  if (
+    !plan.ideogramLettering ||
+    !plan.eraseOriginal ||
+    target.completed ||
+    !target.blockIds.length ||
+    target.erasedBlockIds.length !== target.blockIds.length ||
+    !target.blockIds.every((id) => target.erasedBlockIds.includes(id)) ||
+    page.id !== target.pageId ||
+    approvedRevision !== createSoundEffectReviewPageRevision(page)
+  )
+    return false;
+  const previous = new Map<string, BBox>();
+  for (const id of target.blockIds) {
+    const block = page.blocks.find((item) => item.id === id);
+    const region = target.reading.regions.find((item) => item.id === id);
+    const box = reviewedLetteringPosition(block, region);
+    if (!box) return false;
+    previous.set(id, box);
+  }
+  return ([undefined, "normalized_1000"] as const).some((renderBboxSpace) => {
+    const blocks = page.blocks.map((block) => {
+      const renderBbox = previous.get(block.id);
+      return renderBbox ? { ...block, renderBbox, renderBboxSpace } : block;
+    });
+    return createPageRevision({ ...page, blocks }) === target.revision;
+  });
+}
+
+function reviewedLetteringPosition(
+  block: TranslationBlock | undefined,
+  region: CodexPageRegion | undefined,
+): BBox | undefined {
+  if (!block || !region) return;
+  const box = block.renderBbox;
+  const reviewed = region.renderBbox;
+  if (
+    !matchesReviewedSoundEffect(block, region) ||
+    block.generatedLettering ||
+    block.imageGenerationBlocked ||
+    block.renderBboxSpace !== "normalized_1000" ||
+    !box ||
+    !reviewed ||
+    box.w !== reviewed.w ||
+    box.h !== reviewed.h ||
+    ![box.x, box.y, reviewed.x, reviewed.y].every(Number.isFinite)
+  )
+    return;
+  return { ...box, x: reviewed.x, y: reviewed.y };
+}
+
+function matchesReviewedSoundEffect(
+  block: TranslationBlock,
+  region: CodexPageRegion,
+): boolean {
+  const source = region.sourceBbox;
+  return (
+    block.textRole === "sound" &&
+    region.role === "sound" &&
+    region.action === "image" &&
+    block.bboxSpace === "normalized_1000" &&
+    block.sourceText === region.sourceText &&
+    block.translatedText === region.translatedText &&
+    !!source &&
+    block.bbox.x === source.x &&
+    block.bbox.y === source.y &&
+    block.bbox.w === source.w &&
+    block.bbox.h === source.h
+  );
 }
 
 export async function getSoundEffectImageRecovery(
@@ -99,7 +226,14 @@ export async function getSoundEffectImageRecovery(
       chapterId,
       eraseOriginal: plan.eraseOriginal,
       output: plan.output,
-      blockCount: pending.reduce((sum, page) => sum + page.blockIds.length, 0),
+      ...(plan.ideogramLettering && {
+        ideogramLettering: plan.ideogramLettering,
+      }),
+      blockCount: pending.reduce((sum, target) => {
+        if (!plan.ideogramLettering) return sum + target.blockIds.length;
+        const page = chapter.pages.find((item) => item.id === target.pageId);
+        return sum + countPendingSoundEffectLetters(page, target.blockIds);
+      }, 0),
       targets: pending.flatMap((target) => {
         const page = chapter.pages.find((page) => page.id === target.pageId);
         return page
@@ -176,10 +310,11 @@ async function legacySoundEffectImageRecovery(
 
 function validRecoveryPage(
   page: SoundEffectImageRecoveryPlan["pages"][number],
+  version: SoundEffectImageRecoveryPlan["version"],
 ): boolean {
   if (
     !page ||
-    !validRecoveryIdentity(page) ||
+    !validRecoveryIdentity(page, version) ||
     typeof page.completed !== "boolean" ||
     !Array.isArray(page.blockIds) ||
     !page.blockIds.every(
@@ -202,10 +337,18 @@ function validRecoveryPage(
 
 function validRecoveryIdentity(
   page: SoundEffectImageRecoveryPlan["pages"][number],
+  version: SoundEffectImageRecoveryPlan["version"],
 ): boolean {
   return (
     typeof page.pageId === "string" &&
     /^page-v1:[a-f0-9]{16}$/.test(page.revision) &&
-    Array.isArray(page.reading?.regions)
+    Array.isArray(page.reading?.regions) &&
+    page.reading.regions.every(
+      (region) =>
+        region &&
+        (version === 1 ||
+          region.action === "keep" ||
+          region.action === "image"),
+    )
   );
 }

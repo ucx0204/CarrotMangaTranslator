@@ -88,6 +88,9 @@ function useFavoriteToggle(
         favorites.add(id);
       }
       void savePreferences({
+        ...(preferences.autoMatches?.length
+          ? { autoMatches: [...preferences.autoMatches] }
+          : {}),
         favoriteIds: [...favorites],
         orderedIds: [...preferences.orderedIds],
         hiddenIds: [...preferences.hiddenIds],

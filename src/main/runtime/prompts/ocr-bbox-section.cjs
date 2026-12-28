@@ -6,6 +6,7 @@
 /** @typedef {import("./prompt-types").OcrHint} OcrHint */
 
 const { readPositiveInteger } = require("./common.cjs");
+const { candidateDialogueHint } = require("./work-context.cjs");
 const {
   convertOriginalPixelBoxToPromptFrame,
   resolvePromptCoordinateFrame,
@@ -101,26 +102,28 @@ function prepareOcrHints(options, imageVariants) {
   const frame = resolvePromptCoordinateFrame(options, imageVariants);
   const originalWidth = readPositiveInteger(options.imageWidth);
   const originalHeight = readPositiveInteger(options.imageHeight);
-  const formattedHints = hints
-    .slice(0, 80)
-    .map((hint, index) =>
-      formatOcrBboxHintForPrompt(
-        hint,
-        index + 1,
-        frame,
-        originalWidth,
-        originalHeight,
-        options,
-      ),
-    )
-    .filter(Boolean);
+  // An invalid rectangle must not shift speaker IDs or group membership.
+  const formattedHints = [];
+  const usedHints = [];
+  const candidateIds = [];
+  for (const [index, hint] of hints.slice(0, 80).entries()) {
+    const id = readPositiveInteger(hint?.id) || index + 1;
+    const line = formatOcrBboxHintForPrompt(
+      hint,
+      id,
+      frame,
+      originalWidth,
+      originalHeight,
+      options,
+    );
+    if (!line) continue;
+    formattedHints.push(line);
+    usedHints.push(hint);
+    candidateIds.push(id);
+  }
   if (formattedHints.length === 0) {
     return null;
   }
-  const usedHints = hints.slice(0, formattedHints.length);
-  const candidateIds = usedHints.map(
-    (hint, index) => readPositiveInteger(hint.id) || index + 1,
-  );
   return {
     candidateIds,
     formattedHints,
@@ -271,7 +274,7 @@ function buildOcrBboxSectionLines(prepared, policy) {
 
 /**
  * @param {OcrHint} hint
- * @param {number} fallbackId
+ * @param {number} id
  * @param {PromptCoordinateFrame} frame
  * @param {number | null} originalWidth
  * @param {number | null} originalHeight
@@ -280,7 +283,7 @@ function buildOcrBboxSectionLines(prepared, policy) {
  */
 function formatOcrBboxHintForPrompt(
   hint,
-  fallbackId,
+  id,
   frame,
   originalWidth,
   originalHeight,
@@ -291,7 +294,6 @@ function formatOcrBboxHintForPrompt(
     return "";
   }
 
-  const id = readPositiveInteger(hint.id) || fallbackId;
   const label = sanitizeHintLabel(hint.label);
   const converted = convertOriginalPixelBoxToPromptFrame(
     box,
@@ -300,7 +302,7 @@ function formatOcrBboxHintForPrompt(
     originalHeight,
   );
   const score = formatHintScore(hint.score);
-  const textHint = formatOcrTextHint(hint, options);
+  const textHint = formatOcrTextHint(hint, options, id);
   const group = formatHintGroup(hint);
   const role = formatHintValue("rolePrior", hint.rolePrior);
   const container = formatHintValue("containerType", hint.containerType);
@@ -326,10 +328,15 @@ function formatHintScore(value) {
     : "";
 }
 
-/** @param {OcrHint} hint @param {PromptOptions} options @returns {string} */
-function formatOcrTextHint(hint, options) {
+/** @param {OcrHint} hint @param {PromptOptions} options @param {number} id @returns {string} */
+function formatOcrTextHint(hint, options, id) {
   const text = sanitizeOcrTextForPrompt(readOcrCandidateText(hint), options);
-  return text ? ` ocrText:${JSON.stringify(text)}` : "";
+  if (!text) return "";
+  const hintText = ` ocrText:${JSON.stringify(text)}`;
+  const dialogue = candidateDialogueHint(options, id, text);
+  return dialogue
+    ? `${hintText} dialogue:${JSON.stringify(dialogue)}`
+    : hintText;
 }
 
 /** @param {OcrHint} hint @returns {string} */

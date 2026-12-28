@@ -1,4 +1,8 @@
-import { DEFAULT_INPAINTING_MODEL } from "../../shared/inpaintingSettingsTypes";
+import { erasureRuntimeProgress } from "../inpainting/inpaintingEnginePool";
+import {
+  DEFAULT_INPAINTING_MODEL,
+  type InpaintingModel,
+} from "../../shared/inpaintingSettingsTypes";
 import type { AppSettings } from "../../shared/settingsTypes";
 import type { JobEvent } from "../../shared/jobTypes";
 import type { InpaintingJobContext } from "./inpaintingJobTypes";
@@ -39,32 +43,70 @@ export async function acquireInpaintingEngineIfNeeded({
     return codexEngine(context.appPaths, appSettings, abortController.signal);
   }
   const inpainting = appSettings.inpainting ?? {};
+  const model = inpainting.model ?? DEFAULT_INPAINTING_MODEL;
   return runtime.acquireEngine({
     appPaths: context.appPaths,
-    model: inpainting.model ?? DEFAULT_INPAINTING_MODEL,
+    model,
     fluxBackend: inpainting.fluxBackend,
     fluxMode: inpainting.fluxMode,
+    ideogramQ4LowMemory: inpainting.ideogramQ4LowMemory,
     koharuBackend: inpainting.koharuBackend,
     computeGpuIndex: appSettings.hardware?.computeGpuIndex,
     allowUnsafeLowMemoryFlux: inpainting.allowUnsafeLowMemoryFlux ?? false,
     signal: abortController.signal,
-    onProgress: (progress) =>
-      emit({
-        id,
-        kind: "inpainting",
-        status: "starting",
-        progressText: progress.progressText,
-        phase: "model_downloading",
-        progressCurrent: 0,
-        progressTotal: pageCount,
-        pageTotal: pageCount,
-        detail: progress.detail,
-        progressMode: progress.progressMode,
-        progressPercent: progress.progressPercent,
-        progressBytes: progress.progressBytes,
-        progressTotalBytes: progress.progressTotalBytes,
-        installLogLine: progress.installLogLine,
-      }),
+    onProgress: inpaintingAssetProgress({
+      context,
+      emit,
+      id,
+      model,
+      pageCount,
+      signal: abortController.signal,
+    }),
+  });
+}
+
+// The detector downloads during preparation. Lazy erasers can first need
+// weights in the middle of a page, so resume the last actual page event.
+export function inpaintingAssetProgress({
+  context,
+  emit,
+  id,
+  model = DEFAULT_INPAINTING_MODEL,
+  pageCount,
+  signal,
+}: {
+  context: InpaintingJobContext;
+  emit: (event: JobEvent) => void;
+  id: string;
+  model?: InpaintingModel;
+  pageCount: number;
+  signal: AbortSignal;
+}) {
+  let resume: JobEvent | undefined;
+  return erasureRuntimeProgress(model, signal, (detail, transfer) => {
+    if (!resume) {
+      const previous = context.jobs.get(id)?.lastEvent;
+      resume =
+        previous?.phase === "inpainting_preparing" ||
+        previous?.phase === "inpainting_running"
+          ? previous
+          : {
+              id,
+              kind: "inpainting",
+              status: "starting",
+              phase: "inpainting_preparing",
+              progressText: "",
+              progressCurrent: 0,
+              progressTotal: pageCount,
+              pageTotal: pageCount,
+            };
+    }
+    if (!detail && !transfer) {
+      emit(resume);
+      resume = undefined;
+      return;
+    }
+    emit({ ...resume, detail, ...transfer });
   });
 }
 

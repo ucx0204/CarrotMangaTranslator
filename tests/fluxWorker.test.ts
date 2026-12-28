@@ -6,7 +6,10 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { ensureFluxWorkerLaunch } from "../src/main/inpainting/fluxAssets/workerLaunch";
-import { parsePipDownloadProgressLine } from "../src/main/inpainting/fluxAssets/progress";
+import {
+  emitPythonInstallLog,
+  parsePipDownloadProgressLine,
+} from "../src/main/inpainting/fluxAssets/progress";
 import { resolveFluxPythonRuntimeLayout } from "../src/main/inpainting/fluxAssets/pythonRuntimeLayout";
 import { resolveWindowsNativeBuildEnv } from "../src/main/inpainting/fluxAssets/windowsBuildEnv";
 import {
@@ -568,6 +571,23 @@ describeWindows("Flux worker runtime helpers", () => {
     );
   });
 
+  it("keeps installer diagnostics in the log and shows download progress separately", () => {
+    const onProgress = vi.fn();
+    const line = "Collecting scikit-build-core>=0.11.0";
+    emitPythonInstallLog({ onProgress }, line);
+    expect(onProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: undefined, installLogLine: line }),
+    );
+    emitPythonInstallLog({ onProgress }, "1.0/2.0 MB");
+    expect(onProgress).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        detail: expect.stringContaining(" / "),
+        progressPercent: 0.5,
+        installLogLine: "1.0/2.0 MB",
+      }),
+    );
+  });
+
   it("parses pip wheel download progress for the install overlay", () => {
     expect(
       parsePipDownloadProgressLine(
@@ -609,7 +629,7 @@ describeWindows("Flux worker runtime helpers", () => {
       expect(runtimeBatches).toHaveLength(1);
       expect(runtimeBatches[0]).toMatchObject({
         id: "windows-rocm-runtime-7.2.1-sdcpp",
-        progressText: "Flux ROCm/HIP 런타임 설치 중",
+        progressText: "Flux ROCm 설치 중",
         installLogLine:
           "AMD Windows ROCm SDK를 stable-diffusion.cpp 빌드용으로 준비합니다.",
       });

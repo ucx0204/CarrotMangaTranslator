@@ -9,8 +9,10 @@ import {
 } from "../../../shared/textWrapping";
 import type { TranslationBlock } from "../../../shared/textTypes";
 import { resolveBlockFontFamily, type BlockFontCatalog } from "./fonts";
-import type { BlockTextLine } from "./textLineTypes";
+import type { BlockTextLine, WrappedTextMeasurement } from "./textLineTypes";
+import { measureBalancedBubbleParagraph } from "./balancedBubbleTextWrapping";
 import {
+  measureStyledGraphemes,
   measureStyledWrappedText,
   measureUniformStyledWrappedText,
 } from "./overlayTextWrapping";
@@ -38,19 +40,13 @@ export function resolveHorizontalTextContentWidth(
     : innerWidth / resolveFontWidthScale(block.fontWidthScale);
 }
 
-export function resolveFixedHorizontalTextLines(
+export function measureFixedHorizontalText(
   block: TranslationBlock,
   text: string,
   fontSize: number,
   contentWidth: number,
   fontCatalog: BlockFontCatalog,
-): BlockTextLine[] | null {
-  if (
-    !text.trim() ||
-    normalizeRenderDirection(block.renderDirection, "horizontal") === "vertical"
-  ) {
-    return null;
-  }
+): WrappedTextMeasurement {
   const { runs } = parseRichText(
     text,
     Boolean(block.bold),
@@ -73,7 +69,53 @@ export function resolveFixedHorizontalTextLines(
     resolveBlockTextWordBreak(block.wordBreak, "horizontal"),
     resolveRunStyle,
     block.fontSizeIntent === "source-match" && !/[\r\n]/u.test(text),
-  ).lines;
+  );
+}
+
+/** Keep the same number of lines and the exact contour intervals, if present. */
+export function measureBalancedHorizontalText(
+  block: TranslationBlock,
+  text: string,
+  fontSize: number,
+  contentWidth: number,
+  fontCatalog: BlockFontCatalog,
+  lines: BlockTextLine[],
+): BlockTextLine[] | null {
+  const { runs } = parseRichText(
+    text,
+    Boolean(block.bold),
+    Boolean(block.italic),
+    block.fontWeight,
+  );
+  const glyphs = measureStyledGraphemes(
+    getTextMeasureContext(),
+    runs,
+    fontSize,
+    resolveBlockFontFamily(block.fontFamily, fontCatalog),
+    createTextRunStyleResolver(block, fontSize, fontCatalog),
+  );
+  const slots = lines.map(
+    (line) =>
+      line.slot ?? {
+        availableWidth: contentWidth,
+        blockOffsetPx: 0,
+        inlineOffsetPx: 0,
+        regionIndex: 0,
+      },
+  );
+  const alternative = measureBalancedBubbleParagraph(
+    glyphs,
+    slots,
+    fontSize * block.lineHeight,
+    resolveLetterSpacingPx(block, fontSize),
+    resolveBlockTextWordBreak(block.wordBreak, "horizontal"),
+    true,
+  );
+  if (!alternative) return null;
+  // Rectangular lines use normal flow. Synthetic widths must never become
+  // absolute positions or appear in exported contour evidence.
+  if (!lines[0].slot) for (const line of alternative.lines) delete line.slot;
+  return alternative.lines;
 }
 
 export function doesBlockTextFit(
@@ -84,17 +126,16 @@ export function doesBlockTextFit(
   innerHeight: number,
   fontCatalog: BlockFontCatalog,
 ): boolean {
-  const letterSpacingPx = resolveLetterSpacingPx(block, fontSize);
   const scaleX = resolveFontWidthScale(block.fontWidthScale);
-  const { runs } = parseRichText(
-    text,
-    Boolean(block.bold),
-    Boolean(block.italic),
-    block.fontWeight,
-  );
   if (
     normalizeRenderDirection(block.renderDirection, "horizontal") === "vertical"
   ) {
+    const { runs } = parseRichText(
+      text,
+      Boolean(block.bold),
+      Boolean(block.italic),
+      block.fontWeight,
+    );
     return measureVerticalText(
       runs,
       block,
@@ -103,24 +144,19 @@ export function doesBlockTextFit(
       innerWidth,
       innerHeight,
       fontSize * block.lineHeight,
-      letterSpacingPx,
+      resolveLetterSpacingPx(block, fontSize),
       scaleX,
       resolveBlockTextWordBreak(block.wordBreak, "vertical"),
     ).fits;
   }
 
   const effectiveWidth = innerWidth / scaleX;
-  const measured = measureStyledWrappedText(
-    getTextMeasureContext(),
-    runs,
-    effectiveWidth,
-    fontSize * block.lineHeight,
+  const measured = measureFixedHorizontalText(
+    block,
+    text,
     fontSize,
-    resolveBlockFontFamily(block.fontFamily, fontCatalog),
-    letterSpacingPx,
-    resolveBlockTextWordBreak(block.wordBreak, "horizontal"),
-    createTextRunStyleResolver(block, fontSize, fontCatalog),
-    block.fontSizeIntent === "source-match" && !/[\r\n]/u.test(text),
+    effectiveWidth,
+    fontCatalog,
   );
   return (
     measured.totalHeight <= innerHeight &&

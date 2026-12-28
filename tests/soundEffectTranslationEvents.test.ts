@@ -42,7 +42,7 @@ it.each([
     expect(result.chapter).toBe(chapter);
     expect(emit).toHaveBeenCalledWith(expect.objectContaining({ status }));
     if (status === "failed") {
-      expect(result.error).toContain("후보는 그대로 보존");
+      expect(result.error).toContain("후보를 남겨 두었습니다");
       expect(emit.mock.calls[0][0].detail).toBe(result.error);
     } else {
       expect(result.error).toBeUndefined();

@@ -34,7 +34,7 @@ export async function maybeInpaintTranslatedSoundEffectBlocks({
   ) {
     return;
   }
-  emit({
+  const running: JobEvent = {
     id,
     kind: "sound-effect-translation",
     status: "running",
@@ -43,12 +43,15 @@ export async function maybeInpaintTranslatedSoundEffectBlocks({
     progressCurrent: pageTotal,
     progressTotal: pageTotal,
     pageTotal,
-  });
+  };
+  emit(running);
   const result = await inpaintCreatedBlocks(
     request.chapterId,
     state.createdBlocksByPage,
     context.decodeImage,
     abortController.signal,
+    undefined,
+    (detail, transfer) => emit({ ...running, detail, ...transfer }),
   );
   state.warnings.push(...result.warnings);
 }

@@ -200,8 +200,8 @@ function emitRamWaitProgress(dependencies, options, minFreeRatio) {
   dependencies.emitRuntimeProgress(
     options,
     "ocr_running",
-    `${dependencies.resolveOcrEngineLabel(options)} CPU 워커 RAM 대기 중`,
-    `여유 RAM ${formatPercent(info.freeRatio)} / 목표 ${formatPercent(minFreeRatio)}`,
+    `${dependencies.resolveOcrEngineLabel(options)} 메모리 확보 대기 중`,
+    `남은 메모리 ${formatPercent(info.freeRatio)} · 필요량 ${formatPercent(minFreeRatio)}`,
     { pageIndex: null, pageTotal: null, progressMode: "log-only" },
   );
 }

@@ -1,5 +1,8 @@
 import type { ComicPageDetectionResult } from "../bubbleLayout/contracts";
-import { ensureKoharuLayoutAssets } from "../bubbleLayout/assets";
+import {
+  ensureKoharuLayoutAssets,
+  type LayoutAssetProgress,
+} from "../bubbleLayout/assets";
 import { detectKoharuPageLayout } from "../bubbleLayout/detector";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 import { decodeOriginalThroughRuntime } from "../simplePageRuntime";
@@ -7,7 +10,9 @@ import { decodeOriginalThroughRuntime } from "../simplePageRuntime";
 export type PageTextRegionDetectionOptions = {
   dataRoot: string;
   imagePath: string;
+  reviewLettering?: boolean;
   signal?: AbortSignal;
+  onAssetProgress?: LayoutAssetProgress;
   directMl?: DirectMlDeviceRequest;
 };
 
@@ -23,10 +28,13 @@ export async function detectPageTextRegions(
   const assets = await ensureKoharuLayoutAssets({
     dataRoot: options.dataRoot,
     signal: options.signal,
+    onAssetProgress: options.onAssetProgress,
   });
   return detectKoharuPageLayout({
     imagePath: options.imagePath,
+    reviewLettering: options.reviewLettering,
     modelPath: assets.modelPath,
+    onAssetProgress: options.onAssetProgress,
     signal: options.signal,
     directMl: options.directMl,
     decodeFallback: (file) =>

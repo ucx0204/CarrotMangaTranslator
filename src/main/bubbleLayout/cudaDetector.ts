@@ -5,7 +5,12 @@ import { getAppPaths } from "../appPaths";
 import { getLogPath, logInfo, logWarn } from "../logger";
 import { JsonLinesWorkerClient } from "../runtimeSupport/jsonLinesWorkerClient";
 import { InferenceUtilityProcess } from "../runtimeSupport/inferenceUtilityProcess";
-import { ensureRemoteFile } from "../runtimeSupport/modelDownloads";
+import {
+  ensureRemoteFile,
+  formatDownloadLabel,
+  type RuntimeAssetProgress,
+} from "../runtimeSupport/modelDownloads";
+import { withLayoutAssetProgress, type LayoutAssetProgress } from "./assets";
 import type {
   NativeLayoutRequest,
   ComicPageDetectionResult,
@@ -33,6 +38,7 @@ async function createSession(
   request: NativeLayoutRequest,
   key: string,
   signal: AbortSignal,
+  onProgress?: (event: RuntimeAssetProgress) => void,
 ) {
   const root = dirname(dirname(dirname(dirname(request.modelPath))));
   const paths = getAppPaths();
@@ -41,6 +47,7 @@ async function createSession(
     request.directMl,
     signal,
     paths,
+    { onProgress },
   );
   if (!launch) return;
   const asset = launch.wheel;
@@ -51,13 +58,14 @@ async function createSession(
   const wheel = await ensureRemoteFile({
     modelDir,
     fileName: asset.fileName,
-    label: "KoharuLayout CUDA",
+    label: formatDownloadLabel("layout"),
     url: asset.url,
     expectedSha256: asset.expectedSha256,
     minimumBytes: asset.bytes,
     maximumBytes: asset.bytes,
     expectedTotalBytes: asset.bytes,
     signal,
+    onProgress,
   });
   const worker = new JsonLinesWorkerClient<{ config: string }>({
     workerName: "KoharuLayout CUDA",
@@ -132,6 +140,7 @@ async function infer(
 export function tryCudaLayout(
   request: NativeLayoutRequest,
   signal?: AbortSignal,
+  onAssetProgress?: LayoutAssetProgress,
 ) {
   if (
     process.platform !== "win32" ||
@@ -155,7 +164,11 @@ export function tryCudaLayout(
     try {
       if (active?.key !== key) {
         await active?.worker.dispose();
-        active = await createSession(request, key, running);
+        active = await withLayoutAssetProgress(
+          running,
+          onAssetProgress,
+          (onProgress) => createSession(request, key, running, onProgress),
+        );
       }
       if (active) return await infer(request, active, running);
     } catch (error) {

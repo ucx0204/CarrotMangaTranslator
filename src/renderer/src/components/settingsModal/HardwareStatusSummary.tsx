@@ -1,6 +1,8 @@
 import React from "react";
+import { isIdeogramModel } from "../../../../shared/ideogramModels";
 import { ControlTooltip } from "../ui/ControlTooltip";
 import { useTranslation } from "react-i18next";
+import { ideogramVersion } from "../ideogramVersions";
 import {
   INPAINTING_MODEL_OPTIONS,
   OCR_DEVICE_OPTIONS,
@@ -12,6 +14,24 @@ import {
 } from "./hardwareRecommendation";
 import type { HardwareSettingsPanelProps } from "./hardwareSettingsTypes";
 
+function useInpaintingModelLabel({
+  inpaintingModel,
+  ideogramQ4LowMemory: memory,
+}: HardwareSettingsPanelProps) {
+  const { t } = useTranslation("components");
+  if (isIdeogramModel(inpaintingModel)) {
+    const version = ideogramVersion(
+      inpaintingModel,
+      !!memory?.checked && memory.supported,
+    );
+    return `${t("ideogram.name")} ${t(`ideogram.versions.${version}`)}`;
+  }
+  const option = INPAINTING_MODEL_OPTIONS.find(
+    ({ id }) => id === inpaintingModel,
+  );
+  return option ? t(option.labelKey) : inpaintingModel;
+}
+
 export function HardwareStatusSummary(
   props: HardwareSettingsPanelProps,
 ): React.JSX.Element {
@@ -22,12 +42,7 @@ export function HardwareStatusSummary(
     (option) =>
       option.id === (props.ocrDevice === "cpu" ? "cpu" : props.ocrGpuBackend),
   );
-  const modelOption = INPAINTING_MODEL_OPTIONS.find(
-    (option) => option.id === props.inpaintingModel,
-  );
-  const modelLabel = modelOption
-    ? t(modelOption.labelKey)
-    : props.inpaintingModel;
+  const modelLabel = useInpaintingModelLabel(props);
   const computeRouteLabel =
     props.computeGpuIndex === null
       ? t("settings.hardware.computeRouteAuto")
@@ -98,7 +113,10 @@ function hardwareRecommendationMatches(
     props.ocrGpuBackend === recommendation.ocrGpuBackend &&
     props.ocrQualityMode === recommendation.ocrQualityMode &&
     props.inpaintingModel === recommendation.inpaintingModel &&
-    (props.inpaintingModel !== "qwen-image-2.1" ||
+    (!(
+      props.inpaintingModel === "qwen-image-2.1" ||
+      isIdeogramModel(props.inpaintingModel)
+    ) ||
       props.fluxBackend === recommendation.fluxBackend) &&
     (props.inpaintingModel !== "flux-klein" ||
       (props.fluxBackend === recommendation.fluxBackend &&

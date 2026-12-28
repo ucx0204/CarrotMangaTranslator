@@ -102,9 +102,7 @@ async function releaseInpaintingBeforeGemma(
   if (disposed) {
     options.onProgress?.({
       phase: "booting",
-      progressText: "Gemma용 통합 메모리 확보",
-      detail:
-        "캐시된 인페인팅 모델을 내려 Gemma와 대형 모델이 동시에 상주하지 않게 했습니다.",
+      progressText: "Gemma 번역 준비 중",
       progressMode: "log-only",
     });
   }
@@ -365,11 +363,11 @@ function emitHayaiOcrProcessStopped(options: TranslationOptions): void {
     phase: "ocr_running",
     progressText:
       options.ocrPipeline === "hunyuan"
-        ? "HunyuanOCR 종료 · 메모리 반환"
+        ? tMain("ocr.hunyuanPrepassDone")
         : tMain("ocr.hayaiProcessStopped"),
     detail:
       options.ocrPipeline === "hunyuan"
-        ? "OCR 서버를 종료했습니다."
+        ? undefined
         : tMain("ocr.hayaiProcessStoppedDetail"),
     progressMode: "log-only",
   });

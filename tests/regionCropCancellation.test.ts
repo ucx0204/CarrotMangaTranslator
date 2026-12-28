@@ -150,6 +150,7 @@ function makeSourceImage() {
   };
   return {
     isEmpty: () => false,
+    getSize: () => ({ width: 1200, height: 1600 }),
     crop: () => crop,
   };
 }
@@ -242,4 +243,13 @@ it("decodes existing long Windows crop paths from file bytes when Chromium path 
     Buffer.from("encoded-png"),
   );
   expect(fallback).not.toHaveBeenCalled();
+});
+
+it("preserves a read error when path decoding and the byte fallback both fail", async () => {
+  const cause = new Error("read failed");
+  electronMock.createFromPath.mockReturnValue({ isEmpty: () => true });
+  fsMock.readFile.mockRejectedValueOnce(cause);
+  await expect(
+    loadImageForRegionCrop("missing.jpg", vi.fn()),
+  ).rejects.toMatchObject({ cause });
 });

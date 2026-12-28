@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read app-owned dialogue/effect crops with pinned Hayai OCR v2.
+"""Read app-owned dialogue/effect crops with pinned Hayai OCR.
 
 Geometry is immutable input. Dialogue crops become translation anchors while
 effect crops are returned separately for the opt-in review layer.
@@ -11,6 +11,7 @@ import argparse
 import contextlib
 import gc
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -39,32 +40,13 @@ def configure_windows_dll_search_path() -> None:
 configure_windows_dll_search_path()
 
 import torch
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download
+from huggingface_hub.errors import HfHubHTTPError, LocalEntryNotFoundError, OfflineModeIsEnabled
 from PIL import Image, ImageOps
-from transformers import AutoModel, AutoProcessor, PreTrainedTokenizerFast
 
 
-MODEL_ID = "JustANormalTinkerer/hayai-ocr-v2"
-MODEL_REVISION = "53aed13296a9d39bd7c0c0bcba745010d8142b5b"
-PROCESSOR_ID = "google/siglip2-base-patch16-naflex"
-PROCESSOR_REVISION = "b53b807d3a2d5e2b3911292f2d69e5341cdc064c"
 REGION_SCHEMA = "hayai-dialogue-effect-separated-v1"
 OUTPUT_SCHEMA = "hayai-ocr-regions-v1"
-MODEL_FILES = {
-    "config.json": (342, "581b762f1dfd55d0108f3f84e3f157bc762524af37fb0c19a7172a18b75582e2"),
-    "configuration_hayai.py": (401, "47abd38cf1bae7aef27d01f5b8b4aa0960a7bc625a8afad79c4762ff5e5ed970"),
-    "model.safetensors": (622502784, "4c645b221db8428cda04991be234c18133bb8861142a3d87cba04c5099b02328"),
-    "modeling_hayai.py": (29975, "1afe1eb914158479253e191d8b7c02b2c5784441a28b82439dc911279f81a5a3"),
-    "tokenizer_config.json": (244, "6fb6c69afaedf1275872d3e62e276fd4467bd00da7a84cbbb5566a2cd28f58f6"),
-    "tokenizer.json": (1247253, "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"),
-}
-PROCESSOR_FILES = {
-    "config.json": (329, "c0b8c2e7f0527b0bea1b1d9abe0381c0f294352df92439c54590b8420e539118"),
-    "preprocessor_config.json": (393, "1125703e5446d5b6ff4d5893a33bac128cdd21dc12e3dad2469a648fb0ae3bf7"),
-    "special_tokens_map.json": (636, "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351"),
-    "tokenizer_config.json": (40160, "d2343400f0f86133053325951b696df8fd0f53a007cf6a546e6c2b4361344f47"),
-    "tokenizer.json": (34356304, "58a1696e79c9d97937389ed116f552a15c84811d7b8023918b86f4bc5775b1b0"),
-}
 
 
 def parse_args() -> argparse.Namespace:
@@ -79,7 +61,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source-language", default="auto")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--max-new-tokens", type=int, default=128)
-    parser.add_argument("--max-num-patches", type=int, default=256)
+    parser.add_argument("--max-num-patches", type=int, default=0, help="0 uses the model's default patch budget")
     return parser.parse_args()
 
 
@@ -106,7 +88,7 @@ def main() -> int:
                 device=device,
                 batch_size=max(1, args.batch_size),
                 max_new_tokens=max(8, args.max_new_tokens),
-                max_num_patches=max(1, args.max_num_patches),
+                max_num_patches=max(0, args.max_num_patches),
             )
         except Exception:
             emit_progress(args.progress, {
@@ -115,7 +97,7 @@ def main() -> int:
             })
             raise
         finally:
-            release_gpu_memory()
+            release_gpu_memory(full=processor is not None)
         summaries.append({"output": item["output"], "count": len(payload["items"])})
         emit_progress(args.progress, {
             "phase": "done", "index": index, "total": len(items),
@@ -146,13 +128,13 @@ def serve(args: argparse.Namespace) -> int:
                     model=model, tokenizer=tokenizer, processor=processor, device=device,
                     batch_size=max(1, args.batch_size),
                     max_new_tokens=max(8, args.max_new_tokens),
-                    max_num_patches=max(1, args.max_num_patches),
+                    max_num_patches=max(0, args.max_num_patches),
                 )
             response["ok"] = True
         except Exception as error:
             response.update(error=str(error), fatal=runtime is None or args.device != "cpu")
         finally:
-            release_gpu_memory()
+            release_gpu_memory(full=runtime is None or runtime[2] is not None)
         print(json.dumps(response, ensure_ascii=False), flush=True)
         if response.get("fatal"):
             return 1
@@ -195,31 +177,82 @@ def load_runtime(args: argparse.Namespace) -> tuple[Any, Any, Any, torch.device]
         )
     else:
         print("[hayai-ocr] using CPU", file=sys.stderr)
-    model_path = Path(snapshot_download(
-        repo_id=MODEL_ID,
-        revision=MODEL_REVISION,
-        allow_patterns=list(MODEL_FILES),
-    ))
-    processor_path = Path(snapshot_download(
-        repo_id=PROCESSOR_ID,
-        revision=PROCESSOR_REVISION,
-        allow_patterns=list(PROCESSOR_FILES),
-    ))
-    verify_snapshot(model_path, MODEL_FILES, MODEL_ID)
-    verify_snapshot(processor_path, PROCESSOR_FILES, PROCESSOR_ID)
-    model = AutoModel.from_pretrained(
-        model_path,
-        trust_remote_code=True,
-        local_files_only=True,
-    ).to(device).eval()
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(
-        model_path,
-        local_files_only=True,
-    )
-    processor = AutoProcessor.from_pretrained(
-        processor_path,
-        local_files_only=True,
-    )
+    pins = read_json(Path(__file__).with_name("runtime-integrity-manifest.json"))["hayai"]
+    selected = pins["supernova"]
+    try:
+        model_path = verified_snapshot_download(selected)
+    except (LocalEntryNotFoundError, OfflineModeIsEnabled, HfHubHTTPError) as unavailable:
+        # Only a missing download may reuse v2. Integrity, device and inference
+        # errors must propagate without changing model or execution device.
+        try:
+            return load_cached_legacy(pins, device)
+        except LocalEntryNotFoundError:
+            raise unavailable from None
+
+    # Embedded Python ignores PYTHONPATH. Resolve only the app-owned module.
+    source = Path(__file__).with_name("ocr") / "hayai_supernova.py"
+    spec = importlib.util.spec_from_file_location("hayai_supernova", source)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Missing HayaiOCR Supernova runtime.")
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+    model = runtime.Supernova(model_path, device)
+    model.ocr_identity = {"id": selected["id"], "revision": selected["revision"]}
+    print(f"[hayai-ocr] {selected['id']} @ {selected['revision']}", file=sys.stderr)
+    return model, model.tokenizer, None, device
+
+
+def verified_snapshot_download(pin: Mapping[str, Any], *, local_only: bool = False) -> Path:
+    # A revision-pinned file hits the local cache directly, even on older Hub
+    # versions that require an online repository tree listing for snapshots.
+    paths = [
+        runtime_path(str(hf_hub_download(
+            repo_id=pin["id"], revision=pin["revision"], filename=name,
+            local_files_only=local_only, token=False,
+        )))
+        for name in pin["files"]
+    ]
+    root = paths[0].parent
+    verify_snapshot(root, pin["files"], pin["id"])
+    return root
+
+
+def load_cached_legacy(pins: Mapping[str, Any], device: torch.device) -> tuple[Any, Any, Any, torch.device]:
+    legacy = pins["legacy"]
+    processor_pin = pins["processor"]
+    model_path = verified_snapshot_download(legacy, local_only=True)
+    processor_path = verified_snapshot_download(processor_pin, local_only=True)
+    print("[hayai-ocr] Supernova unavailable, using verified local Hayai v2", file=sys.stderr)
+    # A cached Supernova file can disappear after the managed Windows probe.
+    # Load the legacy extension before any v2 model code runs in that case.
+    if sys.platform == "win32" and os.environ.get("MANGA_TRANSLATOR_OCR_GPU_BACKEND") == "cuda":
+        from importlib.metadata import PackageNotFoundError, version
+        import torchvision
+
+        try:
+            expected = version("torchvision")
+        except PackageNotFoundError:
+            # The full import probe already checked unregistered installations.
+            expected = torchvision.__version__
+        if expected.lower() != str(torchvision.__version__).lower():
+            raise RuntimeError("HayaiOCR TorchVision package version mismatch.")
+    from transformers import AutoModel, AutoProcessor, PreTrainedTokenizerFast, Siglip2VisionConfig
+
+    # The pinned v2 constructor asks for the vision configuration by *unversioned*
+    # name. Resolve that one call from our verified processor, including caches
+    # without a refs/main entry. The OCR process loads one model at a time.
+    from unittest.mock import patch
+    vision = Siglip2VisionConfig.from_pretrained(processor_path, local_files_only=True)
+    with patch.object(Siglip2VisionConfig, "from_pretrained", return_value=vision):
+        model = AutoModel.from_pretrained(
+            model_path, trust_remote_code=True, local_files_only=True, use_safetensors=True,
+        ).to(device).eval()
+    model.ocr_identity = {
+        "id": legacy["id"], "revision": legacy["revision"],
+        "processorId": processor_pin["id"], "processorRevision": processor_pin["revision"],
+    }
+    tokenizer = PreTrainedTokenizerFast.from_pretrained(model_path, local_files_only=True)
+    processor = AutoProcessor.from_pretrained(processor_path, local_files_only=True)
     return model, tokenizer, processor, device
 
 
@@ -324,8 +357,11 @@ def is_truthy_env(name: str, default: bool = False) -> bool:
     return str(raw).strip().lower() in {"1", "true", "yes", "y", "on"}
 
 
-def release_gpu_memory() -> None:
-    gc.collect()
+def release_gpu_memory(*, full: bool = True) -> None:
+    # Supernova holds no page tensors between calls. Avoid scanning every live
+    # Python object after every page. OOM retries and the old model retain full
+    # collection. The device allocator cache is released on both paths.
+    gc.collect(2 if full else 0)
     try:
         if os.environ.get("MANGA_TRANSLATOR_OCR_GPU_BACKEND") == "xpu" and torch.xpu.is_initialized():
             torch.xpu.empty_cache()
@@ -423,12 +459,7 @@ def process_page(
         "effectReviewRegions": effect_review,
         "noTextDetected": len(hints) == 0,
         "textEvidenceCount": sum(bool(item.get("ocrText")) for item in hints),
-        "model": {
-            "id": MODEL_ID,
-            "revision": MODEL_REVISION,
-            "processorId": PROCESSOR_ID,
-            "processorRevision": PROCESSOR_REVISION,
-        },
+        "model": getattr(model, "ocr_identity", {}),
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -576,9 +607,11 @@ def recognize_batch(
 ) -> list[str]:
     if not crops:
         return []
+    if processor is None:
+        return model.recognize(crops, max_new_tokens, max_num_patches)
     inputs = processor(
         images=list(crops),
-        max_num_patches=max_num_patches,
+        max_num_patches=max_num_patches or 256,
         return_tensors="pt",
     ).to(device)
     # Match the model author's reference path. Autocasting the published F32

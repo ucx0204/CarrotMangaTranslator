@@ -29,6 +29,14 @@ function transferMasks(context: PatternMaskContext) {
   ]) {
     if (plane) buffers.add(plane.data.buffer as ArrayBuffer);
   }
+  // A measured paper mask is already a validation plane. Transfer its
+  // colour samples too, instead of cloning the gradient in the parent.
+  for (const { patch } of context.measuredPaper ?? [])
+    buffers.add(patch.pixels.buffer as ArrayBuffer);
+  for (const patch of context.supplementalPaper ?? []) {
+    buffers.add(patch.data.buffer as ArrayBuffer);
+    buffers.add(patch.pixels.buffer as ArrayBuffer);
+  }
   return [...buffers];
 }
 const task = workerData as Task | null;

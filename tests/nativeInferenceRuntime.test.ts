@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nativeInferencePlan } from "../src/main/runtimeSupport/nativeInferencePlan";
 import { ensureNativeInferenceRuntime } from "../src/main/runtimeSupport/nativeInferenceRuntime";
+import pinnedCatalog from "../src/main/runtimeSupport/ideogramRuntimeManifest.json";
 
 const state = vi.hoisted(() => ({
   download: vi.fn(),
@@ -22,7 +23,10 @@ const state = vi.hoisted(() => ({
   archiveLimits: undefined as
     { bytes: number; sha256: string; maximumEntryBytes: number } | undefined,
 }));
-vi.mock("../src/main/runtimeSupport/modelDownloads", () => ({
+vi.mock("../src/main/runtimeSupport/modelDownloads", async (original) => ({
+  ...(await original<
+    typeof import("../src/main/runtimeSupport/modelDownloads")
+  >()),
   ensureRemoteFile: state.download,
 }));
 vi.mock("../src/main/runtime/native-inference-manifest.json", () => ({
@@ -85,6 +89,138 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+describe.runIf(process.platform === "win32" && process.arch === "x64")(
+  "Ideogram native runtime installation",
+  () => {
+    const executable = "sd-cli.exe";
+    const runtime = "ggml-vulkan.dll";
+    const notice = "stable-diffusion.cpp.txt";
+    const sha256 = (bytes: Buffer) =>
+      createHash("sha256").update(bytes).digest("hex");
+    const request = () => ({
+      engine: "ideogram" as const,
+      backend: "vulkan" as const,
+      runtimeDir: join(root, "ideogram"),
+    });
+    let fixture: typeof pinnedCatalog;
+    const install = () => ensureNativeInferenceRuntime(request(), fixture);
+
+    beforeEach(async () => {
+      const zip = new AdmZip();
+      const files = [executable, runtime, notice].map((path) => {
+        const bytes = Buffer.from("fixture " + path);
+        zip.addFile("bin/" + path, bytes);
+        return { path, bytes: bytes.length, sha256: sha256(bytes) };
+      });
+      zip.addFile("bin/unlisted.dll", Buffer.from("not selected"));
+      zip.writeZip(archive);
+      const bytes = await readFile(archive);
+      fixture = structuredClone(pinnedCatalog);
+      fixture.release = "fixture";
+      fixture.archives.vulkan = {
+        url: "https://example.invalid/ideogram.zip",
+        bytes: bytes.length,
+        sha256: sha256(bytes),
+        files,
+      };
+    });
+
+    it("pins the transfer size, installs only release files and reuses a verified cache", async () => {
+      const [installed, waiter] = await Promise.all([install(), install()]);
+      expect(waiter).toEqual(installed);
+      const asset = fixture.archives.vulkan;
+      expect(state.download).toHaveBeenCalledWith(
+        expect.objectContaining({
+          label: "Ideogram 4.6 실행 파일",
+          fileName: expect.stringContaining("ideogram-vulkan"),
+          expectedTotalBytes: asset.bytes,
+          minimumBytes: asset.bytes,
+          maximumBytes: asset.bytes,
+          expectedSha256: asset.sha256,
+          url: asset.url,
+        }),
+      );
+      expect(installed.executable).toBe(join(installed.directory, executable));
+      expect(JSON.parse(await readFile(installed.manifest, "utf8"))).toEqual({
+        schema: 1,
+        engine: "ideogram",
+        backend: "vulkan",
+        libraries: [join(installed.directory, runtime)],
+      });
+      expect((await readdir(installed.directory)).sort()).toEqual(
+        [
+          ".native-runtime.json",
+          "ideogram-runtime.json",
+          executable,
+          runtime,
+          notice,
+        ].sort(),
+      );
+      expect(await install()).toEqual(installed);
+      expect(state.download).toHaveBeenCalledOnce();
+    });
+
+    it("uses only the pinned release when options carry an untrusted catalog", async () => {
+      const untrusted = { ...request(), ideogramCatalog: fixture };
+      await expect(ensureNativeInferenceRuntime(untrusted)).rejects.toThrow(
+        /해시/,
+      );
+      const asset = pinnedCatalog.archives.vulkan;
+      expect(state.download).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: asset.url,
+          expectedTotalBytes: asset.bytes,
+          expectedSha256: asset.sha256,
+        }),
+      );
+      expect(await readdir(request().runtimeDir)).toEqual([]);
+    });
+
+    it("rejects an altered archive of the pinned length before extraction", async () => {
+      const bytes = await readFile(archive);
+      bytes[bytes.length - 1] ^= 1;
+      await writeFile(archive, bytes);
+      await expect(install()).rejects.toThrow(/해시/);
+      expect(await readdir(request().runtimeDir)).toEqual([]);
+    });
+
+    it("repairs a changed file even when its local receipt matches the new bytes", async () => {
+      const installed = await install();
+      const path = join(installed.directory, notice);
+      const original = await readFile(path);
+      const changed = Buffer.from(original);
+      changed[0] ^= 1;
+      await writeFile(path, changed);
+      const receiptPath = join(installed.directory, ".native-runtime.json");
+      const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
+      receipt.files.find(
+        (file: { path: string }) => file.path === notice,
+      ).sha256 = sha256(changed);
+      await writeFile(receiptPath, JSON.stringify(receipt));
+      await install();
+      expect(state.download).toHaveBeenCalledTimes(2);
+      expect(await readFile(path)).toEqual(original);
+    });
+
+    it("keeps the previous install when a verified archive disagrees with the release inventory", async () => {
+      const installed = await install();
+      const receiptPath = join(installed.directory, ".native-runtime.json");
+      const original = await readFile(receiptPath);
+      const before = await readdir(request().runtimeDir);
+      const file = fixture.archives.vulkan.files[0];
+      const expected = file.sha256;
+      file.sha256 = "0".repeat(64);
+      await expect(install()).rejects.toThrow(/배포 기록/);
+      expect(await readdir(request().runtimeDir)).toEqual(before);
+      expect(await readFile(receiptPath)).toEqual(original);
+      file.sha256 = expected;
+      state.download.mockClear();
+      expect(await install()).toEqual(installed);
+      expect(state.download).not.toHaveBeenCalled();
+    });
+  },
+);
+
 describe("native runtime installation", () => {
   it("checks the pinned bytes before using a package-specific extraction limit", async () => {
     const bytes = await readFile(archive);
@@ -132,10 +268,17 @@ describe("native runtime installation", () => {
       expect(installed.executable).toBe(
         join(installed.directory, "sd-cli.exe"),
       );
+      expect(
+        state.download.mock.calls.map(([asset]) => asset.fileName),
+      ).toEqual([
+        expect.stringContaining("msvc-win32"),
+        expect.stringContaining("qwen-image-sdcpp-win32-cuda"),
+        expect.stringContaining("qwen-image-cuda12-runtime"),
+      ]);
       expect(state.download.mock.calls.map(([asset]) => asset.label)).toEqual([
-        "Qwen Image 2.1 msvc-win32",
-        "Qwen Image 2.1 qwen-image-sdcpp-win32-cuda",
-        "Qwen Image 2.1 qwen-image-cuda12-runtime",
+        "Qwen Image 2.1 실행 파일 (1/3)",
+        "Qwen Image 2.1 실행 파일 (2/3)",
+        "Qwen Image 2.1 실행 파일 (3/3)",
       ]);
     },
   );
@@ -222,6 +365,37 @@ describe("native runtime installation", () => {
     await writeFile(receiptPath, JSON.stringify(receipt));
     await ensureNativeInferenceRuntime(options());
     expect(state.download).toHaveBeenCalledTimes(3 * plan().packages.length);
+  });
+
+  it("rejects same-length corruption at the end of an installed library", async () => {
+    const installed = await ensureNativeInferenceRuntime(options());
+    const file = join(installed.directory, library);
+    const bytes = await readFile(file);
+    const altered = Buffer.from(bytes);
+    altered[altered.length - 1] ^= 1;
+    await writeFile(file, altered);
+    state.download.mockClear();
+    await ensureNativeInferenceRuntime(options());
+    expect(state.download).toHaveBeenCalledTimes(plan().packages.length);
+    expect(await readFile(file)).toEqual(bytes);
+  });
+
+  it("does not replace a working cache when its verification is cancelled", async () => {
+    const installed = await ensureNativeInferenceRuntime(options());
+    const file = join(installed.directory, ".native-runtime.json");
+    const receipt = await readFile(file);
+    state.download.mockClear();
+    const controller = new AbortController();
+    const check = ensureNativeInferenceRuntime({
+      ...options(),
+      signal: controller.signal,
+    });
+    controller.abort(new Error("cancel verification"));
+    await expect(check).rejects.toThrow("cancel verification");
+    expect(state.download).not.toHaveBeenCalled();
+    expect(await readFile(file)).toEqual(receipt);
+    await ensureNativeInferenceRuntime(options());
+    expect(state.download).not.toHaveBeenCalled();
   });
 
   it("extracts a tar package through the same validated gateway", async () => {

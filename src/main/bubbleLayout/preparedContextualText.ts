@@ -62,6 +62,7 @@ export async function prepareCudaContext(
     const assets = await ensureKoharuLayoutAssets({
       dataRoot: options.dataRoot,
       signal,
+      onAssetProgress: options.onAssetProgress,
     });
     const masks = await refineContextualText(
       page,
@@ -71,6 +72,7 @@ export async function prepareCudaContext(
           imagePath: page.imagePath,
           originalCrop: source.crop(view),
           modelPath: assets.modelPath,
+          onAssetProgress: options.onAssetProgress,
           directMl: options.directMl,
           signal,
         }),

@@ -1,5 +1,8 @@
 import { DEFAULT_INPAINTING_MODEL } from "../../shared/inpaintingSettingsTypes";
-import { usesRegionInpainting } from "../../shared/inpaintingSettingsTypes";
+import {
+  usesRegionInpainting,
+  usesTypographyInpainting,
+} from "../../shared/inpaintingSettingsTypes";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -13,7 +16,11 @@ import {
   type ImageDecodeFallback,
 } from "../regionCrop";
 import { inpaintPatternPage } from "../inpainting";
-import { acquireInpaintingEngine } from "../inpainting/inpaintingEnginePool";
+import {
+  acquireInpaintingEngine,
+  erasureRuntimeProgress,
+  type ErasureProgressReporter,
+} from "../inpainting/inpaintingEnginePool";
 import { getAppPaths } from "../appPaths";
 import { getAppSettings } from "../settingsStore";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
@@ -32,6 +39,7 @@ type RegionArtworkInput = {
   directory: string;
   decode: ImageDecodeFallback;
   signal: AbortSignal;
+  onGpuWait?: ErasureProgressReporter;
 };
 
 const productionDependencies = {
@@ -54,6 +62,7 @@ export async function prepareRegionArtwork(
         input.decode,
         input.signal,
         dependencies,
+        input.onGpuWait,
       );
   if (!erased.inpaintedImagePath) {
     if (!erased.blocks.length) return undefined;
@@ -172,14 +181,17 @@ async function eraseRegionWithConfiguredEngine(
   decodeFallback: ImageDecodeFallback,
   signal: AbortSignal,
   dependencies: typeof productionDependencies,
+  onGpuWait?: ErasureProgressReporter,
 ) {
   const appPaths = dependencies.getAppPaths();
   const settings = await dependencies.getAppSettings(appPaths);
   const inpainting = settings.inpainting ?? {};
   const model = inpainting.model ?? DEFAULT_INPAINTING_MODEL;
+  const onProgress = erasureRuntimeProgress(model, signal, onGpuWait);
   const runner = usesRegionInpainting(model)
     ? dependencies.createBubbleLayoutRunner({
-        ...(model === "qwen-image-2.1" && { prepareQwenContext: true }),
+        onAssetProgress: onProgress,
+        ...(usesTypographyInpainting(model) && { prepareQwenContext: true }),
         ...bubbleLayoutJobOptions(settings, appPaths.dataRoot, decodeFallback),
       })
     : undefined;
@@ -193,10 +205,12 @@ async function eraseRegionWithConfiguredEngine(
       model,
       fluxBackend: inpainting.fluxBackend,
       fluxMode: inpainting.fluxMode,
+      ideogramQ4LowMemory: inpainting.ideogramQ4LowMemory,
       koharuBackend: inpainting.koharuBackend,
       computeGpuIndex: settings.hardware?.computeGpuIndex,
       allowUnsafeLowMemoryFlux: inpainting.allowUnsafeLowMemoryFlux ?? false,
       signal,
+      onProgress,
     });
     return await erasePreparedRegion(
       page,

@@ -3,10 +3,18 @@ import type { JobState } from "../../../shared/jobTypes";
 import type { AppOperationActivityEvent } from "../../../shared/appOperationTypes";
 import { appGateway } from "../api/appGateway";
 import { analysisGateway } from "../api/analysisGateway";
-import { isTerminalJobStatus } from "../../../shared/jobContracts";
+import {
+  isLogOnlyEvent,
+  isTerminalJobStatus,
+} from "../../../shared/jobContracts";
 import { isAppOperationActive } from "../lib/appOperationPresentation";
 
 const RECENT_TASK_LIMIT = 60;
+
+type TaskVersion = {
+  updatedAt?: number;
+  finishedAttempts?: Set<string>;
+};
 
 export type StatusCenterTask = {
   id: string;
@@ -21,27 +29,19 @@ export function useStatusCenterTasks(
 ) {
   const [tasks, setTasks] = useState<StatusCenterTask[]>([]);
   const [selectedId, select] = useState<string | null>(null);
-  // Retain terminal IDs for this subscription, even after their display rows expire.
-  const versions = useRef(new Map<string, boolean>());
+  // A resumed workflow reuses its ID. Keep finished attempts even after their rows expire.
+  const versions = useRef(new Map<string, TaskVersion>());
   useEffect(() => {
     let disposed = false;
     const update = (task: StatusCenterTask, live: boolean) => {
-      if (
-        disposed ||
-        versions.current.get(task.id) === true ||
-        (!live && versions.current.has(task.id))
-      )
-        return;
-      if (live) versions.current.set(task.id, isFinishedTask(task));
+      // Installer output must not hide a transfer or supersede its pending startup snapshot.
+      if (disposed || (task.job && isLogOnlyEvent(task.job))) return;
+      if (!live && versions.current.has(task.id)) return;
+      const version = versions.current.get(task.id) ?? {};
+      if (!advanceTaskVersion(version, task)) return;
+      versions.current.set(task.id, version);
       setTasks((current) => {
         const previous = current.find((entry) => entry.id === task.id);
-        if (previous && isFinishedTask(previous)) return current;
-        if (
-          previous?.operation &&
-          task.operation &&
-          previous.operation.updatedAt > task.operation.updatedAt
-        )
-          return current;
         const rest = current.filter((entry) => entry.id !== task.id);
         const next =
           previous && !isFinishedTask(task)
@@ -49,13 +49,9 @@ export function useStatusCenterTasks(
             : [...rest, task];
         // Finished rows must never evict a still-running task.
         const finished = next.filter(isFinishedTask).slice(-RECENT_TASK_LIMIT);
-        const retained = next.filter(
+        return next.filter(
           (entry) => !isFinishedTask(entry) || finished.includes(entry),
         );
-        const ids = new Set(retained.map((entry) => entry.id));
-        for (const [id, finished] of versions.current)
-          if (!finished && !ids.has(id)) versions.current.delete(id);
-        return retained;
       });
     };
     const unsubJob = analysisGateway.onJobEvent((job) =>
@@ -97,6 +93,31 @@ export function useStatusCenterTasks(
     completed: tasks.filter(isFinishedTask),
     select,
   };
+}
+
+function advanceTaskVersion(
+  version: TaskVersion,
+  task: StatusCenterTask,
+): boolean {
+  const attempt = task.job?.executionId;
+  if (
+    version.finishedAttempts &&
+    (!attempt || version.finishedAttempts.has(attempt))
+  )
+    return false;
+  if (task.operation) {
+    if (
+      version.updatedAt !== undefined &&
+      version.updatedAt > task.operation.updatedAt
+    )
+      return false;
+    version.updatedAt = task.operation.updatedAt;
+  }
+  if (isFinishedTask(task)) {
+    version.finishedAttempts ??= new Set();
+    if (attempt) version.finishedAttempts.add(attempt);
+  }
+  return true;
 }
 
 function isFinishedTask(task: StatusCenterTask): boolean {

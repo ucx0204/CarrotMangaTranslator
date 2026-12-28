@@ -164,7 +164,7 @@ describe("Grok app-chat account management", () => {
     ).toBeTruthy();
     expect(screen.queryByText(/외부 AI 앱 연결\(MCP\)과는 별개/)).toBeNull();
     expect(
-      screen.getByText("Grok Build 실행 파일이 아직 없습니다"),
+      screen.getByText("Grok Build 첫 연결에 필요한 파일을 다운로드하세요"),
     ).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
 

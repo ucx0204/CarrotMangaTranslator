@@ -3,38 +3,15 @@ import type {
   ComicPageDetection,
   ComicPageDetectionResult,
 } from "../bubbleLayout/contracts";
+import { buildStripManifest } from "./stripManifest";
 
-const HAYAI_REGION_SCHEMA = "hayai-dialogue-effect-separated-v1" as const;
+import {
+  HAYAI_REGION_SCHEMA,
+  type HayaiRegion,
+  type HayaiRegionManifest,
+} from "./hayaiRegionManifest";
 
-type PixelBox = [number, number, number, number];
-
-type HayaiRegion = {
-  id: number;
-  regionId: string;
-  kind: "dialogue" | "effect";
-  bbox: PixelBox;
-  detectorConfidence: number;
-  recognitionBboxes?: PixelBox[];
-  sourceDetectionIds: string[];
-};
-
-export type HayaiRegionManifest = {
-  schemaVersion: typeof HAYAI_REGION_SCHEMA;
-  width: number;
-  height: number;
-  dialogueRegions: HayaiRegion[];
-  effectRegions: HayaiRegion[];
-  diagnostics: {
-    dialogueFragmentMerges: number;
-    dialogueOverlapMerges: number;
-    dialogueOverlapCuts: number;
-    dialogueOwnershipSkips: number;
-    rejectedDialogueCount: number;
-    effectOverlapMerges: number;
-    effectOverlapCuts: number;
-    rejectedEffectCount: number;
-  };
-};
+type PixelBox = HayaiRegion["bbox"];
 
 type MaskDetection = {
   detection: ComicPageDetection;
@@ -126,6 +103,8 @@ const FX_PANEL_MIN_ALIGNED_OVERLAP = 0.5;
 export function buildHayaiRegionManifest(
   result: ComicPageDetectionResult,
 ): HayaiRegionManifest {
+  if (result.detections.some((detection) => detection.mask?.strip))
+    return buildStripManifest(result, buildHayaiRegionManifest);
   const detections = prepareDetections(result);
   const rawText = trimBorrowedTextMaskTails(
     detections.filter((item) => item.detection.label === "text"),

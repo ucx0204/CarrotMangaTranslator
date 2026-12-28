@@ -3,16 +3,52 @@ import type {
   AutomaticFontUnicodeRange,
 } from "../shared/fontMatchingTypes";
 
+import type { UiLocale } from "../shared/uiLocales";
+
+const LOCALE_PROBES: Readonly<Record<UiLocale, readonly number[]>> = {
+  ko: [0xac00, 0xb098, 0xd55c],
+  en: [0x41, 0x61, 0x30],
+  ja: [0x3042, 0x30a2, 0x65e5],
+  "zh-Hans": [0x4e2d, 0x56fd],
+  "zh-Hant": [0x4e2d, 0x570b],
+};
+
+export function resolveSupportedLocales(
+  ranges: readonly AutomaticFontUnicodeRange[],
+): UiLocale[] {
+  return (Object.entries(LOCALE_PROBES) as Array<[UiLocale, readonly number[]]>)
+    .filter(([, probes]) =>
+      probes.every((codePoint) => rangesContainCodePoint(ranges, codePoint)),
+    )
+    .map(([locale]) => locale);
+}
+
+type Coverage = Pick<AutomaticFontCandidate, "unicodeRanges" | "emptyGlyphs">;
+
+function hasBlank(mask: string, c: number) {
+  return (mask.charCodeAt(c >>> 3) & (1 << (c & 7))) !== 0;
+}
+
+export function fontCandidateSupportsCodePoint(
+  candidate: Coverage,
+  codePoint: number,
+) {
+  return (
+    isIgnorableCodePoint(codePoint) ||
+    ((!candidate.emptyGlyphs || !hasBlank(candidate.emptyGlyphs, codePoint)) &&
+      rangesContainCodePoint(candidate.unicodeRanges, codePoint))
+  );
+}
+
 export function fontCandidateSupportsText(
-  candidate: Pick<AutomaticFontCandidate, "unicodeRanges">,
+  candidate: Coverage,
   text: string,
 ): boolean {
   for (const character of text) {
     const codePoint = character.codePointAt(0);
     if (
       codePoint !== undefined &&
-      !isIgnorableCodePoint(codePoint) &&
-      !rangesContainCodePoint(candidate.unicodeRanges, codePoint)
+      !fontCandidateSupportsCodePoint(candidate, codePoint)
     ) {
       return false;
     }
@@ -21,13 +57,22 @@ export function fontCandidateSupportsText(
 }
 
 export function fontCandidateCoversRange(
-  candidate: Pick<AutomaticFontCandidate, "unicodeRanges">,
+  candidate: Coverage,
   startCodePoint: number,
   endCodePoint: number,
 ): boolean {
   if (!isValidCodePointRange(startCodePoint, endCodePoint)) {
     return false;
   }
+  if (candidate.emptyGlyphs)
+    return (
+      countFontCandidateCodePointsInRange(
+        candidate,
+        startCodePoint,
+        endCodePoint,
+      ) ===
+      endCodePoint - startCodePoint + 1
+    );
   let cursor = startCodePoint;
   for (const [start, end] of candidate.unicodeRanges) {
     if (end < cursor) continue;
@@ -39,7 +84,7 @@ export function fontCandidateCoversRange(
 }
 
 export function countFontCandidateCodePointsInRange(
-  candidate: Pick<AutomaticFontCandidate, "unicodeRanges">,
+  candidate: Coverage,
   startCodePoint: number,
   endCodePoint: number,
 ): number {
@@ -49,13 +94,18 @@ export function countFontCandidateCodePointsInRange(
   return candidate.unicodeRanges.reduce((count, [start, end]) => {
     const overlapStart = Math.max(start, startCodePoint);
     const overlapEnd = Math.min(end, endCodePoint);
+    if (candidate.emptyGlyphs) {
+      const limit = Math.min(overlapEnd, 0xffff);
+      for (let point = overlapStart; point <= limit; point++)
+        if (hasBlank(candidate.emptyGlyphs, point)) count--;
+    }
     return (
       count + (overlapStart <= overlapEnd ? overlapEnd - overlapStart + 1 : 0)
     );
   }, 0);
 }
 
-export function rangesContainCodePoint(
+function rangesContainCodePoint(
   ranges: readonly AutomaticFontUnicodeRange[],
   codePoint: number,
 ): boolean {

@@ -3,21 +3,33 @@ import type { ChapterSnapshot } from "../../../shared/libraryTypes";
 import type { AppCommandMap } from "./appCommandTypes";
 export function buildInpaintingCommands({
   currentChapter,
+  generateIdeogramLettering,
   selectSampledTool,
   componentText,
   runCurrentPageInpainting,
   t,
 }: {
   currentChapter: ChapterSnapshot | null;
+  generateIdeogramLettering?: () => void;
   selectSampledTool?: (tool: "clone" | "heal") => void;
   runCurrentPageInpainting: () => void;
   t: TFunction<"renderer">;
   componentText: TFunction<"components">;
 }): Pick<
   AppCommandMap,
-  "run-current-page-inpainting" | "retouch-tool-clone" | "retouch-tool-heal"
+  | "run-current-page-inpainting"
+  | "retouch-tool-clone"
+  | "retouch-tool-heal"
+  | "generate-ideogram-lettering"
 > {
   return {
+    "generate-ideogram-lettering": {
+      id: "generate-ideogram-lettering",
+      label: componentText("ideogram.title"),
+      keywords: componentText("ideogram.keywords"),
+      paletteVisible: Boolean(currentChapter && generateIdeogramLettering),
+      run: () => generateIdeogramLettering?.(),
+    },
     "retouch-tool-clone": {
       id: "retouch-tool-clone",
       label: componentText("stageToolbar.tools.clone.label"),

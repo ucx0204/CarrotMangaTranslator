@@ -13,7 +13,10 @@ import type { WholePagePipelineDependencies } from "../src/main/pipeline/wholePa
 import { resolveDefaultAppSettings } from "../src/main/appSettings";
 import { resolveCodexTypesettingOptions } from "../src/shared/codexTypesettingDefaults";
 import type { MangaPage } from "../src/shared/libraryTypes";
-import { createSoundEffectReviewPageRevision } from "../src/shared/pageRevision";
+import {
+  createPageRevision,
+  createSoundEffectReviewPageRevision,
+} from "../src/shared/pageRevision";
 import { builtIn } from "./helpers/automaticFontMatchingV2Fixtures";
 import {
   cleanupPipelineTempDirs,
@@ -25,6 +28,36 @@ import { makeChapter } from "./unifiedInpaintingUiFixtures";
 vi.mock("electron", () => ({ app: { isPackaged: false } }));
 afterEach(cleanupPipelineTempDirs);
 
+function expectReviewedBatch(f: Awaited<ReturnType<typeof fixture>>) {
+  expect(f.dependencies.appendResolvedBlocks).not.toHaveBeenCalled();
+  expect(f.dependencies.appendResolvedPages).toHaveBeenCalledExactlyOnceWith(
+    f.input.request.chapterId,
+    f.input.request.targets.map(({ pageId, pageRevision }, index) => ({
+      pageId,
+      expectedRevision: pageRevision,
+      entries: [
+        expect.objectContaining({
+          regionId: "FX001",
+          block: expect.objectContaining({
+            sourceText: index === 0 ? "サッ" : "ドン",
+            translatedText: index === 0 ? "슥" : "쾅",
+          }),
+        }),
+      ],
+    })),
+    expect.any(Function),
+  );
+  const initial = f.saveImageRecovery.mock.calls[0][0];
+  expect(initial.pages).toMatchObject(
+    f.saved.map((page) => ({
+      pageId: page.id,
+      completed: false,
+      erasedBlockIds: [],
+      blockIds: [page.blocks[0].id],
+    })),
+  );
+}
+
 it("saves both pretranslated pages after the first deferred image failure and reports partial", async () => {
   const f = await fixture();
   const error = await runSoundEffectTranslationJob(
@@ -33,6 +66,7 @@ it("saves both pretranslated pages after the first deferred image failure and re
   ).catch((failure: unknown) => failure);
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).toContain(f.imageFailure.message);
+  expectReviewedBatch(f);
   expect(f.order).toEqual([
     "translate:page-1",
     "translate:page-2",
@@ -112,6 +146,7 @@ it.each([
 
     expect(result.status).toBe("cancelled");
     expect(f.input.abortController.signal.aborted).toBe(true);
+    expectReviewedBatch(f);
     expect(f.order.slice(0, 3)).toEqual([
       "translate:page-1",
       "translate:page-2",
@@ -167,6 +202,9 @@ it.each([
     expect(f.input.abortController.signal.aborted).toBe(true);
     expect(f.saved).toEqual([]);
     expect(f.input.state.createdBlocksByPage).toEqual([]);
+    expect(f.dependencies.appendResolvedBlocks).not.toHaveBeenCalled();
+    expect(f.dependencies.appendResolvedPages).not.toHaveBeenCalled();
+    expect(f.saveImageRecovery).not.toHaveBeenCalled();
     expect(f.dependencies.editImages).not.toHaveBeenCalled();
     expect(f.order).not.toContain("review:confirm");
     expect(f.order.at(-1)).toBe("font:dispose");
@@ -186,6 +224,7 @@ it("finishes later pages when a refused region is retained as a local marker", a
   }));
   const result = await runSoundEffectTranslationJob(f.input, f.dependencies);
   expect(result.status).toBe("completed");
+  expectReviewedBatch(f);
   expect(f.dependencies.editImages).toHaveBeenCalledTimes(2);
   expect(f.saved[0].blocks[0].imageGenerationBlocked).toBe("sexual");
   expect(f.saved[1].blocks[0].imageGenerationBlocked).toBeUndefined();
@@ -297,6 +336,11 @@ async function fixture(cancelAt?: CancellationPoint) {
       warnings: [],
     },
   };
+  const saveImageRecovery = vi.fn<
+    NonNullable<
+      SoundEffectTranslationJobRunnerDependencies["saveImageRecovery"]
+    >
+  >(async () => {});
   const dependencies: SoundEffectTranslationJobRunnerDependencies = {
     createPipelineDependencies: () => pipeline,
     openChapter: async () => structuredClone(chapter),
@@ -328,47 +372,62 @@ async function fixture(cancelAt?: CancellationPoint) {
       if (cancelAt || page.id !== "page-1") return page;
       throw new CodexImageEditError(page, imageFailure);
     }),
-    saveImageRecovery: vi.fn(async () => undefined),
-    saveImages: async (_chapterId, pages) => {
+    saveImageRecovery,
+    saveImages: async (_chapterId, pages, options, assertCanCommit) => {
+      const next = {
+        ...chapter,
+        pages: chapter.pages.map(
+          (current) => pages.find((page) => current.id === page.id) ?? current,
+        ),
+      };
+      if (!options?.soundEffectRecovery)
+        throw new Error("Missing image recovery");
+      await saveImageRecovery(
+        structuredClone(options.soundEffectRecovery(next)),
+      );
+      assertCanCommit?.();
+      chapter = next;
       for (const page of pages) {
         order.push(`checkpoint:${page.id}`);
-        chapter.pages = chapter.pages.map((current) =>
-          current.id === page.id ? page : current,
-        );
         const index = saved.findIndex((current) => current.id === page.id);
         saved[index] = structuredClone(page);
       }
       return structuredClone(chapter);
     },
     inpaintCreatedBlocks: vi.fn(),
-    appendResolvedBlocks: async (
-      _chapterId,
-      pageId,
-      revision,
-      entries,
-      image,
-    ) => {
-      const page = chapter.pages.find((candidate) => candidate.id === pageId);
-      if (!page) throw new Error(`Missing fixture page ${pageId}`);
-      expect(revision).toBe(createSoundEffectReviewPageRevision(page));
-      expect(image).toBeUndefined();
-      const updated = {
-        ...page,
-        ...applyResolvedSoundEffectEntries(page, entries, "saved"),
-      };
-      chapter = {
+    appendResolvedBlocks: vi.fn(),
+    appendResolvedPages: vi.fn<
+      SoundEffectTranslationJobRunnerDependencies["appendResolvedPages"]
+    >(async (chapterId, pages, recovery) => {
+      expect(chapterId).toBe(chapter.id);
+      const next = {
         ...chapter,
-        pages: chapter.pages.map((candidate) =>
-          candidate.id === pageId ? updated : candidate,
-        ),
+        pages: chapter.pages.map((page) => {
+          const update = pages.find(({ pageId }) => pageId === page.id);
+          if (!update) throw new Error(`Missing fixture page ${page.id}`);
+          expect(update.expectedRevision).toBe(
+            createSoundEffectReviewPageRevision(page),
+          );
+          expect(update).not.toHaveProperty("image");
+          return {
+            ...page,
+            ...applyResolvedSoundEffectEntries(page, update.entries, "saved"),
+          };
+        }),
       };
-      saved.push(structuredClone(updated));
-      order.push(`save:${pageId}`);
-      cancel("after-save", pageId);
+      const plan = recovery(next);
+      expect(plan.pages.map(({ revision }) => revision)).toEqual(
+        next.pages.map((page) => createPageRevision(page)),
+      );
+      await saveImageRecovery(structuredClone(plan));
+      chapter = next;
+      saved.push(...structuredClone(chapter.pages));
+      for (const { pageId } of pages) order.push(`save:${pageId}`);
+      for (const { pageId } of pages) cancel("after-save", pageId);
       return structuredClone(chapter);
-    },
+    }),
   };
-  return { input, dependencies, order, saved, imageFailure };
+  return { input, dependencies, order, saved, imageFailure, saveImageRecovery };
 
   function cancel(phase: CancellationPoint["phase"], pageId: string) {
     if (cancelAt?.phase !== phase || cancelAt.pageId !== pageId) return;

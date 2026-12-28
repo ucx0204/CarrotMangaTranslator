@@ -4,5 +4,16 @@
   },
   "panel": {
     "editorTitle": "文本块编辑"
+  },
+  "ideogram": {
+    "sfxGenerating": "正在使用 Ideogram 生成音效文字",
+    "sfxErasing": "正在擦除原音效文字",
+    "sfxPreparing": "正在准备 Ideogram 模型",
+    "sfxDownloading": "正在下载 Ideogram 模型",
+    "waiting": {
+      "memory": "正在等待显存释放。",
+      "inference": "正在等待其他 GPU 推理任务完成。",
+      "telemetry": "正在等待恢复显存监测。"
+    }
   }
 }

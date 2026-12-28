@@ -1,4 +1,5 @@
 import { DEFAULT_GEMMA_SAMPLING } from "../../shared/gemmaSamplingSettings";
+import { resolveIdeogramLetteringSettings } from "../../shared/ideogramModels";
 import { DEFAULT_EXPORT_PREFERENCES } from "../../shared/exportPreferences";
 import {
   DEFAULT_CODEX_MODEL,
@@ -81,6 +82,7 @@ export function resolveDefaultAppSettings(
     api,
     ocr: resolveDefaultOcrSettings(env, hardwareDefaults, pipeline),
     ui: resolveDefaultUiSettings(env),
+    ideogramLettering: resolveIdeogramLetteringSettings(),
     inpainting: resolveDefaultInpaintingSettings(
       env,
       hardwareDefaults,
@@ -326,6 +328,7 @@ function resolveDefaultInpaintingSettings(
         env.MGT_KOHARU_INPAINT_BACKEND,
       "auto",
     ),
+    ideogramQ4LowMemory: false,
     allowUnsafeLowMemoryFlux: false,
     bubbleLayoutAfterInpainting: false,
     bubbleLayoutPaddingRatio: DEFAULT_BUBBLE_LAYOUT_PADDING_RATIO,

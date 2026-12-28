@@ -36,6 +36,7 @@ export function initializeFontMatchingWorker(options: InitializationOptions): {
           cleanup();
           if (message.backend) {
             reportFontMatchingInferenceBackend({
+              requestedBackend: initMessage.backend,
               activeBackend: message.backend,
               reportInfo: options.reportInfo,
               reportWarning: options.reportWarning,

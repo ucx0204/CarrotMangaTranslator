@@ -450,7 +450,9 @@ describe("whole page pipeline", () => {
     expect(requestTranslation).toHaveBeenCalledTimes(1);
     expect(result.pages[0]?.analysisStatus).toBe("completed");
     expect(result.warnings).toEqual([
-      expect.stringContaining("페이지 컨텍스트 JSON을 읽지 못해"),
+      expect.stringContaining(
+        "페이지 문맥 정보를 읽지 못해 번역문만 저장했습니다.",
+      ),
     ]);
   });
 
@@ -959,12 +961,15 @@ describe("whole page pipeline", () => {
       analysisStatus: "failed",
       blocks: [],
     });
-    expect(result.pages[0]?.lastError).toContain(
+    const message =
+      "번역 결과를 읽지 못했습니다. 이 페이지를 다시 번역해 주세요.";
+    expect(result.pages[0]?.lastError).toContain(message);
+    expect(result.pages[0]?.lastError).not.toContain(
       "Region response contract violation",
     );
     expect(onPageFailed).toHaveBeenCalledWith(
       expect.objectContaining({ id: cropPage.id, analysisStatus: "failed" }),
-      expect.stringContaining("Region response contract violation"),
+      expect.stringContaining(message),
     );
   });
 });

@@ -107,22 +107,13 @@ function useSettingsFormSetters(
         setValues,
         "allowUnsafeUnifiedMemory",
       ),
-      setImageReview: createFormFieldDispatch(setValues, "imageReview"),
+      ...createImageFormSetters(setValues),
       setClaudeModel: createFormFieldDispatch(setValues, "claudeModel"),
       setClaudeEffort: createFormFieldDispatch(setValues, "claudeEffort"),
       setCodexModel: createFormFieldDispatch(setValues, "codexModel"),
-      setCodexImageModel: createFormFieldDispatch(setValues, "codexImageModel"),
-      setCodexImageGenerationModel: createFormFieldDispatch(
-        setValues,
-        "codexImageGenerationModel",
-      ),
       setCodexReasoningEffort: createFormFieldDispatch(
         setValues,
         "codexReasoningEffort",
-      ),
-      setCodexImageReasoningEffort: createFormFieldDispatch(
-        setValues,
-        "codexImageReasoningEffort",
       ),
       ...createResearchFormSetters(setValues),
       ...createApiFormSetters(setValues),
@@ -136,13 +127,6 @@ function useSettingsFormSetters(
       setHunyuanOcr: createFormFieldDispatch(setValues, "hunyuanOcr"),
       setOcrGpuBackend: createFormFieldDispatch(setValues, "ocrGpuBackend"),
       setOcrQualityMode: createFormFieldDispatch(setValues, "ocrQualityMode"),
-      setInpaintingModel: createFormFieldDispatch(setValues, "inpaintingModel"),
-      setFluxBackend: createFormFieldDispatch(setValues, "fluxBackend"),
-      setFluxMode: createFormFieldDispatch(setValues, "fluxMode"),
-      setAllowUnsafeLowMemoryFlux: createFormFieldDispatch(
-        setValues,
-        "allowUnsafeLowMemoryFlux",
-      ),
       setBubbleLayoutPaddingRatio: createFormFieldDispatch(
         setValues,
         "bubbleLayoutPaddingRatio",
@@ -152,6 +136,23 @@ function useSettingsFormSetters(
     }),
     [setValues],
   );
+}
+
+function createImageFormSetters(setValues: SettingsFormState["setValues"]) {
+  const field = <K extends MutableSettingsFormField>(key: K) =>
+    createFormFieldDispatch(setValues, key);
+  return {
+    setImageReview: field("imageReview"),
+    setIdeogramLettering: field("ideogramLettering"),
+    setCodexImageModel: field("codexImageModel"),
+    setCodexImageGenerationModel: field("codexImageGenerationModel"),
+    setCodexImageReasoningEffort: field("codexImageReasoningEffort"),
+    setInpaintingModel: field("inpaintingModel"),
+    setFluxBackend: field("fluxBackend"),
+    setFluxMode: field("fluxMode"),
+    setAllowUnsafeLowMemoryFlux: field("allowUnsafeLowMemoryFlux"),
+    setIdeogramQ4LowMemory: field("ideogramQ4LowMemory"),
+  };
 }
 
 function createGemmaFormSetters(
@@ -407,12 +408,7 @@ function createFormFieldDispatch<K extends keyof SettingsFormValues>(
   return (next) => {
     setValues((current) => ({
       ...current,
-      [key]:
-        typeof next === "function"
-          ? (next as (value: SettingsFormValues[K]) => SettingsFormValues[K])(
-              current[key],
-            )
-          : next,
+      [key]: resolveStateAction(next, current[key]),
     }));
   };
 }

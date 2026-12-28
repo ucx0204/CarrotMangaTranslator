@@ -1,29 +1,35 @@
+import { unsupportedQwenPrediction } from "./qwenSourceContinuation";
 import { trimWindowMask } from "./koharuTypographyMask";
 import { expandRect, mergeMaskIntoPage } from "./maskGeometry";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { distanceToMask } from "./pageMaskComposite";
 import { maskComponents } from "./rasterMasks";
+import {
+  matchQwenCompositeTone,
+  type QwenArtworkContext,
+  qwenToneTarget,
+} from "./qwenCompositeTone";
 import { cropBitmapFromPage, maskBoundsInRect } from "./imageRaster";
 
 type Ink = ReturnType<typeof maskComponents>[number];
-
-/** Heavy two-tone display type can fill most of the selected area with
- * lettering. Encoding that image as a handwritten caption copies it back.
- * Measure the interiors of both ink tones on a quarter-resolution grid. */
-export function hasTwoToneDisplayType(inputs: {
+type ArtworkInputs = {
   original: Buffer;
   stencil: Uint8Array;
   width: number;
   height: number;
-}) {
+};
+
+function nativeBounds(mask: Uint8Array, w: number, h: number) {
+  return maskBoundsInRect(mask, w, { x: 0, y: 0, w, h });
+}
+
+/** Heavy two-tone display type can fill most of the selected area with
+ * lettering. Encoding that image as a handwritten caption copies it back.
+ * Measure the interiors of both ink tones on a quarter-resolution grid. */
+export function hasTwoToneDisplayType(inputs: ArtworkInputs) {
   const { original, stencil, width, height } = inputs;
-  const bounds = maskBoundsInRect(stencil, width, {
-    x: 0,
-    y: 0,
-    w: width,
-    h: height,
-  });
+  const bounds = nativeBounds(stencil, width, height);
   if (!bounds || Math.min(bounds.w, bounds.h) < 250) return false;
   const cols = Math.ceil(bounds.w / 4),
     rows = Math.ceil(bounds.h / 4);
@@ -59,19 +65,12 @@ export function hasTwoToneDisplayType(inputs: {
 /** Large overprints on actual line art and halftone need the full illustrated
  * reference. The paper immediately outside the print distinguishes them
  * from ordinary dialogue on a flat field. */
-export function isLargeIllustratedPrint(inputs: {
-  original: Buffer;
-  stencil: Uint8Array;
-  width: number;
-  height: number;
-}) {
+export function isLargeIllustratedPrint(
+  inputs: ArtworkInputs,
+  reviewedFill = false,
+) {
   const { original, stencil, width, height } = inputs;
-  const bounds = maskBoundsInRect(stencil, width, {
-    x: 0,
-    y: 0,
-    w: width,
-    h: height,
-  });
+  const bounds = nativeBounds(stencil, width, height);
   if (
     !bounds ||
     Math.min(bounds.w, bounds.h) < 95 ||
@@ -83,10 +82,12 @@ export function isLargeIllustratedPrint(inputs: {
     stencil,
   );
   const fill = marked / (bounds.w * bounds.h);
+  // Dense fallback boxes are only eligible with an approved title selection.
+  const dense = fill >= 0.91;
   if (
     marked < 10600 ||
     fill <= 0.13 ||
-    fill >= 0.91 ||
+    dense !== reviewedFill ||
     coloured >= 0.07 * stencil.length
   )
     return false;
@@ -150,6 +151,7 @@ export function compositeQwenArtwork(
   width: number,
   height: number,
   weights?: Float32Array,
+  context?: QwenArtworkContext,
 ): Buffer {
   const alpha =
     weights ??
@@ -175,7 +177,22 @@ export function compositeQwenArtwork(
       result[p] = Math.round(source[p] + weight * (prediction[p] - source[p]));
     }
   });
-  return result;
+  if (!context || weights) return result;
+  const tone = qwenToneTarget(context.request, context.signal);
+  if (!tone) return result;
+  const field = { width, height, original: source, stencil };
+  const adjusted = matchQwenCompositeTone(
+    tone,
+    field,
+    alpha,
+    prediction,
+    result,
+  );
+  if (adjusted === result) return result;
+  const { ownership } = tone;
+  const inkBounds = nativeBounds(ownership, width, height);
+  const crop = { ...field, stencil: ownership, inkBounds };
+  return unsupportedQwenPrediction(crop, adjusted) ? result : adjusted;
 }
 
 /** A white keyline around typeset dialogue can separate the printed letters
@@ -286,12 +303,7 @@ function hasWhiteKeyline(
 }
 
 export function qwenCropCompositeWeights(
-  {
-    original,
-    stencil,
-    width,
-    height,
-  }: { original: Buffer; stencil: Uint8Array; width: number; height: number },
+  { original, stencil, width, height }: ArtworkInputs,
   speech: boolean | undefined,
   crop?: { sourceReference: boolean },
 ) {
@@ -305,17 +317,19 @@ export function largeIllustratedWindow(
   pageWidth: number,
   pageHeight: number,
   mask: InpaintingWindowMask,
+  reviewedFill = false,
 ) {
   const core = trimWindowMask(mask).bounds;
   if (Math.min(core.w, core.h) < 95 || Math.max(core.w, core.h) < 180)
     return false;
   const box = expandRect(core, pageWidth, pageHeight, 32);
-  return isLargeIllustratedPrint({
+  const inputs = {
     original: cropBitmapFromPage(bitmap, pageWidth, box),
     stencil: projectWindowMask(mask, box),
     width: box.w,
     height: box.h,
-  });
+  };
+  return isLargeIllustratedPrint(inputs, reviewedFill);
 }
 
 /** Large grayscale display faces can bleach the illustration well beyond

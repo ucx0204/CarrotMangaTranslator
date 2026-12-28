@@ -3,7 +3,12 @@ import { detectKoharuPageLayout } from "../src/main/bubbleLayout/detector";
 
 describe("KoharuLayout detector backend", () => {
   it("routes the prepared page through the isolated WASM worker", async () => {
-    const loadImage = vi.fn(async () => ({}) as never);
+    const loadImage = vi.fn(
+      async () =>
+        ({
+          getSize: () => ({ width: 1200, height: 1800 }),
+        }) as Electron.NativeImage,
+    );
     const prepareImage = vi.fn(() => ({
       imageWidth: 1200,
       imageHeight: 1800,
@@ -57,10 +62,12 @@ describe("KoharuLayout detector backend", () => {
       prepareImage = vi.fn(),
       runWasmInference = vi.fn();
     const signal = new AbortController().signal;
+    const onAssetProgress = vi.fn();
     await detectKoharuPageLayout(
       {
         imagePath: "original.jpg",
         originalCrop,
+        onAssetProgress,
         modelPath: "model.onnx",
         directMl: { computeGpuIndex: 1 },
         providerPreference: ["dml", "cpu"],
@@ -84,6 +91,7 @@ describe("KoharuLayout detector backend", () => {
         providerPreference: ["dml", "cpu"],
       },
       signal,
+      onAssetProgress,
     );
     for (const unused of [prepareImage, loadImage, runWasmInference])
       expect(unused).not.toHaveBeenCalled();

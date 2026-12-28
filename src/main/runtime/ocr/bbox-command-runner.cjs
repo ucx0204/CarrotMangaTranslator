@@ -38,7 +38,7 @@ async function runOcrBboxCommand(
   const engine = dependencies.resolveOcrEngineLabel(options);
   const onOutput = dependencies.createOcrCommandProgressHandler(options, {
     engineLabel: engine,
-    progressText: `${engine} 모델 다운로드/위치 분석 중`,
+    progressText: `${engine} 글자 인식 중`,
   });
   const output = await runOcrCommandWithModelRepair(
     dependencies,
@@ -79,7 +79,7 @@ function emitCommandStarted(dependencies, options) {
   dependencies.emitRuntimeProgress(
     options,
     "ocr_running",
-    `${engine} 모델 다운로드/위치 분석 중`,
+    `${engine} 글자 인식 중`,
     `장치: ${dependencies.resolveOcrDeviceLabel(options)}`,
   );
 }
@@ -175,8 +175,8 @@ function emitModelRepairProgress(dependencies, options) {
   dependencies.emitRuntimeProgress(
     options,
     "ocr_downloading",
-    "Paddle OCR 모델 캐시 복구 중",
-    "모델 캐시가 깨져 다시 다운로드합니다.",
+    "Paddle OCR 모델 복구 중",
+    "모델 파일이 손상되어 다시 다운로드합니다.",
     {
       progressMode: "log-only",
       installLogLine:

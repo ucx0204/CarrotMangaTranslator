@@ -1,4 +1,3 @@
-import type { PatternMaskContext } from "./patternMaskContext";
 import type { IllustratedTitleHint } from "./fluxWorkerTypes";
 import type { PrintSelection } from "./qwenSelectedPlan";
 import type { TranslationBlock } from "../../shared/textTypes";
@@ -99,6 +98,15 @@ function hasWhitePrintRim(gray: Uint8Array, distance: Float32Array) {
   );
 }
 
+function mastheadGroups(blockId: string, reading?: string) {
+  const groups = ["qwen-masthead:" + blockId];
+  if (reading)
+    groups.push(
+      `qwen-masthead-lines:${encodeURIComponent(reading)}:${blockId}`,
+    );
+  return groups;
+}
+
 export function selectedPrintGroups(
   blockId: string,
   plan: PrintSelection & { speechBubble: boolean },
@@ -111,7 +119,7 @@ export function selectedPrintGroups(
     return [
       `qwen-washed-title:${encodeURIComponent(plan.washedTitle)}:${blockId}`,
     ];
-  if (plan.masthead) return ["qwen-masthead:" + blockId];
+  if (plan.masthead) return mastheadGroups(blockId, plan.mastheadReading);
   if (plan.colouredCaption !== undefined)
     return [
       "qwen-pigment:" +
@@ -181,14 +189,11 @@ export function reserveDisplayNeighbours(
 
 /** A dialogue detection may span the first pixels of a separately selected
  * sound. Keep its optically measured knockout whole when reserving the cores. */
-export function reserveMeasuredSounds(
-  context: Pick<
-    PatternMaskContext,
-    | "inpaintWindowGroupIds"
-    | "inpaintSpeechBubbleWindows"
-    | "inpaintWindowMasks"
-  >,
-) {
+export function reserveMeasuredSounds(context: {
+  inpaintWindowGroupIds: string[][];
+  inpaintSpeechBubbleWindows: boolean[];
+  inpaintWindowMasks: InpaintingWindowMask[];
+}) {
   const masks = context.inpaintWindowMasks;
   const sounds = Array.from(masks.keys()).filter((i) =>
     isMeasuredSoundGroup(context.inpaintWindowGroupIds[i]),
@@ -242,7 +247,10 @@ export function isIllustratedTitleGroup(
   const edition = ids.find((id) => id.startsWith("qwen-edition:"));
   if (edition)
     return `edition:${decodeURIComponent(edition.slice("qwen-edition:".length))}`;
-  const lines = ids.find((id) => id.startsWith("qwen-masthead-lines:"));
+  // A later binding can add separately selected captions to the same logo.
+  const lines = ids
+    .filter((id) => id.startsWith("qwen-masthead-lines:"))
+    .at(-1);
   const columns = ids.find((id) => id.startsWith("qwen-cover-columns:"));
   if (columns)
     return `cover-columns:${decodeURIComponent(columns.split(":")[1])}`;

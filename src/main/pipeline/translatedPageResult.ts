@@ -1,5 +1,9 @@
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { TranslationBlock } from "../../shared/textTypes";
+import type { StoredReadingDirection } from "../../shared/blockReadingOrder";
+import { isJapaneseLanguageCode } from "../../shared/translationLanguages";
+import { isRegionOcrPipeline } from "../../shared/ocrEngines";
+import { detectedBlockOrder } from "./detectedBlockOrder";
 import type { TranslationOptions } from "../appSettings";
 import {
   createAutomaticFontPageCoordinatorV2,
@@ -23,6 +27,86 @@ import type {
   PageContextPayload,
 } from "./types";
 import type { SourceFontSizeEstimate } from "./sourceFontSizeGeometryTypes";
+
+/** Only project the request. Cached OCR and retries share the original candidates. */
+export function applyPageReadingOrder(
+  options: TranslationOptions,
+  page: MangaPage,
+  order?: number[],
+  direction?: StoredReadingDirection,
+) {
+  if (!isJapanesePageDetection(options)) return;
+  if (options.keepBlocksMode) {
+    // Existing IDs also identify speaker hints, annotations and retries. Do
+    // not permute the synthetic OCR array before it is normalized.
+    options.keptCandidateOrder = explicitCandidateOrder(page);
+    return;
+  }
+  const result = options.ocrBboxResult;
+  if (
+    !order ||
+    !result?.hints ||
+    direction === "ltr" ||
+    page.blocks.length ||
+    page.blockOrder?.length ||
+    options.strictRefineMode
+  )
+    return;
+  const hints = orderedLockedHints(result.hints, order);
+  if (!hints) return;
+  options.ocrBboxResult = { ...result, hints };
+  options.ocrBboxHints = hints;
+  options.panelOrder = order;
+}
+
+function isJapanesePageDetection(options: TranslationOptions) {
+  return (
+    isRegionOcrPipeline(options.ocrPipeline) &&
+    isJapaneseLanguageCode(options.sourceLanguage) &&
+    !options.regionCropMode &&
+    !options.soundEffectTranslationMode &&
+    options.ocrInputKind !== "known-block-crop"
+  );
+}
+
+function explicitCandidateOrder(page: MangaPage) {
+  if (!page.blockOrder?.length) return;
+  const ids = new Map(page.blocks.map((block, index) => [block.id, index + 1]));
+  // A workflow can translate a subset. Ignore non-targets, never infer a
+  // missing or duplicated target from the position of a different block.
+  const order = page.blockOrder.flatMap((id) => ids.get(id) ?? []);
+  if (
+    order.length === page.blocks.length &&
+    new Set(order).size === page.blocks.length &&
+    order.some((id, index) => id !== index + 1)
+  )
+    return order;
+}
+
+function orderedLockedHints(hints: unknown[], order: number[]) {
+  if (
+    !order.length ||
+    hints.length !== order.length ||
+    new Set(order).size !== order.length
+  )
+    return;
+  const byId = new Map<number, unknown>();
+  for (const raw of hints) {
+    const hint = raw as Record<string, unknown> | null;
+    // Runtime normalization only retains a supplied numeric ID for a
+    // confirmed review partition. Never let this permutation renumber it.
+    if (
+      hint?.geometryLocked !== true ||
+      hint.reviewStatus !== "confirmed" ||
+      hint.reviewOrder !== 1 ||
+      typeof hint.id !== "number" ||
+      hint.reviewFragmentId !== `B${String(hint.id).padStart(4, "0")}`
+    )
+      return;
+    byId.set(hint.id, raw);
+  }
+  if (order.every((id) => byId.has(id))) return order.map((id) => byId.get(id));
+}
 
 export function buildTranslatedPageResult({
   jobId,
@@ -64,11 +148,19 @@ export function buildTranslatedPageResult({
     pageOptions,
     sourceFontSizeEstimates,
   });
+  const blockOrder = detectedBlockOrder(
+    page,
+    items,
+    blocks,
+    pageOptions.panelOrder,
+    "rows",
+  );
   return {
     kind: "completed",
     page: {
       ...page,
       blocks,
+      ...(blockOrder ? { blockOrder } : {}),
       analysisStatus: "completed",
       lastError: undefined,
       updatedAt: new Date().toISOString(),

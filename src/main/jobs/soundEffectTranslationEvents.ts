@@ -4,8 +4,90 @@ import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { StartSoundEffectTranslationResult } from "../../shared/analysisTypes";
 import type { SoundEffectTranslationJobInput } from "./translationJobTypes";
 import { countChapterPendingSoundEffectRegions } from "./soundEffectTranslationTargets";
+import type { editSoundEffectImages } from "./soundEffectImageEditing";
+import { tMain } from "./localization";
 
 type EmitJobEvent = (event: JobEvent) => void;
+
+export function localImageLabel(step: string): string {
+  return tMain(
+    step === "background" ? "ideogram.sfxErasing" : "ideogram.sfxGenerating",
+    { ns: "common" },
+  );
+}
+
+export function localImageProgress(
+  input: SoundEffectTranslationJobInput,
+): Pick<
+  Parameters<typeof editSoundEffectImages>[0],
+  "onGpuWait" | "onPreparation"
+> {
+  const event = {
+    id: input.id,
+    kind: "sound-effect-translation",
+    status: "running",
+  } as const;
+  return {
+    onGpuWait(step, detail, transfer) {
+      if (input.abortController.signal.aborted) return;
+      input.emit({
+        ...event,
+        phase:
+          step === "background" ? "inpainting_running" : "model_requesting",
+        progressText: localImageLabel(step),
+        detail,
+        ...transfer,
+      });
+    },
+    onPreparation(value) {
+      if (input.abortController.signal.aborted) return;
+      const download = value.phase === "downloading";
+      input.emit({
+        ...event,
+        phase: download ? "model_downloading" : "inpainting_preparing",
+        progressText: tMain(
+          download ? "ideogram.sfxDownloading" : "ideogram.sfxPreparing",
+          { ns: "common" },
+        ),
+        progressMode:
+          value.progressPercent === undefined ? "indeterminate" : "determinate",
+        progressPercent: value.progressPercent,
+        progressBytes: value.progressBytes,
+        progressTotalBytes: value.progressTotalBytes,
+      });
+    },
+  };
+}
+
+export function emitSoundEffectImagePageDone(
+  input: SoundEffectTranslationJobInput,
+  completed: boolean,
+  index: number,
+  total: number,
+  error?: string,
+) {
+  input.emit({
+    id: input.id,
+    kind: "sound-effect-translation",
+    status: "running",
+    phase: "page_done",
+    progressText: completed
+      ? "효과음 이미지 저장 완료"
+      : "이 페이지의 효과음 이미지 작업 보류",
+    pageIndex: index + 1,
+    pageTotal: total,
+    progressCurrent: index + 1,
+    progressTotal: total,
+    codexProgress: {
+      stage: "images",
+      step: "saving",
+      page: index + 1,
+      completed: index + 1,
+      total,
+    },
+    detail: error,
+  });
+}
 
 export function finishSoundEffectTranslation(
   {
@@ -27,7 +109,7 @@ export function finishSoundEffectTranslation(
         : "failed";
   const error =
     status === "failed"
-      ? "확인 가능한 효과음 번역을 얻지 못했습니다. 후보는 그대로 보존했습니다. 경고를 확인한 뒤 다시 시도해 주세요."
+      ? "효과음을 번역하지 못해 후보를 남겨 두었습니다. 경고를 확인하고 다시 시도해 주세요."
       : undefined;
   emitSoundEffectTerminal(
     id,

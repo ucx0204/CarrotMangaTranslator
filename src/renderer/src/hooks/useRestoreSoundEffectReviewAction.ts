@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import type { SaveSoundEffectTextRequest } from "../../../shared/ipcSoundEffectReviewSchemas";
 import { useCallback } from "react";
 import type { RestoreSoundEffectReviewRequest } from "../../../shared/analysisTypes";
 import { libraryGateway } from "../api/libraryGateway";
@@ -27,5 +29,35 @@ export function useRestoreSoundEffectReviewAction({
       return chapter;
     },
     [applyChapter, currentChapterRef, dirty, saveNow],
+  );
+}
+
+export function useSaveSoundEffectTextAction({
+  currentChapterRef,
+  dirty,
+  hasPendingInpaintingMask,
+  applyChapter,
+}: Pick<
+  UseLibraryActionsOptions,
+  "currentChapterRef" | "dirty" | "hasPendingInpaintingMask"
+> & { applyChapter: ApplyChapterAction }) {
+  const { t } = useTranslation("components");
+  return useCallback(
+    async (request: SaveSoundEffectTextRequest) => {
+      const initial = currentChapterRef.current;
+      if (dirty || hasPendingInpaintingMask)
+        throw new Error(t("soundEffectReview.textDirty"));
+      if (initial?.id !== request.chapterId)
+        throw new Error(t("soundEffectReview.textStale"));
+      const chapter = await libraryGateway.saveSoundEffectText(request);
+      if (
+        currentChapterRef.current !== initial ||
+        chapter.id !== request.chapterId
+      )
+        throw new Error(t("soundEffectReview.textStale"));
+      applyChapter(chapter);
+      return chapter;
+    },
+    [applyChapter, currentChapterRef, dirty, hasPendingInpaintingMask, t],
   );
 }

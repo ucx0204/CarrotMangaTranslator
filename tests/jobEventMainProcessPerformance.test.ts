@@ -19,6 +19,36 @@ afterEach(() => {
 });
 
 describe("main-process job event throughput", () => {
+  it("retains the latest visible transfer for reconnects and flushes it before trailing logs", () => {
+    vi.useFakeTimers();
+    const jobs = new ActiveJobStore();
+    jobs.start({
+      id: "job-1",
+      kind: "gemma-analysis",
+      abortController: new AbortController(),
+    });
+    const send = vi.fn();
+    const mainWindow = { webContents: { send } };
+    const log = makeEvent({
+      progressMode: "log-only",
+      installLogLine: "extract",
+    });
+    emitJobEvent(jobs, mainWindow, progressEvent(14));
+    emitJobEvent(jobs, mainWindow, log);
+    emitJobEvent(jobs, mainWindow, progressEvent(117));
+    for (let i = 0; i < 50; i++) emitJobEvent(jobs, mainWindow, log);
+    expect(jobs.get("job-1")?.lastEvent).toEqual(progressEvent(117));
+    expect(send).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(JOB_EVENT_DISPATCH_INTERVAL_MS);
+    expect(
+      send.mock.calls.map(([, event]) => JobEventSchema.parse(event)),
+    ).toEqual([progressEvent(117), log]);
+    const terminal = makeEvent({ status: "completed", phase: "done" });
+    emitJobEvent(jobs, mainWindow, terminal);
+    expect(jobs.get("job-1")?.lastEvent).toEqual(terminal);
+    jobs.clearIfCurrent("job-1");
+  });
+
   it("bounds a long running log history and preserves short presentation fields", () => {
     const jobs = new ActiveJobStore();
     jobs.start({

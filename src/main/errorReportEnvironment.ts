@@ -7,6 +7,7 @@ import type { AppPaths } from "./appPaths";
 import { getLogPath, getPreviousLogPath } from "./logger";
 import { detectBestGpuInfo, type DetectedGpuInfo } from "./gpuInfo";
 import { getAppSettings } from "./settingsStore";
+import { describeInpaintingModel } from "./settings/appSettingsResolvers";
 import { readPageWorkflowTimings } from "./pageWorkflow/pageWorkflowTimingStore";
 import { resolveBuildChannel } from "./buildChannel";
 import type { JobDiagnostics } from "./jobs/jobDiagnostics";
@@ -199,7 +200,7 @@ function buildSettingsSystemLines(
 function inpaintingDescription(settings: AppSettings): string {
   return (
     [
-      settings.inpainting?.model,
+      describeInpaintingModel(settings),
       settings.inpainting?.fluxBackend,
       settings.inpainting?.koharuBackend,
     ]

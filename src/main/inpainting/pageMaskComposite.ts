@@ -9,24 +9,21 @@ export function compositeGeneratedPageWithWindowMasks(options: {
   compositeMasks: InpaintingWindowMask[];
   generated: Buffer;
   height: number;
+  pageMask?: Uint8Array;
   width: number;
 }): void {
   assertCompositeOptions(options);
   const alpha = new Float32Array(options.width * options.height);
   for (const [index, core] of options.compositeMasks.entries()) {
-    accumulateWindowAlpha(alpha, options, core, index);
+    const prepared = prepareWindowComposite(options, core, index);
+    if (prepared) accumulateProjectedAlpha(alpha, options.width, prepared);
   }
-  blendGeneratedPage(options.bitmap, options.generated, alpha);
-}
-
-function accumulateWindowAlpha(
-  pageAlpha: Float32Array,
-  options: Parameters<typeof compositeGeneratedPageWithWindowMasks>[0],
-  core: InpaintingWindowMask,
-  index: number,
-): void {
-  const prepared = prepareWindowComposite(options, core, index);
-  accumulateProjectedAlpha(pageAlpha, options.width, prepared);
+  blendGeneratedPage(
+    options.bitmap,
+    options.generated,
+    alpha,
+    options.pageMask,
+  );
 }
 
 function prepareWindowComposite(
@@ -43,9 +40,12 @@ function prepareWindowComposite(
     constraint?.bounds ??
     expandRect(core.bounds, options.width, options.height, featherPx);
   const localCore = projectWindowMask(core, bounds);
-  const localConstraint = constraint
-    ? projectWindowMask(constraint, bounds)
-    : null;
+  const localConstraint = constraint?.data;
+  // Only owned ink can seed a feather. An empty core has no finite distance,
+  // even when the feather is wider than the entire projected window.
+  if (localConstraint || options.pageMask)
+    clipFeatherCore(localCore, bounds, options, localConstraint);
+  if (!localCore.includes(1)) return;
   return {
     bounds,
     distances: distanceToMask(localCore, bounds.w, bounds.h),
@@ -55,10 +55,29 @@ function prepareWindowComposite(
   };
 }
 
+function clipFeatherCore(
+  core: Uint8Array,
+  bounds: InpaintingWindowMask["bounds"],
+  {
+    pageMask,
+    width,
+  }: Parameters<typeof compositeGeneratedPageWithWindowMasks>[0],
+  allowed?: Uint8Array,
+) {
+  for (let y = 0; y < bounds.h; y++) {
+    const row = (bounds.y + y) * width + bounds.x;
+    for (let x = 0; x < bounds.w; x++) {
+      const i = y * bounds.w + x;
+      if ((allowed && !allowed[i]) || (pageMask && !pageMask[row + x]))
+        core[i] = 0;
+    }
+  }
+}
+
 function accumulateProjectedAlpha(
   pageAlpha: Float32Array,
   pageWidth: number,
-  prepared: ReturnType<typeof prepareWindowComposite>,
+  prepared: NonNullable<ReturnType<typeof prepareWindowComposite>>,
 ): void {
   const { bounds, distances, featherPx, localConstraint, localCore } = prepared;
   for (let localY = 0; localY < bounds.h; localY += 1) {
@@ -156,22 +175,37 @@ function readDistance(
   return distances[y * width + x] ?? Number.POSITIVE_INFINITY;
 }
 
-function blendGeneratedPage(
+/** Electron supplies premultiplied BGRA. Blend alpha with the same weight
+ * as colour, including the native runner's repair of transparent backgrounds. */
+export function blendGeneratedPage(
   bitmap: Buffer,
   generated: Buffer,
-  alpha: Float32Array,
+  alpha: Float32Array | Uint8Array,
+  pageMask?: Uint8Array,
 ): void {
+  if (
+    generated.length < alpha.length * 4 ||
+    bitmap.length < alpha.length * 4 ||
+    (pageMask && pageMask.length !== alpha.length)
+  )
+    throw new Error("Generated-page composite bitmap size drifted.");
   for (let index = 0; index < alpha.length; index += 1) {
-    const value = alpha[index] ?? 0;
-    if (value <= 0) continue;
+    const value = alpha[index];
+    if (value <= 0 || (pageMask && !pageMask[index])) continue;
     const offset = index * 4;
-    for (let channel = 0; channel < 3; channel += 1) {
+    if (value >= 1) {
+      bitmap[offset] = generated[offset];
+      bitmap[offset + 1] = generated[offset + 1];
+      bitmap[offset + 2] = generated[offset + 2];
+      bitmap[offset + 3] = generated[offset + 3];
+      continue;
+    }
+    for (let channel = 0; channel < 4; channel += 1) {
       bitmap[offset + channel] = Math.round(
-        (bitmap[offset + channel] ?? 0) * (1 - value) +
-          (generated[offset + channel] ?? 0) * value,
+        bitmap[offset + channel] * (1 - value) +
+          generated[offset + channel] * value,
       );
     }
-    bitmap[offset + 3] = 255;
   }
 }
 

@@ -55,17 +55,22 @@ function SoundEffectPageListItem({
   onSelectPage: (pageId: string) => void;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
+  const extra = item.drawingHints
+    ? t("soundEffectReview.drawingHints", { count: item.drawingHints.length })
+    : "";
   const visible = item.regions.filter((region) => !region.deleted);
   const selected = visible.filter((region) => region.included).length;
   return (
     <Button
       className={`${styles.pageButton} ${active ? styles.pageButtonActive : ""}`}
       aria-current={active ? "page" : undefined}
-      aria-label={t("soundEffectReview.pageListLabel", {
-        name: item.page.name,
-        selected,
-        total: visible.length,
-      })}
+      aria-label={
+        t("soundEffectReview.pageListLabel", {
+          name: item.page.name,
+          selected,
+          total: visible.length,
+        }) + (extra ? " · " + extra : "")
+      }
       onClick={() => onSelectPage(item.page.id)}
       type="button"
       variant="bare"
@@ -79,6 +84,7 @@ function SoundEffectPageListItem({
             total: visible.length,
           })}
         </span>
+        {extra && <span>{extra}</span>}
       </span>
     </Button>
   );

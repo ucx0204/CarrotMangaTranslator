@@ -2,6 +2,7 @@ import type {
   PageWorkflowRequest,
   PageWorkflowResult,
 } from "../../shared/pageWorkflowTypes";
+import type { MangaPage } from "../../shared/libraryTypes";
 import {
   createPageWorkflowProgress,
   emitWorkflowCompletion,
@@ -130,6 +131,7 @@ export async function startPageWorkflowJob(
       runWorkflowJobSafely({
         context,
         run,
+        initialErasurePages: initialErasurePages(request, chapters),
         settings,
         abortController,
         lifetime,
@@ -146,6 +148,7 @@ type WorkflowRun = Awaited<ReturnType<typeof preparePageWorkflowRun>>;
 type WorkflowJobInput = {
   context: PageWorkflowJobContext;
   run: WorkflowRun;
+  initialErasurePages?: ReadonlyMap<string, string>;
   settings: AppSettings;
   abortController: AbortController;
   lifetime: ReturnType<typeof createJobLifetimeCleanupBoundary>;
@@ -155,9 +158,47 @@ type WorkflowJobInput = {
   timing: PageWorkflowTimingRecorder;
 };
 
+// A resumed job restores the original request. Check the incoming request
+// and the selected pages before detection can replace their earlier state.
+function initialErasurePages(
+  request: PageWorkflowRequest,
+  chapters: WorkflowJobInput["chapters"],
+) {
+  if (
+    request.resumeRunId !== undefined ||
+    !request.plan.stages.includes("erase")
+  )
+    return;
+  const pages = new Map<string, string>();
+  for (const [index, chapter] of chapters.entries()) {
+    const selected = new Set(request.selection[index].pageIds);
+    for (const page of chapter.pages) {
+      if (selected.has(page.id) && untouchedPage(page))
+        pages.set(page.id, page.imagePath);
+    }
+  }
+  return pages;
+}
+
+function untouchedPage(page: MangaPage) {
+  return (
+    page.analysisStatus === "idle" &&
+    !page.blocks.length &&
+    !page.pageWorkflow &&
+    !page.soundEffectReview &&
+    !page.translationCheckpoint &&
+    !page.translationCompletion &&
+    !page.erasedWorkflowRegions &&
+    !page.inpaintedImagePath &&
+    !page.inpaintMaskPath &&
+    !page.maskProvenance
+  );
+}
+
 async function runWorkflowJob({
   context,
   run,
+  initialErasurePages,
   settings,
   abortController,
   lifetime,
@@ -167,17 +208,19 @@ async function runWorkflowJob({
   timing,
 }: WorkflowJobInput) {
   const dependencies = workflowDependencies(context.appPaths, settings);
+  const { plan } = run.request;
   const progress = createPageWorkflowProgress(
     run.id,
     {
       pageCount: preflight.pageCount,
-      stageCount: run.request.plan.stages.length,
+      stageCount: plan.stages.length,
     },
     emit,
   );
   const runtime = createPageWorkflowRuntime({
     runId: run.id,
     ...run.request,
+    initialErasurePages,
     rules: run.rules,
     instructions: run.instructions,
     settings,
@@ -196,10 +239,7 @@ async function runWorkflowJob({
         runId: run.id,
         ...run.request,
         signal: abortController.signal,
-        configurationKeys: workflowConfigurationKeys(
-          settings,
-          run.request.plan,
-        ),
+        configurationKeys: workflowConfigurationKeys(settings, plan),
       },
       {
         ...runtime,

@@ -82,6 +82,9 @@ export type LibraryReorderActions = {
 export type UseLibraryActionsResult = LibraryChapterSelectionActions &
   LibraryRenameActions &
   LibraryReorderActions & {
+    saveSoundEffectText: (
+      request: import("../../../shared/ipcSoundEffectReviewSchemas").SaveSoundEffectTextRequest,
+    ) => Promise<ChapterSnapshot>;
     restoreSoundEffectReview: (
       request: import("../../../shared/analysisTypes").RestoreSoundEffectReviewRequest,
     ) => Promise<ChapterSnapshot>;

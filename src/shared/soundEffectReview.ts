@@ -88,6 +88,47 @@ export function normalizeSoundEffectReview(
   };
 }
 
+/** A drawing guide must never compete with a page block, user decision,
+ * original detector region, or an unsaved edit (including local removals). */
+export function soundEffectDrawingHints(
+  review: SoundEffectReview | undefined,
+  blocks: readonly Pick<
+    TranslationBlock,
+    "bbox" | "bboxSpace" | "renderBbox" | "renderBboxSpace"
+  >[],
+  drafts: readonly { bbox: BBox; originalBbox?: BBox }[] = [],
+  guides?: BBox[],
+): BBox[] {
+  if (
+    !guides ||
+    review?.producer !== "hayai-regions-v1" ||
+    blocks.some(
+      (b) => b.bboxSpace === "pixels" || b.renderBboxSpace === "pixels",
+    )
+  )
+    return [];
+  const occupied = [
+    ...blocks,
+    ...review.regions,
+    ...review.regionOverrides,
+    ...review.manualRegions,
+    ...drafts,
+  ];
+  return guides.filter(
+    (box, index, all) =>
+      box.w >= 4 &&
+      box.h >= 4 &&
+      !occupied.some((r) => intersectionArea(r.bbox, box) > 0) &&
+      !blocks.some(
+        (b) => b.renderBbox && intersectionArea(b.renderBbox, box) > 0,
+      ) &&
+      !drafts.some(
+        (d) => d.originalBbox && intersectionArea(d.originalBbox, box) > 0,
+      ) &&
+      !all.some((other, i) => i !== index && intersectionArea(other, box) > 0),
+  );
+}
+
 const REGION_OVERLAP_HIDE_RATIO = 0.16;
 const BLOCK_OVERLAP_HIDE_RATIO = 0.4;
 

@@ -260,11 +260,13 @@ describe("beginner conditional batch editor", () => {
     fireEvent.change(screen.getByLabelText("일괄 편집 YAML"), {
       target: { value: "schemaVersion: 1\nschemes: []" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "카드에 반영" }));
+    fireEvent.click(screen.getByRole("button", { name: "편집기에 반영" }));
     fireEvent.click(
       screen.getByRole("button", { name: "새 규칙으로 가져오기" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "같은 ID 덮어쓰기" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "ID가 같은 규칙 덮어쓰기" }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "미리보기" }));
     fireEvent.click(screen.getByRole("button", { name: "연속 규칙 편집" }));
@@ -944,7 +946,7 @@ describe("beginner conditional batch editor", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "규칙 편집" }));
     fireEvent.click(screen.getByRole("button", { name: "규칙 복제" }));
-    expect(screen.getByRole("combobox", { name: "치환할 글" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "바꿀 대상" })).toBeTruthy();
     expect(
       screen.getByRole("checkbox", { name: "대소문자 구분" }),
     ).toBeTruthy();

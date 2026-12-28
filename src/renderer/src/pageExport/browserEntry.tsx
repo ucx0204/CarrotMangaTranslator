@@ -12,6 +12,27 @@ import { assertDecodedPageExportImageSize } from "./rasterValidation";
 import type { PageExportRasterSize } from "../../../shared/pageExportLimits";
 import "./styles.css";
 
+let currentRoot: ReturnType<typeof createRoot> | undefined;
+
+function replaceExportPage(payload: string): boolean {
+  const { dataset } = document.body;
+  const element = document.getElementById("page-export-data");
+  if (!currentRoot || !element || dataset.ready !== "1") return false;
+  currentRoot.unmount();
+  currentRoot = undefined;
+  delete dataset.ready;
+  delete dataset.outputWidth;
+  delete dataset.outputHeight;
+  delete dataset.transparentBackground;
+  delete document.documentElement.dataset.transparentBackground;
+  // Always use the same JSON parser, schema validation and font readiness
+  // checks as the first page. Never carry React state between pages.
+  element.textContent = payload;
+  bootPageExport();
+  return true;
+}
+Object.assign(window, { replaceExportPage });
+
 function bootPageExport(): void {
   void startPageExport().catch((error: unknown) => {
     const message =
@@ -50,6 +71,7 @@ async function startPageExport(): Promise<void> {
   ]);
   assertExportFontsLoaded(fontReport, catalog);
   const root = createRoot(stage);
+  currentRoot = root;
   flushSync(() => {
     root.render(
       <PageArtwork

@@ -196,7 +196,9 @@ describe("Hayai page work modal", () => {
       fireEvent.click(
         await screen.findByRole("option", { name: /이전 작업 1/ }),
       );
-      await screen.findByText("저장된 실행 이어하기 · 설정 변경 시 새 실행");
+      await screen.findByText(
+        "이전 작업을 이어갑니다. 설정을 바꾸면 새 작업으로 시작합니다.",
+      );
       const page = (id: string) =>
         screen.getByRole("checkbox", { name: `${id}.png` });
       fireEvent.click(page("p2"));
@@ -287,7 +289,7 @@ describe("Hayai page work modal", () => {
           fireEvent.click(screen.getByRole("checkbox", { name: "p3.png" }));
         } else {
           fireEvent.click(
-            screen.getByRole("checkbox", { name: "2. 원문 읽기 · OCR" }),
+            screen.getByRole("checkbox", { name: "2. 원문 읽기" }),
           );
         }
         await act(async () => finish(saved));
@@ -331,9 +333,13 @@ describe("Hayai page work modal", () => {
       fireEvent.click(
         await screen.findByRole("option", { name: /이전 작업 1/ }),
       );
-      await screen.findByText(/현재 페이지와 연결되지 않은/);
+      await screen.findByText(
+        /현재 페이지에서는 이전 작업을 이어갈 수 없습니다/,
+      );
       expect(
-        screen.queryByText("저장된 실행 이어하기 · 설정 변경 시 새 실행"),
+        screen.queryByText(
+          "이전 작업을 이어갑니다. 설정을 바꾸면 새 작업으로 시작합니다.",
+        ),
       ).toBeNull();
       expect(f.onStart).not.toHaveBeenCalled();
     } finally {
@@ -474,9 +480,7 @@ describe("Hayai page work modal", () => {
     const select = screen.getByRole("combobox", { name: "작업 프리셋" });
     fireEvent.click(select);
     fireEvent.click(await screen.findByRole("option", { name: "내 준비" }));
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "2. 원문 읽기 · OCR" }),
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "2. 원문 읽기" }));
     expect(select.textContent).toContain("내 준비 •");
     const save = screen.getByRole("button", { name: "변경 저장" });
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
@@ -523,7 +527,7 @@ describe("Hayai page work modal", () => {
     expect(
       (
         screen.getByRole("checkbox", {
-          name: "2. 원문 읽기 · OCR",
+          name: "2. 원문 읽기",
         }) as HTMLInputElement
       ).checked,
     ).toBe(false);
@@ -572,9 +576,11 @@ describe("Hayai page work modal", () => {
   it("dismisses the setting tooltip while the dropdown is open", async () => {
     show(createPageWorkflowPlan(["translate"]));
     fireEvent.click(screen.getByRole("button", { name: "번역 설정" }));
-    const detail = screen.getByRole("combobox", { name: "누적 기억 상세도" });
+    const detail = screen.getByRole("combobox", { name: "기억할 내용" });
     fireEvent.focus(detail);
-    expect(screen.getByRole("tooltip").textContent).toContain("번역 기억의 양");
+    expect(screen.getByRole("tooltip").textContent).toContain(
+      "앞 페이지의 내용을 얼마나 자세히 기억할지",
+    );
     fireEvent.click(detail);
     expect(await screen.findByRole("option", { name: "상세" })).toBeTruthy();
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -603,9 +609,7 @@ describe("Hayai page work modal", () => {
       },
       getPageImageDataUrl: async () => "",
     });
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "2. 원문 읽기 · OCR" }),
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "2. 원문 읽기" }));
     await waitFor(() => expect(finish).toBeTypeOf("function"));
     expect(screen.getByText("2개 선택")).toBeTruthy();
     expect(summary.isConnected).toBe(true);
@@ -625,7 +629,7 @@ describe("Hayai page work modal", () => {
     fireEvent.focus(checkbox);
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip.textContent).toContain(
-      "저장된 원문으로 빈 번역문을 채웁니다.",
+      "번역문이 비어 있는 블록만 저장된 원문으로 번역합니다.",
     );
     expect(checkbox.getAttribute("aria-describedby")).toBe(tooltip.id);
     fireEvent.blur(checkbox);
@@ -725,11 +729,9 @@ describe("Hayai page work modal", () => {
     fireEvent.click(translation);
     expect(translation.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(screen.getByRole("checkbox", { name: "누적 번역" }));
-    expect(
-      screen.queryByRole("combobox", { name: "누적 기억 상세도" }),
-    ).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "기억할 내용" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "누적 번역" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "누적 기억 상세도" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "기억할 내용" }));
     fireEvent.click(await screen.findByRole("option", { name: "핵심" }));
     fireEvent.click(screen.getByRole("button", { name: "자동 서식 설정" }));
     expect(translation.getAttribute("aria-expanded")).toBe("false");
@@ -742,7 +744,7 @@ describe("Hayai page work modal", () => {
       screen.getByRole("checkbox", { name: "자연스러운 줄바꿈" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "원문 제거 설정" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "원문 제거 엔진" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "원문 지우기 방식" }));
     fireEvent.click(await screen.findByRole("option", { name: "Codex" }));
     fireEvent.click(screen.getByRole("button", { name: "처리 내역" }));
     expect(screen.getByRole("table")).toBeTruthy();
@@ -768,19 +770,19 @@ describe("Hayai page work modal", () => {
   });
   it("requires acknowledgement when overwrite is chosen inside a stage", async () => {
     const f = show();
-    fireEvent.click(screen.getByRole("button", { name: "블록 검출 설정" }));
+    fireEvent.click(screen.getByRole("button", { name: "블록 찾기 설정" }));
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: "기존 블록 교체 (원문·번역·수동 서식 삭제)",
       }),
     );
     expect(
-      screen.getByRole("button", { name: "블록 검출 설정" }).textContent,
+      screen.getByRole("button", { name: "블록 찾기 설정" }).textContent,
     ).toContain("덮어쓰기");
     const start = screen.getByRole("button", { name: "작업 시작" });
     expect(start.hasAttribute("disabled")).toBe(true);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "기존 값 변경 확인: 블록 검출" }),
+      screen.getByRole("checkbox", { name: "기존 값 변경 확인: 블록 찾기" }),
     );
     await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
     fireEvent.click(start);
@@ -795,7 +797,7 @@ describe("Hayai page work modal", () => {
       });
       const second = screen.getByRole("checkbox", { name: "p2.png" });
       const confirm = screen.getByRole<HTMLInputElement>("checkbox", {
-        name: "기존 값 변경 확인: 블록 검출",
+        name: "기존 값 변경 확인: 블록 찾기",
       });
       const start = screen.getByRole<HTMLButtonElement>("button", {
         name: "작업 시작",
@@ -823,16 +825,14 @@ describe("Hayai page work modal", () => {
     show({ ...createPageWorkflowPlan(["detect"]), overwrite: ["detect"] });
     const start = screen.getByRole("button", { name: "작업 시작" });
     await screen.findByRole("checkbox", {
-      name: "기존 값 변경 확인: 블록 검출",
+      name: "기존 값 변경 확인: 블록 찾기",
     });
     expect(start.hasAttribute("disabled")).toBe(true);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "기존 값 변경 확인: 블록 검출" }),
+      screen.getByRole("checkbox", { name: "기존 값 변경 확인: 블록 찾기" }),
     );
     await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "2. 원문 읽기 · OCR" }),
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "2. 원문 읽기" }));
     expect(start.hasAttribute("disabled")).toBe(true);
   });
 });

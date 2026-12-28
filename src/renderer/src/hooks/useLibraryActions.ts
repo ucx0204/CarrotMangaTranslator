@@ -7,7 +7,10 @@ import { useLibraryRenameActions } from "./useLibraryRenameActions";
 import { useLibraryReorderActions } from "./useLibraryReorderActions";
 import { useRemovePageAction } from "./useRemovePageAction";
 import { useDismissSoundEffectReviewAction } from "./useDismissSoundEffectReviewAction";
-import { useRestoreSoundEffectReviewAction } from "./useRestoreSoundEffectReviewAction";
+import {
+  useSaveSoundEffectTextAction,
+  useRestoreSoundEffectReviewAction,
+} from "./useRestoreSoundEffectReviewAction";
 
 export function useLibraryActions(
   options: UseLibraryActionsOptions,
@@ -27,6 +30,10 @@ export function useLibraryActions(
     applyChapter: chapterActions.applyChapter,
     clearCurrentChapter: chapterActions.clearCurrentChapter,
   });
+  const saveSoundEffectText = useSaveSoundEffectTextAction({
+    ...options,
+    applyChapter: chapterActions.applyChapter,
+  });
   const restoreSoundEffectReview = useRestoreSoundEffectReviewAction({
     ...options,
     applyChapter: chapterActions.applyChapter,
@@ -43,6 +50,7 @@ export function useLibraryActions(
     ...reorderActions,
     dismissSoundEffectReviewRegion,
     restoreSoundEffectReview,
+    saveSoundEffectText,
     removePage,
   };
 }

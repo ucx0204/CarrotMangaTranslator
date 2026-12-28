@@ -1,7 +1,9 @@
 import { nativeImage, type NativeImage } from "electron";
 import { codexBackgroundSupportRect } from "../../shared/codexTypesettingBlend";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { extname, join } from "node:path";
+import { loadImageForRegionCrop } from "../regionCrop";
+import { decodeOriginalThroughRuntime } from "../simplePageRuntime";
 import { PNG } from "pngjs";
 import type {
   CodexPageReading,
@@ -86,9 +88,13 @@ export async function sourceRegionCrops(
     pages.map(async (page) => {
       const reading = readings.get(page.id);
       if (!reading) throw new Error("서체 비교에 필요한 판독 결과가 없습니다.");
-      const original = nativeImage.createFromBuffer(
-        await readFile(page.imagePath),
-      );
+      const original =
+        extname(page.imagePath).toLowerCase() === ".webp"
+          ? await loadImageForRegionCrop(
+              page.imagePath,
+              decodeOriginalThroughRuntime,
+            )
+          : nativeImage.createFromBuffer(await readFile(page.imagePath));
       const size = original.getSize();
       if (size.width !== page.width || size.height !== page.height)
         throw new Error(`원본 해상도가 페이지 정보와 다릅니다: ${page.name}`);

@@ -31,6 +31,47 @@ beforeEach(() => {
 
 describe("sound-effect translation job lifecycle", () => {
   it.each([false, true])(
+    "requires the exclusive local model for Ideogram even without erasure, resume=%s",
+    async (resume) => {
+      const jobs = new ActiveJobStore();
+      const executionSettings = {
+        ...resolveDefaultAppSettings({}),
+        modelProvider: resume
+          ? ("openai-codex" as const)
+          : ("openai-api" as const),
+      };
+      const start = () =>
+        startSoundEffectTranslationJob(
+          { ...makeContext(jobs, []), executionSettings },
+          {
+            ...REQUEST,
+            autoFontMatching: false,
+            ideogramLettering: { variant: "ideogram-4.6-q8", seed: 42 },
+            ...(resume ? { resumeImageRunId: "saved-image-run" } : {}),
+          },
+          runtime,
+        );
+      jobs.start({
+        id: "other-local-stage",
+        kind: "gemma-analysis",
+        resources: [{ kind: "model-runtime", scope: "*", access: "read" }],
+        abortController: new AbortController(),
+      });
+      await expect(start()).rejects.toThrow("이미 실행");
+      expect(runnerMocks.run).not.toHaveBeenCalled();
+      jobs.clearIfCurrent("other-local-stage");
+      runnerMocks.run.mockImplementation(async ({ id }) => {
+        expect(jobs.get(id)?.resources).toEqual([
+          { kind: "model-runtime", scope: "*", access: "write" },
+        ]);
+        return { status: "completed" };
+      });
+      await expect(start()).resolves.toMatchObject({ status: "completed" });
+      expect(jobs.hasActive).toBe(false);
+    },
+  );
+
+  it.each([false, true])(
     "allows independent API work and gives image resume only Codex ownership: %s",
     async (resume) => {
       const jobs = new ActiveJobStore();

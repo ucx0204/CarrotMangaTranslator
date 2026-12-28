@@ -7,10 +7,18 @@ export type ComicDetectionLabelId = 0 | 1 | 2 | 3;
 export type ComicDetectionBox = [number, number, number, number];
 
 export type KoharuInstanceMask = {
-  /** Full-page low-resolution mask-logit plane. */
+  /** Full-page grid by default. Strip masks retain the rows surrounding foreground. */
   logits: Float32Array;
   width: number;
   height: number;
+  strip?: {
+    /** Vertical crop in source pixels. */
+    y: number;
+    height: number;
+    /** Untrimmed grid height and the first retained row in that grid. */
+    rows: number;
+    first: number;
+  };
 };
 
 export type ComicPageDetection = {
@@ -22,6 +30,27 @@ export type ComicPageDetection = {
   /** KoharuLayout instance mask. Parser-produced detections always carry it. */
   mask?: KoharuInstanceMask;
 };
+
+/** Restore the detector's uniform grid for binary geometry and path ownership. */
+export function restoreStripMask(mask: KoharuInstanceMask): KoharuInstanceMask {
+  if (!mask.strip) return mask;
+  const { rows, first } = mask.strip;
+  const logits = new Float32Array(rows * mask.width);
+  logits.set(mask.logits, first * mask.width);
+  return { width: mask.width, height: rows, logits };
+}
+
+/** Pixel centre on the source page to row coordinate on the stored grid. */
+export function maskRow(
+  mask: KoharuInstanceMask,
+  y: number,
+  imageHeight: number,
+) {
+  const strip = mask.strip;
+  return strip
+    ? ((y - strip.y) / strip.height) * strip.rows - 0.5 - strip.first
+    : (y / imageHeight) * mask.height - 0.5;
+}
 
 export type KoharuExecutionProvider = "dml" | "cpu";
 
@@ -38,6 +67,8 @@ export type ComicPageDetectionResult = {
   imageWidth: number;
   imageHeight: number;
   detections: ComicPageDetection[];
+  /** Optional coordinates for a manual review tool. Never own mask pixels. */
+  letteringHints?: ComicDetectionBox[];
   executionProvider?: "dml" | "cpu" | "wasm" | "cuda";
   preparedText?: ReadonlyMap<
     string,

@@ -83,7 +83,7 @@ async function removeInvalidMetalCachedAssets(options, target) {
     emitRuntimeProgress(
       options,
       "model_downloading",
-      "Gemma 모델 체크섬 확인 중",
+      "Gemma 모델 파일 확인 중",
       asset.file,
       { progressMode: "indeterminate" },
     );
@@ -143,7 +143,7 @@ async function collectPendingModelTasks(tasks, options) {
     emitRuntimeProgress(
       options,
       "model_downloading",
-      "Gemma 모델 체크섬 확인 중",
+      "Gemma 모델 파일 확인 중",
       task.file,
       { progressMode: "indeterminate" },
     );

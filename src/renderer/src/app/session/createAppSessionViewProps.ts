@@ -17,7 +17,10 @@ import {
   createShortcutHelpProps,
 } from "./createAppOverlayProps";
 import { createPanelBlockActions } from "./createPanelBlockActions";
-import { createRightRailProps } from "./createRightRailProps";
+import {
+  createRightRailProps,
+  createLetteringEditorProps,
+} from "./createRightRailProps";
 import {
   createStylePresetOverwriteAction,
   createStylePresetRenameAction,
@@ -39,6 +42,7 @@ export function createAppSessionViewProps(model: AppSessionViewModel) {
   return {
     autoInpaintingOptionsProps: createAutoInpaintingOptionsProps(model),
     blockLibraryProps: createBlockLibraryProps(model),
+    letteringEditorProps: createLetteringEditorProps(model),
     commandPaletteProps: createCommandPaletteProps(model),
     conditionalBatchEditorProps: createConditionalBatchEditorProps(
       model,
@@ -221,6 +225,7 @@ function createPanelSessionValue(
     onDeleteBlock: blockEditingActions.deleteSelectedBlock,
     onDuplicateBlock: blockEditingActions.duplicateSelectedBlock,
     onOpenBlockLibrary: () => uiState.setBlockLibraryOpen(true),
+    letteringCommand: model.commandRegistry.byId["generate-ideogram-lettering"],
     onSuggestConsistentEdit: (find, replace) => {
       uiState.setConditionalBatchInitialFind(find);
       uiState.setConditionalBatchInitialReplace(replace);

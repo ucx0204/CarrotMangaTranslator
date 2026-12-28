@@ -234,6 +234,8 @@ type InpaintingSettings = {
   model?: InpaintingModel;
   fluxBackend?: FluxBackend;
   fluxMode?: FluxMode;
+  /** Use disk-backed text weights for Ideogram Q4 on CUDA. */
+  ideogramQ4LowMemory?: boolean;
   koharuBackend?: KoharuInpaintingBackend;
   /** Explicit Alpha opt-in for Flux Metal below the recommended 16 GiB. */
   allowUnsafeLowMemoryFlux?: boolean;
@@ -264,6 +266,8 @@ export type AppSettings = {
   ocr: OcrSettings;
   ui?: UiSettings;
   inpainting?: InpaintingSettings;
+  /** Lettering keeps its own model version and memory mode. */
+  ideogramLettering?: import("./ideogramModels").IdeogramLetteringSettings;
   /** Default text-block formatting applied to newly created blocks. */
   blockFormatDefaults?: BlockFormatDefaults;
   /** Named, formatting-only presets shared across works. */

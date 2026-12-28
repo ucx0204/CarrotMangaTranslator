@@ -210,6 +210,7 @@ async function resolveContextualText(
         const assets = await ensureKoharuLayoutAssets({
           dataRoot: options.dataRoot,
           signal: request.signal,
+          onAssetProgress: options.onAssetProgress,
         });
         return refineContextualText(
           request.page,
@@ -219,6 +220,7 @@ async function resolveContextualText(
               imagePath: request.page.imagePath,
               originalCrop: source.crop(view),
               modelPath: assets.modelPath,
+              onAssetProgress: options.onAssetProgress,
               providerPreference: ["cpu"],
               signal: request.signal,
             }),
@@ -316,10 +318,12 @@ async function detectOriginalPageLayoutUncached(
   const detectorAssets = await ensureKoharuLayoutAssets({
     dataRoot: options.dataRoot,
     signal,
+    onAssetProgress: options.onAssetProgress,
   });
   return detectKoharuPageLayout({
     imagePath: page.imagePath,
     modelPath: detectorAssets.modelPath,
+    onAssetProgress: options.onAssetProgress,
     directMl: options.directMl,
     signal,
     decodeFallback: options.decodeFallback,

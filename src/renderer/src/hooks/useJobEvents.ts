@@ -8,7 +8,10 @@ import type {
 } from "../../../shared/libraryTypes";
 import type { JobEvent, JobState } from "../../../shared/jobTypes";
 import type { PageTimingUpdatedEvent } from "../../../shared/pageProcessingTiming";
-import { isTerminalJobStatus } from "../../../shared/jobContracts";
+import {
+  isLogOnlyEvent,
+  isTerminalJobStatus,
+} from "../../../shared/jobContracts";
 import {
   resolveStatusLineReplacement,
   statusLineReplacementGroup,
@@ -26,7 +29,6 @@ import {
   type AggregateJobEventGuard,
 } from "./jobEventFlowGuard";
 import {
-  isLogOnlyEvent,
   resolveAnimationFrameScheduler,
   shouldRefreshLiveChapter,
 } from "./jobEventUtils";

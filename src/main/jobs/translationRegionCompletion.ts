@@ -1,4 +1,5 @@
 import { prepareRegionArtwork } from "./regionTranslationArtwork";
+import type { ErasureProgressReporter } from "../inpainting/inpaintingEnginePool";
 import { createPageRevision } from "../../shared/pageRevision";
 import { recordRegionTranslationHistory } from "./translationRegionHistory";
 import type {
@@ -15,6 +16,21 @@ import type { TranslationJobContext } from "./translationJobTypes";
 import { tMain } from "./localization";
 type EmitJobEvent = (event: JobEvent) => void;
 type PipelineResult = Awaited<ReturnType<typeof runWholePagePipeline>>;
+type RegionCompletionInput = {
+  cropRect: Parameters<typeof mapRegionBlocksToPageBlocks>[2];
+  emit: EmitJobEvent;
+  id: string;
+  page: MangaPage;
+  request: RegionAnalysisRequest;
+  result: PipelineResult;
+  signal: AbortSignal;
+  cropPage: MangaPage;
+  context: TranslationJobContext;
+  directory: string;
+  appendBlocks: typeof appendAnalyzedPageBlocks;
+  artworkDependencies?: Parameters<typeof prepareRegionArtwork>[1];
+};
+
 export async function completeRegionTranslation({
   cropPage,
   context,
@@ -27,19 +43,8 @@ export async function completeRegionTranslation({
   result,
   signal,
   appendBlocks,
-}: {
-  cropRect: Parameters<typeof mapRegionBlocksToPageBlocks>[2];
-  emit: EmitJobEvent;
-  id: string;
-  page: MangaPage;
-  request: RegionAnalysisRequest;
-  result: PipelineResult;
-  signal: AbortSignal;
-  cropPage: MangaPage;
-  context: TranslationJobContext;
-  directory: string;
-  appendBlocks: typeof appendAnalyzedPageBlocks;
-}): Promise<RegionAnalysisResult> {
+  artworkDependencies,
+}: RegionCompletionInput): Promise<RegionAnalysisResult> {
   const analyzedCrop = result.pages[0];
   assertCompletedRegionPipelineResult(analyzedCrop, result.failureGuidance);
   const translatedBlocks = analyzedCrop
@@ -49,16 +54,27 @@ export async function completeRegionTranslation({
   const background =
     result.imageEditingError && !analyzedCrop.inpaintedImagePath
       ? undefined
-      : await prepareRegionArtwork({
-          source: page,
-          crop: cropPage,
-          analyzed: analyzedCrop,
-          rect: cropRect,
-          request,
-          directory,
-          decode: context.decodeImage,
-          signal,
-        });
+      : await prepareRegionArtwork(
+          {
+            source: page,
+            crop: cropPage,
+            analyzed: analyzedCrop,
+            rect: cropRect,
+            request,
+            directory,
+            decode: context.decodeImage,
+            signal,
+            onGpuWait: (detail, transfer) =>
+              emitRegionInpainting(
+                id,
+                emit,
+                context.jobs.get(id)?.lastEvent,
+                detail,
+                transfer,
+              ),
+          },
+          artworkDependencies,
+        );
   // Commit blocks and background together, rejecting a changed source revision.
   // Commit이 시작되기 전 취소만 이기며, 성공한 commit 뒤에는 cancelled로 뒤집지 않는다.
   throwIfAborted(signal);
@@ -96,6 +112,39 @@ export async function completeRegionTranslation({
     pageId: request.pageId,
     blockIds: mappedBlocks.map((block) => block.id),
   };
+}
+
+// The preceding page_done is a durable checkpoint. Keep only its counters
+// and request identity, never a notification, review payload or timing.
+function emitRegionInpainting(
+  id: string,
+  emit: EmitJobEvent,
+  last: JobEvent | undefined,
+  detail: string | undefined,
+  transfer?: Parameters<ErasureProgressReporter>[1],
+) {
+  const pageIndex = last?.pageIndex ?? 1;
+  const pageTotal = last?.pageTotal ?? 1;
+  emit({
+    id,
+    kind: "gemma-analysis",
+    status: "running",
+    phase: "inpainting_running",
+    regionRequestId: last?.regionRequestId,
+    progressText: tMain("inpainting.pageRunning", {
+      current: pageIndex,
+      total: pageTotal,
+      target: tMain("inpainting.targets.source"),
+    }),
+    pageIndex,
+    pageTotal,
+    progressCurrent: last?.progressCurrent,
+    progressTotal: last?.progressTotal,
+    attempt: last?.attempt,
+    attemptTotal: last?.attemptTotal,
+    detail,
+    ...transfer,
+  });
 }
 
 function assertCompletedRegionPipelineResult(

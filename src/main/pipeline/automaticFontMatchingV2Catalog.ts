@@ -10,6 +10,37 @@ export const FONT_MATCHING_V2_RENDERER_HASH = createHash("sha256")
   .update(RENDERER_CONTRACT_VERSION)
   .digest("hex");
 
+const snapshotVersions = new WeakMap<
+  readonly AutomaticFontCandidate[],
+  string | undefined
+>();
+
+/** The same render bank is used for every block in a job. Only private,
+ * deeply immutable snapshots may reuse a digest across those decisions. */
+export function snapshotFontMatchingCandidates(
+  candidates: readonly AutomaticFontCandidate[],
+): readonly AutomaticFontCandidate[] {
+  const snapshot = Object.freeze(
+    candidates.map((candidate) =>
+      Object.freeze({
+        ...candidate,
+        supportedLocales: Object.freeze([...candidate.supportedLocales]),
+        unicodeRanges:
+          Object.isFrozen(candidate.unicodeRanges) &&
+          candidate.unicodeRanges.every(Object.isFrozen)
+            ? candidate.unicodeRanges
+            : Object.freeze(
+                candidate.unicodeRanges.map(([start, end]) =>
+                  Object.freeze([start, end] as const),
+                ),
+              ),
+      }),
+    ),
+  );
+  snapshotVersions.set(snapshot, undefined);
+  return snapshot;
+}
+
 /**
  * Profiles are tied to the exact built-in render bank visible to this job.
  * Custom fonts and favorite/default ordering are excluded: custom lock
@@ -19,6 +50,8 @@ export const FONT_MATCHING_V2_RENDERER_HASH = createHash("sha256")
 export function resolveFontMatchingV2CatalogVersion(
   candidates: readonly AutomaticFontCandidate[],
 ): string {
+  const version = snapshotVersions.get(candidates);
+  if (version) return version;
   const manifest = [...candidates]
     .filter((candidate) => candidate.source === "built-in")
     .sort((left, right) => compareStrings(left.fontId, right.fontId))
@@ -38,7 +71,9 @@ export function resolveFontMatchingV2CatalogVersion(
     .update(JSON.stringify(manifest))
     .digest("hex")
     .slice(0, 20);
-  return `${CATALOG_SCHEMA_VERSION}:${digest}`;
+  const value = `${CATALOG_SCHEMA_VERSION}:${digest}`;
+  if (snapshotVersions.has(candidates)) snapshotVersions.set(candidates, value);
+  return value;
 }
 
 function compareStrings(left: string, right: string): number {

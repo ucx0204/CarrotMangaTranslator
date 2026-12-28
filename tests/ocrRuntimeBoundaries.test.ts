@@ -412,12 +412,12 @@ describeWindows("OCR runtime boundary behavior", () => {
           {
             file: `python-${version}-embed-amd64.zip`,
             url: `https://www.python.org/ftp/python/${version}/python-${version}-embed-amd64.zip`,
-            progressTitle: `${label} Python 다운로드 중`,
+            progressTitle: `${label} 실행 파일 다운로드 중`,
           },
           {
             file: "get-pip.py",
             url: "https://raw.githubusercontent.com/pypa/get-pip/f6f644156f23dfe9acc06e7b9ca75eee311f2e37/public/get-pip.py",
-            progressTitle: `${label} pip 다운로드 중`,
+            progressTitle: `${label} 설치 도구 다운로드 중`,
           },
         ]);
         expect(commands).toHaveLength(1);
@@ -433,8 +433,8 @@ describeWindows("OCR runtime boundary behavior", () => {
         expect(progressEvents.map((event) => event.title)).toEqual(
           expect.arrayContaining([
             `${label} Python 준비 중`,
-            `${label} Python 압축 해제 중`,
-            `${label} pip 설치 중`,
+            `${label} 실행 파일 압축 해제 중`,
+            `${label} 설치 도구 준비 중`,
             `${label} Python 준비 완료`,
           ]),
         );

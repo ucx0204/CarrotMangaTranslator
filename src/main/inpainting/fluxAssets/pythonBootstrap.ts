@@ -200,15 +200,14 @@ async function installBootstrapPythonArchive(
     url: config.pythonUrl,
     outputPath: zipPath,
     signal: options.signal,
-    progressText: "Flux Python 다운로드 중",
+    progressText: "Flux 실행 파일 다운로드 중",
     label: zipName,
     maximumBytes: MAX_REMOTE_RUNTIME_ARCHIVE_BYTES,
     expectedSha256: config.pythonSha256,
     onProgress: options.onProgress,
   });
   options.onProgress?.({
-    progressText: "Flux Python 압축 해제 중",
-    detail: zipName,
+    progressText: "Flux 실행 파일 압축 해제 중",
     progressMode: "indeterminate",
     installLogLine: "Flux 런타임용 Python을 앱 데이터 폴더에 풀고 있습니다.",
   });
@@ -231,15 +230,14 @@ async function installBootstrapPythonPip(
     url: config.getPipUrl,
     outputPath: getPipPath,
     signal: options.signal,
-    progressText: "Flux pip 다운로드 중",
+    progressText: "Flux 설치 도구 다운로드 중",
     label: "get-pip.py",
     maximumBytes: MAX_REMOTE_SUPPORT_ASSET_BYTES,
     expectedSha256: config.getPipSha256,
     onProgress: options.onProgress,
   });
   options.onProgress?.({
-    progressText: "Flux pip 설치 중",
-    detail: `Python ${config.version}`,
+    progressText: "Flux 설치 도구 준비 중",
     progressMode: "indeterminate",
     installLogLine: "Flux 런타임용 Python에 pip를 설치합니다.",
   });

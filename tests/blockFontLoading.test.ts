@@ -13,6 +13,31 @@ import {
 import type { TranslationBlock } from "../src/shared/textTypes";
 
 describe("block font loading", () => {
+  it.each([
+    ["gaegu", "힣", "MGT Cafe24 Gowoonbam"],
+    ["black-han-sans", "『…』", "MGT Dohyeon"],
+    ["nanum-brush-script", "♡", "MGT Cafe24 Gowoonbam"],
+  ])(
+    "loads the same bundled fallback that %s will draw",
+    (fontFamily, translatedText, family) => {
+      const requests = JSON.parse(
+        createBlockFontLoadKey(
+          [makeBlock({ fontFamily, translatedText })],
+          DEFAULT_BLOCK_FONT_CATALOG,
+        ),
+      );
+      expect(requests).toContainEqual({
+        css: `normal 400 16px "${family}"`,
+        family: `"${family}"`,
+        required: true,
+      });
+      expect(requests).toContainEqual(
+        expect.objectContaining({
+          family: expect.stringContaining(`, "${family}",`),
+        }),
+      );
+    },
+  );
   it("loads exact automatic weights and distinguishes their readiness cache keys", () => {
     const makeKey = (fontWeight: number) =>
       createBlockFontLoadKey(
@@ -111,7 +136,7 @@ describe("block font loading", () => {
     );
 
     expect(custom.missingFamilies).toContain(
-      '"MGTUser-Custom", "Malgun Gothic", sans-serif',
+      '"MGTUser-Custom", "MGT Nanum Barun Gothic", "Malgun Gothic", sans-serif',
     );
     expect(system.missingFamilies).toEqual([]);
   });

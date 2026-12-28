@@ -44,8 +44,7 @@ export async function initializeWindowsRocmSdk(options: {
     { requireNativeBuildEnv: false },
   );
   options.onProgress?.({
-    progressText: "Flux ROCm SDK 초기화 중",
-    detail: "rocm_sdk init",
+    progressText: tMain("inpainting.runtime.fluxRocmInstalling"),
     progressMode: "indeterminate",
     installLogLine:
       "ROCm wheel 안의 HIP/CMake 개발 파일을 실제 런타임 폴더로 펼칩니다.",

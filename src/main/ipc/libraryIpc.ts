@@ -1,4 +1,5 @@
 import { chapterPageIpcContracts } from "../../shared/ipcChapterPageContracts";
+import { saveSoundEffectText } from "../library/soundEffectTextFacade";
 import { editPageOrganization } from "../library/pageOrganizationFacade";
 import { shell } from "electron";
 import {
@@ -19,6 +20,7 @@ import {
   DismissSoundEffectReviewRegionRequestSchema,
   PrepareSoundEffectTranslationRequestSchema,
   RestoreSoundEffectReviewRequestSchema,
+  SaveSoundEffectTextRequestSchema,
 } from "../../shared/ipcSoundEffectReviewSchemas";
 import { libraryIpcContracts } from "../../shared/ipcContracts";
 import {
@@ -307,6 +309,20 @@ function registerLibraryReorderIpc(context: IpcContext): void {
 }
 
 function registerSoundEffectReviewIpc(context: IpcContext): void {
+  trustedHandleContract(
+    context,
+    chapterPageIpcContracts.saveSoundEffectText,
+    async (_event, raw: unknown) => {
+      assertLibraryStructureMutationAvailable(context);
+      return saveSoundEffectText(
+        parseIpcPayload(
+          SaveSoundEffectTextRequestSchema,
+          raw,
+          "효과음 문구 저장",
+        ),
+      );
+    },
+  );
   trustedHandleContract(
     context,
     libraryIpcContracts.restoreSoundEffectReview,

@@ -54,6 +54,7 @@ describeWindows("app settings helpers: model providers", () => {
       codex: defaults.codex,
       claude: defaults.claude,
       imageReview: defaults.imageReview,
+      ideogramLettering: defaults.ideogramLettering,
       internetResearch: defaults.internetResearch,
       api: defaults.api,
       ocr: defaults.ocr,
@@ -147,6 +148,7 @@ describeWindows("app settings helpers: model providers", () => {
       },
       claude: defaults.claude,
       imageReview: defaults.imageReview,
+      ideogramLettering: defaults.ideogramLettering,
       internetResearch: defaults.internetResearch,
       api: defaults.api,
       ocr: defaults.ocr,
@@ -185,6 +187,7 @@ describeWindows("app settings helpers: model providers", () => {
       codex: defaults.codex,
       claude: defaults.claude,
       imageReview: defaults.imageReview,
+      ideogramLettering: defaults.ideogramLettering,
       internetResearch: defaults.internetResearch,
       api: {
         baseUrl: "http://127.0.0.1:1234/v1",

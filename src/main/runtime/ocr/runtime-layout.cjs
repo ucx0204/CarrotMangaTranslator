@@ -322,6 +322,7 @@ function resolveOcrVenvDir(runtimeDir, runtimeVariant, options = {}) {
 }
 
 module.exports = {
+  buildWindowsRocmDirCandidates,
   OCR_ROCM_LONGEST_FINAL_ENTRY,
   OCR_ROCM_LONGEST_LIBRARY_ENTRY,
   OCR_ROCM_LONGEST_PIP_TEMP_ENTRY,

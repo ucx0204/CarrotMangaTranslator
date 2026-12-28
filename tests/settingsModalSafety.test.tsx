@@ -1,28 +1,28 @@
 /** @vitest-environment jsdom */
 
-import React from "react";
 import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import exampleSettings from "../settings.example.json";
+import { describe, expect, it, vi } from "vitest";
 import { resolveDefaultAppSettings } from "../src/main/appSettings";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
-import { SettingsModal } from "../src/renderer/src/components/SettingsModal";
-import { FontsContext } from "../src/renderer/src/fonts/fontsContextValue";
-import type { SettingsOpenRequest } from "../src/renderer/src/hooks/useSettingsDialog";
 import {
-  DEFAULT_BLOCK_FONT_CATALOG,
-  getBaseBlockFontOptions,
-  getBlockFontOptions,
-} from "../src/renderer/src/lib/fonts";
+  initialSettings,
+  renderSettings,
+  setupSettingsModal,
+} from "./testUtils/settingsModal";
 import type { CodexAccountSnapshot } from "../src/shared/codexAccountTypes";
+import type {
+  DownloadedModel,
+  DownloadedModelInventory,
+  ModelRemovalResult,
+} from "../src/shared/downloadedModelContracts";
+import type { MangaApi } from "../src/shared/mangaApi";
 import {
   GEMMA_MODEL_PRESETS,
   GEMMA_26B_MMPROJ_FILE,
@@ -37,27 +37,7 @@ import {
 import type { AppSettings } from "../src/shared/settingsTypes";
 import { chooseCustomSelectOption } from "./testUtils/customSelect";
 
-const initialSettings = structuredClone(exampleSettings) as AppSettings;
-
-beforeEach(() => {
-  window.mangaApi = createTestMangaGatewayStub({
-    getCodexAccount: vi.fn(async () => ({
-      authenticated: false,
-      accountKind: null,
-      email: null,
-      planType: null,
-      requiresOpenaiAuth: true,
-      appServerVersion: "0.150.1",
-      models: [],
-    })),
-  });
-});
-
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-  Reflect.deleteProperty(window, "mangaApi");
-});
+setupSettingsModal();
 
 describe("settings draft safety", () => {
   it("saves a manual FLUX mode independently of the backend on an 8 GB Radeon", async () => {
@@ -73,9 +53,7 @@ describe("settings draft safety", () => {
     const onSubmit = vi.fn();
     renderSettings({ settings, onSubmit });
     fireEvent.click(screen.getByRole("tab", { name: "이미지 · 원문 제거" }));
-    const modes = within(
-      screen.getByRole("radiogroup", { name: "FLUX 인페인팅 모드" }),
-    );
+    const modes = within(screen.getByRole("radiogroup", { name: "Flux 모드" }));
     expect(
       modes.getByRole("radio", { name: "경량" }).getAttribute("aria-checked"),
     ).toBe("true");
@@ -110,7 +88,7 @@ describe("settings draft safety", () => {
       expect(screen.getByText(hardware.gpuName)).toBeTruthy();
       tab("번역");
       const runtime = within(
-        screen.getByRole("group", { name: "llama.cpp 런타임" }),
+        screen.getByRole("group", { name: "Gemma 실행 방식" }),
       );
       expect(
         runtime.getByRole("button", {
@@ -294,16 +272,16 @@ describe("settings draft safety", () => {
     expect(
       within(settingsTabs).getByRole("tab", { name: "인터넷 조사" }),
     ).toHaveProperty("ariaSelected", "true");
-    expect(screen.queryByRole("heading", { name: "번역 엔진" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "번역 방식" })).toBeNull();
 
     fireEvent.click(within(settingsTabs).getByRole("tab", { name: "번역" }));
-    expect(screen.getByRole("heading", { name: "번역 엔진" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "번역 방식" })).toBeTruthy();
 
     fireEvent.click(within(settingsTabs).getByRole("tab", { name: "일반" }));
     expect(
       within(settingsTabs).getByRole("tab", { name: "일반" }),
     ).toHaveProperty("ariaSelected", "true");
-    expect(screen.queryByRole("heading", { name: "번역 엔진" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "번역 방식" })).toBeNull();
   });
 
   it("falls back to vertical navigation without media queries", () => {
@@ -588,6 +566,61 @@ describe("settings draft safety", () => {
     expect(screen.queryByText("선택한 모델에 VRAM이 부족합니다.")).toBeNull();
   });
 
+  it("uses the selected Metal files for both the first download estimate and the memory warning", () => {
+    const settings = structuredClone(initialSettings);
+    settings.modelProvider = "gemma";
+    settings.runtimeHardware = {
+      gpuVendor: "apple",
+      unifiedMemoryMb: 16 * 1024,
+    };
+    settings.gemma = {
+      ...settings.gemma,
+      ...GEMMA_MODEL_PRESETS.qat12b,
+      modelSource: "huggingface",
+      llamaRuntimeProfile: "metal",
+      allowUnsafeUnifiedMemory: false,
+    };
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const choose = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const size = () => screen.getByText(/전체 다운로드 약/).textContent;
+    try {
+      renderSettings({ settings });
+      fireEvent.click(screen.getByRole("tab", { name: "번역" }));
+      expect(size()).toContain("7.56 GB");
+      choose("26B (16GB)");
+      expect(confirm).toHaveBeenLastCalledWith(
+        expect.stringContaining("17.99 GB"),
+      );
+      expect(size()).toContain("7.56 GB");
+      choose("31B (24GB)");
+      expect(confirm).toHaveBeenLastCalledWith(
+        expect.stringContaining("19.89 GB"),
+      );
+      choose("레거시");
+      choose("26B (16GB)");
+      expect(confirm).toHaveBeenLastCalledWith(
+        expect.stringContaining("13.03 GB"),
+      );
+      confirm.mockReturnValue(true);
+      choose("31B (24GB)");
+      expect(confirm).toHaveBeenLastCalledWith(
+        expect.stringContaining("15.87 GB"),
+      );
+      expect(size()).toContain("15.87 GB");
+      choose("속도(추천)");
+      expect(size()).toContain("19.89 GB");
+      choose("26B (16GB)");
+      expect(size()).toContain("17.99 GB");
+      choose("26B (8GB)");
+      expect(size()).toContain("17.99 GB");
+      choose("12B (8GB)");
+      expect(size()).toContain("7.56 GB");
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it("accepts arbitrary MiB reserve input and additive quick buttons", async () => {
     const onSubmit = vi.fn();
     const settings = structuredClone(initialSettings);
@@ -674,52 +707,251 @@ describe("settings draft safety", () => {
   });
 });
 
-function renderSettings({
-  busy = false,
-  openRequest,
-  onCancel = vi.fn(),
-  onOpenErrorReport = vi.fn(),
-  onOpenLogFolder = vi.fn(),
-  onOpenModelFolder = vi.fn(),
-  onReset = vi.fn(() => Promise.resolve(initialSettings)),
-  onSubmit = vi.fn(),
-  settings = initialSettings,
-}: {
-  busy?: boolean;
-  openRequest?: SettingsOpenRequest;
-  onCancel?: () => void;
-  onOpenErrorReport?: () => void;
-  onOpenLogFolder?: () => void;
-  onOpenModelFolder?: () => void;
-  onReset?: () => Promise<AppSettings | null>;
-  onSubmit?: (settings: AppSettings) => void;
-  settings?: AppSettings;
-} = {}): ReturnType<typeof render> {
-  return render(
-    <FontsContext.Provider
-      value={{
-        catalog: DEFAULT_BLOCK_FONT_CATALOG,
-        baseOptions: getBaseBlockFontOptions(DEFAULT_BLOCK_FONT_CATALOG),
-        options: getBlockFontOptions(DEFAULT_BLOCK_FONT_CATALOG),
-        ready: true,
-        busy: false,
-        registerFont: () => Promise.resolve(),
-        removeFont: () => Promise.resolve(),
-        savePreferences: () => Promise.resolve(),
-      }}
-    >
-      <SettingsModal
-        initialSettings={settings}
-        busy={busy}
-        jobActive={false}
-        openRequest={openRequest}
-        onCancel={onCancel}
-        onOpenErrorReport={onOpenErrorReport}
-        onOpenLogFolder={onOpenLogFolder}
-        onOpenModelFolder={onOpenModelFolder}
-        onReset={onReset}
-        onSubmit={onSubmit}
-      />
-    </FontsContext.Provider>,
-  );
-}
+describe("downloaded model management", () => {
+  const files: DownloadedModel[] = [
+    {
+      role: "translation",
+      name: "Gemma current",
+      path: "/models/current.gguf",
+      id: "a".repeat(64),
+      bytes: 4 * 1024 ** 3,
+      selected: true,
+      legacy: false,
+    },
+    {
+      role: "speed",
+      name: "DFlash",
+      path: "/models/draft.gguf",
+      id: "b".repeat(64),
+      bytes: 1024 ** 3,
+      selected: false,
+      legacy: true,
+    },
+    {
+      role: "vision",
+      name: "Projector",
+      path: "/models/vision.gguf",
+      id: "c".repeat(64),
+      bytes: 2 * 1024 ** 3,
+      selected: false,
+      legacy: false,
+    },
+    {
+      role: "ocr",
+      name: "Shared",
+      path: "/models/shared.onnx",
+      id: "d".repeat(64),
+      bytes: 3 * 1024 ** 3,
+      selected: false,
+      legacy: false,
+      protection: "shared",
+    },
+  ];
+  const catalog: DownloadedModelInventory = {
+    items: files,
+    busy: false,
+    incomplete: false,
+  };
+  const button = (name: string) => screen.getByRole("button", { name });
+  const checkbox = (name: RegExp) =>
+    screen.getByRole("checkbox", { name }) as HTMLInputElement;
+  function openStorage(overrides: Partial<MangaApi>) {
+    window.mangaApi = createTestMangaGatewayStub({
+      getCodexAccount: window.mangaApi.getCodexAccount,
+      listDownloadedModels: async () => catalog,
+      ...overrides,
+    });
+    renderSettings();
+    fireEvent.click(screen.getByRole("tab", { name: "다운로드한 모델" }));
+  }
+
+  it.each([
+    ["Q4(12GB) / Q4(8GB)", "Q4_K_M", ["8gb", "Q4(12GB)"]],
+    ["Q8(16GB)", "Q8_0", ["16GB"]],
+  ] as const)("finds and reviews %s", async (label, precision, versions) => {
+    const file: DownloadedModel = {
+      ...files[2],
+      role: "eraseLettering",
+      name: `Ideogram 4.6 Dev · ${label}`,
+      path: `/models/ideogram_4.6-${precision}.gguf`,
+    };
+    const items = [files[1], file];
+    openStorage({ listDownloadedModels: async () => ({ ...catalog, items }) });
+    const search = await screen.findByRole("searchbox");
+    fireEvent.click(checkbox(/Ideogram/));
+    for (const value of [...versions, precision]) {
+      fireEvent.change(search, { target: { value } });
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+      expect(checkbox(/Ideogram/).checked).toBe(true);
+    }
+    fireEvent.click(button("선택 삭제"));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText(file.name)).toBeTruthy();
+    expect(screen.getByText(file.path)).toBeTruthy();
+  });
+
+  it("sorts files, selects only visible removable items and reviews hidden selections", async () => {
+    const remove = vi.fn();
+    const reveal = vi.fn(async () => true);
+    openStorage({
+      removeDownloadedModels: remove,
+      revealDownloadedModel: reveal,
+    });
+    await screen.findByText("DFlash");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    fireEvent.click(button("Gemma current 세부 정보"));
+    expect(screen.getByText("설정 › 번역")).toBeTruthy();
+    fireEvent.click(button("Gemma current 세부 정보"));
+    expect(screen.getAllByRole("listitem")[0].textContent).toContain(
+      "Gemma current",
+    );
+    chooseCustomSelectOption("정렬 기준", "용량 작은 순");
+    expect(screen.getAllByRole("listitem")[0].textContent).toContain("DFlash");
+    fireEvent.click(button("DFlash 세부 정보"));
+    expect(screen.getByText(files[1].path)).toBeTruthy();
+    fireEvent.click(button("폴더에서 보기"));
+    expect(reveal).toHaveBeenCalledWith(files[1].id);
+    chooseCustomSelectOption("표시할 모델", "이전 버전");
+    fireEvent.click(checkbox(/삭제 가능한 1개/));
+    chooseCustomSelectOption("표시할 모델", "모든 모델");
+    expect(checkbox(/삭제 가능한 2개/).indeterminate).toBe(true);
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "vision.gguf" },
+    });
+    expect(screen.getByText(/숨긴 1개 포함/)).toBeTruthy();
+    fireEvent.click(checkbox(/Projector/));
+    expect(screen.getByText("2개 선택 · 약 3.22 GB 확보")).toBeTruthy();
+    fireEvent.click(button("선택 삭제"));
+    expect(screen.getByText(files[1].path)).toBeTruthy();
+    expect(screen.getByText(files[2].path)).toBeTruthy();
+    expect(screen.getByText(/보관함과 원본, 결과물은 그대로/)).toBeTruthy();
+    expect(
+      screen.getByText(/이 파일은 삭제하면 앱에서 다시 받지/),
+    ).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(button("취소")));
+    fireEvent.keyDown(button("취소"), { key: "Escape" });
+    await waitFor(() => expect(checkbox(/Projector/).checked).toBe(true));
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes a legacy preset from a retired file, and clears a hidden selection", async () => {
+    const legacy = { ...files[1], name: "26B IQ3_S", availableInPreset: true };
+    openStorage({
+      listDownloadedModels: async () => ({
+        ...catalog,
+        items: [legacy, files[2]],
+      }),
+    });
+    await screen.findByText(legacy.name);
+    fireEvent.click(button("26B IQ3_S 세부 정보"));
+    expect(screen.getByText(/배포처에서 계속 제공하는 동안은/)).toBeTruthy();
+    fireEvent.click(checkbox(/26B IQ3_S/));
+    fireEvent.click(button("선택 삭제"));
+    expect(
+      screen.queryByText(/이 파일은 삭제하면 앱에서 다시 받지/),
+    ).toBeNull();
+    fireEvent.click(button("취소"));
+    await waitFor(() => expect(checkbox(/26B IQ3_S/).disabled).toBe(false));
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Projector" },
+    });
+    expect(screen.getByText(/숨긴 1개 포함/)).toBeTruthy();
+    fireEvent.click(button("선택 해제"));
+    expect(screen.queryByRole("button", { name: "선택 삭제" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    expect(checkbox(/26B IQ3_S/).checked).toBe(false);
+  });
+
+  it("confirms only IDs and refreshes after a partial deletion", async () => {
+    const list = vi.fn(async () => catalog);
+    const remove = vi.fn(async (): Promise<ModelRemovalResult> => {
+      list.mockResolvedValue({
+        ...catalog,
+        items: files.filter((f) => f !== files[1]),
+      });
+      return {
+        removed: [files[1].id],
+        failures: [{ id: files[2].id, reason: "verification" }],
+      };
+    });
+    openStorage({ listDownloadedModels: list, removeDownloadedModels: remove });
+    await screen.findByText("DFlash");
+    fireEvent.click(checkbox(/삭제 가능한 2개/));
+    fireEvent.click(button("선택 삭제"));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(button("영구 삭제"));
+    await screen.findByText(/원본과 달라/);
+    expect(screen.getByText(/파일 1개 삭제/)).toBeTruthy();
+    expect(remove).toHaveBeenCalledWith({
+      ids: [files[1].id, files[2].id],
+      confirmed: true,
+    });
+    expect(remove).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText("DFlash")).toBeNull());
+    expect(checkbox(/Projector/).checked).toBe(true);
+  });
+
+  it("shows verification progress and allows cancellation before commit", async () => {
+    let finish: ((value: ModelRemovalResult) => void) | undefined;
+    let update: Parameters<MangaApi["onAppOperationActivity"]>[0] | undefined;
+    const cancel = vi.fn(async () => ({ accepted: true }));
+    openStorage({
+      onAppOperationActivity: (listener) => {
+        update = listener;
+        return () => {
+          update = undefined;
+        };
+      },
+      cancelAppOperation: cancel,
+      removeDownloadedModels: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await screen.findByText("DFlash");
+    fireEvent.click(checkbox(/DFlash/));
+    fireEvent.click(button("선택 삭제"));
+    fireEvent.click(button("영구 삭제"));
+    act(() =>
+      update?.({
+        id: "operation",
+        kind: "model-removal",
+        status: "running",
+        cancellable: true,
+        mutatesLibrary: false,
+        startedAt: 1,
+        updatedAt: 2,
+        progressCurrent: 256,
+        progressTotal: 512,
+      }),
+    );
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
+      "256",
+    );
+    fireEvent.click(button("확인 중단"));
+    expect(cancel).toHaveBeenCalledWith("operation");
+    await act(async () =>
+      finish?.({
+        removed: [],
+        failures: [{ id: files[1].id, reason: "cancelled" }],
+      }),
+    );
+    expect(screen.getByText("삭제를 취소했습니다.")).toBeTruthy();
+    expect(update).toBeUndefined();
+  });
+
+  it("retries list errors, disables busy selections and handles an empty cache", async () => {
+    const list = vi
+      .fn(async () => ({ ...catalog, items: [] as DownloadedModel[] }))
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce({ ...catalog, busy: true });
+    openStorage({ listDownloadedModels: list });
+    await screen.findByText(/목록을 불러오지 못했습니다/);
+    fireEvent.click(button("새로고침"));
+    await screen.findByText(/모델을 사용 중입니다/);
+    expect(checkbox(/DFlash/).disabled).toBe(true);
+    fireEvent.click(button("새로고침"));
+    await screen.findByText("다운로드한 모델이 없습니다.");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});

@@ -3,7 +3,7 @@
  * @typedef {{ detail?: string; [key: string]: unknown }} FinalProgress
  * @typedef {{ onProgress?: ((progress: Record<string, unknown>) => void) | null; [key: string]: unknown }} RuntimeProgressOptions
  * @typedef {{ phase?: string; progressText?: string; detailPrefix?: string; startPercent?: unknown; endPercent?: unknown }} TaskProgressConfig
- * @typedef {{ setStep(text: string, startPercent: unknown, endPercent: unknown): void; completeStep(text?: string): void; log(line: unknown): void; stop(finalProgress?: FinalProgress | null): void }} TaskProgressMonitor
+ * @typedef {{ setStep(text: string, startPercent: unknown, endPercent: unknown, label?: string): void; completeStep(text?: string): void; log(line: unknown): void; stop(finalProgress?: FinalProgress | null): void }} TaskProgressMonitor
  * @typedef {{ engineLabel?: string; progressText?: string; progressCurrent?: unknown; progressTotal?: unknown }} OcrCommandProgressConfig
  */
 const {
@@ -27,6 +27,7 @@ function startTaskProgressMonitor(options = {}, config = {}) {
   const progressText = config.progressText || "설치 중";
   const detailPrefix = config.detailPrefix || "";
   let stepText = "";
+  let detail = "";
   let stepStart = clampProgressRatio(config.startPercent, 0);
   let stepEnd = clampProgressRatio(config.endPercent, 0.95);
   let lastRatio = stepStart;
@@ -36,22 +37,27 @@ function startTaskProgressMonitor(options = {}, config = {}) {
     if (stopped) {
       return;
     }
-    const detail = [detailPrefix, stepText].filter(Boolean).join(" · ");
     emitRuntimeProgress(options, phase, progressText, detail, {
       progressMode: "log-only",
       ...extra,
     });
   };
 
-  emit({ installLogLine: "설치 작업을 시작합니다." });
+  emit({
+    installLogLine: ["설치 작업을 시작합니다.", detailPrefix]
+      .filter(Boolean)
+      .join(" "),
+  });
   return {
     /**
      * @param {string} text
      * @param {unknown} startPercent
      * @param {unknown} endPercent
+     * @param {string} [label]
      */
-    setStep(text, startPercent, endPercent) {
+    setStep(text, startPercent, endPercent, label = text) {
       stepText = text;
+      detail = label;
       stepStart = Math.max(
         lastRatio,
         clampProgressRatio(startPercent, lastRatio),

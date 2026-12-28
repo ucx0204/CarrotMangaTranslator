@@ -15,6 +15,7 @@ function buildPageContextSection(options = {}) {
     "After all translation records, append exactly one <page-context>...</page-context> section. This trailer is machine-readable data, not commentary.",
     "Inside the tags return one valid JSON object with exactly these top-level keys: visualSummary, glossary, characters.",
     "visualSummary must summarize the visible scene, actions, and dialogue meaning in the target language in one or two short sentences. Do not assert uncertain identities, relationships, motives, or off-panel events.",
+    "When clear, include who addresses whom and how in that summary. Do not turn a speaker-dependent title into a global name or glossary rule.",
     "glossary contains only concrete names or recurring terms supported by visible source text, OCR candidates, or the translation records from this page. Never repeat a supplied glossary entry or alias.",
     ...buildGlossaryDetailPolicy(options.cumulativeContextDetail),
     "Each glossary item uses source, target, category, aliases, and note. category is one of character, alias, place, term, honorific, other.",

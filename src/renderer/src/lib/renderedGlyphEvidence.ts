@@ -4,13 +4,13 @@ import { resolveFontWeight } from "../../../shared/blockFontWeight";
 import { parseRichText } from "../../../shared/richTextMarkup";
 import type { TranslationBlock } from "../../../shared/textTypes";
 import type { BlockFontCatalog } from "./fonts";
-import type { BlockTextLayout } from "./overlayLayout";
+import type { BlockTextLine } from "./textLineTypes";
 import { isUsableBubbleLayout } from "../../../shared/bubbleLayout";
 
 /** Observe the slots already used by production; never refit or move text. */
 export function observeRenderedShapeFlow(
   block: TranslationBlock,
-  layout: BlockTextLayout,
+  layout: { lines: BlockTextLine[] | null; overflow: boolean },
 ): "contained" | "unverified" {
   if (
     !isUsableBubbleLayout(block.bubbleLayout) ||

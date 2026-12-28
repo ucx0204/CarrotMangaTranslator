@@ -10,6 +10,7 @@ import {
   type AppUpdatePreparation,
 } from "./appUpdate";
 import type { JobEvent, ModelTestProgressEvent } from "./jobTypes";
+import type { IdeogramLetteringProgress } from "./ideogramContracts";
 import { JobEventSchema, ModelTestProgressEventSchema } from "./ipcSchemas";
 import {
   PanelCommandSchema,
@@ -34,6 +35,12 @@ import { AppActivityStateSchema } from "./ipcAppActivityContracts";
 import { ChatEventSchema } from "./chatSchemas";
 import type { ChatEvent } from "./chatTypes";
 import type { AppActivityState } from "./appActivityTypes";
+
+const ideogramBlockProgress = {
+  requestId: uuid,
+  completed: z.number().int().nonnegative().optional(),
+  total: z.number().int().nonnegative().optional(),
+};
 
 export const ipcEventContracts = {
   appUpdateState: defineIpcEventContract<AppUpdateState>({
@@ -124,6 +131,24 @@ export const ipcEventContracts = {
     eventKey: "modelTestProgress",
     channel: "settings:model-test-progress",
     payload: ModelTestProgressEventSchema,
+  }),
+  ideogramLetteringProgress: defineIpcEventContract<IdeogramLetteringProgress>({
+    eventKey: "ideogramLetteringProgress",
+    channel: "ideogram:lettering-progress",
+    payload: z.discriminatedUnion("phase", [
+      z.strictObject({
+        ...ideogramBlockProgress,
+        phase: z.enum(["preparing", "downloading", "rendering"]),
+        progressPercent: z.number().min(0).max(1).optional(),
+        progressBytes: z.number().finite().nonnegative().optional(),
+        progressTotalBytes: z.number().finite().nonnegative().optional(),
+      }),
+      z.strictObject({
+        ...ideogramBlockProgress,
+        phase: z.literal("waiting"),
+        gpuWaitReason: z.enum(["memory", "inference", "telemetry"]),
+      }),
+    ]),
   }),
   panelState: defineIpcEventContract<PanelSyncState>({
     eventKey: "panelState",

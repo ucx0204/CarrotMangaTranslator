@@ -94,7 +94,7 @@ async function createInstallContext(
     }),
     monitor: startTaskProgressMonitor(options, {
       phase: "ocr_downloading",
-      progressText: `${resolveOcrEngineLabel(options)} 패키지 다운로드/설치 중`,
+      progressText: `${resolveOcrEngineLabel(options)} 설치 중`,
       detailPrefix: summarizeOcrInstallBatches(installBatches, options),
       startPercent: 0.04,
       endPercent: 0.86,
@@ -104,7 +104,7 @@ async function createInstallContext(
 
 /** @param {string} pythonPath @param {RuntimeOptions} options @param {InstallContext} context @returns {Promise<void>} */
 async function upgradeOcrBuildTools(pythonPath, options, context) {
-  context.monitor.setStep("pip/build 도구 업데이트", 0.04, 0.1);
+  context.monitor.setStep("pip/build 도구 업데이트", 0.04, 0.1, "설치 준비 중");
   await runCommand(
     buildOcrPipBuildToolUpgradeCommand(
       pythonPath,
@@ -175,7 +175,12 @@ async function installOcrPackageBatch(
   const stepLabel = [`패키지 설치 ${index + 1}/${total}`, batchLabel]
     .filter(Boolean)
     .join(": ");
-  context.monitor.setStep(stepLabel, range.start, range.end);
+  context.monitor.setStep(
+    stepLabel,
+    range.start,
+    range.end,
+    `${index + 1} / ${total}단계`,
+  );
   await runCommand(
     buildOcrPipInstallCommand(
       pythonPath,

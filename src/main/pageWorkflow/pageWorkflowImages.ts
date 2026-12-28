@@ -1,13 +1,21 @@
-import { DEFAULT_INPAINTING_MODEL } from "../../shared/inpaintingSettingsTypes";
-import { usesRegionInpainting } from "../../shared/inpaintingSettingsTypes";
+import {
+  DEFAULT_INPAINTING_MODEL,
+  usesRegionInpainting,
+  usesTypographyInpainting,
+} from "../../shared/inpaintingSettingsTypes";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
 import { PageWorkflowPartialFailure } from "../application/pageWorkflowPartialFailure";
+import { workflowReceipt } from "../application/pageWorkflowReceipts";
+import { initialDialogueRun } from "../inpainting/qwenAutomaticDialogue";
 import {
   workflowRegionKey,
   workflowTargetBlocks,
 } from "../../shared/pageWorkflowPolicy";
-import { acquireInpaintingEngine } from "../inpainting/inpaintingEnginePool";
+import {
+  acquireInpaintingEngine,
+  erasureRuntimeProgress,
+} from "../inpainting/inpaintingEnginePool";
 import { acquireCodexInpaintingEngine } from "../inpainting/codexInpaintingEngine";
 import { inpaintPatternPage } from "../inpainting/patternPage";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
@@ -27,17 +35,46 @@ const productionRuntime = {
   createProductionBubbleLayoutRunner,
 };
 
+function workflowAssetProgress(context: PageWorkflowRuntimeContext) {
+  return erasureRuntimeProgress(
+    context.settings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL,
+    context.signal,
+    (detail, transfer) =>
+      context.emit({
+        id: context.runId,
+        kind: "gemma-analysis",
+        status: "running",
+        phase: "model_requesting",
+        // The workflow supplies the current stage, page and aggregate counts.
+        progressText: "",
+        detail,
+        ...transfer,
+      }),
+  );
+}
+
 function workflowBubbleRunner(
   context: PageWorkflowRuntimeContext,
   runtime: typeof productionRuntime,
 ) {
-  return runtime.createProductionBubbleLayoutRunner(
-    bubbleLayoutJobOptions(
-      context.settings,
-      context.paths.dataRoot,
-      context.decodeImage,
-    ),
+  const { plan, settings } = context;
+  const options = bubbleLayoutJobOptions(
+    settings,
+    context.paths.dataRoot,
+    context.decodeImage,
   );
+  options.onAssetProgress = workflowAssetProgress(context);
+  // Prepare weak text crops with the same detector as standalone erasure,
+  // before releasing its session and loading the inpainting model.
+  if (
+    plan.erasureEngine === "local" &&
+    plan.stages.includes("erase") &&
+    usesTypographyInpainting(
+      settings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL,
+    )
+  )
+    options.prepareQwenContext = true;
+  return runtime.createProductionBubbleLayoutRunner(options);
 }
 
 export function createWorkflowImages(
@@ -97,6 +134,20 @@ export function createWorkflowImages(
   };
 }
 
+function firstDialogueRun(
+  context: PageWorkflowRuntimeContext,
+  page: MangaPage,
+  blockIds: string[],
+) {
+  if (
+    context.initialErasurePages?.has(page.id) &&
+    context.initialErasurePages.get(page.id) === page.imagePath &&
+    context.plan.erasureEngine === "local" &&
+    !context.plan.overwrite.length
+  )
+    return initialDialogueRun(page, workflowReceipt(context, page), blockIds);
+}
+
 async function eraseWorkflowPage(
   context: PageWorkflowRuntimeContext,
   page: MangaPage,
@@ -108,6 +159,9 @@ async function eraseWorkflowPage(
   const lease = await acquireWorkflowErasure(context, runtime);
   try {
     const blockIds = targets.map((block) => block.id);
+    const workflowDialogueRunId = usesTypographyInpainting(lease.engine.model)
+      ? firstDialogueRun(context, page, blockIds)
+      : undefined;
     const prepass = usesRegionInpainting(lease.engine.model)
       ? await runBubbleLayoutMaskPrepass({
           model: lease.engine.model,
@@ -125,6 +179,7 @@ async function eraseWorkflowPage(
     } = prepass ?? {};
     const result = await inpaintPatternPage(maskPage, {
       ...maskOptions,
+      ...(workflowDialogueRunId && { workflowDialogueRunId }),
       blockIds,
       signal: context.signal,
       inpaintingEngine: lease.engine,
@@ -213,6 +268,7 @@ async function acquireWorkflowErasure(
   runtime: typeof productionRuntime,
 ) {
   const settings = context.settings;
+  const model = settings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL;
   return context.plan.erasureEngine === "codex"
     ? await runtime.acquireCodexInpaintingEngine(
         context.paths,
@@ -222,9 +278,11 @@ async function acquireWorkflowErasure(
     : await runtime.acquireInpaintingEngine({
         appPaths: context.paths,
         signal: context.signal,
-        model: settings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL,
+        model,
+        onProgress: workflowAssetProgress(context),
         fluxBackend: settings.inpainting?.fluxBackend,
         fluxMode: settings.inpainting?.fluxMode,
+        ideogramQ4LowMemory: settings.inpainting?.ideogramQ4LowMemory,
         koharuBackend: settings.inpainting?.koharuBackend,
         computeGpuIndex: settings.hardware?.computeGpuIndex,
         allowUnsafeLowMemoryFlux:

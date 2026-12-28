@@ -14,13 +14,7 @@ type BuiltInBlockFontDefinition = {
   sample: string;
 };
 
-const FONT_LOCALE_ORDER: readonly UiLocale[] = [
-  "ko",
-  "en",
-  "ja",
-  "zh-Hans",
-  "zh-Hant",
-];
+const FONT_LOCALE_ORDER = ["ko", "en", "ja", "zh-Hans", "zh-Hant"] as const;
 
 const KOREAN_SANS_FALLBACK = '"Malgun Gothic", sans-serif';
 const KOREAN_SERIF_FALLBACK = '"Malgun Gothic", serif';
@@ -35,8 +29,15 @@ const TRADITIONAL_CHINESE_FALLBACK =
 // preferences can still be migrated without exposing a renderable entry.
 const RETIRED_BUILT_IN_BLOCK_FONT_IDS = new Set(["gugi"]);
 
-function fontFamily(family: string, fallback: string): string {
-  return `"${family}", ${fallback}`;
+// The face manifest reads the first argument as the physical CSS family.
+function fontFamily(family: string, fallback: string, id?: string): string {
+  const companion = resolveBlockFontPunctuationFallback(id);
+  const names = [`"${family}"`];
+  if (companion) {
+    names.push(companion.cssFamily);
+    if (companion.secondary) names.push(companion.secondary.cssFamily);
+  }
+  return [...names, fallback].join(", ");
 }
 
 export const BUILT_IN_BLOCK_FONTS = [
@@ -45,21 +46,29 @@ export const BUILT_IN_BLOCK_FONTS = [
     id: "mongtori",
     locale: "ko",
     label: "그리운 몽토리체",
-    cssFamily: fontFamily("MGT Mongtori", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily("MGT Mongtori", KOREAN_SANS_FALLBACK, "mongtori"),
     sample: "그리운 몽토리",
   },
   {
     id: "chosun-gungseo",
     locale: "ko",
     label: "조선궁서체",
-    cssFamily: fontFamily("MGT Chosun Gungseo", KOREAN_SERIF_FALLBACK),
+    cssFamily: fontFamily(
+      "MGT Chosun Gungseo",
+      KOREAN_SERIF_FALLBACK,
+      "chosun-gungseo",
+    ),
     sample: "조선궁서체",
   },
   {
     id: "griun-pol-sensibility",
     locale: "ko",
     label: "그리운 경찰감성체",
-    cssFamily: fontFamily("MGT Griun Pol Sensibility", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily(
+      "MGT Griun Pol Sensibility",
+      KOREAN_SANS_FALLBACK,
+      "griun-pol-sensibility",
+    ),
     sample: "경찰감성체",
   },
   {
@@ -108,7 +117,7 @@ export const BUILT_IN_BLOCK_FONTS = [
     id: "dohyeon",
     locale: "ko",
     label: "도현체",
-    cssFamily: fontFamily("MGT Dohyeon", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily("MGT Dohyeon", KOREAN_SANS_FALLBACK, "dohyeon"),
     sample: "도현체 대사",
   },
   {
@@ -129,42 +138,50 @@ export const BUILT_IN_BLOCK_FONTS = [
     id: "start-over",
     locale: "ko",
     label: "다시 시작해",
-    cssFamily: fontFamily("MGT Start Over", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily("MGT Start Over", KOREAN_SANS_FALLBACK, "start-over"),
     sample: "다시 시작해",
   },
   {
     id: "jua",
     locale: "ko",
     label: "주아체",
-    cssFamily: fontFamily("MGT Jua", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily("MGT Jua", KOREAN_SANS_FALLBACK, "jua"),
     sample: "주아체 이야기",
   },
   {
     id: "gaegu",
     locale: "ko",
     label: "개구쟁이체",
-    cssFamily: fontFamily("MGT Gaegu", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily("MGT Gaegu", KOREAN_SANS_FALLBACK, "gaegu"),
     sample: "개구쟁이 낙서",
   },
   {
     id: "black-han-sans",
     locale: "ko",
     label: "Black Han Sans",
-    cssFamily: fontFamily("MGT Black Han Sans", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily(
+      "MGT Black Han Sans",
+      KOREAN_SANS_FALLBACK,
+      "black-han-sans",
+    ),
     sample: "강한 외침 쾅!",
   },
   {
     id: "gasoek-one",
     locale: "ko",
     label: "Gasoek One",
-    cssFamily: fontFamily("MGT Gasoek One", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily("MGT Gasoek One", KOREAN_SANS_FALLBACK, "gasoek-one"),
     sample: "압축 충격음 콰앙!",
   },
   {
     id: "nanum-brush-script",
     locale: "ko",
     label: "Nanum Brush Script",
-    cssFamily: fontFamily("MGT Nanum Brush Script", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily(
+      "MGT Nanum Brush Script",
+      KOREAN_SANS_FALLBACK,
+      "nanum-brush-script",
+    ),
     sample: "붓글씨 스르륵",
   },
 
@@ -172,14 +189,18 @@ export const BUILT_IN_BLOCK_FONTS = [
     id: "kkubulim",
     locale: "ko",
     label: "꾸불림체",
-    cssFamily: fontFamily("MGT Kkubulim", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily("MGT Kkubulim", KOREAN_SANS_FALLBACK, "kkubulim"),
     sample: "꾸불꾸불한 혼잣말",
   },
   {
     id: "geummyeon-seongsil",
     locale: "ko",
     label: "금면성실체",
-    cssFamily: fontFamily("MGT Geummyeon Seongsil", KOREAN_SANS_FALLBACK),
+    cssFamily: fontFamily(
+      "MGT Geummyeon Seongsil",
+      KOREAN_SANS_FALLBACK,
+      "geummyeon-seongsil",
+    ),
     sample: "성실하게 적은 손글씨",
   },
   {
@@ -188,7 +209,8 @@ export const BUILT_IN_BLOCK_FONTS = [
     label: "신라문화체",
     cssFamily: fontFamily(
       "MGT Shilla Culture",
-      `${resolveBlockFontPunctuationFallback("shilla-culture")?.cssFamily}, ${KOREAN_SANS_FALLBACK}`,
+      KOREAN_SANS_FALLBACK,
+      "shilla-culture",
     ),
     sample: "천년의 이야기를 쓰다",
   },

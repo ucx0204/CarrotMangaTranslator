@@ -12,7 +12,7 @@ import { parentPort } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 import * as ort from "onnxruntime-web";
 import { KOHARU_LAYOUT_INPUT_SIZE } from "./constants";
-import { parseKoharuLayoutOutputs } from "./outputs";
+import { parseLayoutForReview } from "./outputs";
 import type {
   KoharuWasmAssets,
   KoharuWasmWorkerInboundMessage,
@@ -71,19 +71,19 @@ async function handleInfer(
       runOptions,
     );
     throwIfCancelled(message.id);
-    const detections = parseKoharuLayoutOutputs(outputs, {
+    const layout = parseLayoutForReview(outputs, {
       width: message.imageWidth,
       height: message.imageHeight,
     });
     const result = {
       imageWidth: message.imageWidth,
       imageHeight: message.imageHeight,
-      detections,
+      ...layout,
       executionProvider: "wasm" as const,
     };
     post(
       { type: "infer-done", id: message.id, ok: true, result },
-      detections.flatMap((detection) =>
+      layout.detections.flatMap((detection) =>
         detection.mask ? [detection.mask.logits.buffer as ArrayBuffer] : [],
       ),
     );

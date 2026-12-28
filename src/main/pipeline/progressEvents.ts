@@ -1,7 +1,7 @@
 import type { TranslationOptions } from "../appSettings";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { tMain } from "./localization";
-import type { ModelEndpointHandle, PipelineOptions } from "./types";
+import type { PipelineOptions } from "./types";
 import type { OcrPipeline } from "../../shared/settingsTypes";
 import { isHayaiOcrPipeline } from "../../shared/ocrEngines";
 import { logPipelineInfo } from "./pipelineLogger";
@@ -30,7 +30,6 @@ export function emitOcrPreparation(
       progressCurrent: 0,
       progressTotal: context.progressTotal,
       pageTotal: context.pageTotal,
-      detail: tMain("translation.progress.directPreparingDetail"),
     });
     return;
   }
@@ -51,13 +50,6 @@ export function emitOcrPreparation(
     progressCurrent: 0,
     progressTotal: context.progressTotal,
     pageTotal: context.pageTotal,
-    detail: tMain(
-      context.ocrPipeline === "hunyuan"
-        ? "translation.progress.hunyuanOcrPreparingDetail"
-        : isHayaiOcrPipeline(context.ocrPipeline)
-          ? "translation.progress.hayaiOcrPreparingDetail"
-          : "translation.progress.ocrPreparingDetail",
-    ),
   });
 }
 
@@ -187,33 +179,18 @@ function resolveEndpointStartingPhase(
 
 function resolveEndpointStartingDetail(
   options: EndpointStartingOptions,
-): string {
+): string | undefined {
   const { baseOptions } = options;
-  if (options.baseOptions.modelProvider === "claude-code") return "Claude Code";
-  if (options.localModelSelected) {
-    return tMain("translation.progress.localModelPreparingDetail");
-  }
-  if (options.codexSelected) {
-    return `${baseOptions.codexModel}, thinking ${baseOptions.codexReasoningEffort}`;
-  }
-  if (options.apiSelected) {
-    return `${baseOptions.apiModel} @ ${baseOptions.apiBaseUrl}`;
-  }
-  if (options.modelCached) {
-    return `${options.formatGemmaVramMode(baseOptions.gemmaVramMode)}, ${baseOptions.modelFile}`;
-  }
-  return tMain("translation.progress.modelDownloadingDetail");
+  if (baseOptions.modelProvider === "claude-code")
+    return baseOptions.claudeModel;
+  if (options.codexSelected) return baseOptions.codexModel;
+  if (options.apiSelected) return baseOptions.apiModel;
+  if (options.modelCached && !options.localModelSelected)
+    return options.formatGemmaVramMode(baseOptions.gemmaVramMode);
+  return undefined;
 }
 
-export function emitEndpointReady(
-  context: ProgressContext,
-  options: {
-    server: ModelEndpointHandle;
-    apiSelected: boolean;
-    baseOptions: TranslationOptions;
-    codexSelected: boolean;
-  },
-): void {
+export function emitEndpointReady(context: ProgressContext): void {
   context.emit({
     id: context.jobId,
     kind: "gemma-analysis",
@@ -223,20 +200,6 @@ export function emitEndpointReady(
     progressCurrent: 0,
     progressTotal: context.progressTotal,
     pageTotal: context.pageTotal,
-    detail:
-      options.baseOptions.modelProvider === "claude-code"
-        ? options.baseOptions.claudeModel
-        : options.codexSelected
-          ? tMain("translation.progress.appServerReadyDetail", {
-              endpoint: options.server.baseUrl,
-            })
-          : options.apiSelected
-            ? tMain("translation.progress.apiReadyDetail", {
-                endpoint: options.server.baseUrl,
-              })
-            : tMain("translation.progress.serverReadyDetail", {
-                port: options.baseOptions.port,
-              }),
   });
 }
 
@@ -261,12 +224,6 @@ export function emitPageRunning(
     pageTotal: context.pageTotal,
     attempt,
     attemptTotal: maxAttempts,
-    detail: tMain("translation.progress.pageAttemptDetail", {
-      current: pageIndex + 1,
-      total: context.pageTotal,
-      attempt,
-      maxAttempts,
-    }),
   });
 }
 
@@ -334,13 +291,6 @@ export function emitNoTextPage(
     progressTotal: context.progressTotal,
     pageIndex: pageIndex + 1,
     pageTotal: context.pageTotal,
-    detail: tMain(
-      context.ocrPipeline === "hunyuan"
-        ? "translation.progress.hunyuanPageNoTextDetail"
-        : isHayaiOcrPipeline(context.ocrPipeline)
-          ? "translation.progress.hayaiPageNoTextDetail"
-          : "translation.progress.pageNoTextDetail",
-    ),
   });
 }
 

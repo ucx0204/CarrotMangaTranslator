@@ -5,6 +5,7 @@ import {
 } from "../../shared/pageRevision";
 import { mcpContextRevision } from "../../shared/mcpContextEditing";
 import type { McpWorkflowPrepare } from "../../shared/mcpWorkflow";
+import type { MangaPage } from "../../shared/libraryTypes";
 import type { AppSettings } from "../../shared/settingsTypes";
 import type {
   McpWorkflowPage,
@@ -156,8 +157,10 @@ export async function verifyWorkflowPages(
   guard: () => void,
   changedPage?: number,
   readContext = readWorkContextForEdit,
+  onVerified?: (pages: readonly MangaPage[]) => void,
 ) {
   let changed: McpWorkflowPage | undefined;
+  const pages: MangaPage[] = [];
   const chapters = new Map<string, WorkflowChapter>();
   for (const [index, before] of record.pages.entries()) {
     let chapter = chapters.get(before.chapterId);
@@ -165,7 +168,12 @@ export async function verifyWorkflowPages(
       chapter = await readWorkflowChapter(before.chapterId, guard, readContext);
       chapters.set(before.chapterId, chapter);
     }
-    const { evidence } = await inspectWorkflowPage(before, guard, chapter);
+    const { evidence, page } = await inspectWorkflowPage(
+      before,
+      guard,
+      chapter,
+    );
+    pages.push(page);
     assertWorkflowIdentity(before, evidence);
     if (index === changedPage) changed = evidence;
     else if (hashStableValue(before) !== hashStableValue(evidence))
@@ -181,6 +189,7 @@ export async function verifyWorkflowPages(
     await assertWorkflowChapterUnchanged(chapter, selected, guard, readContext);
   }
   guard();
+  onVerified?.(pages);
   return changed;
 }
 /** One fresh chapter read brackets each evidence pass; no cache survives a pass.

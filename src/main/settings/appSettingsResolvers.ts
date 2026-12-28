@@ -1,4 +1,7 @@
-import { DEFAULT_INPAINTING_MODEL } from "../../shared/inpaintingSettingsTypes";
+import {
+  DEFAULT_INPAINTING_MODEL,
+  isIdeogramCudaBackend,
+} from "../../shared/inpaintingSettingsTypes";
 import {
   MAX_MAX_TOKENS,
   MIN_CONTEXT_TOKENS,
@@ -19,6 +22,7 @@ import {
 } from "../../shared/settingsAliasCanonicalizers";
 import type {
   ApiReasoningEffort,
+  AppSettings,
   CodexReasoningEffort,
   FluxBackend,
   GemmaVramMode,
@@ -105,6 +109,21 @@ export function resolveInpaintingModel(
   fallback: InpaintingModel = DEFAULT_INPAINTING_MODEL,
 ): InpaintingModel {
   return canonicalizeInpaintingModel(value, "runtime-stored") ?? fallback;
+}
+
+/** Describe the saved erasure selection independently of one-off lettering requests. */
+export function describeInpaintingModel({
+  inpainting,
+  runtimeHardware,
+}: Pick<AppSettings, "inpainting" | "runtimeHardware">) {
+  if (inpainting?.model === "ideogram-4.6-q8")
+    return `${inpainting.model} · Q8(16GB)`;
+  if (inpainting?.model !== "ideogram-4.6-q4") return inpainting?.model;
+  const lowMemory =
+    inpainting.ideogramQ4LowMemory === true &&
+    runtimeHardware?.gpuVendor === "nvidia" &&
+    isIdeogramCudaBackend(inpainting.fluxBackend);
+  return `${inpainting.model} · ${lowMemory ? "Q4(8GB)" : "Q4(12GB)"}`;
 }
 
 export function resolveKoharuInpaintingBackend(

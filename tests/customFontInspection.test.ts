@@ -216,7 +216,93 @@ describe("custom font inspection", () => {
       unicodeRanges: [[0x41, 0x43]],
     });
   });
+
+  it.each([0, 1])(
+    "resolves blanks, contours and composites with loca format %i",
+    (format) => {
+      const cmap = makeCmap([
+        {
+          platformId: 3,
+          encodingId: 1,
+          data: makeFormat4([
+            { start: 0x20, end: 0x20, delta: 1 - 0x20 },
+            { start: 0xac00, end: 0xac02, delta: 0, glyphIds: [1, 2, 3] },
+          ]),
+        },
+        {
+          platformId: 3,
+          encodingId: 10,
+          data: makeFormat12Or13(12, [
+            [0xac00, 0xac00, 3],
+            [0xac03, 0xac06, 1],
+          ]),
+        },
+        {
+          platformId: 0,
+          encodingId: 4,
+          data: makeFormat12Or13(13, [
+            [0x3000, 0x3000, 1],
+            [0x300c, 0x300d, 2],
+            [0x3164, 0x3164, 1],
+          ]),
+        },
+      ]);
+      const { head, loca, inspect } = outlineFixture(cmap, format);
+      const face = inspect();
+      expect(fontCandidateSupportsText(face, "가갂갅갆 \u3000\u3164")).toBe(
+        true,
+      );
+      for (const c of "각갃간「」")
+        expect(fontCandidateSupportsText(face, c)).toBe(false);
+      expect(countFontCandidateCodePointsInRange(face, 0xac00, 0xac06)).toBe(4);
+      expect(fontCandidateCoversRange(face, 0xac00, 0xac06)).toBe(false);
+      expect(fontCandidateCoversRange(face, 0xac05, 0xac06)).toBe(true);
+      expect(fontCandidateSupportsText(inspect("COLR"), "각")).toBe(true);
+      head.writeInt16BE(2, 50);
+      expect(inspect).toThrow(/location/);
+      head.writeInt16BE(format, 50);
+      loca.fill(255);
+      expect(inspect).toThrow(/bounds/);
+    },
+  );
+
+  it("bounds the extra ink work for overlapping range mappings", () => {
+    const groups: CmapGroup[] = Array.from({ length: 20 }, () => [
+      0, 0xffff, 1,
+    ]);
+    const cmap = makeCmap([
+      { platformId: 0, encodingId: 4, data: makeFormat12Or13(13, groups) },
+    ]);
+    expect(outlineFixture(cmap, 0).inspect).toThrow(/too many TrueType/i);
+  });
 });
+
+function outlineFixture(cmap: Buffer, format: number) {
+  const head = Buffer.alloc(54);
+  head.writeInt16BE(format, 50);
+  const maxp = Buffer.alloc(6);
+  maxp.writeUInt16BE(5, 4);
+  const glyf = Buffer.alloc(36);
+  glyf.writeInt16BE(-1, 12);
+  glyf.writeInt16BE(1, 24);
+  const loca = Buffer.alloc(6 * (format ? 4 : 2));
+  [0, 0, 0, 12, 24, 36].forEach((offset, index) => {
+    if (format) loca.writeUInt32BE(offset, index * 4);
+    else loca.writeUInt16BE(offset / 2, index * 2);
+  });
+  const inspect = (strike?: string) =>
+    inspectCustomFontBuffer(
+      makeSfnt([
+        ["head", head],
+        ["maxp", maxp],
+        ["loca", loca],
+        ["glyf", glyf],
+        ["cmap", cmap],
+        ...(strike ? [[strike, Buffer.alloc(0)] as const] : []),
+      ]),
+    );
+  return { head, loca, inspect };
+}
 
 function makeSfnt(tables: Array<readonly [string, Buffer]>): Buffer {
   const directoryLength = 12 + tables.length * 16;

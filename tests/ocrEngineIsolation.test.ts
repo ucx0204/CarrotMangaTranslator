@@ -54,6 +54,14 @@ const bboxPipeline =
   };
 const progressHandlers =
   require("../src/main/runtime/simple-page-ocr-progress-handlers.cjs") as {
+    startTaskProgressMonitor: (
+      options: Record<string, unknown>,
+      config: Record<string, unknown>,
+    ) => {
+      setStep(text: string, start: number, end: number, label: string): void;
+      log(line: string): void;
+      completeStep(): void;
+    };
     createOcrCommandProgressHandler: (
       options: Record<string, unknown>,
       config: Record<string, unknown>,
@@ -297,7 +305,7 @@ describe("OCR engine runtime isolation", () => {
     expect({ attempts, repairs }).toEqual({ attempts: 2, repairs: 1 });
     expect(progress).toContainEqual({
       phase: "ocr_downloading",
-      progressText: "Paddle OCR 모델 캐시 복구 중",
+      progressText: "Paddle OCR 모델 복구 중",
     });
   });
 
@@ -316,6 +324,30 @@ describe("OCR engine runtime isolation", () => {
         },
       ]),
     ).rejects.toThrow(/different execution profile/i);
+  });
+
+  it("separates installation details from package diagnostics without losing progress", () => {
+    const events: Record<string, unknown>[] = [];
+    const monitor = progressHandlers.startTaskProgressMonitor(
+      { onProgress: (event: Record<string, unknown>) => events.push(event) },
+      { detailPrefix: "HayaiOCR packages (cpu-transformers)" },
+    );
+    monitor.setStep("pip/build", 0, 0.5, "설치 준비 중");
+    monitor.log("Progress 32768 of 1048576");
+    monitor.completeStep();
+    expect(events.map((event) => event.detail)).toEqual([
+      "",
+      "설치 준비 중",
+      "설치 준비 중",
+      "설치 준비 중",
+    ]);
+    expect(events[0].installLogLine).toContain("cpu-transformers");
+    expect(events[1].installLogLine).toBe("pip/build");
+    expect(events[2]).toMatchObject({
+      progressBytes: 32768,
+      progressTotalBytes: 1048576,
+    });
+    expect(events[3].progressPercent).toBe(0.5);
   });
 
   it("keeps generic model-fetch progress branded as HayaiOCR", () => {
@@ -356,6 +388,9 @@ describe("OCR engine runtime isolation", () => {
       expect(importCheck).toContain("AutoProcessor");
       expect(importCheck).toContain("PreTrainedTokenizerFast");
       expect(importCheck).toContain("snapshot_download");
+      expect(importCheck).toContain("hf_hub_download");
+      expect(importCheck).toContain("from safetensors import safe_open");
+      expect(importCheck).toContain("from tokenizers import Tokenizer");
       expect(importCheck).toContain("from PIL import Image");
     },
   );
@@ -548,6 +583,24 @@ describe("OCR engine runtime isolation", () => {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
+    }
+  });
+
+  it("propagates the offline cache setting only to the Hayai child", () => {
+    const previous = process.env.HF_HUB_OFFLINE;
+    try {
+      process.env.HF_HUB_OFFLINE = "1";
+      for (const [options] of HAYAI_ROUTES)
+        expect(runtime.buildOcrRuntimeEnv(options).HF_HUB_OFFLINE).toBe("1");
+      expect(
+        runtime.buildOcrRuntimeEnv({
+          ocrPipeline: "paddle-legacy",
+          ocrDevice: "cpu",
+        }).HF_HUB_OFFLINE,
+      ).toBeUndefined();
+    } finally {
+      if (previous === undefined) delete process.env.HF_HUB_OFFLINE;
+      else process.env.HF_HUB_OFFLINE = previous;
     }
   });
 });

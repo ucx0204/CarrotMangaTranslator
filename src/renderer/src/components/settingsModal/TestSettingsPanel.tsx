@@ -4,6 +4,7 @@ import { AppUpdateSettings } from "../AppUpdateSection";
 import type { TestState } from "../settingsModalTypes";
 import { SettingsSection } from "./SettingsSection";
 import { Button } from "../ui/Button";
+import { Section } from "../ui/Section";
 
 type TestSettingsPanelProps = {
   canSubmit: boolean;
@@ -14,6 +15,29 @@ type TestSettingsPanelProps = {
   testLogRef: React.RefObject<HTMLDivElement | null>;
   testState: TestState;
 };
+
+export function SettingsSupportActions(props: {
+  onOpenErrorReport: () => void;
+  onOpenLogFolder: () => void;
+  onOpenModelFolder: () => void;
+}) {
+  const { t } = useTranslation("components");
+  return (
+    <Section title={t("settings.support.title")} density="compact" divided>
+      <div className="settings-inline-actions">
+        <Button onClick={props.onOpenLogFolder}>
+          {t("settings.footer.openLogs")}
+        </Button>
+        <Button onClick={props.onOpenModelFolder}>
+          {t("settings.footer.openModels")}
+        </Button>
+        <Button onClick={props.onOpenErrorReport}>
+          {t("settings.footer.reportProblem")}
+        </Button>
+      </div>
+    </Section>
+  );
+}
 
 export function TestSettingsPanel({
   canSubmit,

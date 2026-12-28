@@ -40,6 +40,9 @@ import {
 } from "./sessionRenderBoundaries";
 
 export type AppSessionViewProps = {
+  letteringEditorProps?: React.ComponentProps<
+    typeof TranslationDialogs
+  >["lettering"];
   redactionPreparationProps?: React.ComponentProps<
     typeof ImageRedactionDialogs
   >["preparation"];
@@ -80,25 +83,15 @@ export type AppSessionViewProps = {
 
 export function AppSessionView({
   redactionPreparationProps,
-  autoInpaintingOptionsProps,
-  blockLibraryProps,
-  commandPaletteProps,
   conditionalBatchEditorProps,
-  exportOptionsProps,
-  gatherTextProps,
   libraryDropOverlayProps,
   modalsProps,
-  pageRetranslateProps,
   panelSessionValue,
   rightRailProps,
-  shortcutHelpProps,
   sidebarProps,
   soundEffectLauncherProps,
-  soundEffectTranslationModalProps,
-  styleGuideProps,
-  regionTranslationProps,
-  translationOptionsProps,
   workspaceProps,
+  ...floatingOverlays
 }: AppSessionViewProps): React.JSX.Element {
   const stablePanelSessionValue = useStablePanelSessionValue(panelSessionValue);
   const workspaceView = useWorkspaceViewState(workspaceProps);
@@ -135,19 +128,7 @@ export function AppSessionView({
         />
         <MemoizedAppModals {...modalsProps} />
       </main>
-      <MemoizedSessionFloatingOverlays
-        autoInpaintingOptionsProps={autoInpaintingOptionsProps}
-        blockLibraryProps={blockLibraryProps}
-        commandPaletteProps={commandPaletteProps}
-        exportOptionsProps={exportOptionsProps}
-        gatherTextProps={gatherTextProps}
-        pageRetranslateProps={pageRetranslateProps}
-        shortcutHelpProps={shortcutHelpProps}
-        soundEffectTranslationModalProps={soundEffectTranslationModalProps}
-        styleGuideProps={styleGuideProps}
-        regionTranslationProps={regionTranslationProps}
-        translationOptionsProps={translationOptionsProps}
-      />
+      <MemoizedSessionFloatingOverlays {...floatingOverlays} />
       {conditionalBatchEditorProps ? (
         <ConditionalBatchEditor {...conditionalBatchEditorProps} />
       ) : (
@@ -263,6 +244,7 @@ function useStableOriginalOpacityControl(
 }
 
 function SessionFloatingOverlays({
+  letteringEditorProps,
   autoInpaintingOptionsProps,
   blockLibraryProps,
   commandPaletteProps,
@@ -278,6 +260,7 @@ function SessionFloatingOverlays({
   AppSessionViewProps,
   | "autoInpaintingOptionsProps"
   | "blockLibraryProps"
+  | "letteringEditorProps"
   | "commandPaletteProps"
   | "exportOptionsProps"
   | "gatherTextProps"
@@ -312,6 +295,7 @@ function SessionFloatingOverlays({
         />
       ) : null}
       <TranslationDialogs
+        lettering={letteringEditorProps}
         region={regionTranslationProps}
         whole={translationOptionsProps}
       />

@@ -3,6 +3,7 @@ import { MIN_REGION_SELECTION_SIZE } from "./region";
 import { imageRedactionReviewSchema } from "./imageRedaction";
 import { regionTextReviewSchema } from "./regionTextReview";
 import { soundEffectTextReviewSchema } from "./soundEffectTextReview";
+import { SoundEffectIdeogramOptionsSchema } from "./ideogramGenerationSchemas";
 import { codexProgressSchema } from "./codexTypesettingProgress";
 /* eslint-disable max-lines -- bounded job request variants stay together for schema contract review */
 import { z } from "zod";
@@ -52,7 +53,7 @@ const JobProgressFieldsSchema = {
     .optional(),
 };
 
-const PageJobTargetSnapshotSchema = z
+export const PageJobTargetSnapshotSchema = z
   .object({
     chapterId: uuid,
     pageId: uuid,
@@ -588,9 +589,14 @@ export const StartSoundEffectTranslationRequestSchema = z
       ),
     inpaintAfterTranslation: z.boolean(),
     codexTypesetting: codexTypesettingOptionsSchema.optional(),
+    ideogramLettering: SoundEffectIdeogramOptionsSchema.optional(),
     autoFontMatching: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ ideogramLettering, codexTypesetting, autoFontMatching }) =>
+      !ideogramLettering || (!codexTypesetting && !autoFontMatching),
+  );
 
 export const SoundEffectImageRecoverySchema = z
   .object({
@@ -602,6 +608,10 @@ export const SoundEffectImageRecoverySchema = z
     blockCount: z.number().int().nonnegative(),
     eraseOriginal: z.boolean(),
     output: z.enum(["text", "image"]),
+    ideogramLettering: SoundEffectIdeogramOptionsSchema.optional(),
   })
   .strict()
+  .refine(
+    ({ output, ideogramLettering }) => !ideogramLettering || output === "image",
+  )
   .nullable();

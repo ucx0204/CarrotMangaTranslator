@@ -1,8 +1,9 @@
 import type { TFunction } from "i18next";
 import {
   evaluateGemmaUnifiedMemory,
-  GEMMA_MODEL_DOWNLOAD_BYTES,
+  GEMMA_METAL_DOWNLOAD_BYTES,
 } from "../../../../shared/gemmaMemoryPolicy";
+import { formatModelBytes } from "../../lib/jobProgressFormatting";
 import { MODEL_PRESETS, type ModelPresetId } from "../settingsOptions";
 
 type GemmaMemoryGuardProps = {
@@ -32,7 +33,7 @@ export function confirmGemmaMemoryRisk(
   const confirmed = window.confirm(
     t("settings.gemma.memory.unsafeConfirm", {
       available: formatMemoryGb(evaluation.availableMemoryMb),
-      download: formatDownloadGb(GEMMA_MODEL_DOWNLOAD_BYTES[mode]),
+      download: formatDownloadGb(presetId),
       required: formatMemoryGb(evaluation.requiredMemoryMb),
     }),
   );
@@ -44,6 +45,6 @@ export function formatMemoryGb(memoryMb: number): string {
   return `${Math.round((memoryMb / 1024) * 10) / 10} GB`;
 }
 
-export function formatDownloadGb(bytes: number): string {
-  return `${Math.round((bytes / 1_000_000_000) * 100) / 100} GB`;
+export function formatDownloadGb(preset: Exclude<ModelPresetId, "custom">) {
+  return formatModelBytes(GEMMA_METAL_DOWNLOAD_BYTES[preset]);
 }

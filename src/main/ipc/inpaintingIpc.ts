@@ -1,13 +1,4 @@
-import {
-  ApplyInpaintingHistoryTransactionRequestSchema,
-  InpaintingColorSampleRequestSchema,
-  InpaintingRetouchRequestSchema,
-  InpaintingRevertRequestSchema,
-  ReleaseInpaintingHistoryTransactionsRequestSchema,
-  SetPageInpaintingResultRequestSchema,
-  StartInpaintingRequestSchema,
-  parseIpcPayload,
-} from "../../shared/ipcSchemas";
+import { registerIdeogramIpc, type IdeogramIpcPorts } from "./ideogramIpc";
 import { inpaintingIpcContracts } from "../../shared/ipcContracts";
 import type {
   ApplyInpaintingHistoryTransactionResult,
@@ -34,7 +25,11 @@ import type { IpcContext } from "./context";
 import { tMain } from "./localization";
 import { trustedHandleContract } from "./trustedIpc";
 import { createPageRevision } from "../../shared/pageRevision";
-import { pageContentResource } from "../../shared/appActivityTypes";
+import {
+  libraryStructureResource,
+  modelRuntimeResource,
+  pageContentResource,
+} from "../../shared/appActivityTypes";
 import { withLibraryContentEdit } from "../library/lock";
 import { getAppSettings } from "../settingsStore";
 import {
@@ -50,6 +45,7 @@ function requireRevisionStore(context: IpcContext): InpaintingRevisionStore {
 }
 
 export function registerInpaintingIpc(context: IpcContext): void {
+  registerIdeogramIpc(context, createIdeogramIpcPorts(context.appPaths));
   registerInpaintingJobIpc(context);
   registerInpaintingRetouchIpc(context);
   registerSampledCancel(context);
@@ -59,21 +55,50 @@ export function registerInpaintingIpc(context: IpcContext): void {
   registerInpaintingUtilityIpc(context);
 }
 
+export function createIdeogramIpcPorts(
+  appPaths: IpcContext["appPaths"],
+  storage = { getAppSettings, openChapter, assertLibraryImagePath },
+): IdeogramIpcPorts {
+  return {
+    trustedHandleContract,
+    createPageRevision,
+    readSettings: () => storage.getAppSettings(appPaths),
+    async openPage({ chapterId, pageId }) {
+      const chapter = await storage.openChapter(chapterId);
+      const page = chapter.pages.find((candidate) => candidate.id === pageId);
+      if (chapter.id !== chapterId || !page)
+        throw new Error(tMain("inpainting.errors.retouchPageNotFound"));
+      storage.assertLibraryImagePath(page.imagePath);
+      if (
+        new Set(page.blocks.map((block) => block.id)).size !==
+        page.blocks.length
+      )
+        throw new Error("페이지에 중복된 글자 블록이 있습니다.");
+      return page;
+    },
+    resources({ chapterId, pageId }, model) {
+      const page = pageContentResource(chapterId, pageId);
+      return [
+        libraryStructureResource("chapter", chapterId, "read"),
+        libraryStructureResource("page", page.scope, "read"),
+        { ...page, access: "read" },
+        ...(model ? [modelRuntimeResource(true)] : []),
+      ];
+    },
+  };
+}
+
 function registerInpaintingJobIpc(context: IpcContext): void {
   trustedHandleContract(
     context,
     inpaintingIpcContracts.startInpainting,
-    async (_event, rawRequest: unknown): Promise<StartInpaintingResult> =>
+    async (_event, request): Promise<StartInpaintingResult> =>
       startInpaintingJob(
         {
           ...context,
           executionSettings: await getAppSettings(context.appPaths),
         },
-        parseIpcPayload(
-          StartInpaintingRequestSchema,
-          rawRequest,
-          tMain("ipc.labels.inpaintingJob"),
-        ),
+        request,
       ),
   );
 
@@ -106,12 +131,7 @@ function registerInpaintingRetouchIpc(context: IpcContext): void {
   trustedHandleContract(
     context,
     inpaintingIpcContracts.applyInpaintingRetouch,
-    async (event, rawRequest: unknown): Promise<InpaintingRetouchResult> => {
-      const request = parseIpcPayload(
-        InpaintingRetouchRequestSchema,
-        rawRequest,
-        tMain("ipc.labels.inpaintingRetouch"),
-      );
+    async (event, request): Promise<InpaintingRetouchResult> => {
       return withLibraryContentEdit(
         [pageContentResource(request.chapterId, request.pageId)],
         async () => {
@@ -201,15 +221,7 @@ function registerInpaintingResultIpc(context: IpcContext): void {
   trustedHandleContract(
     context,
     inpaintingIpcContracts.setPageInpaintingResult,
-    async (
-      _event,
-      rawRequest: unknown,
-    ): Promise<SetPageInpaintingResultResult> => {
-      const request = parseIpcPayload(
-        SetPageInpaintingResultRequestSchema,
-        rawRequest,
-        tMain("ipc.labels.inpaintingApply"),
-      );
+    async (_event, request): Promise<SetPageInpaintingResultResult> => {
       const chapter = await setPageInpaintingResult(
         request.chapterId,
         request.pageId,
@@ -242,12 +254,7 @@ function registerInpaintingRevertIpc(context: IpcContext): void {
   trustedHandleContract(
     context,
     inpaintingIpcContracts.revertInpainting,
-    async (_event, rawRequest: unknown): Promise<InpaintingRevertResult> => {
-      const request = parseIpcPayload(
-        InpaintingRevertRequestSchema,
-        rawRequest,
-        tMain("ipc.labels.inpaintingRestore"),
-      );
+    async (_event, request): Promise<InpaintingRevertResult> => {
       const chapter = await openChapter(request.chapterId);
       const pages =
         request.scope === "page"
@@ -303,13 +310,8 @@ function registerInpaintingHistoryIpc(context: IpcContext): void {
     inpaintingIpcContracts.applyInpaintingHistoryTransaction,
     async (
       _event,
-      rawRequest: unknown,
+      request,
     ): Promise<ApplyInpaintingHistoryTransactionResult> => {
-      const request = parseIpcPayload(
-        ApplyInpaintingHistoryTransactionRequestSchema,
-        rawRequest,
-        tMain("ipc.labels.inpaintingApply"),
-      );
       return revisionStore.applyTransaction(request);
     },
   );
@@ -319,13 +321,8 @@ function registerInpaintingHistoryIpc(context: IpcContext): void {
     inpaintingIpcContracts.releaseInpaintingHistoryTransactions,
     async (
       _event,
-      rawRequest: unknown,
+      request,
     ): Promise<ReleaseInpaintingHistoryTransactionsResult> => {
-      const request = parseIpcPayload(
-        ReleaseInpaintingHistoryTransactionsRequestSchema,
-        rawRequest,
-        tMain("ipc.labels.inpaintingApply"),
-      );
       return {
         released: await revisionStore.releaseTransactions(
           request.transactionIds,
@@ -339,15 +336,7 @@ function registerInpaintingUtilityIpc(context: IpcContext): void {
   trustedHandleContract(
     context,
     inpaintingIpcContracts.sampleInpaintingColor,
-    async (
-      _event,
-      rawRequest: unknown,
-    ): Promise<InpaintingColorSampleResult> => {
-      const request = parseIpcPayload(
-        InpaintingColorSampleRequestSchema,
-        rawRequest,
-        tMain("ipc.labels.colorSample"),
-      );
+    async (_event, request): Promise<InpaintingColorSampleResult> => {
       const imagePath = assertLibraryImagePath(request.imagePath);
       return {
         color: await sampleImageColor(

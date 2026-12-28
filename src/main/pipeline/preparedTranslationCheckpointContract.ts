@@ -157,6 +157,12 @@ const ReadyPayloadSchema = z
 const TranslatedPayloadSchema = z
   .object({
     kind: z.literal("translated"),
+    panelOrder: z
+      .array(CandidateIdSchema.positive())
+      .min(2)
+      .max(MAX_BLOCKS_PER_PAGE)
+      .refine((order) => new Set(order).size === order.length)
+      .optional(),
     soundEffectReview: SoundEffectReviewSchema.optional(),
     jobId: z.string().min(1).max(200),
     items: z.array(OverlayItemSchema).max(MAX_BLOCKS_PER_PAGE),

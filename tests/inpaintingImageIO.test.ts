@@ -4,6 +4,7 @@ import { nativeImage } from "electron";
 import {
   loadPageImage,
   loadPageImageSnapshot,
+  resolveInpaintMaskPath,
 } from "../src/main/inpainting/imageIO";
 import { basename, dirname, join, win32 } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -99,9 +100,20 @@ it("loads file bytes when native path decoding fails and reports an undecodable 
     vi.mocked(nativeImage.createFromPath).mockReturnValue({
       isEmpty: () => true,
     } as Electron.NativeImage);
-    const decoded = { isEmpty: () => false } as Electron.NativeImage;
+    const decoded = {
+      isEmpty: () => false,
+      getSize: () => ({ width: 1200, height: 1600 }),
+    } as Electron.NativeImage;
     vi.mocked(nativeImage.createFromBuffer).mockReturnValue(decoded);
     expect(await loadPageImage(file)).toBe(decoded);
+    vi.mocked(nativeImage.createFromPath).mockReturnValueOnce(decoded);
+    expect(await loadPageImage(file)).toBe(decoded);
+    expect(await loadPageImageSnapshot(file, Buffer.from("fixture"))).toBe(
+      decoded,
+    );
+    expect(dirname(resolveInpaintMaskPath(file))).toBe(
+      join(dirname(root), "mask"),
+    );
     vi.mocked(nativeImage.createFromBuffer).mockReturnValue({
       isEmpty: () => true,
     } as Electron.NativeImage);

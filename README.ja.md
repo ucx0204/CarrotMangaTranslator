@@ -21,7 +21,7 @@ Windows ではインストーラーを実行します。macOS 14 以降では DM
 1. [起動画面](docs/images/readme-v312/ja/start.png)で **設定を開く → 翻訳** を選びます。
 2. **原文の言語** を **自動**、**翻訳先の言語** を **日本語** にします。
 3. 翻訳エンジンを一つ選びます。画面例の **Codex** を使う場合は **ChatGPTでログイン** を押します。設定を変更したら **保存** します。
-4. **設定 → 確認/更新 → [OCR/モデルを確認](docs/images/readme-v312/ja/test.png)** を実行します。OCR は画像内の文字を読み取る機能です。初回は必要なファイルをダウンロードするため、インターネット接続とディスクの空き容量が必要です。
+4. **設定 → 確認/更新 → [原文の読み取りと翻訳を確認](docs/images/readme-v312/ja/test.png)** を実行します。OCR は画像内の文字を読み取る機能です。初回は必要なファイルをダウンロードするため、インターネット接続とディスクの空き容量が必要です。
 
 ![翻訳エンジン、言語、ChatGPTのログインボタン](docs/images/readme-v312/ja/settings.png)
 
@@ -70,7 +70,7 @@ Windows ではインストーラーを実行します。macOS 14 以降では DM
 - [写植の調整](docs/guide/ja.md#edit) · [原文除去と手動補正](docs/guide/ja.md#erase) · [効果音の翻訳](docs/guide/ja.md#sfx)
 - [機能別ガイド](docs/guide/ja.md) · [外部 AI アプリとの接続（MCP）](docs/mcp-user-guide.md)
 
-翻訳が始まらない場合は OCR とモデルの確認結果、ログイン状態を確認します。[トラブルシューティング](docs/guide/ja.md#troubleshooting)で解決しない場合は、アプリのバージョン、OS、エンジン、再現手順を添えて[問題を報告](https://github.com/ucx0204/CarrotMangaTranslator/issues)してください。API キーや非公開の原稿は添付しないでください。
+翻訳が始まらない場合は「原文の読み取りと翻訳を確認」の結果とログイン状態を確認してください。[トラブルシューティング](docs/guide/ja.md#troubleshooting)で解決しない場合は、アプリのバージョン、OS、エンジン、再現手順を添えて[問題を報告](https://github.com/ucx0204/CarrotMangaTranslator/issues)してください。API キーや非公開の原稿は添付しないでください。
 
 ---
 

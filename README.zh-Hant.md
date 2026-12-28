@@ -21,7 +21,7 @@ Windows 使用者請執行安裝程式。macOS 14 以上版本請開啟 DMG，�
 1. 在[啟動畫面](docs/images/readme-v312/zh-Hant/start.png)選擇 **開啟設定 → 翻譯**。
 2. 將 **原文語言** 設為 **自動**，**目標語言** 設為 **繁體中文**。
 3. 選擇一個翻譯引擎。以圖中的 **Codex** 為例，按一下 **使用 ChatGPT 登入**。變更設定後按 **儲存**。
-4. 開啟 **設定 → 檢查／更新 → [檢查 OCR／模型](docs/images/readme-v312/zh-Hant/test.png)**。OCR 用來辨識圖片中的文字。首次執行時需要連網下載檔案，請預留磁碟空間。
+4. 開啟 **設定 → 檢查／更新 → [檢查原文辨識與翻譯](docs/images/readme-v312/zh-Hant/test.png)**。OCR 用來辨識圖片中的文字。首次執行時需要連網下載檔案，請預留磁碟空間。
 
 ![翻譯引擎、語言與 ChatGPT 登入按鈕](docs/images/readme-v312/zh-Hant/settings.png)
 
@@ -70,7 +70,7 @@ Windows 使用者請執行安裝程式。macOS 14 以上版本請開啟 DMG，�
 - [排版與字型](docs/guide/zh-Hant.md#edit) · [去除原文與修圖](docs/guide/zh-Hant.md#erase) · [翻譯擬聲詞](docs/guide/zh-Hant.md#sfx)
 - [功能指南](docs/guide/zh-Hant.md) · [連接外部 AI 應用程式（MCP）](docs/mcp-user-guide.md)
 
-若無法開始翻譯，請先確認 OCR 和模型的檢查結果與登入狀態。查閱[常見問題](docs/guide/zh-Hant.md#troubleshooting)後仍無法解決時，可[回報問題](https://github.com/ucx0204/CarrotMangaTranslator/issues)，註明程式版本、作業系統、翻譯引擎與重現步驟。請勿附上 API 金鑰或未公開的原稿。
+若無法開始翻譯，請先查看「檢查原文辨識與翻譯」的結果並確認登入狀態。查閱[常見問題](docs/guide/zh-Hant.md#troubleshooting)後仍無法解決時，可[回報問題](https://github.com/ucx0204/CarrotMangaTranslator/issues)，註明程式版本、作業系統、翻譯引擎與重現步驟。請勿附上 API 金鑰或未公開的原稿。
 
 ---
 

@@ -58,13 +58,24 @@ it.each([
       { computeGpuIndex: 1 },
       { device: "gpu", gpuBackend: "cuda", gpuCudaTag: "cu129" },
     );
+    const onProgress = vi.fn();
     const result = await resolveKoharuCudaRuntime(
       "absent-qwen-fixture",
       device,
       signal,
       paths,
-      ports,
+      { ...ports, onProgress },
     );
+    const report = ensure.mock.calls[0][0].onProgress;
+    report({ phase: "ocr_preparing", progressText: "Installed" });
+    expect(onProgress).not.toHaveBeenCalled();
+    const update = {
+      phase: "ocr_downloading",
+      progressText: "CUDA",
+      progressBytes: 150,
+    };
+    report(update);
+    expect(onProgress).toHaveBeenCalledExactlyOnceWith(update);
     expect(query).toHaveBeenCalledWith(1);
     expect(ensure).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -151,7 +162,14 @@ it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
       });
     const asset = vi
       .spyOn(downloads, "ensureRemoteFile")
-      .mockResolvedValue("model.whl");
+      .mockImplementation(async ({ onProgress }) => {
+        onProgress?.({
+          progressText: "KoharuLayout CUDA",
+          progressBytes: 50,
+          progressTotalBytes: 100,
+        });
+        return "model.whl";
+      });
     const result = {
       executionProvider: "cuda",
       imageWidth: 1,
@@ -183,15 +201,30 @@ it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
       ),
     );
     try {
+      const onAssetProgress = vi.fn();
       expect(
-        await tryCudaLayout({
-          modelPath,
-          width: 1,
-          height: 1,
-          bitmap: new Uint8Array(4),
-          directMl: { computeGpuBackend: "cuda" },
-        }),
+        await tryCudaLayout(
+          {
+            modelPath,
+            width: 1,
+            height: 1,
+            bitmap: new Uint8Array(4),
+            directMl: { computeGpuBackend: "cuda" },
+          },
+          undefined,
+          onAssetProgress,
+        ),
       ).toEqual(result);
+      expect(onAssetProgress.mock.calls).toEqual([
+        [
+          {
+            progressText: "KoharuLayout CUDA",
+            progressBytes: 50,
+            progressTotalBytes: 100,
+          },
+        ],
+        [undefined],
+      ]);
       expect(spawn).toHaveBeenCalledOnce();
       expect(probe).not.toHaveBeenCalled();
     } finally {

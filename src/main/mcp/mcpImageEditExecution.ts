@@ -85,8 +85,8 @@ async function acquireLocalEngine(input: Production, command: Erasure) {
   input.guard();
   const settings = await runtime.getSettings(input.app.appPaths);
   input.guard();
-  const configuredEngine =
-    settings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL;
+  const inpainting = settings.inpainting ?? {};
+  const configuredEngine = inpainting.model ?? DEFAULT_INPAINTING_MODEL;
   if (configuredEngine !== command.expectedEngine)
     throw new McpEditError(
       "revision_conflict",
@@ -95,12 +95,12 @@ async function acquireLocalEngine(input: Production, command: Erasure) {
   return runtime.acquireEngine({
     appPaths: input.app.appPaths,
     model: command.expectedEngine,
-    fluxBackend: settings.inpainting?.fluxBackend,
-    fluxMode: settings.inpainting?.fluxMode,
-    koharuBackend: settings.inpainting?.koharuBackend,
+    fluxBackend: inpainting.fluxBackend,
+    fluxMode: inpainting.fluxMode,
+    ideogramQ4LowMemory: inpainting.ideogramQ4LowMemory,
+    koharuBackend: inpainting.koharuBackend,
     computeGpuIndex: settings.hardware?.computeGpuIndex,
-    allowUnsafeLowMemoryFlux:
-      settings.inpainting?.allowUnsafeLowMemoryFlux ?? false,
+    allowUnsafeLowMemoryFlux: inpainting.allowUnsafeLowMemoryFlux ?? false,
     signal: input.signal,
   });
 }

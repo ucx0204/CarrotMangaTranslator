@@ -1,5 +1,7 @@
 import { codexTypesettingPreferencesSchema } from "./codexTypesettingSchemas";
-import { settingsRecoveryIpcContracts } from "./settingsCredentialRecoveryContract";
+import { automaticFontChoicesSchema } from "./automaticFontChoices";
+import { settingsStorageContracts } from "./settingsCredentialRecoveryContract";
+import * as downloads from "./downloadedModelContracts";
 import {
   ExportPreferencesSchema,
   type ExportPreferences,
@@ -219,6 +221,7 @@ const customFontSchema = z
 
 const FontPreferencesSchema = z
   .object({
+    autoMatches: automaticFontChoicesSchema.optional(),
     favoriteIds: z.array(stringArg).max(500),
     orderedIds: z.array(stringArg).max(500),
     hiddenIds: z.array(stringArg).max(500),
@@ -269,12 +272,6 @@ export const fontIpcContracts = {
   }),
 } as const;
 
-const localModelPickResultSchema = z
-  .object({
-    modelPath: localPathResult,
-    detectedMmprojPath: localPathResult.optional(),
-  })
-  .strict();
 const modelTestResultSchema = z
   .object({
     ok: z.boolean(),
@@ -297,6 +294,30 @@ const optionalModelTestArgsSchema = z.union([
   z.tuple([AppSettingsSchema, z.unknown()]),
 ]);
 export const settingsIpcContracts = {
+  listDownloadedModels: defineIpcContract<
+    [],
+    downloads.DownloadedModelInventory
+  >({
+    apiKey: "listDownloadedModels",
+    channel: "settings:list-downloaded-models",
+    args: z.tuple([]),
+    result: downloads.inventory,
+  }),
+  revealDownloadedModel: defineIpcContract<[string], boolean>({
+    apiKey: "revealDownloadedModel",
+    channel: "settings:reveal-downloaded-model",
+    args: z.tuple([downloads.modelId]),
+    result: z.boolean(),
+  }),
+  removeDownloadedModels: defineIpcContract<
+    [downloads.RemoveDownloadedModels],
+    downloads.ModelRemovalResult
+  >({
+    apiKey: "removeDownloadedModels",
+    channel: "settings:remove-downloaded-models",
+    args: z.tuple([downloads.removal]),
+    result: downloads.result,
+  }),
   openModelFolder: defineIpcContract<[], { opened: boolean }>({
     apiKey: "openModelFolder",
     channel: "settings:open-model-folder",
@@ -327,13 +348,7 @@ export const settingsIpcContracts = {
     args: z.tuple([]),
     result: z.enum(SUPPORTED_UI_LOCALES),
   }),
-  getSettings: defineIpcContract<[], AppSettings>({
-    apiKey: "getSettings",
-    channel: "settings:get",
-    args: z.tuple([]),
-    result: AppSettingsSchema,
-  }),
-  ...settingsRecoveryIpcContracts,
+  ...settingsStorageContracts,
   getCodexAccount: defineIpcContract<[], CodexAccountSnapshot>({
     apiKey: "getCodexAccount",
     channel: "settings:codex-account",
@@ -353,23 +368,11 @@ export const settingsIpcContracts = {
     result: codexAccountSnapshotSchema,
   }),
   ...tavilySettingsIpcContracts,
-  saveSettings: defineIpcContract<[AppSettings], AppSettings>({
-    apiKey: "saveSettings",
-    channel: "settings:save",
-    args: z.tuple([AppSettingsSchema]),
-    result: AppSettingsSchema,
-  }),
-  resetSettings: defineIpcContract<[], AppSettings>({
-    apiKey: "resetSettings",
-    channel: "settings:reset",
-    args: z.tuple([]),
-    result: AppSettingsSchema,
-  }),
   pickLocalModelFile: defineIpcContract<[], LocalModelPickResult | null>({
     apiKey: "pickLocalModelFile",
     channel: "settings:pick-local-model",
     args: z.tuple([]),
-    result: localModelPickResultSchema.nullable(),
+    result: downloads.localModelPickResultSchema.nullable(),
   }),
   pickLocalMmprojFile: defineIpcContract<[], string | null>({
     apiKey: "pickLocalMmprojFile",

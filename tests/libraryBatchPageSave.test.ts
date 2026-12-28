@@ -1,3 +1,6 @@
+import { resolvePageBlockOrder } from "../src/shared/blockReadingOrder";
+import { SOUND_EFFECT_REVIEW_CONTRACT_VERSION } from "../src/shared/soundEffectReview";
+import { applyResolvedSoundEffectEntries } from "../src/main/libraryStore/librarySoundEffectMutations";
 import { createPageRevision } from "../src/shared/pageRevision";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -422,3 +425,169 @@ function requirePage(
 function firstTranslatedText(page: LibraryPageRecord): string | undefined {
   return page.blocks[0]?.translatedText;
 }
+
+function reviewedPage() {
+  const chapter = makeChapter();
+  const page = chapter.pages[0];
+  page.blocks = [makeBlock("left"), makeBlock("right")];
+  page.blockOrder = page.blocks.map((b) => b.id).reverse();
+  const effects = [100, 650].map((x, i) => ({
+    ...makeBlock("sound-" + i),
+    textRole: "sound" as const,
+    bbox: { x, y: 500, w: 120, h: 120 },
+  }));
+  page.soundEffectReview = {
+    contractVersion: SOUND_EFFECT_REVIEW_CONTRACT_VERSION,
+    producer: "hayai-regions-v1",
+    regions: effects.map((effect) => ({
+      id: effect.id,
+      bbox: effect.bbox,
+      detectorConfidence: 1,
+    })),
+    regionOverrides: [],
+    manualRegions: [],
+    resolvedRegions: [],
+  };
+  const entries = effects.map((block) => ({ regionId: block.id, block }));
+  return { chapter, page, entries, effects };
+}
+
+describe("saving the reading order after reviewing sound effects", () => {
+  it("retains the user's prefix and the dynamic RTL/LTR tail through autosave, explicit reorder and undo", async () => {
+    const { chapter, page, entries, effects } = reviewedPage();
+    const pending = applyResolvedSoundEffectEntries(
+      page,
+      entries.slice(0, 1),
+      BASE_TIME,
+    );
+    const reviewed = applyResolvedSoundEffectEntries(
+      pending,
+      entries.slice(1),
+      BASE_TIME,
+    );
+    chapter.pages[0] = reviewed;
+    const { runtime, readStoredChapter } = createStorageRuntime(chapter);
+    const update = {
+      pageId: page.id,
+      blocks: reviewed.blocks,
+      blockOrder: page.blockOrder,
+    };
+    const patch = await createSavePagesBlocksPatchMutation(runtime)(
+      makeRequest([update]),
+    );
+    const saved = patch.pages[0];
+    const prefix = page.blockOrder ?? [];
+    expect(prefix).toEqual(["block-right", "block-left"]);
+    expect(saved.blockOrder).toEqual(prefix);
+    expect(saved.blocks).toEqual(reviewed.blocks);
+    expect(saved.soundEffectReview).toEqual(reviewed.soundEffectReview);
+    expect(resolvePageBlockOrder(saved, "rtl")).toEqual([
+      ...prefix,
+      effects[1].id,
+      effects[0].id,
+    ]);
+    expect(resolvePageBlockOrder(saved, "ltr")).toEqual([
+      ...prefix,
+      effects[0].id,
+      effects[1].id,
+    ]);
+    const save = createSavePagesBlocksMutation(runtime);
+    const custom = [effects[0].id, prefix[0], effects[1].id, prefix[1]];
+    await save(makeRequest([{ ...update, blockOrder: custom }]));
+    expect(readStoredChapter().pages[0].blockOrder).toEqual(custom);
+    const undo = await save(makeRequest([update]));
+    expect(createPageRevision(undo.pages[0])).toBe(
+      createPageRevision(reviewed),
+    );
+  });
+
+  it("restores an empty explicit order for a reviewed split after adding another block", async () => {
+    const { chapter, page, entries, effects } = reviewedPage();
+    const reviewed = applyResolvedSoundEffectEntries(
+      { ...page, blocks: [], blockOrder: [] },
+      [{ ...entries[0], additionalBlocks: [effects[1]] }],
+      BASE_TIME,
+    );
+    const added = makeBlock("added");
+    const blocks = [...reviewed.blocks, added];
+    chapter.pages[0] = {
+      ...reviewed,
+      blocks,
+      blockOrder: blocks.map((b) => b.id),
+    };
+    const storage = createStorageRuntime(chapter);
+    const restored = await createSavePagesBlocksMutation(storage.runtime)(
+      makeRequest([
+        {
+          pageId: page.id,
+          blocks: reviewed.blocks,
+          blockOrder: [],
+        },
+      ]),
+    );
+    expect(restored.pages[0].blockOrder).toEqual([]);
+    expect(resolvePageBlockOrder(restored.pages[0])).toEqual([
+      effects[1].id,
+      effects[0].id,
+    ]);
+    expect(createPageRevision(restored.pages[0])).toBe(
+      createPageRevision(reviewed),
+    );
+  });
+
+  it("keeps legacy repair for invalid, ordinary, mixed or unreviewed omissions and keeps implicit order implicit", async () => {
+    const { chapter, page, entries, effects } = reviewedPage();
+    const reviewed = applyResolvedSoundEffectEntries(page, entries, BASE_TIME);
+    const prefix = page.blockOrder ?? [];
+    const [a, b] = effects.map((e) => e.id);
+    const saveOrder = async (
+      current: LibraryPageRecord,
+      blockOrder?: string[],
+    ) => {
+      chapter.pages[0] = current;
+      const storage = createStorageRuntime(chapter);
+      const saved = await createSavePagesBlocksMutation(storage.runtime)(
+        makeRequest([
+          {
+            pageId: current.id,
+            blocks: current.blocks,
+            blockOrder,
+          },
+        ]),
+      );
+      return saved.pages[0].blockOrder;
+    };
+    expect(await saveOrder(reviewed)).toBeUndefined();
+    const full = [...prefix, a, b];
+    for (const order of [
+      [...prefix, prefix[0]],
+      [...prefix, "unknown"],
+    ]) {
+      expect(await saveOrder(reviewed, order)).toEqual(full);
+    }
+    expect(await saveOrder(reviewed, [prefix[0], b])).toEqual([
+      prefix[0],
+      b,
+      prefix[1],
+      a,
+    ]);
+    expect(
+      await saveOrder({ ...reviewed, soundEffectReview: undefined }, prefix),
+    ).toEqual(full);
+    expect(
+      await saveOrder(
+        { ...reviewed, soundEffectReview: page.soundEffectReview },
+        prefix,
+      ),
+    ).toEqual(full);
+    const more = makeBlock("other");
+    expect(
+      await saveOrder(
+        { ...reviewed, blocks: [...reviewed.blocks, more] },
+        prefix,
+      ),
+    ).toEqual([...full, more.id]);
+    const duplicate = { ...reviewed, blocks: [...reviewed.blocks, effects[1]] };
+    expect(new Set(await saveOrder(duplicate, prefix))).toEqual(new Set(full));
+  });
+});

@@ -180,7 +180,7 @@ describe("translationRuntimePort GPU OCR preparation", () => {
     expect(calls).toEqual(["dispose", "ocr"]);
     expect(progressEvents).toContainEqual(
       expect.objectContaining({
-        progressText: "GPU OCR을 위해 인페인팅 엔진 캐시를 해제했습니다",
+        progressText: "GPU로 원문 읽기 준비 중",
       }),
     );
   });
@@ -290,7 +290,7 @@ describe("translationRuntimePort GPU OCR preparation", () => {
     expect(calls).not.toContain("ocr-batch");
     expect(onProgress).not.toHaveBeenCalledWith(
       expect.objectContaining({
-        progressText: "Text Detector 메모리 해제 완료",
+        progressText: "원문 위치 확인 완료",
       }),
     );
   });

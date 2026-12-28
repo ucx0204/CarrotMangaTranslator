@@ -13,6 +13,8 @@ import {
 } from "../../../../shared/textWrapping";
 import { useFonts } from "../../fonts/useFonts";
 import { resolveBlockFontFamily } from "../../lib/fonts";
+import { prepareRegisteredPreview } from "../../lib/registeredFontInk";
+import { resolveEditorSurfaceTone } from "../../lib/textRunVisualStyles";
 import { TextWithVerticalSpacing } from "../VerticalTextSpacing";
 import { Input } from "../ui/Field";
 
@@ -80,13 +82,28 @@ type BlockFormatPreviewStageProps = {
   values: BlockFormatPreviewValues;
 };
 
+function usePreviewFont(id: string | undefined, text: string) {
+  const { catalog } = useFonts();
+  const family = resolveBlockFontFamily(id, catalog);
+  React.useEffect(() => {
+    if (catalog.customFonts.length) void prepareRegisteredPreview(family, text);
+  }, [catalog, family, text]);
+  return family;
+}
+
+function previewSurface(values: BlockFormatPreviewValues) {
+  return resolveEditorSurfaceTone(values) === "light"
+    ? { backgroundColor: "var(--editor-paper-surface)" }
+    : undefined;
+}
+
 export function BlockFormatPreviewStage({
   autoFitLabel,
   compact = false,
   previewText,
   values,
 }: BlockFormatPreviewStageProps): React.JSX.Element {
-  const { catalog } = useFonts();
+  const fontFamily = usePreviewFont(values.fontFamily, previewText);
   const { t } = useTranslation("components");
   const outlineWidthPx = resolveEffectiveTextOutlineWidthPx(
     values,
@@ -96,6 +113,7 @@ export function BlockFormatPreviewStage({
   return (
     <div
       className="gather-direct-preview-stage"
+      style={previewSurface(values)}
       role={compact ? undefined : "region"}
       aria-label={compact ? undefined : t("gatherText.previewTitle")}
       tabIndex={compact ? undefined : 0}
@@ -116,7 +134,7 @@ export function BlockFormatPreviewStage({
             {
               "--gather-preview-font-size": `${values.fontSizePx}px`,
               color: values.textColor,
-              fontFamily: resolveBlockFontFamily(values.fontFamily, catalog),
+              fontFamily,
               fontSize: `${values.fontSizePx}px`,
               fontStyle: values.italic ? "italic" : "normal",
               fontSynthesis: "weight style",

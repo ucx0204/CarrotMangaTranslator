@@ -5,6 +5,7 @@ import type {
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { AppSettings } from "../../shared/settingsTypes";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
+import type { RuntimeAssetProgress } from "../runtimeSupport/modelDownloads";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import { resolveBubbleLayoutPaddingRatio } from "../../shared/bubbleLayoutPadding";
 import type { ImageDecodeFallback } from "../regionCrop";
@@ -76,6 +77,7 @@ export interface BubbleLayoutRunner {
 }
 
 export type BubbleLayoutRunnerFactoryOptions = {
+  onAssetProgress?: (progress: RuntimeAssetProgress | undefined) => void;
   prepareQwenContext?: boolean;
   dataRoot: string;
   directMl?: DirectMlDeviceRequest;

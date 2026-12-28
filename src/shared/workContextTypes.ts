@@ -129,4 +129,18 @@ export type PromptWorkContext = {
   styleGuide: WorkStyleGuide;
   storyMemory: ChapterStoryMemory;
   recentPageCount: number;
+  /** Transient projection of original/translated blocks. Never written to story memory. */
+  dialogue?: {
+    turns: {
+      page: number;
+      speaker?: string;
+      source: string;
+      target: string;
+      reviewed?: true;
+    }[];
+    speakers: Record<number, string>;
+    relationships: string[];
+    styleHints: { source: string; text: string; speaker?: string }[];
+    slotHints: Record<number, { source: string; text: string }>;
+  };
 };

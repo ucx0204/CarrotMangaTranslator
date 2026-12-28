@@ -1,4 +1,7 @@
-import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
+import {
+  MAX_BLOCKS_PER_PAGE,
+  MAX_SOUND_EFFECT_DRAWING_HINTS,
+} from "./pageLimits";
 import { PageProcessingTimingSchema } from "./ipcPageTimingSchemas";
 import { PageOutputNameSchema } from "./pageOrganization";
 import { ImportSourceIdentitySchema } from "./importSourceIdentity";
@@ -8,6 +11,7 @@ import {
 } from "./pageWorkflowReceipt";
 import { z } from "zod";
 import {
+  BBoxSchema,
   MAX_ID_LIST_LENGTH,
   MAX_IMAGE_DIMENSION,
   MAX_PAGES_PER_REQUEST,
@@ -227,6 +231,21 @@ export const ChapterSnapshotSchema = z
     status: ChapterStatusSchema,
     pageOrder: z.array(uuid).max(MAX_PAGES_PER_REQUEST),
     pages: z.array(MangaPageSchema).max(MAX_PAGES_PER_REQUEST),
+    drawingGuides: z
+      .array(
+        z
+          .object({
+            pageId: uuid,
+            runId: uuid,
+            boxes: z
+              .array(BBoxSchema)
+              .min(1)
+              .max(MAX_SOUND_EFFECT_DRAWING_HINTS),
+          })
+          .strict(),
+      )
+      .max(MAX_PAGES_PER_REQUEST)
+      .optional(),
     createdAt: z.string().max(80),
     updatedAt: z.string().max(80),
   })

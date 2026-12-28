@@ -1,7 +1,11 @@
 import catalog from "../runtime/native-inference-manifest.json";
+import {
+  ideogramRuntimePlan,
+  type IdeogramRuntimeCatalog,
+} from "./ideogramRuntime";
 
 export type NativeInferenceEngine =
-  "torch" | "diffusion" | "rocm-probe" | "qwen-image";
+  "torch" | "diffusion" | "rocm-probe" | "qwen-image" | "ideogram";
 export type NativeInferenceBackend =
   "cpu" | "cuda" | "rocm" | "metal" | "vulkan";
 type NativeInferencePackage = {
@@ -77,6 +81,7 @@ type Plan = {
   libraries: string[];
   pathDirectories: string[];
   executable?: string;
+  expectedFiles?: { path: string; bytes: number; sha256: string }[];
 };
 
 function addPackage(plan: Plan, id: string, only?: string[]): void {
@@ -111,9 +116,14 @@ function assertEnginePlatform({
     );
 }
 
-export function nativeInferencePlan(options: PlanOptions): Plan {
+export function nativeInferencePlan(
+  options: PlanOptions,
+  ideogramCatalog?: IdeogramRuntimeCatalog,
+): Plan {
   assertEnginePlatform(options);
   const { engine, backend, platform, arch, rocmTarget } = options;
+  if (engine === "ideogram")
+    return ideogramRuntimePlan(platform, arch, backend, ideogramCatalog);
   const plan: Plan = {
     version: `${catalog.version}-${platform}-${arch}-${backend}-${engine}-${rocmTarget ?? "generic"}`,
     packages: [],

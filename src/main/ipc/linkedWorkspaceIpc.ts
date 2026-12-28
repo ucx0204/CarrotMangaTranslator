@@ -2,6 +2,7 @@ import { dialog } from "electron";
 import { linkedWorkspaceIpcContracts } from "../../shared/ipcContracts";
 import type { OrganizeLinkedResultsRequest } from "../../shared/linkedWorkspaceTypes";
 import type { IpcContext } from "./context";
+import { tMain } from "./localization";
 import {
   registeredRendererHandleContract,
   trustedHandleContract,
@@ -90,7 +91,7 @@ async function pickConnectionFolder(
   context: IpcContext,
 ): Promise<string | null> {
   const options = {
-    title: "결과물을 자동 저장할 폴더 선택",
+    title: tMain("linkedWorkspace.chooseFolder"),
     properties: ["openDirectory"] as Electron.OpenDialogOptions["properties"],
   } satisfies Electron.OpenDialogOptions;
   const window = context.getMainWindow();
@@ -120,10 +121,14 @@ async function confirmConnectionConflicts(
   if (count === 0) return "replace";
   const options = {
     type: "warning",
-    title: "기존 결과 파일 확인",
-    message: `선택한 폴더에 기존 결과 파일 ${count}개가 있습니다.`,
-    detail: "교체를 선택하면 앱이 관리하는 결과 파일만 원자적으로 갱신합니다.",
-    buttons: ["교체", "다른 폴더 선택", "취소"],
+    title: tMain("linkedWorkspace.conflictTitle"),
+    message: tMain("linkedWorkspace.conflictMessage", { count }),
+    detail: tMain("linkedWorkspace.conflictDetail"),
+    buttons: [
+      tMain("linkedWorkspace.replace"),
+      tMain("linkedWorkspace.pickAgain"),
+      tMain("linkedWorkspace.cancel"),
+    ],
     defaultId: 1,
     cancelId: 2,
     noLink: true,

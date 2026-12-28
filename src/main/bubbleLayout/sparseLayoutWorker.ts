@@ -5,7 +5,7 @@ import {
   KOHARU_LAYOUT_MASK_SIZE,
   KOHARU_LAYOUT_QUERY_COUNT,
 } from "./constants";
-import { parseKoharuLayoutOutputs } from "./outputs";
+import { parseLayoutForReview } from "./outputs";
 import { convertBgraBitmapToRgbChw } from "./preprocess";
 import type { ComicPageDetectionResult } from "./contracts";
 
@@ -49,7 +49,7 @@ serveInference(
     const first = 1 + count,
       labels = first + queries * 4,
       masks = labels + queries * 5;
-    const detections = parseKoharuLayoutOutputs(
+    const layout = parseLayoutForReview(
       {
         queries: {
           dims: [count],
@@ -65,7 +65,7 @@ serveInference(
       imageWidth: width,
       imageHeight: height,
       executionProvider: "cuda",
-      detections,
+      ...layout,
     };
   },
 );

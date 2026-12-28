@@ -11,6 +11,7 @@ import {
   type SimplePageRuntime,
 } from "../simplePageRuntime";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
+import type { RuntimeAssetProgress } from "../runtimeSupport/modelDownloads";
 import { koharuCudaWheel } from "./cudaWheel";
 
 const execute = promisify(execFile);
@@ -35,6 +36,7 @@ export async function resolveKoharuCudaRuntime(
   ports: {
     queryGpu?: typeof queryNvidiaGpuInfo;
     ensureOcrRuntime?: SimplePageRuntime["ensureOcrRuntime"];
+    onProgress?: (event: RuntimeAssetProgress) => void;
   } = {},
 ) {
   const qwen = installedQwenControlPython(root);
@@ -85,6 +87,9 @@ export async function resolveKoharuCudaRuntime(
     ocrGpuCudaTag: device.ocrGpuCudaTag ?? gpu.cudaTag,
     computeGpuIndex: device.computeGpuIndex,
     abortSignal: signal,
+    onProgress: (event: RuntimeAssetProgress & { phase: string }) => {
+      if (event.phase === "ocr_downloading") ports.onProgress?.(event);
+    },
   });
   signal.throwIfAborted();
   if (!runtime.pythonPath)

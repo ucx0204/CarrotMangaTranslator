@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { ensureManagedKoharuRunner } from "../runtimeSupport/koharuRunner";
 import {
   ensureRemoteFile,
+  formatDownloadLabel,
   hfResolveUrl,
   type RuntimeAssetProgress,
 } from "../runtimeSupport/modelDownloads";
@@ -39,12 +40,12 @@ export async function prepareAnimeTextWorkerLaunch(options: {
         ANIME_TEXT_MODEL_REVISION,
       ),
       fileName: ANIME_TEXT_MODEL_FILE,
-      label: "anime-text-yolo",
+      label: formatDownloadLabel("textDetection"),
       expectedSha256: ANIME_TEXT_MODEL_SHA256,
       minimumBytes: ANIME_TEXT_MODEL_BYTES,
       expectedTotalBytes: ANIME_TEXT_MODEL_BYTES,
       maximumBytes: ANIME_TEXT_MODEL_BYTES,
-      progressPhase: "ocr_preparing",
+      progressPhase: "ocr_downloading",
       signal: options.signal,
       onProgress: options.onProgress,
     }),

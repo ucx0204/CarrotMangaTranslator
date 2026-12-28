@@ -290,7 +290,7 @@ describe("selected block font-size adjustment", () => {
     expect(block.fontSizePx).toBe(12);
 
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "텍스트 상자에 맞춰 자동 크기" }),
+      screen.getByRole("checkbox", { name: "상자에 맞게 글자 크기 자동 조절" }),
     );
     expect(onUpdate).toHaveBeenCalledWith({
       autoFitText: false,
@@ -316,7 +316,7 @@ describe("selected block font-size adjustment", () => {
 
     selectEditorTab("서식");
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "텍스트 상자에 맞춰 자동 크기" }),
+      screen.getByRole("checkbox", { name: "상자에 맞게 글자 크기 자동 조절" }),
     );
 
     expect(onUpdate).toHaveBeenCalledWith({
@@ -506,7 +506,7 @@ describe("selected block font-size adjustment", () => {
     const fit = screen.getByRole("button", { name: "이 블록을 말풍선에 맞춤" });
     // Both act on this block's source art, so they sit with its OCR text,
     // below the translation instead of above it.
-    const source = screen.getByRole("region", { name: "원문 OCR" });
+    const source = screen.getByRole("region", { name: "원문" });
     expect(source.contains(erase)).toBe(true);
     expect(source.contains(fit)).toBe(true);
     expect(
@@ -586,12 +586,12 @@ describe("selected block font-size adjustment", () => {
     expect(onUpdateFormat).not.toHaveBeenCalled();
 
     const source = screen.getByRole("textbox", {
-      name: "원문 OCR",
+      name: "원문",
     }) as HTMLTextAreaElement;
     expect(source.value).toBe("OCR 첫 줄\nOCR 둘째 줄");
     expect(
       screen
-        .getByRole("button", { name: "원문 OCR" })
+        .getByRole("button", { name: "원문" })
         .getAttribute("aria-expanded"),
     ).toBe("true");
     expect(container.querySelector(".markup-hint")).toBeNull();
@@ -623,7 +623,7 @@ describe("selected block font-size adjustment", () => {
     expect(
       (
         screen.getByRole("textbox", {
-          name: "원문 OCR",
+          name: "원문",
         }) as HTMLTextAreaElement
       ).value,
     ).toBe("수정한 OCR");
@@ -1626,7 +1626,7 @@ describe("selected block font-size adjustment", () => {
     });
 
     const autoFit = screen.getByRole("checkbox", {
-      name: "텍스트 상자에 맞춰 자동 크기",
+      name: "상자에 맞게 글자 크기 자동 조절",
     }) as HTMLInputElement;
     expect(autoFit.indeterminate).toBe(true);
     fireEvent.click(autoFit);

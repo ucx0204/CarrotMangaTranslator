@@ -99,7 +99,7 @@ describe("environment backup UI", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
-    expect(screen.getByText(/변경한 설정을 먼저/)).toBeTruthy();
+    expect(screen.getByText(/변경한 설정을 저장하거나 취소/)).toBeTruthy();
   });
   it("shows the validated backup and waits for explicit restore confirmation", () => {
     const state = model();

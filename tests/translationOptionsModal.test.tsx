@@ -279,7 +279,7 @@ describe("TranslationOptionsModal", () => {
       undefined,
       { settings },
     );
-    const erase = screen.getByRole("switch", { name: "Codex가 지우기" });
+    const erase = screen.getByRole("switch", { name: "Codex로 지우기" });
     expect(erase).toHaveProperty("disabled", true);
     expect(erase.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(screen.getByRole("radio", { name: "원문 지우기" }));
@@ -314,7 +314,7 @@ describe("TranslationOptionsModal", () => {
     );
     expect(
       screen
-        .getByRole("switch", { name: "Codex가 지우기" })
+        .getByRole("switch", { name: "Codex로 지우기" })
         .getAttribute("aria-checked"),
     ).toBe("true");
   });
@@ -329,7 +329,7 @@ describe("TranslationOptionsModal", () => {
     );
     act(() => codexConnection.publish(null));
     expect(
-      screen.getByRole("switch", { name: "Codex가 지우기" }),
+      screen.getByRole("switch", { name: "Codex로 지우기" }),
     ).toHaveProperty("disabled", true);
     expect(
       screen.getByRole("button", { name: "선택 범위 번역" }),
@@ -409,7 +409,7 @@ describe("TranslationOptionsModal", () => {
     expect(screen.getByText("p1.png")).toBeTruthy();
     expect(
       screen
-        .getByRole("radio", { name: "누적 컨텍스트 (권장)" })
+        .getByRole("radio", { name: "앞 내용 기억하기 (권장)" })
         .getAttribute("aria-checked"),
     ).toBe("true");
     expect(
@@ -423,9 +423,7 @@ describe("TranslationOptionsModal", () => {
         .getAttribute("aria-checked"),
     ).toBe("false");
     expect(
-      screen.getByText(
-        /원문 분위기에 어울리는 한글 폰트를 블록마다 자동 적용합니다/,
-      ),
+      screen.getByText(/원문 분위기에 맞는 한글 폰트를 블록별로 고릅니다/),
     ).toBeTruthy();
     expect(
       screen
@@ -547,7 +545,7 @@ describe("TranslationOptionsModal", () => {
     expect(screen.getByRole("heading", { name: "완료 처리" })).toBeTruthy();
     const quickMode = screen.getByRole("radio", { name: "빠른 1회" });
     const cumulativeMode = screen.getByRole("radio", {
-      name: "누적 컨텍스트 (권장)",
+      name: "앞 내용 기억하기 (권장)",
     });
     const translateOnly = screen.getByRole("radio", { name: "번역만" });
     expect(quickMode.closest(".control-tooltip")?.className).toContain(
@@ -557,21 +555,21 @@ describe("TranslationOptionsModal", () => {
       "control-tooltip-top",
     );
     expect(getDescribedTooltipText(quickMode)).toBe(
-      "최근 문맥만 참고해 페이지마다 한 번씩 번역합니다. 가장 빠릅니다.",
+      "앞부분만 짧게 참고해 페이지마다 빠르게 번역합니다.",
     );
     expect(getDescribedTooltipText(cumulativeMode)).toBe(
-      "각 페이지의 장면 요약, 용어, 인물 정보를 다음 페이지 번역에 활용합니다.",
+      "앞 페이지의 장면과 인물, 용어를 참고해 이어서 번역합니다.",
     );
-    expect(screen.queryByText("상세 기록 (기존)")).toBeTruthy();
+    expect(screen.queryByText("상세 기록")).toBeTruthy();
     expect(
       document.querySelector(".translate-options-selected-hint"),
     ).toBeNull();
     expect(screen.getAllByRole("tooltip").length).toBeGreaterThan(3);
-    expect(screen.getByText("번역문 줄바꿈을 블록에 맡깁니다.")).toBeTruthy();
     expect(
-      screen.getByText(
-        /원문 분위기에 어울리는 한글 폰트를 블록마다 자동 적용합니다/,
-      ),
+      screen.getByText("블록의 기존 줄바꿈 설정을 따릅니다."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/원문 분위기에 맞는 한글 폰트를 블록별로 고릅니다/),
     ).toBeTruthy();
     expect(
       screen.queryByText(
@@ -580,9 +578,11 @@ describe("TranslationOptionsModal", () => {
     ).toBeNull();
 
     fireEvent.click(quickMode);
-    expect(getDescribedTooltipText(quickMode)).toContain("가장 빠릅니다.");
+    expect(getDescribedTooltipText(quickMode)).toContain(
+      "페이지마다 빠르게 번역합니다.",
+    );
     expect(getDescribedTooltipText(cumulativeMode)).toContain(
-      "장면 요약, 용어, 인물 정보",
+      "장면과 인물, 용어",
     );
 
     fireEvent.click(screen.getByRole("radio", { name: "원문 지우기" }));
@@ -597,7 +597,7 @@ describe("TranslationOptionsModal", () => {
     const { onStart, onPersistDefaults } = await renderModal();
 
     expect(
-      screen.getByRole("radiogroup", { name: "컨텍스트 기록 범위" }),
+      screen.getByRole("radiogroup", { name: "기억할 내용" }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "균형 기록" }));
     fireEvent.click(
@@ -862,10 +862,10 @@ describe("TranslationOptionsModal", () => {
     await renderModal(undefined, undefined, makeCheckpointChapter());
 
     expect(
-      screen.getByText("1–5페이지 번역 결과 재사용 · 6페이지부터 새로 번역"),
+      screen.getByText("1–5쪽 번역 유지 · 6쪽부터 새로 번역"),
     ).toBeTruthy();
     const resumeTooltips = screen.getAllByRole("tooltip", {
-      name: "번역 결과까지 재사용 · 폰트 맞춤부터 계속",
+      name: "번역은 유지하고 폰트 맞춤부터 이어갑니다.",
     });
     expect(resumeTooltips).toHaveLength(5);
     const firstPage = screen.getByRole("checkbox", { name: /p1\.png/ });
@@ -882,7 +882,9 @@ describe("TranslationOptionsModal", () => {
 
     fireEvent.click(firstPage);
     expect(firstPage.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText("4페이지 재사용 · 8페이지 새로 번역")).toBeTruthy();
+    expect(
+      screen.getByText("4페이지 이어서 처리 · 8페이지 새로 번역"),
+    ).toBeTruthy();
 
     fireEvent.click(firstPage);
     expect(firstPage.getAttribute("aria-checked")).toBe("false");
@@ -1014,11 +1016,11 @@ describe("TranslationOptionsModal", () => {
 
     expect(
       screen.getByRole("tooltip", {
-        name: "번역·폰트 설정 재사용 · 원문 지우기부터 계속",
+        name: "번역과 폰트는 유지하고 원문 지우기부터 이어갑니다.",
       }),
     ).toBeTruthy();
     expect(
-      screen.getByText("1페이지 번역·폰트 설정 재사용 · 원문 지우기부터 계속"),
+      screen.getByText("1쪽 번역·폰트 유지 · 원문 지우기부터 계속"),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "선택 범위 이어서 번역" }),

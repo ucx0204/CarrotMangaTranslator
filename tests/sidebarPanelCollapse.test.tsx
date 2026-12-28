@@ -255,6 +255,202 @@ describe("sidebar list panel switching", () => {
     };
   }
 
+  function sidebarContext() {
+    return {
+      openContext: vi.fn(),
+      deleteTarget: vi.fn(),
+      selection: {
+        work: null,
+        selectedIds: [],
+        busy: false,
+        outcome: null,
+        open: vi.fn(),
+        close: vi.fn(),
+        toggle: vi.fn(),
+        setAll: vi.fn(),
+        submit: vi.fn(async () => undefined),
+      },
+      results: {
+        statuses: new Map([
+          [
+            CHAPTER.id,
+            {
+              chapterId: CHAPTER.id,
+              connectionId: "linked",
+              state: "idle" as const,
+              failedCount: 0,
+              pendingCount: 0,
+              organization: {
+                state: "idle" as const,
+                preservedRootPaths: ["previous"],
+              },
+            },
+          ],
+        ]),
+        isOrganizing: vi.fn(() => false),
+        viewResults: vi.fn(async () => undefined),
+        openPreviousFolder: vi.fn(async () => undefined),
+        organize: vi.fn(async () => undefined),
+      },
+    };
+  }
+
+  it("skips library work during page handoffs and invokes the latest menu actions", () => {
+    const props = sidebarProps();
+    const first = sidebarContext();
+    const view = render(<AppSidebar {...props} contextActions={first} />);
+    // Work and chapter menus both read this predicate during render.
+    expect(first.results.isOrganizing).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "테스트 작품 작업" }));
+    first.results.isOrganizing.mockClear();
+    const replacement = sidebarContext();
+    const next = {
+      ...replacement,
+      selection: {
+        ...replacement.selection,
+        selectedIds: first.selection.selectedIds,
+      },
+      results: {
+        ...replacement.results,
+        statuses: first.results.statuses,
+        isOrganizing: first.results.isOrganizing,
+      },
+    };
+    view.rerender(
+      <AppSidebar
+        {...props}
+        contextActions={next}
+        lockedPageIds={new Set(["page-2"])}
+        pageStructureBlocked
+      />,
+    );
+    expect(first.results.isOrganizing).not.toHaveBeenCalled();
+    expect(screen.getByText("작업 중 · 편집 잠김")).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "화 선택" }));
+    expect(next.selection.open).toHaveBeenCalledExactlyOnceWith("work-1");
+    function chooseAction(trigger: string, name: string) {
+      fireEvent.click(screen.getByRole("button", { name: trigger }));
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+    }
+    chooseAction("테스트 작품 작업", "용어/기억");
+    expect(next.openContext).toHaveBeenCalledExactlyOnceWith(CHAPTER.workId);
+    chooseAction("1화 작업", "결과물 보기");
+    expect(next.results.viewResults).toHaveBeenCalledExactlyOnceWith(
+      CHAPTER.id,
+    );
+    chooseAction("1화 작업", "이전 폴더 열기");
+    expect(next.results.openPreviousFolder).toHaveBeenCalledExactlyOnceWith(
+      CHAPTER.id,
+    );
+    chooseAction("1화 작업", "제목에 맞춰 폴더 이름 변경");
+    expect(next.results.organize).toHaveBeenCalledExactlyOnceWith({
+      workId: CHAPTER.workId,
+      chapterId: CHAPTER.id,
+    });
+    chooseAction("1화 작업", "화 삭제");
+    expect(next.deleteTarget).toHaveBeenCalledExactlyOnceWith({
+      kind: "chapter",
+      id: CHAPTER.id,
+      title: CHAPTER.title,
+    });
+    view.rerender(<AppSidebar {...props} contextActions={next} />);
+    expect(screen.queryByText("작업 중 · 편집 잠김")).toBeNull();
+    expect(first.results.isOrganizing).not.toHaveBeenCalled();
+    expect(first.openContext).not.toHaveBeenCalled();
+    expect(first.selection.open).not.toHaveBeenCalled();
+    expect(first.results.viewResults).not.toHaveBeenCalled();
+    expect(first.results.openPreviousFolder).not.toHaveBeenCalled();
+    expect(first.results.organize).not.toHaveBeenCalled();
+    expect(first.deleteTarget).not.toHaveBeenCalled();
+  });
+
+  it("refreshes library rows when organization, result or selection data changes", () => {
+    const props = sidebarProps();
+    const actions = sidebarContext();
+    const view = render(<AppSidebar {...props} contextActions={actions} />);
+    const moving = { ...actions.results, isOrganizing: () => true };
+    view.rerender(
+      <AppSidebar
+        {...props}
+        contextActions={{ ...actions, results: moving }}
+      />,
+    );
+    expect(screen.getByText("폴더 옮기는 중…")).toBeTruthy();
+    const unlinked = { ...moving, statuses: new Map() };
+    view.rerender(
+      <AppSidebar
+        {...props}
+        contextActions={{ ...actions, results: unlinked }}
+      />,
+    );
+    expect(screen.queryByText("폴더 옮기는 중…")).toBeNull();
+
+    const selection = { ...actions.selection, work: LIBRARY.works[0] };
+    const selecting = { ...actions, results: unlinked, selection };
+    view.rerender(<AppSidebar {...props} contextActions={selecting} />);
+    expect(
+      screen.getByRole("button", { name: "선택한 화 0개 삭제" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "1화 선택" }), {
+      shiftKey: true,
+    });
+    expect(selection.toggle).toHaveBeenCalledExactlyOnceWith(
+      CHAPTER.id,
+      true,
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "전체 선택" }));
+    expect(selection.setAll).toHaveBeenCalledExactlyOnceWith(true);
+    const checked = { ...selection, selectedIds: [CHAPTER.id] };
+    view.rerender(
+      <AppSidebar
+        {...props}
+        contextActions={{ ...selecting, selection: checked }}
+      />,
+    );
+    const submit = vi.fn(async () => undefined);
+    view.rerender(
+      <AppSidebar
+        {...props}
+        contextActions={{ ...selecting, selection: { ...checked, submit } }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "선택한 화 1개 삭제" }));
+    expect(submit).toHaveBeenCalledOnce();
+    expect(actions.selection.submit).not.toHaveBeenCalled();
+    view.rerender(
+      <AppSidebar
+        {...props}
+        contextActions={{ ...selecting, selection: { ...checked, busy: true } }}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("checkbox", { name: "1화 선택" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    view.rerender(
+      <AppSidebar
+        {...props}
+        contextActions={{
+          ...selecting,
+          selection: { ...checked, outcome: { kind: "failed" } },
+        }}
+      />,
+    );
+    expect(screen.getByText("선택한 화를 삭제하지 못했습니다")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(selection.close).toHaveBeenCalledOnce();
+    view.rerender(<AppSidebar {...props} />);
+    expect(screen.queryByRole("checkbox", { name: "1화 선택" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "1화 작업" }));
+    expect(
+      screen
+        .getByRole("menuitem", { name: "화 삭제" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
   it("remembers which list panel was hidden across remounts", () => {
     const props = sidebarProps();
     const first = render(<AppSidebar {...props} />);

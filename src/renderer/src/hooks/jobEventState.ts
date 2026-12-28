@@ -1,11 +1,13 @@
 import type { TFunction } from "i18next";
 import type { JobEvent, JobState } from "../../../shared/jobTypes";
 import { appendCodexPreview } from "../../../shared/codexTypesettingProgress";
-import { isTerminalJobStatus } from "../../../shared/jobContracts";
+import {
+  isLogOnlyEvent,
+  isTerminalJobStatus,
+} from "../../../shared/jobContracts";
 import { resolveInstallLogLines } from "../lib/appHelpers";
 import { formatJobLabel } from "../lib/jobProgress";
 import { isAggregateFlowTerminal } from "./jobEventFlowGuard";
-import { isLogOnlyEvent } from "./jobEventUtils";
 type NextJobStateOptions = {
   current: JobState;
   event: JobEvent;
@@ -99,7 +101,8 @@ function buildNextJobState({
     progressText: preserveCurrentStatus
       ? current.progressText
       : formatJobLabel(event, t),
-    detail: keepOrFallback(preserveCurrentStatus, current.detail, event.detail),
+    // Descriptions belong to the current activity. A finished transfer or GPU wait must clear them.
+    detail: keepOrEvent(preserveCurrentStatus, current.detail, event.detail),
     phase: keepOrFallback(preserveCurrentStatus, current.phase, event.phase),
     ocrPipeline: keepOrFallback(
       preserveCurrentStatus,

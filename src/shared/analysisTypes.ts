@@ -1,3 +1,5 @@
+import type { z } from "zod";
+import type { SoundEffectIdeogramOptionsSchema } from "./ideogramGenerationSchemas";
 import type { BBox } from "./textTypes";
 import type { ChapterSnapshot } from "./libraryTypes";
 import type { TranslationCompletionWorkflow } from "./libraryTypes";
@@ -95,9 +97,14 @@ export type RegionAnalysisResult = Omit<StartAnalysisResult, "status"> & {
   blockIds?: string[];
 };
 
+export type SoundEffectIdeogramOptions = z.infer<
+  typeof SoundEffectIdeogramOptionsSchema
+>;
+
 export type StartSoundEffectTranslationRequest = {
   resumeImageRunId?: string;
   codexTypesetting?: import("./codexTypesettingTypes").CodexTypesettingOptions;
+  ideogramLettering?: SoundEffectIdeogramOptions;
   chapterId: string;
   targets: Array<{
     pageId: string;
@@ -117,6 +124,7 @@ export type SoundEffectImageRecovery = {
   blockCount: number;
   eraseOriginal: boolean;
   output: "text" | "image";
+  ideogramLettering?: SoundEffectIdeogramOptions;
 };
 
 export type PrepareSoundEffectTranslationRequest = {

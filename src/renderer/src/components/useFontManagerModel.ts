@@ -10,8 +10,11 @@ import { useFonts } from "../fonts/useFonts";
 import { moveItemById, useStandardDndSensors } from "../lib/dnd";
 import { orderBlockFontOptions, type BlockFontOption } from "../lib/fonts";
 import { toast } from "../lib/toastStore";
+import { measureRegisteredFontMatch } from "../lib/registeredFontMatch";
 
 export type FontManagerModel = {
+  checkingFont?: string;
+  toggleMatching: (option: BlockFontOption) => Promise<void>;
   customIds: ReadonlySet<string>;
   disabled: boolean;
   dragDisabled: boolean;
@@ -42,13 +45,14 @@ export function useFontManagerModel(onClose: () => void): FontManagerModel {
     clonePreferences(fonts.catalog.preferences),
   );
   const [saving, setSaving] = React.useState(false);
+  const { checkingFont, toggleMatching } = useMatchingDraft(draft, setDraft);
   const [query, setQuery] = React.useState("");
   const sensors = useStandardDndSensors();
   const groups = React.useMemo(
     () => buildManagerGroups(fonts.baseOptions, fonts.catalog, draft, query),
     [draft, fonts.baseOptions, fonts.catalog, query],
   );
-  const disabled = fonts.busy || saving;
+  const disabled = fonts.busy || saving || Boolean(checkingFont);
   const dragDisabled = disabled || Boolean(groups.normalizedQuery);
   const toggleFavorite = React.useCallback((id: string) => {
     setDraft((current) => toggleDraftFavorite(current, id));
@@ -84,6 +88,8 @@ export function useFontManagerModel(onClose: () => void): FontManagerModel {
   }, []);
   return {
     ...groups,
+    checkingFont,
+    toggleMatching,
     disabled,
     dragDisabled,
     draft,
@@ -101,10 +107,43 @@ export function useFontManagerModel(onClose: () => void): FontManagerModel {
   };
 }
 
+function useMatchingDraft(
+  draft: FontPreferences,
+  setDraft: React.Dispatch<React.SetStateAction<FontPreferences>>,
+) {
+  const { t } = useTranslation("components");
+  const [checkingFont, setCheckingFont] = React.useState<string>();
+  async function toggleMatching(option: BlockFontOption) {
+    const matches = draft.autoMatches ?? [];
+    if (matches.some((choice) => choice.id === option.id)) {
+      setDraft({
+        ...draft,
+        autoMatches: matches.filter((choice) => choice.id !== option.id),
+      });
+      return;
+    }
+    setCheckingFont(option.id);
+    try {
+      const choice = await measureRegisteredFontMatch(option);
+      if (choice) setDraft({ ...draft, autoMatches: [...matches, choice] });
+      else toast.error(t("fontManager.matchUnavailable"));
+    } catch (error) {
+      console.error(error);
+      toast.error(t("fontManager.matchUnavailable"));
+    } finally {
+      setCheckingFont(undefined);
+    }
+  }
+  return { checkingFont, toggleMatching };
+}
+
 function clonePreferences(
   preferences: ReturnType<typeof useFonts>["catalog"]["preferences"],
 ): FontPreferences {
   return {
+    ...(preferences.autoMatches?.length
+      ? { autoMatches: [...preferences.autoMatches] }
+      : {}),
     favoriteIds: [...preferences.favoriteIds],
     orderedIds: [...preferences.orderedIds],
     hiddenIds: [...preferences.hiddenIds],
@@ -212,6 +251,13 @@ function toggleDraftHidden(
   }
   return {
     ...preferences,
+    ...(preferences.autoMatches
+      ? {
+          autoMatches: preferences.autoMatches.filter(
+            (entry) => !hidden.has(entry.id),
+          ),
+        }
+      : {}),
     favoriteIds: [...favorites],
     hiddenIds: [...hidden],
   };

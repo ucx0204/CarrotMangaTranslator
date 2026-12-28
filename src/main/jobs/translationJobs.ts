@@ -1,7 +1,10 @@
 import { reserveAvailableJobChapter } from "./jobPageOwnership";
 import type { SoundEffectTranslationJobState } from "./translationJobTypes";
 import { randomUUID } from "node:crypto";
-import { translationActivityResources } from "./jobActivityResources";
+import {
+  soundEffectActivityResources,
+  translationActivityResources,
+} from "./jobActivityResources";
 import { pageContentResource } from "../../shared/appActivityTypes";
 import type {
   RegionAnalysisRequest,
@@ -362,15 +365,7 @@ export async function startSoundEffectTranslationJob(
   context.jobs.start({
     id,
     kind: "sound-effect-translation",
-    resources: context.executionSettings
-      ? request.resumeImageRunId
-        ? [{ kind: "codex-auth", scope: "*", access: "read" }]
-        : translationActivityResources(
-            context.executionSettings,
-            Boolean(request.codexTypesetting),
-            request.inpaintAfterTranslation,
-          )
-      : undefined,
+    resources: soundEffectActivityResources(context.executionSettings, request),
     abortController,
     cleanup: lifetime.cleanup,
   });

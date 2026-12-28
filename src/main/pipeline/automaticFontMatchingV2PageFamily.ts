@@ -1,4 +1,5 @@
 import type { RankedFontCandidateV2 } from "../../shared/fontMatchingProfileTypes";
+import { editorialBodyFontIds } from "../../shared/automaticFontChoices";
 import type { VerifiedAutomaticFontPixelInferenceV2 } from "./fontMatchingPagePixelInferenceTypes";
 
 const MAXIMUM_PIXEL_MORPHOLOGY_DISTANCE = 0.68;
@@ -12,15 +13,7 @@ const MINIMUM_STABLE_MEAN_SUPPORT_SHARE = 0.6;
 export type AutomaticFontPrintedFamily = "sans" | "serif";
 
 /** Deliberately conservative body faces for visually ordinary text. */
-export const STABLE_BALLOON_BODY_FONT_IDS = new Set([
-  "nanum-gothic",
-  "nanum-myeongjo",
-  "nanum-barun-gothic",
-  "seoul-namsan",
-  "seoul-namsan-vertical",
-  "seoul-hangang",
-  "ridi-batang",
-]);
+export const STABLE_BALLOON_BODY_FONT_IDS = new Set(editorialBodyFontIds);
 
 export const STABLE_BALLOON_SANS_FONT_IDS = new Set([
   "nanum-gothic",

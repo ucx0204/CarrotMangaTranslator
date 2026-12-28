@@ -37,11 +37,8 @@ describe("HardwareSettingsPanel GPU selection", () => {
       throw new Error("Expected graphics and compute GPU selects");
     }
 
-    chooseCustomSelectOption("앱 그래픽 GPU", "고성능 GPU 우선 (RTX/외장)");
-    chooseCustomSelectOption(
-      "로컬 AI 연산 GPU",
-      "연산 장치 1 (CUDA/HIP/Vulkan)",
-    );
+    chooseCustomSelectOption("화면 표시용 GPU", "고성능 GPU 우선 (RTX/외장)");
+    chooseCustomSelectOption("로컬 AI 작업용 GPU", "GPU 1 (CUDA/HIP/Vulkan)");
 
     expect(setGraphicsGpuPreference).toHaveBeenCalledWith("high-performance");
     expect(setComputeGpuIndex).toHaveBeenNthCalledWith(1, 1);
@@ -55,7 +52,7 @@ describe("HardwareSettingsPanel GPU selection", () => {
       computeGpuIndex: 1,
       setComputeGpuIndex: setAutomaticComputeGpuIndex,
     });
-    chooseCustomSelectOption("로컬 AI 연산 GPU", "자동 (권장)");
+    chooseCustomSelectOption("로컬 AI 작업용 GPU", "자동 (권장)");
     expect(setAutomaticComputeGpuIndex).toHaveBeenCalledWith(null);
     expect(clearAutomaticTestState).toHaveBeenCalledOnce();
   });
@@ -113,7 +110,7 @@ describe("HardwareSettingsPanel GPU selection", () => {
       const apply = screen.getByRole("button", { name: "권장값 적용" });
       fireEvent.focus(apply);
       expect(screen.getByRole("tooltip").textContent).toContain(
-        "이 하드웨어의 권장 설정을 사용 중입니다.",
+        "이 기기에 맞는 권장 설정을 사용 중입니다.",
       );
       fireEvent.click(apply);
       await waitFor(() => expect(setFluxMode).toHaveBeenCalledWith("light"));
@@ -148,7 +145,9 @@ describe("HardwareSettingsPanel GPU selection", () => {
       });
       fireEvent.focus(screen.getByRole("button", { name: "권장값 적용" }));
       expect(screen.getByRole("tooltip").textContent).toContain(
-        fluxMode === "normal" ? "이 하드웨어의 권장 설정" : "권장값과 다른",
+        fluxMode === "normal"
+          ? "이 기기에 맞는 권장 설정"
+          : "권장값과 다릅니다",
       );
     },
   );

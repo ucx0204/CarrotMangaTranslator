@@ -149,9 +149,25 @@ describe("inpainting model choices with help", () => {
         setAllowUnsafeLowMemoryFlux={allow}
       />,
     );
-    const flux = screen.getByRole("button", { name: "Flux 풀로드" });
+    const modelGroup = screen.getByRole("group", { name: "원문 지우기 모델" });
+    const order = ["Ideogram 4.6", "Qwen Image 2.1", "Flux", "LaMa", "AOT"];
+    expect(
+      Array.from(
+        modelGroup.querySelectorAll("button"),
+        (button) => button.textContent,
+      ),
+    ).toEqual(order);
+    expect(screen.getByText(`추천 순서 ${order.join(" > ")}`).id).toBe(
+      modelGroup.getAttribute("aria-describedby"),
+    );
+    expect(
+      screen.getByRole("button", { name: "LaMa" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    const flux = screen.getByRole("button", { name: "Flux" });
     fireEvent.focus(flux);
-    expect(screen.getByRole("tooltip").textContent).not.toBe("");
+    expect(screen.getByRole("tooltip").textContent).toContain(
+      "배경이 어색할 때",
+    );
     expect(setModel).not.toHaveBeenCalled();
     fireEvent.click(flux);
     expect(confirm).toHaveBeenCalled();
@@ -160,7 +176,7 @@ describe("inpainting model choices with help", () => {
     fireEvent.click(flux);
     expect(allow).toHaveBeenCalledWith(true);
     expect(setModel).toHaveBeenCalledWith("flux-klein");
-    fireEvent.click(screen.getByRole("button", { name: "AOT 최소" }));
+    fireEvent.click(screen.getByRole("button", { name: "AOT" }));
     expect(allow).toHaveBeenCalledWith(false);
     expect(setModel).toHaveBeenCalledWith("aot-inpainting");
   });
@@ -194,7 +210,7 @@ describe("inpainting model choices with help", () => {
     view.rerender(
       <InpaintingModelSettings {...base} usesAppleHardware={false} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Flux 풀로드" }));
+    fireEvent.click(screen.getByRole("button", { name: "Flux" }));
     expect(confirm).not.toHaveBeenCalled();
   });
 });

@@ -210,16 +210,16 @@ async function downloadAndExtractManagedPython(options, context) {
       destination: context.zipPath,
       maximumBytes: MAX_REMOTE_RUNTIME_ARCHIVE_BYTES,
       expectedSha256: context.pythonSha256,
-      progressTitle: `${engine} Python 다운로드 중`,
-      completeTitle: `${engine} Python 다운로드 완료`,
+      progressTitle: `${engine} 실행 파일 다운로드 중`,
+      completeTitle: `${engine} 실행 파일 다운로드 완료`,
     },
     options,
   );
   emitRuntimeProgress(
     options,
     "ocr_downloading",
-    `${engine} Python 압축 해제 중`,
-    context.zipName,
+    `${engine} 실행 파일 압축 해제 중`,
+    "",
     {
       progressMode: "indeterminate",
       installLogLine: "OCR용 Python 압축을 앱 데이터 폴더에 풀고 있습니다.",
@@ -264,16 +264,16 @@ async function installManagedPythonPip(options, context) {
       destination: context.getPipPath,
       maximumBytes: MAX_REMOTE_SUPPORT_ASSET_BYTES,
       expectedSha256: context.getPipSha256,
-      progressTitle: `${engine} pip 다운로드 중`,
-      completeTitle: `${engine} pip 다운로드 완료`,
+      progressTitle: `${engine} 설치 도구 다운로드 중`,
+      completeTitle: `${engine} 설치 도구 다운로드 완료`,
     },
     options,
   );
   emitRuntimeProgress(
     options,
     "ocr_downloading",
-    `${engine} pip 설치 중`,
-    `Python ${context.version}`,
+    `${engine} 설치 도구 준비 중`,
+    "",
     {
       progressMode: "indeterminate",
       installLogLine: "OCR용 Python에 pip를 설치합니다.",
@@ -303,7 +303,7 @@ function emitPipInstallLine(options, version, line) {
   emitRuntimeProgress(
     options,
     "ocr_downloading",
-    `${resolveOcrEngineLabel(options)} pip 설치 중`,
+    `${resolveOcrEngineLabel(options)} 설치 도구 준비 중`,
     `Python ${version}`,
     { progressMode: "indeterminate", installLogLine: line },
   );

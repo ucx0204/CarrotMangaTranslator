@@ -11,6 +11,7 @@ import {
 import type { MangaPage } from "../src/shared/libraryTypes";
 import type { InpaintingEngine } from "../src/main/inpainting/inpaintingEngine";
 import { resolveDefaultAppSettings } from "../src/main/appSettings";
+import { tMainCommon } from "../src/main/i18n";
 import { makeBlock, makePage } from "./unifiedInpaintingUiFixtures";
 import { buildRegionTranslationRequest } from "../src/renderer/src/lib/regionTranslationOptions";
 
@@ -205,6 +206,41 @@ describe("configured local region inpainting", () => {
     },
   );
 
+  it("passes the saved Q4 memory preference before a region launch and preserves a failed selection", async () => {
+    const fixture = await regionContextFixture("ideogram-4.6-q4");
+    const failure = new Error("GPU unavailable");
+    const onGpuWait = vi.fn();
+    fixture.acquire.mockRejectedValueOnce(failure);
+    await expect(
+      prepareRegionArtwork(
+        { ...fixture.input, onGpuWait },
+        {
+          ...fixture.dependencies,
+          acquireInpaintingEngine: async (options) => {
+            for (const gpuStatus of ["memory", "ready"] as const)
+              options.onProgress?.({
+                progressText: "engine",
+                progressMode: "log-only",
+                gpuStatus,
+              });
+            return fixture.dependencies.acquireInpaintingEngine(options);
+          },
+        },
+      ),
+    ).rejects.toBe(failure);
+    expect(onGpuWait.mock.calls).toEqual([
+      [tMainCommon("ideogram.waiting.memory")],
+      [undefined],
+    ]);
+    expect(fixture.acquire).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        model: "ideogram-4.6-q4",
+        ideogramQ4LowMemory: true,
+      }),
+    );
+    expect(fixture.inpaint).not.toHaveBeenCalled();
+  });
+
   it("reports unchanged targets instead of committing a successful background", async () => {
     const fixture = await regionContextFixture();
     fixture.inpaint.mockImplementation(async () => {});
@@ -280,7 +316,11 @@ describe("configured local region inpainting", () => {
 });
 
 async function regionContextFixture(
-  model: "flux-klein" | "lama-manga" | "aot-inpainting" = "flux-klein",
+  model:
+    | "flux-klein"
+    | "lama-manga"
+    | "aot-inpainting"
+    | "ideogram-4.6-q4" = "flux-klein",
   rect = { x: 80, y: 80, w: 40, h: 80 },
 ) {
   const directory = await mkdtemp(join(tmpdir(), "region-context-test-"));
@@ -339,11 +379,14 @@ async function regionContextFixture(
     dispose: async () => {},
   };
   const release = vi.fn(async () => {});
-  const acquire = vi.fn(async () => ({ engine, release }));
+  const acquire = vi.fn<
+    typeof import("../src/main/inpainting/inpaintingEnginePool").acquireInpaintingEngine
+  >(async () => ({ engine, release }));
   const settings = resolveDefaultAppSettings();
   settings.inpainting = {
     ...settings.inpainting,
     model,
+    ideogramQ4LowMemory: model === "ideogram-4.6-q4",
     fluxBackend: "cuda-native",
   };
   return {

@@ -67,13 +67,13 @@
     },
     "failureGuidance": {
       "maxOutputTokens": "The maximum output token limit is too low. Increase Settings > Translation > Maximum output tokens.",
-      "workContextBudget": "The work-information budget is too low. Increase Settings > Translation > Work-information budget.",
+      "workContextBudget": "The work notes exceeded the available space. Increase “Work details limit” in Settings > Translation.",
       "contextLength": "The context length is too low. Increase Settings > Translation > Context length. This may use more VRAM."
     },
     "phase": {
       "booting": "Preparing model",
-      "modelDownloading": "Downloading model / preparing server",
-      "inpaintingPreparing": "Preparing inpainting",
+      "modelDownloading": "Downloading model",
+      "inpaintingPreparing": "Preparing to erase text",
       "finalizing": "Finalizing results",
       "done": "Job complete",
       "ocrDownloading": "Downloading/installing Paddle OCR",
@@ -91,15 +91,15 @@
       "pageSkipped": "Skipped",
       "inpaintingRunning": "Erasing source text",
       "inpaintingDone": "Source text erased",
-      "ocrRunning": "Analyzing with Paddle OCR",
-      "ocrPreanalysisDone": "Paddle OCR pre-analysis complete",
-      "hayaiOcrRunning": "Analyzing with HayaiOCR",
-      "hayaiOcrPreanalysisDone": "HayaiOCR pre-analysis complete",
+      "ocrRunning": "Reading text with Paddle OCR",
+      "ocrPreanalysisDone": "Paddle OCR finished reading text",
+      "hayaiOcrRunning": "Reading text with HayaiOCR",
+      "hayaiOcrPreanalysisDone": "HayaiOCR finished reading text",
       "pageRetry": "Retrying page",
       "hunyuanOcrDownloading": "Downloading/installing HunyuanOCR",
       "hunyuanOcrPreparing": "Preparing HunyuanOCR",
-      "hunyuanOcrRunning": "Analyzing with HunyuanOCR",
-      "hunyuanOcrPreanalysisDone": "HunyuanOCR pre-analysis complete",
+      "hunyuanOcrRunning": "Reading text with HunyuanOCR",
+      "hunyuanOcrPreanalysisDone": "HunyuanOCR finished reading text",
       "fontMatchingDownloading": "Downloading font analysis models",
       "fontMatchingRunning": "Analyzing fonts"
     },
@@ -180,11 +180,11 @@
       "closeHint": "Close panel"
     },
     "exitInpainting": {
-      "label": "Exit inpainting",
+      "label": "Finish erasing text",
       "keywords": "inpaint exit"
     },
     "enterInpainting": {
-      "label": "Start inpainting",
+      "label": "Start erasing text",
       "keywords": "inpaint start"
     },
     "cancelJob": {
@@ -256,7 +256,7 @@
       "view": "Display / View",
       "tool": "Tools",
       "translate": "Translation",
-      "inpaint": "Inpainting",
+      "inpaint": "Erase source text",
       "edit": "Block editing",
       "global": "Global"
     },
@@ -437,9 +437,9 @@
       "detail": "Changing chapters will discard unapplied masks in the current chapter."
     },
     "mode": {
-      "saveBeforeEnterFailed": "Could not save changes before entering inpainting mode.",
-      "entered": "Entered inpainting mode. Start by erasing the source text.",
-      "exited": "Exited inpainting mode."
+      "saveBeforeEnterFailed": "Could not save changes. Save them before erasing text.",
+      "entered": "Ready to erase text.",
+      "exited": "Finished erasing text."
     },
     "drawn": {
       "title": "Erase painted area",
@@ -543,13 +543,13 @@
     "eraseOriginalWorkflowPartial": "Some blocks failed source-text erasing.",
     "eraseOriginalWorkflowFailed": "Source-text erasing after translation failed.",
     "bubbleLayoutWorkflowCompleted": "Translation, automatic erase, and bubble fitting complete.",
-    "bubbleLayoutWorkflowPartial": "Some blocks failed post-processing.",
+    "bubbleLayoutWorkflowPartial": "Could not finish processing some blocks.",
     "bubbleLayoutWorkflowFailed": "Automatic erase and bubble fitting after translation failed.",
     "flow": {
       "translation": "Translation",
       "chapterProgress": "{{pass}} · Chapter {{current}}/{{total}}",
       "completed": "Translation complete.",
-      "partial": "Some blocks failed post-processing."
+      "partial": "Could not finish processing some blocks."
     }
   },
   "settings": {
@@ -578,7 +578,9 @@
         "webPrepare": "Download selected images",
         "shareImport": "Import shared file",
         "shareExport": "Create shared file",
-        "modelTest": "Check model and runtime",
+        "modelTest": "Check text recognition and translation",
+        "modelRemoval": "Removing models",
+        "ideogramLettering": "Local lettering preview",
         "codexAuth": "Connect ChatGPT account",
         "grokAuth": "Connect Grok account",
         "background": "Background task",
@@ -616,7 +618,7 @@
         "backup-restoring": "Restoring backup…",
         "share-packaging": "Creating the shared file…",
         "share-applying": "Applying the shared file to the library…",
-        "model-test-preparing": "Preparing the model and runtime…",
+        "model-test-preparing": "Preparing to read and translate text…",
         "model-test-downloading": "Downloading the model…",
         "model-test-checking": "Checking the model response…",
         "codex-auth-opening-browser": "Opening the sign-in page…",

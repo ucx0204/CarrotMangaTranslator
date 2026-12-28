@@ -10,7 +10,26 @@ const recoverSettingsCredentials = defineIpcContract<[true], AppSettings>({
   result: AppSettingsSchema,
 });
 
-export const settingsRecoveryIpcContracts = {
+/** These entry points all read or replace the committed settings/credential pair. */
+export const settingsStorageContracts = {
+  getSettings: defineIpcContract<[], AppSettings>({
+    apiKey: "getSettings",
+    channel: "settings:get",
+    args: z.tuple([]),
+    result: AppSettingsSchema,
+  }),
+  saveSettings: defineIpcContract<[AppSettings], AppSettings>({
+    apiKey: "saveSettings",
+    channel: "settings:save",
+    args: z.tuple([AppSettingsSchema]),
+    result: AppSettingsSchema,
+  }),
+  resetSettings: defineIpcContract<[], AppSettings>({
+    apiKey: "resetSettings",
+    channel: "settings:reset",
+    args: z.tuple([]),
+    result: AppSettingsSchema,
+  }),
   recoverSettingsCredentials,
   getDefaultSettings: defineIpcContract<[], AppSettings>({
     apiKey: "getDefaultSettings",

@@ -9,6 +9,7 @@ import type {
 import type { BBox } from "../../../shared/textTypes";
 import type {
   PrepareSoundEffectTranslationRequest,
+  SoundEffectIdeogramOptions,
   StartSoundEffectTranslationRequest,
   StartSoundEffectTranslationResult,
 } from "../../../shared/analysisTypes";
@@ -122,7 +123,7 @@ export type TranslationActions = {
     inpaintAfterTranslation?: boolean,
     autoFontMatching?: boolean,
     prepareRequest?: PrepareSoundEffectTranslationRequest,
-    sfxRendering?: "image" | "font",
+    sfxRendering?: "image" | "font" | SoundEffectIdeogramOptions,
     resumeImageRunId?: string,
   ) => Promise<StartSoundEffectTranslationResult | null>;
 };

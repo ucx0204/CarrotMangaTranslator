@@ -28,7 +28,10 @@ import type {
 import type { InpaintingJobContext } from "./inpaintingJobTypes";
 import type { InpaintingJobRuntime } from "./inpaintingJobRuntime";
 import { commitProcessedInpaintingPage } from "./inpaintingJobHistory";
-import { acquireInpaintingEngineIfNeeded } from "./inpaintingJobEngine";
+import {
+  acquireInpaintingEngineIfNeeded,
+  inpaintingAssetProgress,
+} from "./inpaintingJobEngine";
 import { acquireJobPage, releaseJobPage } from "./jobPageOwnership";
 import { createPageJobTargetSnapshot } from "../../shared/pageRevision";
 import {
@@ -355,30 +358,23 @@ async function createInpaintingPageTiming({
 }
 
 async function prepareInpaintingPageRuntime(
-  {
-    abortController,
-    context,
-    emit,
-    id,
-    request,
-    targets,
-    state,
-    target,
-    totalTargetBlocks,
-    runtime,
-  }: ProcessInpaintingPagesOptions,
+  { request, targets, state, target, ...job }: ProcessInpaintingPagesOptions,
   timing: PageProcessingTimingCollector,
 ): Promise<void> {
+  const { abortController, emit, id } = job;
   const preparedBubbleLayout = await measureSharedProcessingStage(
     timing,
     "preparing",
     () =>
       prepareBubbleLayoutJob({
+        onAssetProgress: inpaintingAssetProgress({
+          ...job,
+          pageCount: targets.length,
+          signal: abortController.signal,
+        }),
+        ...job,
         completionWorkflow: state.requestedCompletionWorkflow,
-        context,
         request,
-        runtime,
-        totalTargetBlocks,
       }),
   );
   const { appSettings } = preparedBubbleLayout;
@@ -400,15 +396,10 @@ async function prepareInpaintingPageRuntime(
     () =>
       acquireInpaintingEngineIfNeeded({
         engine: "engine" in request ? request.engine : undefined,
-        abortController,
+        ...job,
         appSettings,
-        context,
-        emit,
-        id,
         shouldAcquireEngine: !target.layoutOnly,
         pageCount: targets.length,
-        totalTargetBlocks,
-        runtime,
       }),
   );
 }

@@ -4,5 +4,16 @@
   },
   "panel": {
     "editorTitle": "블록 편집"
+  },
+  "ideogram": {
+    "sfxGenerating": "Ideogram 효과음 글자 생성 중",
+    "sfxErasing": "효과음 원문 지우는 중",
+    "sfxPreparing": "Ideogram 모델 준비 중",
+    "sfxDownloading": "Ideogram 모델 다운로드 중",
+    "waiting": {
+      "memory": "GPU 메모리에 여유가 생길 때까지 기다립니다.",
+      "inference": "다른 GPU 추론이 끝날 때까지 기다립니다.",
+      "telemetry": "GPU 메모리 상태를 다시 확인하는 중입니다."
+    }
   }
 }

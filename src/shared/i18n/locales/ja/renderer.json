@@ -67,13 +67,13 @@
     },
     "failureGuidance": {
       "maxOutputTokens": "最大出力トークンが不足しています。設定 > 翻訳 > 最大出力トークンを増やしてください。",
-      "workContextBudget": "作品情報予算が不足しています。設定 > 翻訳 > 作品情報予算を増やしてください。",
+      "workContextBudget": "作品情報が多く、翻訳が途中で切れました。設定の翻訳で「作品情報の上限」を増やしてください。",
       "contextLength": "コンテキスト長が不足しています。設定 > 翻訳 > コンテキスト長を増やしてください。VRAM使用量が増える場合があります。"
     },
     "phase": {
       "booting": "モデルを準備中",
-      "modelDownloading": "モデルをダウンロード／サーバーを準備中",
-      "inpaintingPreparing": "インペインティングを準備中",
+      "modelDownloading": "モデルをダウンロード中",
+      "inpaintingPreparing": "原文消去の準備中",
       "finalizing": "結果を整理中",
       "done": "処理完了",
       "ocrDownloading": "Paddle OCRをダウンロード／インストール中",
@@ -91,15 +91,15 @@
       "pageSkipped": "スキップ",
       "inpaintingRunning": "原文を消去中",
       "inpaintingDone": "原文の消去完了",
-      "ocrRunning": "Paddle OCRで解析中",
-      "ocrPreanalysisDone": "Paddle OCRの事前解析完了",
-      "hayaiOcrRunning": "HayaiOCRで解析中",
-      "hayaiOcrPreanalysisDone": "HayaiOCRの事前解析完了",
+      "ocrRunning": "Paddle OCR で原文を読み取り中",
+      "ocrPreanalysisDone": "Paddle OCR で原文の読み取り完了",
+      "hayaiOcrRunning": "HayaiOCR で原文を読み取り中",
+      "hayaiOcrPreanalysisDone": "HayaiOCR で原文の読み取り完了",
       "pageRetry": "ページを再試行中",
       "hunyuanOcrDownloading": "HunyuanOCRをダウンロード／インストール中",
       "hunyuanOcrPreparing": "HunyuanOCRを準備中",
-      "hunyuanOcrRunning": "HunyuanOCRで解析中",
-      "hunyuanOcrPreanalysisDone": "HunyuanOCRの事前解析完了",
+      "hunyuanOcrRunning": "HunyuanOCR で原文を読み取り中",
+      "hunyuanOcrPreanalysisDone": "HunyuanOCR で原文の読み取り完了",
       "fontMatchingDownloading": "フォント解析モデルをダウンロード中",
       "fontMatchingRunning": "フォントを解析中"
     },
@@ -180,11 +180,11 @@
       "closeHint": "パネルを閉じる"
     },
     "exitInpainting": {
-      "label": "インペインティングを終了",
+      "label": "原文の消去を終了",
       "keywords": "inpaint exit 終了"
     },
     "enterInpainting": {
-      "label": "インペインティングを開始",
+      "label": "原文の消去を開始",
       "keywords": "inpaint start 開始"
     },
     "cancelJob": {
@@ -256,7 +256,7 @@
       "view": "表示 / ビュー",
       "tool": "ツール",
       "translate": "翻訳",
-      "inpaint": "インペインティング",
+      "inpaint": "原文を消去",
       "edit": "ブロック編集",
       "global": "全般"
     },
@@ -437,9 +437,9 @@
       "detail": "話を変更すると、現在の話にある未適用のマスクは削除されます。"
     },
     "mode": {
-      "saveBeforeEnterFailed": "インペインティングモードに入る前に変更を保存できませんでした。",
-      "entered": "インペインティングモードに切り替えました。原文の消去から始めてください。",
-      "exited": "インペインティングモードを終了しました。"
+      "saveBeforeEnterFailed": "変更を保存できないため、原文の消去を開始できません。",
+      "entered": "原文の消去を開始します。",
+      "exited": "原文の消去を終了しました。"
     },
     "drawn": {
       "title": "描画範囲を消去",
@@ -543,13 +543,13 @@
     "eraseOriginalWorkflowPartial": "一部のブロックで原文消去に失敗しました。",
     "eraseOriginalWorkflowFailed": "翻訳後の原文消去に失敗しました。",
     "bubbleLayoutWorkflowCompleted": "翻訳・自動消去・吹き出し合わせが完了しました。",
-    "bubbleLayoutWorkflowPartial": "一部のブロックで後処理に失敗しました。",
+    "bubbleLayoutWorkflowPartial": "一部のブロックの仕上げに失敗しました。",
     "bubbleLayoutWorkflowFailed": "翻訳後の自動消去・吹き出し合わせに失敗しました。",
     "flow": {
       "translation": "翻訳",
       "chapterProgress": "{{pass}} {{current}}/{{total}}話",
       "completed": "翻訳が完了しました。",
-      "partial": "一部のブロックで後処理に失敗しました。"
+      "partial": "一部のブロックの仕上げに失敗しました。"
     }
   },
   "settings": {
@@ -578,7 +578,9 @@
         "webPrepare": "選択画像をダウンロード",
         "shareImport": "共有ファイルを読み込む",
         "shareExport": "共有ファイルを作成",
-        "modelTest": "モデルとランタイムを確認",
+        "modelTest": "原文の読み取りと翻訳を確認",
+        "modelRemoval": "モデルの削除",
+        "ideogramLettering": "ローカル文字プレビュー",
         "codexAuth": "ChatGPTアカウント接続",
         "grokAuth": "Grok アカウント接続",
         "background": "バックグラウンド処理",
@@ -616,7 +618,7 @@
         "backup-restoring": "バックアップを復元中…",
         "share-packaging": "共有ファイルを作成中…",
         "share-applying": "共有ファイルをライブラリに適用中…",
-        "model-test-preparing": "モデルとランタイムを準備中…",
+        "model-test-preparing": "原文の読み取りと翻訳の準備中…",
         "model-test-downloading": "モデルをダウンロード中…",
         "model-test-checking": "モデルの応答を確認中…",
         "codex-auth-opening-browser": "ログインページを開いています…",

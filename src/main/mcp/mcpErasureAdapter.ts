@@ -11,6 +11,7 @@ import { McpEditError } from "../application/mcpEditPolicy";
 import type { McpOperationContext } from "../application/mcpOperationService";
 import type { McpOperationTarget } from "./mcpOperationTools";
 import { currentRetentionInvocation } from "./mcpRecoveryCapture";
+import { workflowErasureRunner } from "./mcpWorkflowErasureBatch";
 
 type Editing = {
   assertWritable: (chapterId: string, pageId: string) => Promise<void>;
@@ -131,6 +132,11 @@ function guardErasureRuntime(
 ): InpaintingJobRuntime {
   return {
     ...runtime,
+    createBubbleLayoutRunner: workflowErasureRunner(
+      runtime.createBubbleLayoutRunner,
+      target,
+      operation,
+    ),
     acquireEngine: async (options) => {
       const lease = await runtime.acquireEngine(options);
       return {

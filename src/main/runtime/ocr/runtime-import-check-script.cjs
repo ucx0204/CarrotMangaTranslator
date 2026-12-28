@@ -10,12 +10,12 @@ const {
 } = require("./runtime-device.cjs");
 const { isHayaiOcrPipeline } = require("./engine-profile.cjs");
 
-/** @param {RuntimeOptions} [options] @returns {string} */
-function buildOcrRuntimeImportCheckScript(options = {}) {
+/** @param {RuntimeOptions} [options] @param {boolean} [deferLegacy] @returns {string} */
+function buildOcrRuntimeImportCheckScript(options = {}, deferLegacy = false) {
   const device = resolveOcrDevice(options);
   if (isOcrTorchRuntime(options)) {
     if (!isOcrGpuRequested(options)) {
-      return buildCpuTransformersImportCheckScript(options);
+      return buildCpuTransformersImportCheckScript(options, deferLegacy);
     }
     if (resolveOcrGpuBackend(options) === "xpu") {
       return [
@@ -34,7 +34,10 @@ function buildOcrRuntimeImportCheckScript(options = {}) {
     }
     return resolveOcrGpuBackend(options) === "rocm-transformers"
       ? buildRocmImportCheckScript(options)
-      : buildCudaTransformersImportCheckScript(options);
+      : buildCudaTransformersImportCheckScript(
+          options,
+          deferLegacy && isHayaiOcrPipeline(options),
+        );
   }
   return buildPaddleImportCheckScript(device);
 }
@@ -68,8 +71,8 @@ function buildRocmImportCheckScript(options) {
   return lines.join("; ");
 }
 
-/** @param {RuntimeOptions} options @returns {string} */
-function buildCudaTransformersImportCheckScript(options) {
+/** @param {RuntimeOptions} options @param {boolean} deferLegacy @returns {string} */
+function buildCudaTransformersImportCheckScript(options, deferLegacy) {
   const expectedCudaTag = `+${resolveOcrTorchCudaTag(options)}`;
   const lines = [
     ...buildTransformersImportPrelude(options),
@@ -79,15 +82,14 @@ function buildCudaTransformersImportCheckScript(options) {
     "_torch_version = str(torch.__version__).lower()",
     "assert _torch_version.endswith(_expected_cuda_tag), 'Unexpected NVIDIA CUDA PyTorch build: expected ' + _expected_cuda_tag + ', got ' + _torch_version",
     "assert getattr(torch.version, 'cuda', None), 'PyTorch is not a CUDA build'",
-    "import torchvision",
-    "_torchvision_version = str(torchvision.__version__).lower()",
+    ...buildVisionVersionCheck(deferLegacy),
     "assert _torchvision_version.endswith(_expected_cuda_tag), 'Unexpected NVIDIA CUDA TorchVision build: expected ' + _expected_cuda_tag + ', got ' + _torchvision_version",
     "assert torch.cuda.is_available(), 'NVIDIA CUDA PyTorch GPU is not available'",
     "x = torch.ones((1,), device='cuda')",
     "torch.cuda.synchronize()",
     "import tokenizers",
     `assert tokenizers.__version__.replace('-', '') == '0.23.3', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
-    ...buildTransformersApiCheckLines(options),
+    ...buildTransformersApiCheckLines(options, deferLegacy),
     "print('torch', torch.__version__)",
     "print('cuda', torch.version.cuda)",
     "print('gpu', torch.cuda.get_device_name(0))",
@@ -95,11 +97,11 @@ function buildCudaTransformersImportCheckScript(options) {
   if (!isHayaiOcrPipeline(options)) {
     lines.push("from paddleocr import PaddleOCR");
   }
-  return lines.join("; ");
+  return lines.join(deferLegacy ? "\n" : "; ");
 }
 
-/** @param {RuntimeOptions} options @returns {string} */
-function buildCpuTransformersImportCheckScript(options) {
+/** @param {RuntimeOptions} options @param {boolean} deferLegacy @returns {string} */
+function buildCpuTransformersImportCheckScript(options, deferLegacy) {
   const torchVersion = "2.15.0";
   const visionVersion = "0.29.1";
   return [
@@ -110,20 +112,37 @@ function buildCpuTransformersImportCheckScript(options) {
     `assert _torch_version in ('${torchVersion}', '${torchVersion}+cpu'), 'Unexpected CPU PyTorch build: expected ${torchVersion} or ${torchVersion}+cpu, got ' + _torch_version`,
     "assert not getattr(torch.version, 'cuda', None), 'Unexpected CPU PyTorch build: CUDA-enabled package installed'",
     "assert not getattr(torch.version, 'hip', None), 'Unexpected CPU PyTorch build: ROCm-enabled package installed'",
-    "import torchvision",
-    "_torchvision_version = str(torchvision.__version__).lower()",
+    ...buildVisionVersionCheck(deferLegacy),
     `assert _torchvision_version in ('${visionVersion}', '${visionVersion}+cpu'), 'Unexpected CPU TorchVision build: expected ${visionVersion} or ${visionVersion}+cpu, got ' + _torchvision_version`,
     "import tokenizers",
     `assert tokenizers.__version__.replace('-', '') == '0.23.3', 'Unsupported tokenizers version: ' + tokenizers.__version__`,
-    "import transformers",
-    "_auto_model = transformers.AutoModel",
-    "_auto_processor = transformers.AutoProcessor",
-    "_pretrained_tokenizer = transformers.PreTrainedTokenizerFast",
-    "from huggingface_hub import snapshot_download",
-    "from PIL import Image",
+    ...buildTransformersApiCheckLines(options, deferLegacy),
     "print('torch', torch.__version__)",
     "print('device', 'cpu')",
-  ].join("; ");
+  ].join(deferLegacy ? "\n" : "; ");
+}
+
+/** @param {boolean} deferLegacy @returns {string[]} */
+function buildVisionVersionCheck(deferLegacy) {
+  const full = [
+    "import torchvision",
+    "_torchvision_version = str(torchvision.__version__).lower()",
+  ];
+  if (!deferLegacy) return full;
+  return [
+    "from importlib.metadata import version, PackageNotFoundError",
+    "try:",
+    "    _torchvision_version = version('torchvision').lower()",
+    "    _defer_legacy = bool(_torchvision_version and version('transformers'))",
+    "except PackageNotFoundError:",
+    "    _defer_legacy = False",
+    ...guardLegacyImports(full),
+  ];
+}
+
+/** @param {string[]} lines */
+function guardLegacyImports(lines) {
+  return ["if not _defer_legacy:", ...lines.map((line) => `    ${line}`)];
 }
 
 /** @param {RuntimeOptions} options @returns {string[]} */
@@ -156,15 +175,22 @@ function buildTransformersImportPrelude(options) {
   ];
 }
 
-/** @param {RuntimeOptions} options @returns {string[]} */
-function buildTransformersApiCheckLines(options) {
+/** @param {RuntimeOptions} options @param {boolean} [deferLegacy] @returns {string[]} */
+function buildTransformersApiCheckLines(options, deferLegacy = false) {
   if (isHayaiOcrPipeline(options)) {
-    return [
+    const legacy = [
       "import transformers",
       "_auto_model = transformers.AutoModel",
       "_auto_processor = transformers.AutoProcessor",
       "_pretrained_tokenizer = transformers.PreTrainedTokenizerFast",
-      "from huggingface_hub import snapshot_download",
+    ];
+    return [
+      ...(deferLegacy ? guardLegacyImports(legacy) : legacy),
+      "from huggingface_hub import snapshot_download, hf_hub_download",
+      "from huggingface_hub.errors import HfHubHTTPError, LocalEntryNotFoundError, OfflineModeIsEnabled",
+      "from safetensors import safe_open",
+      "from tokenizers import Tokenizer",
+      "import numpy",
       "from PIL import Image",
     ];
   }

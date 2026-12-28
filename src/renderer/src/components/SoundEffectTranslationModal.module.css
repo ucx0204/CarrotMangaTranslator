@@ -48,6 +48,7 @@
 }
 
 .displayToggles {
+  flex-wrap: wrap;
   padding-right: var(--sp-3);
   border-right: 1px solid var(--border-soft);
 }
@@ -190,6 +191,23 @@
   min-height: 0;
 }
 
+.pageName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+}
+.percent {
+  min-width: 5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .previewHeader {
   justify-content: space-between;
   min-height: 42px;
@@ -213,6 +231,17 @@
   border-radius: 2px;
 }
 
+.guideMark {
+  flex: none;
+  border: 1px solid var(--info-bd);
+  border-radius: var(--r-sm);
+  background: var(--info-soft);
+  color: var(--info-text);
+}
+.pageCanvas .guideMark {
+  position: absolute;
+}
+
 .legendIncluded {
   border-color: var(--danger-bd) !important;
   background: var(--danger-soft);
@@ -225,12 +254,13 @@
 
 .previewViewport {
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
   min-width: 0;
   min-height: 0;
-  padding: var(--sp-3);
-  overflow: hidden;
+  padding: var(--sp-5);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
   background: color-mix(in srgb, var(--bg-app) 68%, var(--bg-sunken));
 }
 
@@ -241,6 +271,10 @@
   pointer-events: none;
 }
 
+.previewPlaceholder,
+.pageCanvas {
+  margin: auto;
+}
 .pageCanvas {
   position: relative;
   flex: 0 0 auto;
@@ -250,6 +284,11 @@
   filter: drop-shadow(
     0 6px 16px color-mix(in srgb, var(--bg-app) 75%, transparent)
   );
+}
+
+/* Avoid a page-sized filter layer on enlarged vertical strips. */
+.previewViewport[data-zoomed] .pageCanvas {
+  filter: none;
 }
 
 .artworkHost {
@@ -352,10 +391,6 @@
 
   .previewHeader {
     flex-wrap: wrap;
-  }
-
-  .previewViewport {
-    padding: var(--sp-2);
   }
 
   .executionSwitches {

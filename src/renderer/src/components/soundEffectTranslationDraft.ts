@@ -8,7 +8,11 @@ import type { SoundEffectDraftPage } from "./soundEffectTranslationDraftModel";
 export function createSoundEffectDraftPages(
   chapter: ChapterSnapshot,
 ): SoundEffectDraftPage[] {
+  const guides = new Map(
+    chapter.drawingGuides?.map((entry) => [entry.pageId, entry]),
+  );
   return chapter.pages.map((page, index) => {
+    const source = guides.get(page.id);
     const pending = resolvePendingSoundEffectReviewRegions(
       page.soundEffectReview,
       page.blocks,
@@ -19,6 +23,9 @@ export function createSoundEffectDraftPages(
     return {
       page,
       index,
+      ...(source && source.runId === page.pageWorkflow?.runId
+        ? { guides: source.boxes }
+        : {}),
       regions: pending.map((region) => ({
         ...region,
         bbox: { ...region.bbox },

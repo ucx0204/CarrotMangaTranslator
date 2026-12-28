@@ -1,6 +1,7 @@
 import type { TranslationOptions } from "../appSettings";
 import { captureWorkInstructions } from "../../shared/workContextInstructions";
 import type { MangaPage } from "../../shared/libraryTypes";
+import type { StoredReadingDirection } from "../../shared/blockReadingOrder";
 import { createPageRevision } from "../../shared/pageRevision";
 import type { PageRevision } from "../../shared/pageRevisionTypes";
 import {
@@ -117,6 +118,7 @@ export function restorePreparedTranslationCheckpoint(
   checkpoint: PreparedTranslationCheckpoint,
   page: MangaPage,
   pageOptions: TranslationOptions,
+  readingDirection?: StoredReadingDirection,
 ): PreparedPageBuildResult {
   const prepared = checkpoint.prepared;
   const preparedPage = prepared.soundEffectReview
@@ -163,6 +165,7 @@ export function restorePreparedTranslationCheckpoint(
     page: preparedPage,
     pageOptions: {
       ...pageOptions,
+      panelOrder: readingDirection === "ltr" ? undefined : prepared.panelOrder,
       previousBlocksForPrompt: prepared.previousBlocks as
         PreviousOverlayBlockForPrompt[] | undefined,
       keepBlocksMode: checkpoint.blockMode === "keep" || undefined,
@@ -193,6 +196,7 @@ function serializePrepared(prepared: PreparedPageBuildResult) {
   }
   return {
     kind: "translated" as const,
+    panelOrder: prepared.pageOptions.panelOrder,
     soundEffectReview: prepared.page.soundEffectReview,
     jobId: prepared.jobId,
     items: prepared.items,

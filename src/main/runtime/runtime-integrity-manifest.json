@@ -1,5 +1,77 @@
 {
   "schemaVersion": 1,
+  "hayai": {
+    "supernova": {
+      "id": "JustANormalTinkerer/hayai-ocr-v2.7-supernova",
+      "revision": "d57661b3e03e3b60f2814a1c039b31e06091f8b0",
+      "files": {
+        "model.safetensors": [
+          633564960,
+          "3d8c1971cfb7d2e6d8070041389673ceefed5dc597c9cefbc13be54f837f53cf"
+        ],
+        "tokenizer.json": [
+          1247253,
+          "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"
+        ]
+      }
+    },
+    "legacy": {
+      "id": "JustANormalTinkerer/hayai-ocr-v2",
+      "revision": "53aed13296a9d39bd7c0c0bcba745010d8142b5b",
+      "files": {
+        "config.json": [
+          342,
+          "581b762f1dfd55d0108f3f84e3f157bc762524af37fb0c19a7172a18b75582e2"
+        ],
+        "configuration_hayai.py": [
+          401,
+          "47abd38cf1bae7aef27d01f5b8b4aa0960a7bc625a8afad79c4762ff5e5ed970"
+        ],
+        "model.safetensors": [
+          622502784,
+          "4c645b221db8428cda04991be234c18133bb8861142a3d87cba04c5099b02328"
+        ],
+        "modeling_hayai.py": [
+          29975,
+          "1afe1eb914158479253e191d8b7c02b2c5784441a28b82439dc911279f81a5a3"
+        ],
+        "tokenizer_config.json": [
+          244,
+          "6fb6c69afaedf1275872d3e62e276fd4467bd00da7a84cbbb5566a2cd28f58f6"
+        ],
+        "tokenizer.json": [
+          1247253,
+          "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"
+        ]
+      }
+    },
+    "processor": {
+      "id": "google/siglip2-base-patch16-naflex",
+      "revision": "b53b807d3a2d5e2b3911292f2d69e5341cdc064c",
+      "files": {
+        "config.json": [
+          329,
+          "c0b8c2e7f0527b0bea1b1d9abe0381c0f294352df92439c54590b8420e539118"
+        ],
+        "preprocessor_config.json": [
+          393,
+          "1125703e5446d5b6ff4d5893a33bac128cdd21dc12e3dad2469a648fb0ae3bf7"
+        ],
+        "special_tokens_map.json": [
+          636,
+          "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351"
+        ],
+        "tokenizer_config.json": [
+          40160,
+          "d2343400f0f86133053325951b696df8fd0f53a007cf6a546e6c2b4361344f47"
+        ],
+        "tokenizer.json": [
+          34356304,
+          "58a1696e79c9d97937389ed116f552a15c84811d7b8023918b86f4bc5775b1b0"
+        ]
+      }
+    }
+  },
   "managedPython": {
     "version": "3.12.10",
     "archive": {

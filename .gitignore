@@ -65,6 +65,7 @@ settings.json
 /.settings-credential-backups/
 /settings.commit.json
 /settings.secrets.json
+/permissions/ideogram-4.6.json
 panel-window-bounds.json
 recent-dialog-paths.json
 /block-library.json

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { StartSoundEffectTranslationRequest } from "../../shared/analysisTypes";
 import type { CodexPageReading } from "../../shared/codexTypesettingTypes";
 import type { TranslationBlock } from "../../shared/textTypes";
 import { waitForSoundEffectTextReview } from "../application/soundEffectTextReview";
@@ -16,6 +17,15 @@ export type DeferredSoundEffectPage = {
   reading?: CodexPageReading;
 };
 
+/** Both image engines use the same text confirmation and durable recovery. */
+export function soundEffectReviewOutput(
+  request: StartSoundEffectTranslationRequest,
+): "text" | "image" | undefined {
+  if (request.ideogramLettering) return "image";
+  if (!request.codexTypesetting) return undefined;
+  return request.codexTypesetting.sfxRendering === "font" ? "text" : "image";
+}
+
 export async function reviewSoundEffectImages(
   input: SoundEffectTranslationJobInput,
   pages: readonly DeferredSoundEffectPage[],
@@ -23,7 +33,8 @@ export async function reviewSoundEffectImages(
     page: DeferredSoundEffectPage,
   ) => Promise<NonNullable<DeferredSoundEffectPage["entries"]>>,
 ): Promise<void> {
-  if (!input.request.codexTypesetting) return;
+  const output = soundEffectReviewOutput(input.request);
+  if (!output) return;
   const reviewPages = [];
   for (const page of pages) {
     input.abortController.signal.throwIfAborted();
@@ -38,9 +49,7 @@ export async function reviewSoundEffectImages(
       height: source.height,
       reading: translatedPageReading(
         { ...source, blocks: page.entries.map((entry) => entry.block) },
-        input.request.codexTypesetting.sfxRendering === "font"
-          ? "text"
-          : "image",
+        output,
       ),
     });
   }

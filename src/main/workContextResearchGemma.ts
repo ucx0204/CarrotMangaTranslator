@@ -65,9 +65,8 @@ export async function researchWithTavily(
   const apiKey = settings.internetResearch.tavilyApiKey?.trim();
   if (!apiKey) throw new Error("Tavily API 키를 먼저 입력해 주세요.");
   onProgress?.({
-    progressText: "Tavily 사용 가능량 확인 중",
+    progressText: "Tavily 남은 크레딧 확인 중",
     phase: "booting",
-    detail: "API 키와 사용할 수 있는 조사 크레딧을 확인하고 있습니다.",
     progressMode: "indeterminate",
     research: { stage: "preparing" },
   });
@@ -93,9 +92,8 @@ export async function researchWithTavily(
     options.abortSignal = signal;
     session = await loadTranslationRuntimePort().startEndpointSession(options);
     onProgress?.({
-      progressText: "검색 계획 구성 중",
+      progressText: "검색어 준비 중",
       phase: "model_requesting",
-      detail: "기존 용어와 작품 정보를 바탕으로 검색 순서를 만들고 있습니다.",
       progressMode: "indeterminate",
       research: {
         stage: "planning",
@@ -126,7 +124,6 @@ export async function researchWithTavily(
     onProgress?.({
       progressText: "용어와 캐릭터 정리 중",
       phase: "model_requesting",
-      detail: "수집한 웹 근거를 번역에 필요한 변경안으로 정리하고 있습니다.",
       progressMode: "indeterminate",
       research: {
         stage: "synthesizing",
@@ -149,10 +146,8 @@ export async function researchWithTavily(
       resolveTavilyAnalysisMaxOutputTokens(settings),
     );
     onProgress?.({
-      progressText: "변경안 교차 검증 중",
+      progressText: "기존 용어와 캐릭터 대조 중",
       phase: "model_requesting",
-      detail:
-        "오진과 불필요한 항목을 걸러내고 기존 항목과의 충돌을 확인하고 있습니다.",
       progressMode: "indeterminate",
       research: {
         stage: "auditing",
@@ -171,8 +166,6 @@ export async function researchWithTavily(
     onProgress?.({
       progressText: "핵심 항목 누락 확인 중",
       phase: "model_requesting",
-      detail:
-        "등장인물과 번역 일관성에 중요한 고유 용어가 빠지지 않았는지 확인하고 있습니다.",
       progressMode: "indeterminate",
       research: {
         stage: "auditing",
@@ -413,7 +406,7 @@ async function collectTavilyEvidence({
     signal?.throwIfAborted();
     if (spent >= maximumCredits) break;
     onProgress?.({
-      progressText: "웹 근거 수집 중",
+      progressText: "웹 검색 중",
       phase: "model_requesting",
       detail: query,
       progressMode: "determinate",
@@ -439,7 +432,7 @@ async function collectTavilyEvidence({
     searches.push(search);
     spent += search.credits;
     onProgress?.({
-      progressText: "웹 근거 수집 중",
+      progressText: "웹 검색 중",
       phase: "model_requesting",
       detail: query,
       progressMode: "determinate",
@@ -589,7 +582,9 @@ export function capGemmaResearchReasoningBudget(
   );
 }
 
-function buildTavilyAnalysisSettings(settings: AppSettings): AppSettings {
+export function buildTavilyAnalysisSettings(
+  settings: AppSettings,
+): AppSettings {
   if (settings.internetResearch.tavilyAnalysisProvider === "api") {
     return {
       ...settings,

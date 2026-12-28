@@ -1,6 +1,10 @@
 import type { TranslationOptions } from "../appSettings";
 import type { OcrBboxResult } from "./types";
-import type { HunyuanExecution } from "../../shared/hunyuanOcr";
+import {
+  HUNYUAN_CROP_PADDING,
+  hunyuanColumnLayoutRevision,
+  type HunyuanExecution,
+} from "../../shared/hunyuanOcr";
 import {
   HUNYUAN_REVISION,
   HUNYUAN_RUNTIME_VERSION,
@@ -41,7 +45,8 @@ export function hunyuanCacheIdentity(
     executions: unique,
     context: 4096,
     batch: 512,
-    padding: 16,
+    padding: HUNYUAN_CROP_PADDING,
+    verticalColumns: hunyuanColumnLayoutRevision(options.sourceLanguage),
     tokens: [384, 1024],
   });
 }

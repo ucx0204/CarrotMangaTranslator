@@ -29,6 +29,65 @@ vi.mock("electron", () => ({
 const tempDirs: string[] = [];
 
 describe("custom font index validation", () => {
+  it("does not open the index when automatic matching is off", async () => {
+    const root = await createTempRoot();
+    const reportError = vi.fn();
+    const library = createTestCustomFonts(root, reportError);
+    const dir = join(root, "fonts");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "index.json"), "invalid index");
+    expect(library.readAutomaticFontMatches()).toBeUndefined();
+    for (const data of [
+      { favoriteIds: [] },
+      { autoMatches: [] },
+      { autoMatches: [{ id: "invalid" }] },
+    ]) {
+      await writeFile(join(dir, "preferences.json"), JSON.stringify(data));
+      expect(library.readAutomaticFontMatches()).toBeUndefined();
+    }
+    expect(reportError).not.toHaveBeenCalled();
+    expect(library.listCustomFonts()).toEqual([]);
+    expect(reportError).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the same saved choices while resolving only selected font files", async () => {
+    const root = await createTempRoot();
+    const library = await loadCustomFonts(root);
+    const source = join(root, "sample.ttf");
+    const bytes = Buffer.alloc(12);
+    bytes.writeUInt32BE(0x00010000);
+    await writeFile(source, bytes);
+    const first = await library.registerCustomFontFromFile(source);
+    const second = await library.registerCustomFontFromFile(source);
+    const choice = {
+      id: second.id,
+      reference: "nanum-gothic",
+      weight: 800,
+      distance: 0.02,
+      emphasisOnly: true,
+    };
+    library.saveFontPreferences({
+      defaultFontId: first.id,
+      autoMatches: [choice],
+    });
+    const snapshot = library.getFontLibrarySnapshot();
+    expect(snapshot.customFonts).toHaveLength(2);
+    expect(library.readAutomaticFontMatches()).toEqual({
+      customFonts: [second],
+      autoMatches: snapshot.preferences.autoMatches,
+    });
+    expect(library.getFontLibrarySnapshot()).toEqual(snapshot);
+    const prefs = join(root, "fonts", "preferences.json");
+    await writeFile(
+      prefs,
+      JSON.stringify({ autoMatches: [choice], hiddenIds: [second.id] }),
+    );
+    expect(library.readAutomaticFontMatches()).toBeUndefined();
+    await writeFile(prefs, JSON.stringify(snapshot.preferences));
+    await rm(join(root, "fonts", second.fileName));
+    expect(library.readAutomaticFontMatches()).toBeUndefined();
+  });
+
   it("reuses one listed inventory while still validating each target file", async () => {
     const root = await createTempRoot();
     const source = join(root, "font.ttf");

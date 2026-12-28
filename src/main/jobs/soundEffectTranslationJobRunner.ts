@@ -1,12 +1,19 @@
-import { prepareSoundEffectPageEntries } from "./soundEffectImageEditing";
+import {
+  editSoundEffectImages,
+  prepareSoundEffectPageEntries,
+} from "./soundEffectImageEditing";
 import {
   resumeSoundEffectImages,
   type SoundEffectImageRecoveryDependencies,
 } from "./soundEffectImageRecoveryRunner";
 import { saveSoundEffectImageRecovery } from "../soundEffectImageRecoveryStore";
-import { saveConfirmedSoundEffectImages } from "./soundEffectImageFinalization";
+import {
+  recordSavedSoundEffectPage,
+  saveConfirmedSoundEffectImages,
+} from "./soundEffectImageFinalization";
 import {
   reviewSoundEffectImages,
+  soundEffectReviewOutput,
   type DeferredSoundEffectPage,
 } from "./soundEffectTranslationReview";
 import { externalImageRegionIsHidden } from "../imageRedactionContext";
@@ -15,10 +22,10 @@ import {
   prepareSoundEffectTranslationRun,
   refreshSoundEffectTarget,
 } from "./soundEffectTranslationPreparation";
-import { editTranslatedPageWithCodex } from "../codexImageEditing";
 import type { StartSoundEffectTranslationResult } from "../../shared/analysisTypes";
 import {
   appendResolvedSoundEffectBlocks,
+  appendResolvedSoundEffectPages,
   getRunPaths,
   openChapter,
   resolveWorkContextForChapter,
@@ -41,11 +48,13 @@ import { inpaintCreatedSoundEffectBlocks } from "./soundEffectTargetedInpainting
 import { resolveStoredSoundEffectTargets } from "./soundEffectTranslationTargets";
 
 export type SoundEffectTranslationJobRunnerDependencies = {
+  imageSessions?: SoundEffectImageRecoveryDependencies["imageSessions"];
   saveImages?: SoundEffectImageRecoveryDependencies["saveImages"];
   saveImageRecovery?: SoundEffectImageRecoveryDependencies["saveRecovery"];
   translateRegions?: typeof translateStoredSoundEffectRegions;
-  editImages?: typeof editTranslatedPageWithCodex;
+  editImages?: SoundEffectImageRecoveryDependencies["editImages"];
   appendResolvedBlocks: typeof appendResolvedSoundEffectBlocks;
+  appendResolvedPages: typeof appendResolvedSoundEffectPages;
   createPipelineDependencies: typeof createDefaultWholePagePipelineDependencies;
   getRunPaths: typeof getRunPaths;
   openChapter: typeof openChapter;
@@ -56,8 +65,9 @@ export type SoundEffectTranslationJobRunnerDependencies = {
 const productionDependencies: SoundEffectTranslationJobRunnerDependencies = {
   saveImages: updatePagesAfterInpainting,
   saveImageRecovery: saveSoundEffectImageRecovery,
-  editImages: editTranslatedPageWithCodex,
+  editImages: editSoundEffectImages,
   appendResolvedBlocks: appendResolvedSoundEffectBlocks,
+  appendResolvedPages: appendResolvedSoundEffectPages,
   createPipelineDependencies: createDefaultWholePagePipelineDependencies,
   getRunPaths,
   openChapter,
@@ -94,7 +104,7 @@ export async function runSoundEffectTranslationJob(
     }
     let finalizationError: unknown;
     try {
-      await saveDeferredFontMatchedPages(
+      await finalizeSoundEffectPages(
         input,
         prepared,
         dependencies,
@@ -102,21 +112,14 @@ export async function runSoundEffectTranslationJob(
       );
     } catch (error) {
       finalizationError = error;
-    } finally {
-      await prepared.pipelineDependencies.fontMatching.pageInference?.dispose?.();
     }
     throwSoundEffectPhaseErrors(translationError, finalizationError);
-    await maybeInpaintTranslatedSoundEffectBlocks({
-      ...input,
-      request: {
-        ...input.request,
-        inpaintAfterTranslation:
-          !input.request.codexTypesetting &&
-          input.request.inpaintAfterTranslation,
-      },
-      inpaintCreatedBlocks: dependencies.inpaintCreatedBlocks,
-      pageTotal: prepared.targets.length,
-    });
+    if (!soundEffectReviewOutput(input.request))
+      await maybeInpaintTranslatedSoundEffectBlocks({
+        ...input,
+        inpaintCreatedBlocks: dependencies.inpaintCreatedBlocks,
+        pageTotal: prepared.targets.length,
+      });
     input.state.chapter = await dependencies.openChapter(
       input.request.chapterId,
     );
@@ -201,7 +204,7 @@ async function translateSoundEffectTargets(
       pageIndex,
       pageTotal: prepared.targets.length,
     };
-    if (request.autoFontMatching || request.codexTypesetting) {
+    if (request.autoFontMatching || soundEffectReviewOutput(request)) {
       deferredPages.push(page);
     } else {
       await saveTranslatedPage(input, prepared, page, dependencies);
@@ -234,15 +237,7 @@ async function saveTranslatedPage(
     target.revision,
     entries,
   );
-  state.createdBlocksByPage.push({
-    pageId: target.page.id,
-    blockIds: entries.flatMap((entry) => [
-      entry.block.id,
-      ...(entry.additionalBlocks ?? []).map((block) => block.id),
-    ]),
-  });
-  state.translatedRegionCount += entries.length;
-  emitSoundEffectPageDone(id, emit, pageIndex, pageTotal, entries.length);
+  recordSavedSoundEffectPage(input, page, entries);
 }
 
 function buildPageEntries(
@@ -263,34 +258,43 @@ function buildPageEntries(
   });
 }
 
+async function finalizeSoundEffectPages(
+  input: SoundEffectTranslationJobInput,
+  prepared: Awaited<ReturnType<typeof prepareSoundEffectTranslationRun>>,
+  dependencies: SoundEffectTranslationJobRunnerDependencies,
+  pages: readonly DeferredSoundEffectPage[],
+): Promise<void> {
+  const inference = prepared.pipelineDependencies.fontMatching.pageInference;
+  // Ideogram never requests automatic fonts and needs the local device exclusively.
+  if (input.request.ideogramLettering) await inference?.dispose?.();
+  try {
+    if (!pages.length) return;
+    if (!soundEffectReviewOutput(input.request))
+      return await saveDeferredFontMatchedPages(
+        input,
+        prepared,
+        dependencies,
+        pages,
+      );
+    // An interrupted review cannot fall through to the font-only save path.
+    await reviewSoundEffectImages(input, pages, (page) =>
+      buildPageEntries(input, prepared, page),
+    );
+    await saveConfirmedSoundEffectImages(input, dependencies, pages);
+  } finally {
+    if (!input.request.ideogramLettering) await inference?.dispose?.();
+  }
+}
+
 async function saveDeferredFontMatchedPages(
   input: SoundEffectTranslationJobInput,
   prepared: Awaited<ReturnType<typeof prepareSoundEffectTranslationRun>>,
   dependencies: SoundEffectTranslationJobRunnerDependencies,
   pages: readonly DeferredSoundEffectPage[],
 ): Promise<void> {
-  if (pages.length === 0) return;
   const signal = input.abortController.signal;
   let nextPageIndex = 0;
   try {
-    await reviewSoundEffectImages(input, pages, (page) =>
-      buildPageEntries(input, prepared, page),
-    );
-    if (input.request.codexTypesetting) {
-      return saveConfirmedSoundEffectImages(
-        input,
-        dependencies,
-        pages,
-        (page) =>
-          saveTranslatedPage(
-            input,
-            prepared,
-            page,
-            dependencies,
-            new AbortController().signal,
-          ),
-      );
-    }
     for (const [pageIndex, page] of pages.entries()) {
       throwIfAborted(signal);
       await saveTranslatedPage(input, prepared, page, dependencies, signal);
@@ -303,7 +307,6 @@ async function saveDeferredFontMatchedPages(
     )
       throw error;
   }
-  rejectUnconfirmedCancellation(input, pages);
   if (nextPageIndex < pages.length) {
     const finalizationSignal = new AbortController().signal;
     prepared.run.baseOptions.autoFontMatching = undefined;
@@ -326,17 +329,6 @@ async function saveDeferredFontMatchedPages(
     }
   }
   signal.throwIfAborted();
-}
-
-function rejectUnconfirmedCancellation(
-  input: SoundEffectTranslationJobInput,
-  pages: readonly DeferredSoundEffectPage[],
-) {
-  if (
-    input.request.codexTypesetting &&
-    !pages.every((page) => !page.items.length || page.reading)
-  )
-    input.abortController.signal.throwIfAborted();
 }
 
 export function handleSoundEffectTranslationJobError(

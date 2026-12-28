@@ -130,8 +130,8 @@ async function resolveBundledMacOcrRuntime(options) {
   emitRuntimeProgress(
     options,
     "ocr_preparing",
-    "Apple Silicon Paddle OCR 런타임 확인 중",
-    "번들된 CPU 런타임을 사용합니다.",
+    "Apple Silicon Paddle OCR 준비 중",
+    "CPU",
   );
   const importCheck = await checkOcrRuntimeImport(
     pythonPath,
@@ -244,8 +244,9 @@ function emitRuntimeCheck(options, runtimeVariant) {
   emitRuntimeProgress(
     options,
     "ocr_preparing",
-    `${resolveOcrEngineLabel(options)} 런타임 확인 중`,
-    `${resolveOcrDeviceLabel(options)}, ${runtimeVariant}`,
+    `${resolveOcrEngineLabel(options)} 준비 중`,
+    resolveOcrDeviceLabel(options),
+    { installLogLine: `${resolveOcrDeviceLabel(options)}, ${runtimeVariant}` },
   );
 }
 
@@ -254,11 +255,8 @@ async function checkExistingVenv(options, runtimeDir, venvPython, cachePaths) {
   if (!existsSync(venvPython)) {
     return { ok: false, message: "venv python is missing" };
   }
-  return checkOcrRuntimeImport(venvPython, options, {
-    runtimeDir,
-    includePackageDir: false,
-    ...cachePaths,
-  });
+  const layout = { runtimeDir, includePackageDir: false, ...cachePaths };
+  return checkOcrRuntimeImport(venvPython, options, layout, "reuse");
 }
 
 /** @param {RuntimeOptions} options @param {RuntimeState} state @returns {Promise<OcrRuntimeLayout | null>} */
@@ -336,6 +334,7 @@ async function resolveBootstrapPythonRuntime(options, state) {
       includePackageDir: true,
       ...state.cachePaths,
     },
+    "reuse",
   );
 }
 

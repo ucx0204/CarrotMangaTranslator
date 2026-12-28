@@ -1,4 +1,6 @@
 import { resolveDemotedBlockFontId } from "../shared/demotedBlockFonts";
+import { automaticFontChoicesSchema } from "../shared/automaticFontChoices";
+import { normalizeFontPreferences } from "./customFontPreferences";
 import { preserveDemotedFonts } from "./demotedFontMigration";
 import {
   existsSync,
@@ -19,10 +21,7 @@ import {
   resolve,
 } from "node:path";
 import { randomUUID } from "node:crypto";
-import {
-  DEFAULT_BLOCK_FONT_ID,
-  getPrioritizedBuiltInBlockFonts,
-} from "../shared/blockFontCatalog";
+import { DEFAULT_BLOCK_FONT_ID } from "../shared/blockFontCatalog";
 import type {
   CustomFont,
   FontLibrarySnapshot,
@@ -55,6 +54,12 @@ export type CustomFontLibrary = {
     customFonts?: readonly CustomFont[],
   ) => FontPreferences;
   getFontLibrarySnapshot: () => FontLibrarySnapshot;
+  readAutomaticFontMatches: () =>
+    | {
+        customFonts: CustomFont[];
+        autoMatches: NonNullable<FontPreferences["autoMatches"]>;
+      }
+    | undefined;
   registerCustomFontFromFile: (sourcePath: string) => Promise<CustomFont>;
   removeCustomFont: (id: string) => CustomFont[];
   resolveCustomFontFilePath: (
@@ -85,6 +90,7 @@ export function createCustomFontLibrary(
     saveFontPreferences: (value, fonts) =>
       saveFontPreferencesWith(dependencies, value, fonts),
     getFontLibrarySnapshot: () => getFontLibrarySnapshotWith(dependencies),
+    readAutomaticFontMatches: () => readAutomaticFontMatchesWith(dependencies),
     registerCustomFontFromFile: (sourcePath) =>
       registerCustomFontFromFileWith(dependencies, sourcePath),
     removeCustomFont: (id) => removeCustomFontWith(dependencies, id),
@@ -188,6 +194,7 @@ export const listCustomFonts = (): CustomFont[] =>
 
 function listCustomFontsWith(
   dependencies: CustomFontLibraryDependencies,
+  selected?: ReadonlySet<string>,
 ): CustomFont[] {
   try {
     const legacyDirectory = dependencies.getLegacyBundledFontsDirectory?.();
@@ -205,6 +212,7 @@ function listCustomFontsWith(
     return parsed
       .map(normalizeCustomFont)
       .filter((font): font is CustomFont => Boolean(font))
+      .filter((font) => !selected || selected.has(font.id))
       .filter((font) => Boolean(resolveExistingFontFilePath(font, root)));
   } catch (error) {
     dependencies.reportError("Failed to read custom fonts index", error);
@@ -225,62 +233,6 @@ function saveIndex(
   renameSync(tempPath, targetPath);
 }
 
-function knownFontIds(customFonts: readonly CustomFont[]): Set<string> {
-  return new Set([
-    DEFAULT_BLOCK_FONT_ID,
-    ...getPrioritizedBuiltInBlockFonts("ko").map((font) => font.id),
-    ...customFonts.map((font) => font.id),
-  ]);
-}
-
-function normalizeKnownIds(
-  value: unknown,
-  knownIds: ReadonlySet<string>,
-): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of value) {
-    const candidate =
-      typeof raw === "string" ? resolveDemotedBlockFontId(raw) : raw;
-    if (
-      typeof candidate === "string" &&
-      knownIds.has(candidate) &&
-      !seen.has(candidate)
-    ) {
-      seen.add(candidate);
-      result.push(candidate);
-    }
-  }
-  return result;
-}
-
-function normalizeFontPreferences(
-  value: unknown,
-  customFonts: readonly CustomFont[] = listCustomFonts(),
-): FontPreferences {
-  const data =
-    value && typeof value === "object"
-      ? (value as Record<string, unknown>)
-      : {};
-  const knownIds = knownFontIds(customFonts);
-  const requestedDefault =
-    typeof data.defaultFontId === "string"
-      ? resolveDemotedBlockFontId(data.defaultFontId)
-      : "";
-  const defaultFontId = knownIds.has(requestedDefault)
-    ? requestedDefault
-    : DEFAULT_BLOCK_FONT_ID;
-  return {
-    favoriteIds: normalizeKnownIds(data.favoriteIds, knownIds),
-    orderedIds: normalizeKnownIds(data.orderedIds, knownIds),
-    hiddenIds: normalizeKnownIds(data.hiddenIds, knownIds),
-    defaultFontId,
-  };
-}
-
 export function readFontPreferences(
   customFonts: readonly CustomFont[] = listCustomFonts(),
 ): FontPreferences {
@@ -291,19 +243,36 @@ function readFontPreferencesWith(
   dependencies: CustomFontLibraryDependencies,
   customFonts: readonly CustomFont[] = listCustomFontsWith(dependencies),
 ): FontPreferences {
+  const data = readStoredFontPreferences(dependencies);
+  return data === undefined
+    ? { ...DEFAULT_FONT_PREFERENCES }
+    : normalizeFontPreferences(data, customFonts);
+}
+
+function readStoredFontPreferences(
+  dependencies: CustomFontLibraryDependencies,
+) {
   const path = join(fontsDir(dependencies), "preferences.json");
-  if (!existsSync(path)) {
-    return { ...DEFAULT_FONT_PREFERENCES };
-  }
+  if (!existsSync(path)) return;
   try {
-    return normalizeFontPreferences(
-      JSON.parse(readFileSync(path, "utf8")),
-      customFonts,
-    );
+    return JSON.parse(readFileSync(path, "utf8")) as unknown;
   } catch (error) {
     dependencies.reportError("Failed to read font preferences", error);
-    return { ...DEFAULT_FONT_PREFERENCES };
   }
+}
+
+// Chapter matching must not walk an unrelated font collection on every run.
+function readAutomaticFontMatchesWith(
+  dependencies: CustomFontLibraryDependencies,
+) {
+  const data = readStoredFontPreferences(dependencies);
+  if (!data || typeof data !== "object" || !("autoMatches" in data)) return;
+  const selected = automaticFontChoicesSchema.safeParse(data.autoMatches);
+  if (!selected.success || !selected.data.length) return;
+  const ids = new Set(selected.data.map(({ id }) => id));
+  const customFonts = listCustomFontsWith(dependencies, ids);
+  const { autoMatches } = normalizeFontPreferences(data, customFonts);
+  if (autoMatches) return { customFonts, autoMatches };
 }
 
 export function saveFontPreferences(

@@ -7,10 +7,12 @@ import type {
 import {
   buildKoharuTypographyCompositeMask,
   nativeKoharuTextInstance,
+  readWindowMaskPixel,
   resolveKoharuTypographyCoreDilationPx,
   resolveKoharuTypographyFeatherPx,
 } from "../src/main/inpainting/koharuTypographyMask";
 import { expandWindowMaskToPage } from "../src/main/inpainting/inpaintingWindowMask";
+import { windowMaskContainsPixel } from "../src/main/inpainting/sourceGlyphResidualDiagnosticUtils";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import {
   completeQwenDisplayInk,
@@ -34,6 +36,29 @@ import type { MangaPage } from "../src/shared/libraryTypes";
 import type { TranslationBlock } from "../src/shared/textTypes";
 
 describe("Koharu typography inpainting masks", () => {
+  it("counts only nonzero ink inside an offset mask at page coordinates", () => {
+    const mask = {
+      bounds: { x: 10, y: 20, w: 3, h: 2 },
+      data: Uint8Array.of(1, 0, 255, 128, 0, 1),
+    };
+    const samples = [
+      [10, 20, 1],
+      [11, 20, 0],
+      [12, 20, 255],
+      [10, 21, 128],
+      [12, 21, 1],
+      [9, 21, 0],
+      [13, 20, 0],
+      [10, 19, 0],
+      [12, 22, 0],
+    ];
+    for (const [x, y, value] of samples) {
+      const pixel = readWindowMaskPixel(mask, x, y);
+      expect(pixel).toBe(value);
+      expect(pixel > 0).toBe(windowMaskContainsPixel(mask, x, y));
+    }
+  });
+
   it("measures narrow white shoulders around text against pale original screentone", () => {
     const width = 146,
       height = 96,

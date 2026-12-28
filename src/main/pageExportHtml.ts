@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type {
   CustomFont,
   FontPreferences,
@@ -33,6 +33,7 @@ export type PageExportHtmlSource = {
 };
 
 export type PageExportHtmlOptions = {
+  collectDocument?: (identity: string, payload: string) => void;
   resolutionMode?: PageExportResolutionMode;
   sourceSize?: PageExportRasterSize;
   transparentBackground?: boolean;
@@ -87,7 +88,7 @@ function buildPageExportHtmlWith(
   page: MangaPage,
   imageSrc: string,
   outputSize: PageExportRasterSize,
-  options?: PageExportHtmlOptions,
+  options: PageExportHtmlOptions = {},
 ): string {
   const assets = findPageExportAssets(dependencies.assetDirectories());
   const rendererStylesheet = dependencies.rendererStylesheet();
@@ -95,9 +96,15 @@ function buildPageExportHtmlWith(
     throw new Error("Renderer stylesheet is missing for page export.");
   }
   const customFonts = dependencies.fonts.list();
+  const revisions: (string | undefined)[] = [
+    rendererStylesheet,
+    assets.stylesHref,
+    assets.runtimeHref,
+  ].map((href) => fileRevision(href, true));
   const customFontFaces = buildCustomFontFaces(
     customFonts,
     dependencies.fonts.resolveFilePath,
+    revisions,
   );
   const data: PageExportDocumentData = {
     fontLibrary: {
@@ -106,8 +113,8 @@ function buildPageExportHtmlWith(
     },
     imageSrc,
     outputSize,
-    sourceSize: options?.sourceSize ?? outputSize,
-    resolutionMode: options?.resolutionMode ?? "safe-downscale",
+    sourceSize: options.sourceSize ?? outputSize,
+    resolutionMode: options.resolutionMode ?? "safe-downscale",
     page: {
       id: page.id,
       name: page.name,
@@ -115,11 +122,27 @@ function buildPageExportHtmlWith(
       height: page.height,
       blocks: page.blocks,
     },
-    ...(options?.transparentBackground ? { transparentBackground: true } : {}),
-    ...(options?.visibleBlockIds
+    ...(options.transparentBackground ? { transparentBackground: true } : {}),
+    ...(options.visibleBlockIds
       ? { visibleBlockIds: options.visibleBlockIds }
       : {}),
   };
+  const payload = safeScriptJson(data);
+  // Larger page records stay on the file path to avoid a second large IPC copy.
+  if (
+    options.collectDocument &&
+    payload.length <= 1024 * 1024 &&
+    revisions.every(Boolean)
+  ) {
+    const identity = JSON.stringify([
+      dirname(page.imagePath),
+      assets,
+      rendererStylesheet,
+      customFontFaces,
+      revisions,
+    ]);
+    options.collectDocument(identity, payload);
+  }
   return `<!doctype html>
 <html>
 <head>
@@ -127,25 +150,51 @@ function buildPageExportHtmlWith(
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: mgt-image:; font-src data: mgt-font: file:; style-src 'unsafe-inline' file:; script-src file:; base-uri 'none'; form-action 'none';" />
 <link rel="stylesheet" href="${escapeHtml(rendererStylesheet)}" />
 <link rel="stylesheet" href="${escapeHtml(assets.stylesHref)}" />
-<style>${customFontFaces}</style>
+<style data-mgt-custom-fonts>${customFontFaces}</style>
 </head>
 <body>
 <div class="page-export-stage" id="stage"></div>
-<script id="page-export-data" type="application/json">${safeScriptJson(data)}</script>
+<script id="page-export-data" type="application/json">${payload}</script>
 <script src="${escapeHtml(assets.runtimeHref)}" defer></script>
 </body>
 </html>`;
 }
 
+function fileRevision(href: string, appAsset = false) {
+  try {
+    const url = new URL(href);
+    let stat = statSync(url, { bigint: true });
+    // Electron synthesizes a new inode on every stat of an ASAR member.
+    // Use the physical package revision only for our bundled app assets.
+    if (appAsset && url.pathname.includes("/app.asar/")) {
+      const { isPackaged, repoRoot } = getAppPaths();
+      if (isPackaged && isPathInside(repoRoot, fileURLToPath(url))) {
+        const nativeFs: typeof import("node:fs") = require("node:original-fs");
+        stat = nativeFs.lstatSync(repoRoot, { bigint: true });
+      }
+    }
+    if (!stat.isFile()) return;
+    return [stat.dev, stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join(
+      "/",
+    );
+  } catch (_error) {
+    // A failed version probe only disables reuse. Keep the regular load and
+    // its missing-font diagnostics in charge of availability.
+    return undefined;
+  }
+}
+
 function buildCustomFontFaces(
   fonts: CustomFont[],
   resolveFilePath: (id: string, fonts?: readonly CustomFont[]) => string | null,
+  revisions: (string | undefined)[],
 ): string {
   return fonts
     .flatMap((font) => {
       const fontPath = resolveFilePath(font.id, fonts);
       if (!fontPath) return [];
       const fileUrl = pathToFileURL(fontPath).toString();
+      revisions.push(fileRevision(fileUrl));
       return `@font-face { font-family: "${escapeCssString(font.family)}"; src: url("${escapeCssString(fileUrl)}"); font-display: swap; }`;
     })
     .join("\n");

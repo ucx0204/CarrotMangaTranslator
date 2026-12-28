@@ -1,5 +1,6 @@
 import { resolveFontWeight } from "../../../shared/blockFontWeight";
 import { editorialUtteranceFacePx } from "../../../shared/editorialUtteranceSize";
+import { supportsChapterFontSource } from "../../../shared/fontChapterSourcePolicy";
 import type { BBox, TranslationBlock } from "../../../shared/textTypes";
 import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
 import { parseRichText } from "../../../shared/richTextMarkup";
@@ -13,6 +14,8 @@ const MAX_PROBE_GRAPHEMES = 80;
 const MAX_CACHE_ENTRIES = 4_096;
 // One small optical step, proportional to the source rather than page pixels.
 const SOURCE_MATCH_OPTICAL_SCALE = 1.06;
+// The median syllable is shorter than the outer bounds of the full line.
+const HANGUL_MEDIAN_OPTICAL_SCALE = 1.04;
 const MIN_CORNER_FRAGMENT_GRAPHEMES = 8;
 const MAX_CORNER_FRAGMENT_AREA_SHARE = 1 / 8;
 const CENTRAL_HALF_MAX_CENTER_OFFSET = 1 / 4;
@@ -47,30 +50,57 @@ export function resolveSourceMatchedFontSizeCapPx(
     Boolean(block.bold),
     Boolean(block.italic),
   );
-  const probe = visibleProbe(plainText);
+  const hangul = horizontalHangulProbe(block, plainText);
+  const probe = hangul || visibleProbe(plainText);
   if (!probe) return null;
-  const direction =
-    block.sourceDirection === "vertical" ? "vertical" : "horizontal";
+  const metric = hangul
+    ? "hangul-median"
+    : block.sourceDirection === "vertical"
+      ? "vertical"
+      : "horizontal";
   const fontFamily = resolveBlockFontFamily(block.fontFamily, fontCatalog);
   const ratio = resolveTargetFaceRatio({
     bold: Boolean(block.bold),
     fontWeight: block.fontWeight,
-    direction,
+    metric,
     fontFamily,
     italic: Boolean(block.italic),
     probe,
   });
   if (!Number.isFinite(ratio) || ratio <= 0) return null;
+  const opticalScale = hangul
+    ? HANGUL_MEDIAN_OPTICAL_SCALE
+    : block.fontSizeIntent === "source-match"
+      ? SOURCE_MATCH_OPTICAL_SCALE
+      : 1;
   return clamp(
-    Math.round(
-      (sourceFacePx / ratio) *
-        (block.fontSizeIntent === "source-match"
-          ? SOURCE_MATCH_OPTICAL_SCALE
-          : 1),
-    ),
+    Math.round((sourceFacePx / ratio) * opticalScale),
     MIN_MATCHED_FONT_SIZE_PX,
     MAX_MATCHED_FONT_SIZE_PX,
   );
+}
+
+// A vertical column's cross section becomes the height of a horizontal line.
+// Use the translated syllables themselves so punctuation in a companion face
+// cannot set the size of the whole line. Keep the source width for vertical
+// lettering and the existing measurement for manually composed lines.
+function horizontalHangulProbe(
+  block: TranslationBlock,
+  plainText: string,
+): string {
+  if (
+    block.fontSizeIntent !== "source-match" ||
+    block.textRole !== "ordinary" ||
+    block.sourceDirection !== "vertical" ||
+    block.renderDirection !== "horizontal" ||
+    block.curveLayout ||
+    block.warpTransform ||
+    block.perspectiveTransform ||
+    /[\r\n]/u.test(plainText) ||
+    !supportsChapterFontSource("auto", block.sourceText)
+  )
+    return "";
+  return plainText.replace(/[^가-힣]/gu, "").slice(0, MAX_PROBE_GRAPHEMES);
 }
 
 function resolveUsableSourceFacePx(
@@ -239,7 +269,7 @@ function median(values: readonly number[]): number | null {
 function resolveTargetFaceRatio(input: {
   bold: boolean;
   fontWeight?: number;
-  direction: "horizontal" | "vertical";
+  metric: "horizontal" | "vertical" | "hangul-median";
   fontFamily: string;
   italic: boolean;
   probe: string;
@@ -248,7 +278,7 @@ function resolveTargetFaceRatio(input: {
     input.fontFamily,
     resolveFontWeight(input),
     input.italic ? "italic" : "normal",
-    input.direction,
+    input.metric,
     input.probe,
   ].join("\u0000");
   const cached = faceRatioCache.get(key);
@@ -256,12 +286,28 @@ function resolveTargetFaceRatio(input: {
   const context = getTextMeasureContext();
   context.font = `${input.italic ? "italic " : ""}${resolveFontWeight(input)} ${REFERENCE_FONT_SIZE_PX}px ${input.fontFamily}`;
   const facePx =
-    input.direction === "vertical"
-      ? measureVerticalFacePx(context, input.probe)
-      : measureHorizontalFacePx(context, input.probe);
+    input.metric === "hangul-median"
+      ? measureHangulFacePx(context, input.probe)
+      : input.metric === "vertical"
+        ? measureVerticalFacePx(context, input.probe)
+        : measureHorizontalFacePx(context, input.probe);
   const ratio = facePx / REFERENCE_FONT_SIZE_PX;
   rememberRatio(key, ratio);
   return ratio;
+}
+
+function measureHangulFacePx(
+  context: CanvasRenderingContext2D,
+  text: string,
+): number {
+  const heights: number[] = [];
+  for (const syllable of text) {
+    const metrics = context.measureText(syllable);
+    const height =
+      metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+    if (Number.isFinite(height) && height > 0) heights.push(height);
+  }
+  return median(heights) ?? measureVerticalFacePx(context, text);
 }
 
 function measureHorizontalFacePx(

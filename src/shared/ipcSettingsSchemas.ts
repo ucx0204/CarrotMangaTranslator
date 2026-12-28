@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdeogramLetteringSettingsSchema } from "./ideogramGenerationSchemas";
 import {
   ClaudePreferencesSchema,
   ImageReviewSettingsSchema,
@@ -95,14 +96,16 @@ const BlockFormatGroupIdSchema = z.enum([
   "transform",
 ]);
 
+const BlockStylePresetIdSchema = z
+  .string()
+  .min(1)
+  .max(MAX_BLOCK_STYLE_PRESET_ID_LENGTH)
+  .regex(/^[a-zA-Z0-9._:-]+$/);
+
 const BlockStylePresetSchema = z
   .object({
     version: z.literal(BLOCK_STYLE_PRESET_VERSION),
-    id: z
-      .string()
-      .min(1)
-      .max(MAX_BLOCK_STYLE_PRESET_ID_LENGTH)
-      .regex(/^[a-zA-Z0-9._:-]+$/),
+    id: BlockStylePresetIdSchema,
     name: z.string().trim().min(1).max(MAX_BLOCK_STYLE_PRESET_NAME_LENGTH),
     pinned: z.boolean(),
     shortcutSlot: z
@@ -111,12 +114,7 @@ const BlockStylePresetSchema = z
       .min(1)
       .max(MAX_BLOCK_STYLE_PRESET_SHORTCUT_SLOT)
       .optional(),
-    groupId: z
-      .string()
-      .min(1)
-      .max(MAX_BLOCK_STYLE_PRESET_ID_LENGTH)
-      .regex(/^[a-zA-Z0-9._:-]+$/)
-      .optional(),
+    groupId: BlockStylePresetIdSchema.optional(),
     groupIds: z
       .array(BlockFormatGroupIdSchema)
       .min(1)
@@ -174,11 +172,7 @@ const BlockStylePresetSchema = z
 
 const BlockStylePresetGroupSchema = z
   .object({
-    id: z
-      .string()
-      .min(1)
-      .max(MAX_BLOCK_STYLE_PRESET_ID_LENGTH)
-      .regex(/^[a-zA-Z0-9._:-]+$/),
+    id: BlockStylePresetIdSchema,
     name: z
       .string()
       .trim()
@@ -301,12 +295,14 @@ export const AppSettingsSchema = z
     }).strict(),
     ocr: OcrSettingsSchema,
     ui: UiSettingsSchema,
+    ideogramLettering: IdeogramLetteringSettingsSchema.optional(),
     inpainting: z
-      .object({
+      .strictObject({
         model: InpaintingModelSchema.optional(),
         fluxBackend: FluxBackendSchema.optional(),
         fluxMode: z.enum(["normal", "light"]).optional(),
         koharuBackend: KoharuInpaintingBackendSchema.optional(),
+        ideogramQ4LowMemory: z.boolean().optional(),
         allowUnsafeLowMemoryFlux: z.boolean().optional(),
         bubbleLayoutAfterInpainting: z.boolean().optional(),
         bubbleLayoutPaddingRatio: z
@@ -315,7 +311,6 @@ export const AppSettingsSchema = z
           .max(MAX_BUBBLE_LAYOUT_PADDING_RATIO)
           .optional(),
       })
-      .strict()
       .optional(),
     blockFormatDefaults: z
       .object({

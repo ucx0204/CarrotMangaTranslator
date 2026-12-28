@@ -1,4 +1,5 @@
 import { resolveDemotedBlockFontId } from "../../../shared/demotedBlockFonts";
+import { completeHangulSans } from "../../../shared/blockFontPunctuationFallback";
 import type { CustomFont } from "../../../shared/libraryTypes";
 import {
   DEFAULT_BLOCK_FONT_ID,
@@ -18,6 +19,7 @@ export type BlockFontOption = Readonly<{
 }>;
 
 type ReadonlyFontPreferences = Readonly<{
+  autoMatches?: readonly import("../../../shared/automaticFontChoices").AutomaticFontChoice[];
   favoriteIds: readonly string[];
   orderedIds: readonly string[];
   hiddenIds: readonly string[];
@@ -164,7 +166,7 @@ function customFontToOption(font: Readonly<CustomFont>): BlockFontOption {
   return Object.freeze({
     id: font.id,
     label: font.label,
-    cssFamily: `"${font.family}", "Malgun Gothic", sans-serif`,
+    cssFamily: `"${font.family}", ${completeHangulSans.cssFamily}, "Malgun Gothic", sans-serif`,
     sample: font.label,
   });
 }
@@ -238,6 +240,13 @@ function normalizeFontPreferencesForOptions(
 ): ReadonlyFontPreferences {
   const knownIds = new Set(options.map((option) => option.id));
   return {
+    ...(preferences.autoMatches?.length
+      ? {
+          autoMatches: preferences.autoMatches.filter(
+            ({ id }) => knownIds.has(id) && !preferences.hiddenIds.includes(id),
+          ),
+        }
+      : {}),
     favoriteIds: normalizeKnownIds(preferences.favoriteIds, knownIds),
     orderedIds: normalizeKnownIds(preferences.orderedIds, knownIds),
     hiddenIds: normalizeKnownIds(preferences.hiddenIds, knownIds),
@@ -351,6 +360,15 @@ function freezeFontPreferences(
   preferences: ReadonlyFontPreferences,
 ): ReadonlyFontPreferences {
   return Object.freeze({
+    ...(preferences.autoMatches?.length
+      ? {
+          autoMatches: Object.freeze(
+            preferences.autoMatches.map((choice) =>
+              Object.freeze({ ...choice }),
+            ),
+          ),
+        }
+      : {}),
     favoriteIds: Object.freeze([...preferences.favoriteIds]),
     orderedIds: Object.freeze([...preferences.orderedIds]),
     hiddenIds: Object.freeze([...preferences.hiddenIds]),

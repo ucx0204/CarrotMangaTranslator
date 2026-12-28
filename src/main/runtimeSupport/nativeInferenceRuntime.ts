@@ -1,29 +1,41 @@
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import {
+  createNativeRuntimeDigest,
+  nativeRuntimeInventory,
+  validNativeRuntimeFile,
+  type NativeRuntimeFile,
+} from "./nativeRuntimeDigest";
+import {
+  assertIdeogramDownloadPath,
+  assertIdeogramPlatform,
+  checkInstalledEntries,
+  matchesPinnedInventory,
+  type IdeogramRuntimeCatalog,
+} from "./ideogramRuntime";
 import {
   lstat,
   mkdir,
   readFile,
-  readdir,
   rename,
   rm,
   writeFile,
 } from "node:fs/promises";
 import {
-  basename,
   dirname,
   isAbsolute,
   join,
-  relative,
   resolve,
-  sep,
   toNamespacedPath,
 } from "node:path";
 import {
   assertRuntimeFunctions,
   loadAppRuntimeModule,
 } from "../runtimeModuleLoader";
-import { ensureRemoteFile, type RuntimeAssetProgress } from "./modelDownloads";
+import {
+  ensureRemoteFile,
+  formatDownloadLabel,
+  type RuntimeAssetProgress,
+} from "./modelDownloads";
 import {
   nativeInferencePlan,
   type NativeInferenceBackend,
@@ -45,7 +57,7 @@ type Options = {
 };
 type Receipt = {
   fingerprint: string;
-  files: { path: string; bytes: number; sha256: string }[];
+  files: NativeRuntimeFile[];
 };
 type Extractor = (
   archive: string,
@@ -58,6 +70,7 @@ type Extractor = (
   },
 ) => Promise<void>;
 const pending = new Map<string, Promise<void>>();
+type Digest = ReturnType<typeof createNativeRuntimeDigest>;
 
 // The pinned Windows rocBLAS opens lazy Tensile files via std::ifstream.
 // A readable index can still crash the process when a child exceeds MAX_PATH.
@@ -94,18 +107,22 @@ function rocmRuntimeDirectory(
   );
 }
 
-export async function ensureNativeInferenceRuntime(options: Options): Promise<{
+// The trusted release catalog stays separate from caller-supplied options.
+export async function ensureNativeInferenceRuntime(
+  options: Options,
+  ideogramCatalog?: IdeogramRuntimeCatalog,
+): Promise<{
   directory: string;
   manifest: string;
   pathDirectories: string[];
   executable?: string;
 }> {
   options.signal?.throwIfAborted();
-  const plan = nativeInferencePlan({
-    ...options,
-    platform: process.platform,
-    arch: process.arch,
-  });
+  if (options.engine === "ideogram") assertIdeogramPlatform(options.backend);
+  const plan = nativeInferencePlan(
+    { ...options, platform: process.platform, arch: process.arch },
+    ideogramCatalog,
+  );
   const fingerprint = createHash("sha256")
     .update(JSON.stringify(plan))
     .digest("hex");
@@ -123,7 +140,7 @@ export async function ensureNativeInferenceRuntime(options: Options): Promise<{
   const prior = pending.get(directory);
   if (prior) {
     await waitForPriorInstall(prior, options.signal);
-    return ensureNativeInferenceRuntime(options);
+    return ensureNativeInferenceRuntime(options, ideogramCatalog);
   }
   const installation = installRuntime(
     { ...options, runtimeDir: runtimeRoot },
@@ -139,6 +156,8 @@ export async function ensureNativeInferenceRuntime(options: Options): Promise<{
   }
   options.signal?.throwIfAborted();
   const manifest = join(directory, options.engine + "-runtime.json");
+  if (plan.expectedFiles)
+    await assertIdeogramDownloadPath(runtimeRoot, manifest);
   await writeFile(
     manifest,
     JSON.stringify({
@@ -181,6 +200,7 @@ async function waitForPriorInstall(
 async function verifiedEntryLimits(
   archive: string,
   asset: ReturnType<typeof nativeInferencePlan>["packages"][number],
+  digest: Digest,
 ): Promise<{ maximumEntryBytes: number } | undefined> {
   const { maximumEntryBytes } = asset;
   if (maximumEntryBytes === undefined) return undefined;
@@ -188,7 +208,7 @@ async function verifiedEntryLimits(
   if (
     !metadata.isFile() ||
     metadata.size !== asset.bytes ||
-    (await hashFile(archive)) !== asset.sha256
+    (await digest(archive, metadata)) !== asset.sha256
   ) {
     throw new Error(
       `런타임 압축 파일의 크기 또는 해시가 일치하지 않습니다. ${asset.id}`,
@@ -206,15 +226,21 @@ async function reuseRuntime(
   plan: ReturnType<typeof nativeInferencePlan>,
   directory: string,
   fingerprint: string,
+  digest: Digest,
 ): Promise<boolean> {
   const requiredFiles = requiredRuntimeFiles(plan);
-  if (await validReceipt(directory, fingerprint, requiredFiles)) return true;
+  const valid = (path: string) =>
+    validReceipt(
+      path,
+      fingerprint,
+      requiredFiles,
+      digest,
+      options.signal,
+      plan.expectedFiles,
+    );
+  if (await valid(directory)) return true;
   const previous = resolve(options.runtimeDir, plan.version);
-  if (
-    previous === directory ||
-    !(await validReceipt(previous, fingerprint, requiredFiles))
-  )
-    return false;
+  if (previous === directory || !(await valid(previous))) return false;
   // Reuse the verified multi-GB installation with one same-volume rename.
   // A locked directory or a different drive leaves the old install intact.
   try {
@@ -236,64 +262,35 @@ async function installRuntime(
   directory: string,
   fingerprint: string,
 ): Promise<void> {
-  if (await reuseRuntime(options, plan, directory, fingerprint)) return;
+  const digest = createNativeRuntimeDigest(options.signal);
+  if (plan.expectedFiles) {
+    await mkdir(options.runtimeDir, { recursive: true });
+    await assertIdeogramDownloadPath(
+      options.runtimeDir,
+      join(directory, ".native-runtime.json"),
+    );
+  }
+  if (await reuseRuntime(options, plan, directory, fingerprint, digest)) return;
   const stage = createRuntimeStagingDirectory(directory);
   await mkdir(stage, { recursive: true });
   try {
-    for (const asset of plan.packages) {
-      options.signal?.throwIfAborted();
-      const archive = await ensureRemoteFile({
-        modelDir: join(
-          options.runtimeDir,
-          ".downloads",
-          fingerprint.slice(0, 16),
-        ),
-        fileName:
-          asset.id +
-          "-" +
-          asset.sha256.slice(0, 12) +
-          (asset.format === "zip" ? ".zip" : ".tar.gz"),
-        label: runtimePackageLabel(options.engine, asset.id),
-        url: asset.url,
-        expectedSha256: asset.sha256,
-        minimumBytes: asset.bytes,
-        maximumBytes: asset.bytes,
-        signal: options.signal,
-        onProgress: options.onProgress,
-      });
-      const functionName =
-        asset.format === "zip"
-          ? "extractSelectedZipEntries"
-          : "extractSelectedTarEntries";
-      const module = loadAppRuntimeModule(
-        asset.format === "zip" ? "zipExtractor" : "tarExtractor",
-      );
-      assertRuntimeFunctions(module, "native inference archive", [
-        functionName,
-      ]);
-      const extract = module[functionName] as Extractor;
-      await extract(
-        archive,
-        stage,
-        (name, entryPath) =>
-          asset.only
-            ? asset.only.includes(name)
-            : asset.id.startsWith("rocm-") || asset.id.startsWith("qwen-rocm-")
-              ? entryPath.startsWith("_rocm_sdk_core/") ||
-                entryPath.startsWith("_rocm_sdk_libraries/")
-              : /\.(dll|dylib)$/i.test(name),
-        {
-          abortSignal: options.signal,
-          preserveRelativePaths: asset.preservePaths,
-          limits: await verifiedEntryLimits(archive, asset),
-        },
-      );
+    for (const [index, asset] of plan.packages.entries()) {
+      const file = {
+        ...asset,
+        label: runtimePackageLabel(options.engine, index, plan.packages.length),
+      };
+      await installPackage(options, file, stage, fingerprint, digest);
     }
     for (const name of requiredRuntimeFiles(plan)) {
       if (!(await lstat(join(stage, name))).isFile())
         throw new Error("네이티브 런타임 파일이 없습니다: " + name);
     }
-    const files = await inventory(stage);
+    const files = await nativeRuntimeInventory(stage, digest);
+    if (
+      plan.expectedFiles &&
+      !matchesPinnedInventory(files, plan.expectedFiles)
+    )
+      throw new Error("Ideogram 실행기 파일이 배포 기록과 일치하지 않습니다.");
     await writeFile(
       join(stage, ".native-runtime.json"),
       JSON.stringify({ fingerprint, files } satisfies Receipt),
@@ -306,37 +303,93 @@ async function installRuntime(
   }
 }
 
-function runtimePackageLabel(engine: Options["engine"], id: string) {
-  return `${engine === "qwen-image" ? "Qwen Image 2.1" : "Koharu"} ${id}`;
+async function installPackage(
+  options: Options,
+  asset: ReturnType<typeof nativeInferencePlan>["packages"][number] & {
+    label: string;
+  },
+  stage: string,
+  fingerprint: string,
+  digest: Digest,
+) {
+  options.signal?.throwIfAborted();
+  const modelDir = join(
+    options.runtimeDir,
+    ".downloads",
+    fingerprint.slice(0, 16),
+  );
+  const fileName =
+    asset.id +
+    "-" +
+    asset.sha256.slice(0, 12) +
+    (asset.format === "zip" ? ".zip" : ".tar.gz");
+  if (options.engine === "ideogram")
+    await assertIdeogramDownloadPath(
+      options.runtimeDir,
+      join(modelDir, fileName),
+    );
+  const archive = await ensureRemoteFile({
+    modelDir,
+    fileName,
+    label: asset.label,
+    url: asset.url,
+    expectedSha256: asset.sha256,
+    minimumBytes: asset.bytes,
+    maximumBytes: asset.bytes,
+    ...(options.engine === "ideogram"
+      ? { expectedTotalBytes: asset.bytes }
+      : {}),
+    signal: options.signal,
+    onProgress: options.onProgress,
+  });
+  const functionName =
+    asset.format === "zip"
+      ? "extractSelectedZipEntries"
+      : "extractSelectedTarEntries";
+  const module = loadAppRuntimeModule(
+    asset.format === "zip" ? "zipExtractor" : "tarExtractor",
+  );
+  assertRuntimeFunctions(module, "native inference archive", [functionName]);
+  const extract = module[functionName] as Extractor;
+  await extract(
+    archive,
+    stage,
+    (name, entryPath) =>
+      asset.only
+        ? asset.only.includes(name)
+        : asset.id.startsWith("rocm-") || asset.id.startsWith("qwen-rocm-")
+          ? entryPath.startsWith("_rocm_sdk_core/") ||
+            entryPath.startsWith("_rocm_sdk_libraries/")
+          : /\.(dll|dylib)$/i.test(name),
+    {
+      abortSignal: options.signal,
+      preserveRelativePaths: asset.preservePaths,
+      limits: await verifiedEntryLimits(archive, asset, digest),
+    },
+  );
 }
 
-async function inventory(
-  root: string,
-  folder = root,
-): Promise<Receipt["files"]> {
-  const files: Receipt["files"] = [];
-  const entries = await readdir(folder, { withFileTypes: true });
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    const file = join(folder, entry.name);
-    if (entry.isSymbolicLink())
-      throw new Error("런타임 링크는 허용하지 않습니다: " + entry.name);
-    if (entry.isDirectory()) files.push(...(await inventory(root, file)));
-    else {
-      const metadata = await lstat(file);
-      files.push({
-        path: relative(root, file).split(sep).join("/"),
-        bytes: metadata.size,
-        sha256: await hashFile(file),
-      });
-    }
-  }
-  return files;
+function runtimePackageLabel(
+  engine: Options["engine"],
+  index: number,
+  count: number,
+) {
+  const model =
+    engine === "ideogram"
+      ? "Ideogram 4.6"
+      : engine === "qwen-image"
+        ? "Qwen Image 2.1"
+        : "Koharu";
+  return formatDownloadLabel("runtimeFiles", { model, index, count });
 }
 
 async function validReceipt(
   directory: string,
   fingerprint: string,
   libraries: string[],
+  digest: Digest,
+  signal?: AbortSignal,
+  expectedFiles?: Receipt["files"],
 ): Promise<boolean> {
   try {
     const receipt = JSON.parse(
@@ -348,6 +401,11 @@ async function validReceipt(
       receipt.files.length === 0
     )
       return false;
+    if (
+      expectedFiles &&
+      !(await checkInstalledEntries(directory, expectedFiles, receipt.files))
+    )
+      return false;
     const paths = new Set(receipt.files.map((file) => file.path));
     if (
       paths.size !== receipt.files.length ||
@@ -355,36 +413,13 @@ async function validReceipt(
     )
       return false;
     for (const file of receipt.files) {
-      if (!(await validReceiptFile(directory, file))) return false;
+      if (!(await validNativeRuntimeFile(directory, file, digest)))
+        return false;
     }
     return true;
   } catch (_error) {
     // Missing, malformed or unreadable caches are replaced by a verified install.
+    signal?.throwIfAborted();
     return false;
   }
-}
-
-async function hashFile(file: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hash.digest("hex");
-}
-
-async function validReceiptFile(
-  directory: string,
-  file: Receipt["files"][number],
-): Promise<boolean> {
-  const resolved = resolve(directory, file.path);
-  if (
-    !resolved.startsWith(resolve(directory) + sep) ||
-    basename(file.path) === ".native-runtime.json"
-  )
-    return false;
-  const metadata = await lstat(resolved);
-  return (
-    metadata.isFile() &&
-    !metadata.isSymbolicLink() &&
-    metadata.size === file.bytes &&
-    (await hashFile(resolved)) === file.sha256
-  );
 }

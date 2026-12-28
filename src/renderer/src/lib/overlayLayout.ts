@@ -14,12 +14,15 @@ import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
 import type { BlockFontCatalog } from "./fonts";
 import {
   doesBlockTextFit as doesTextFit,
-  resolveFixedHorizontalTextLines,
   resolveFixedVerticalTextLines,
   resolveHorizontalTextContentWidth,
 } from "./blockTextMeasurement";
 import { resolveBubbleWrappedText } from "./bubbleBlockTextLayout";
-import { resolveSourceMatchedBubbleFontSize } from "./bubbleFontSizeFitting";
+import {
+  type HorizontalParagraph,
+  resolveHorizontalParagraph,
+  resolveSourceMatchedBubbleFontSize,
+} from "./bubbleFontSizeFitting";
 import type { BlockTextLine } from "./textLineTypes";
 import { resolveSourceMatchedFontSizeCapPx } from "./sourceFontSizeMatching";
 
@@ -58,6 +61,7 @@ export type BlockTextLayout = {
 
 type BlockTextLayoutOptions = {
   dialogueFontSizePx?: number;
+  measuringDialoguePeers?: boolean;
   sourceFontFaceFallbackPx?: number;
   textLayoutScale?: number;
   textLayoutStageSize?: ViewportSize;
@@ -106,10 +110,14 @@ export function resolveBlockTextLayout(
     fitInnerWidth,
     fitInnerHeight,
     fontCatalog,
-    layoutStageSize,
+    scale: Math.min(
+      layoutStageSize.width / Math.max(1, pageSize.width),
+      layoutStageSize.height / Math.max(1, pageSize.height),
+    ),
     pageSize,
     sourceFontFaceFallbackPx: options.sourceFontFaceFallbackPx,
     dialogueFontSizePx: options.dialogueFontSizePx,
+    allowReflow: !options.measuringDialoguePeers && text === plainText,
   });
 
   return {
@@ -127,40 +135,22 @@ export function resolveBlockTextLayout(
   };
 }
 
-type TextMetricsInput = {
-  block: TranslationBlock;
-  text: string;
+type TextMetricsInput = HorizontalParagraph & {
   fitInnerWidth: number;
-  fitInnerHeight: number;
-  fontCatalog: BlockFontCatalog;
-  layoutStageSize: ViewportSize;
   pageSize: ViewportSize;
-  sourceFontFaceFallbackPx?: number;
-  dialogueFontSizePx?: number;
 };
 
 type BubbleMeasurer = (
   fontSize: number,
 ) => ReturnType<typeof resolveBubbleWrappedText>;
 
-function resolveBlockTextMetrics(
-  input: TextMetricsInput,
-): Pick<
+type FinalTextMetrics = Pick<
   BlockTextLayout,
   "fontSizePx" | "textContentWidth" | "lines" | "overflow"
-> {
-  const {
-    block,
-    text,
-    fitInnerWidth,
-    fitInnerHeight,
-    layoutStageSize,
-    pageSize,
-  } = input;
-  const scale = Math.min(
-    layoutStageSize.width / Math.max(1, pageSize.width),
-    layoutStageSize.height / Math.max(1, pageSize.height),
-  );
+>;
+
+function resolveBlockTextMetrics(input: TextMetricsInput): FinalTextMetrics {
+  const { block, text, fitInnerWidth, fitInnerHeight, scale, pageSize } = input;
   const geometryFontSize = Math.max(MIN_FONT_SIZE_PX, block.fontSizePx * scale);
   const sourceMatchedCapPx = resolveSourceMatchedFontSizeCapPx(
     block,
@@ -214,7 +204,7 @@ function resolveBlockTextMetrics(
 
 function createBubbleMeasurer(input: TextMetricsInput): BubbleMeasurer | null {
   const { block, text, fitInnerWidth, fitInnerHeight, fontCatalog } = input;
-  if (!text.trim() || block.curveLayout) return null;
+  if (!block.bubbleLayout || !text.trim() || block.curveLayout) return null;
   const cache = new Map<number, ReturnType<BubbleMeasurer>>();
   const measure: BubbleMeasurer = (fontSize) => {
     if (cache.has(fontSize)) return cache.get(fontSize) ?? null;
@@ -255,15 +245,20 @@ function resolveFinalTextMetrics(
   input: TextMetricsInput,
   fontSizePx: number,
   bubbleMeasurer: BubbleMeasurer | null,
-): Pick<
-  BlockTextLayout,
-  "fontSizePx" | "textContentWidth" | "lines" | "overflow"
-> {
+): FinalTextMetrics {
   const { block, text, fitInnerWidth, fitInnerHeight, fontCatalog } = input;
   const textContentWidth = resolveHorizontalTextContentWidth(
     block,
     fitInnerWidth,
   );
+  if (text.trim() && block.renderDirection !== "vertical") {
+    return resolveHorizontalParagraph(
+      input,
+      fontSizePx,
+      textContentWidth,
+      bubbleMeasurer,
+    );
+  }
   const bubbleMeasurement = bubbleMeasurer?.(fontSizePx) ?? null;
   return {
     fontSizePx,
@@ -276,13 +271,6 @@ function resolveFinalTextMetrics(
         fontSizePx,
         fitInnerWidth,
         fitInnerHeight,
-        fontCatalog,
-      ) ??
-      resolveFixedHorizontalTextLines(
-        block,
-        text,
-        fontSizePx,
-        textContentWidth,
         fontCatalog,
       ),
     overflow: bubbleMeasurement
@@ -347,7 +335,7 @@ function resolveTextFontSizePx(
     block.renderDirection === "horizontal" &&
     !/[\r\n]/u.test(text);
   if (!text.trim()) return bounded;
-  if (!automaticSourceFit && !(block.autoFitText ?? true)) {
+  if (!automaticSourceFit && block.autoFitText === false) {
     return bounded;
   }
 
@@ -357,6 +345,8 @@ function resolveTextFontSizePx(
   if (automaticSourceFit && isGeneratedBubbleLayout(block.bubbleLayout)) {
     return findLargestMaskFit(capped, fitsAtFontSize);
   }
+  // A source-matched line often fits at its upper bound on the first try.
+  if (automaticSourceFit && fitsAtFontSize(capped)) return capped;
 
   let low = MIN_FONT_SIZE_PX;
   let high = capped;

@@ -1,5 +1,10 @@
 import { withModelWorkload } from "../runtimeSupport/modelWorkload";
 import { withMcpWorkflowOcrBatch } from "./mcpWorkflowOcrBatch";
+import {
+  collectWorkflowErasurePages,
+  hasWorkflowErasureBlocks,
+  withMcpWorkflowErasureBatch,
+} from "./mcpWorkflowErasureBatch";
 import type { McpWorkflowRuntime } from "../application/mcpWorkflowRunner";
 import type { AppSettings } from "../../shared/settingsTypes";
 import type { McpWorkflowPrepare } from "../../shared/mcpWorkflow";
@@ -74,26 +79,24 @@ export function createMcpWorkflowRuntime(options: Options) {
         options.waitSelection,
         options.releaseSelection,
       );
-      const reconcile = async (
-        current: McpWorkflowRecord,
-        step: McpWorkflowStep,
-      ) =>
+      const reconcile: McpWorkflowRuntime["reconcile"] = async (plan, step) =>
         reconcileNativeWorkflow(
           options.storage,
-          current,
+          plan,
           step,
           guard,
-          await workflowErasureCompleted(
-            options.operations,
-            current,
-            step,
-            guard,
-          ),
+          await workflowErasureCompleted(options.operations, plan, step, guard),
         );
       return {
         group: createWorkflowModelGroup(options.app.jobs, record, guard),
         verify: (current: McpWorkflowRecord, changedPage?: number) =>
-          verifyWorkflowPages(current, guard, changedPage, readContext),
+          verifyWorkflowPages(
+            current,
+            guard,
+            changedPage,
+            readContext,
+            collectWorkflowErasurePages,
+          ),
         cost: (current: McpWorkflowRecord, step: McpWorkflowStep) =>
           countWorkflowTranslations(current, step, guard),
         reconcile,
@@ -146,7 +149,9 @@ function createWorkflowModelGroup(
       withModelWorkload(
         stage === "translate" ? "translation" : "inpainting",
         controller.signal,
-        execute,
+        stage === "erase"
+          ? () => withMcpWorkflowErasureBatch(record, execute)
+          : execute,
       ),
     );
   };
@@ -189,10 +194,7 @@ async function executeStage(
   const { page } = await readWorkflowPage(target, guard);
   if (
     (step.stage === "ocr" && page.blocks.length > 0) ||
-    (step.stage === "erase" &&
-      !page.blocks.some(
-        (block) => !block.inpaintExcluded && !block.generatedLettering,
-      ))
+    (step.stage === "erase" && !hasWorkflowErasureBlocks(page))
   )
     return {
       revision: target.revision,

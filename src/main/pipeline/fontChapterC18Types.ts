@@ -22,6 +22,8 @@ export const editorialFontVersions = [
 ] as const;
 
 export type FontChapterC18Style = FontStyleSelectionV2 & {
+  /** Optional in-process resolver. Never serialized into choices or blocks. */
+  registeredFontFor?: (text: string, emphasis: boolean) => string | undefined;
   runtimeVersion: "c23.0" | (typeof editorialFontVersions)[number];
   groupId: string;
 };

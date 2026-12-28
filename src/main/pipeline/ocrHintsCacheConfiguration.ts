@@ -1,8 +1,10 @@
 import type { TranslationOptions } from "../appSettings";
 import type { OcrBboxResult } from "./types";
+import { RUNTIME_INTEGRITY_MANIFEST } from "../runtimeSupport/runtimeIntegrity";
 import { hunyuanCacheIdentity } from "./hunyuanCacheIdentity";
 
 type OcrHintCacheConfiguration = {
+  hayaiRevision?: string;
   hunyuanIdentity?: string;
   ocrPipeline: string | null;
   ocrDevice: string | null;
@@ -24,6 +26,7 @@ type OcrHintCacheConfiguration = {
 };
 
 const OCR_HINT_CACHE_CONFIGURATION_KEYS = [
+  "hayaiRevision",
   "ocrPipeline",
   "ocrDevice",
   "ocrGpuBackend",
@@ -67,6 +70,14 @@ export function buildOcrCacheConfiguration(
   result?: OcrBboxResult,
 ): OcrHintCacheConfiguration {
   return {
+    // A cached offline v2 recognition must not outlive the return of Supernova.
+    ...(options.ocrPipeline === "hayai"
+      ? {
+          hayaiRevision:
+            result?.hayaiRevision ??
+            RUNTIME_INTEGRITY_MANIFEST.hayai.supernova.revision,
+        }
+      : {}),
     ...(options.ocrPipeline === "hunyuan"
       ? { hunyuanIdentity: hunyuanCacheIdentity(options, result) }
       : {}),

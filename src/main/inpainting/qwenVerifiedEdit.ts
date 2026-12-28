@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { nativeImage } from "electron";
 import type {
   FluxWorkerRequest,
@@ -9,6 +10,7 @@ import {
   writeNativeCrop,
   withNativeCropStencil,
   verifyQwenCrop,
+  UnverifiedQwenCropError,
   type readNativeCropInputs,
 } from "./fluxCropIO";
 import { restoreQwenPaleDotPaper } from "./qwenPaleDotPaper";
@@ -238,5 +240,144 @@ export async function writeVerifiedQwenEdit(
     return result;
   } finally {
     await rm(staged.output, { force: true });
+  }
+}
+
+type StrokeScore = {
+  dark: number;
+  bright: number;
+  retained: number;
+  white: number;
+  pairs: number;
+  matched: number;
+  contrast: number;
+  colour: number;
+  changed: boolean;
+};
+
+// A denoised copy can change thousands of pixels without moving the pen.
+// Compare both sides of the same dark-to-light edge, entirely within the ink.
+function measureEdges(
+  inputs: Inputs,
+  result: Buffer,
+  i: number,
+  score: StrokeScore,
+  steps: number[],
+) {
+  const { width, original, stencil } = inputs;
+  for (const step of steps) {
+    const j = i + step;
+    if (!stencil[j] || original[4 * j + 1] <= 220) continue;
+    if (Math.abs(step) === 3 && Math.floor(j / width) !== Math.floor(i / width))
+      continue;
+    score.pairs++;
+    if (result[4 * i + 1] < 96 && result[4 * j + 1] > 188) score.matched++;
+  }
+}
+
+function scoreStroke(score: StrokeScore, a: Buffer, b: Buffer, k: number) {
+  const blue = a[k],
+    green = a[k + 1],
+    red = a[k + 2],
+    v = b[k + 1];
+  if (Math.max(blue, green, red) - Math.min(blue, green, red) > 12)
+    score.colour++;
+  if (Math.abs(green - v) >= 128) score.contrast++;
+  if (
+    Math.abs(blue - b[k]) + Math.abs(green - v) + Math.abs(red - b[k + 2]) >=
+    8
+  )
+    score.changed = true;
+  if (green < 64) {
+    score.dark++;
+    if (v < 96) score.retained++;
+  }
+  if (green > 220) {
+    score.bright++;
+    if (v > 188) score.white++;
+  }
+}
+
+function copiedSound(inputs: Inputs, result: Buffer, owner: Uint8Array) {
+  const { stencil, width, original } = inputs;
+  const steps = [-3, 3, -3 * width, 3 * width];
+  const score: StrokeScore = {
+    dark: 0,
+    bright: 0,
+    retained: 0,
+    white: 0,
+    pairs: 0,
+    matched: 0,
+    contrast: 0,
+    colour: 0,
+    changed: false,
+  };
+  let count = 0;
+  for (let i = 0; i < stencil.length; i++) {
+    if (!stencil[i]) continue;
+    const k = 4 * i;
+    if (!owner[i] || original[k + 3] !== 255 || result[k + 3] !== 255)
+      return false;
+    scoreStroke(score, original, result, k);
+    if (original[k + 1] < 64) measureEdges(inputs, result, i, score, steps);
+    count++;
+  }
+  if (!preservedPrint(score, count)) return false;
+  return score.changed ? "copied" : "unchanged";
+}
+function preservedPrint(s: StrokeScore, n: number) {
+  return (
+    // Use the same minimum area as isLargeIllustratedPrint.
+    n >= 10600 &&
+    s.colour <= 0.05 * n &&
+    s.dark >= 0.1 * n &&
+    s.bright >= 0.12 * n &&
+    s.pairs >= 500 &&
+    s.retained >= 0.9 * s.dark &&
+    s.white >= 0.9 * s.bright &&
+    s.matched >= 0.85 * s.pairs &&
+    s.contrast < 0.03 * n
+  );
+}
+
+// Both views start from the same decoded scan and use the same ownership.
+// Each edit, including the brush alternative, must pass normal verification
+// before we can inspect it. An error must leave any earlier output intact.
+export async function writeReviewedSound(
+  request: FluxWorkerRequest,
+  inputs: Inputs,
+  signal: AbortSignal,
+  edit: (request: FluxWorkerRequest) => Promise<FluxWorkerCropResult>,
+  read: (file: string) => Promise<Buffer>,
+) {
+  const owner = request.compositeOwnership;
+  if (
+    !owner ||
+    request.speechBubble ||
+    request.illustratedTitle !== "lettering"
+  )
+    return edit(request);
+  const output = join(dirname(request.output), randomUUID() + ".png");
+  const copied = async () => {
+    signal.throwIfAborted();
+    const pixels = await read(output);
+    signal.throwIfAborted();
+    return copiedSound(inputs, pixels, owner);
+  };
+  try {
+    const staged = { ...request, output };
+    let result = await edit(staged);
+    if (result !== "native-paper" && (await copied()) === "copied") {
+      result = await edit({ ...staged, illustratedTitle: "brush" });
+      if (await copied())
+        throw new UnverifiedQwenCropError(
+          "효과음 원문이 남아 있습니다. 지울 범위를 확인해 주세요.",
+        );
+    }
+    signal.throwIfAborted();
+    await rename(output, request.output);
+    return result;
+  } finally {
+    await rm(output, { force: true });
   }
 }

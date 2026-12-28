@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SoundEffectImageRecoveryAction } from "../src/renderer/src/components/SoundEffectImageRecoveryAction";
+import { SoundEffectTranslationModal } from "../src/renderer/src/components/SoundEffectTranslationModal";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 import type { AppActivityResource } from "../src/shared/appActivityTypes";
 import type { SoundEffectImageRecovery } from "../src/shared/analysisTypes";
@@ -28,6 +29,40 @@ const recovery: SoundEffectImageRecovery = {
   output: "image",
   targets: [{ pageId: chapter.pages[0].id, pageRevision: "revision" }],
 };
+const localRecovery: SoundEffectImageRecovery = {
+  ...recovery,
+  ideogramLettering: { variant: "ideogram-4.6-q8", seed: 99 },
+};
+
+it("resumes the saved local model on one click without Codex", async () => {
+  const onResume = vi.fn();
+  const onStart = vi.fn();
+  window.mangaApi = createTestMangaGatewayStub({
+    getSoundEffectImageRecovery: async () => localRecovery,
+  });
+  const modal = (busy: boolean) => (
+    <SoundEffectTranslationModal
+      chapter={chapter}
+      jobActive={false}
+      modelResourceBusy={busy}
+      onStart={onStart}
+      onClose={vi.fn()}
+      onResume={onResume}
+    />
+  );
+  const view = render(modal(true));
+  const button = await screen.findByRole<HTMLButtonElement>("button", {
+    name: /이미지 작업 이어서.*Ideogram/,
+  });
+  expect(button.disabled).toBe(true);
+  view.rerender(modal(false));
+  expect(button.disabled).toBe(false);
+  expect(onResume).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(onResume).toHaveBeenCalledExactlyOnceWith(localRecovery);
+  expect(onStart).not.toHaveBeenCalled();
+});
+
 it.each(["local", "auth", "page"])(
   "checks the actual %s resource before continuing images",
   async (kind) => {
@@ -60,7 +95,7 @@ it.each(["local", "auth", "page"])(
       }),
     });
     const onResume = vi.fn();
-    render(
+    const view = render(
       <SoundEffectImageRecoveryAction
         chapter={chapter}
         disabled={false}
@@ -74,6 +109,29 @@ it.each(["local", "auth", "page"])(
     fireEvent.click(button);
     expect(onResume).toHaveBeenCalledTimes(kind === "local" ? 1 : 0);
     if (kind === "local") expect(onResume).toHaveBeenCalledWith(recovery);
+    view.unmount();
+    onResume.mockClear();
+    const getAppActivities = window.mangaApi.getAppActivities;
+    window.mangaApi = createTestMangaGatewayStub({
+      getAppActivities,
+      getSoundEffectImageRecovery: async () => localRecovery,
+    });
+    render(
+      <SoundEffectTranslationModal
+        chapter={chapter}
+        jobActive={false}
+        onClose={vi.fn()}
+        onStart={vi.fn()}
+        onResume={onResume}
+      />,
+    );
+    const local = await screen.findByRole<HTMLButtonElement>("button", {
+      name: /이미지 작업 이어서.*Ideogram/,
+    });
+    expect(local.disabled).toBe(kind !== "auth");
+    fireEvent.click(local);
+    expect(onResume).toHaveBeenCalledTimes(kind === "auth" ? 1 : 0);
+    if (kind === "auth") expect(onResume).toHaveBeenCalledWith(localRecovery);
   },
 );
 it("ignores an older chapter's response and reports a failed recovery read", async () => {

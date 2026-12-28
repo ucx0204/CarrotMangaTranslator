@@ -51,6 +51,7 @@ import {
 export type FontMatchingWorkerInitMessage = Readonly<{
   type: "init";
   id: string;
+  backend?: "cpu";
   artifactDir: string;
   crossScriptProxyArtifactDir: string;
   wasmAssets: OrtWasmAssets;
@@ -157,6 +158,7 @@ async function handleInit(
     await previousTextureModel?.release();
     const result = await loadFontMatchingRuntimeModel({
       artifactDir: message.artifactDir,
+      backend: message.backend,
       installedCandidates: message.installedCandidates,
       wasmAssets: message.wasmAssets,
       allowQaOnlyRuntime: message.allowQaOnlyRuntime ?? false,

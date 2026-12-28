@@ -4,7 +4,7 @@ import {
   enclosedTypeFaces,
   onLightPaper,
 } from "./qwenPaperBank";
-import { bboxOverlapRatio, normalizeBboxTo1000 } from "../../shared/geometry";
+import { bboxOverlapRatio } from "../../shared/geometry";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { fillEnclosedMaskHoles } from "../bubbleLayout/bubbleMaskComponents";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
@@ -16,16 +16,19 @@ import {
   unionWindowMasks,
 } from "./koharuTypographyMask";
 import {
-  bboxToPixelRect,
+  resolveBlockSourceBboxInPixels,
   expandRect,
+  pointInRect,
   unionRects,
   type PixelRect,
   resolveBlockRenderBboxInPixels,
 } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import { measureQwenPrintGlow } from "./qwenPrintGlow";
+import { continueDialogueColumn } from "./qwenDialogueContinuation";
 import { measureJointBalloonPrint } from "./sharedBubbleTextBridge";
 import { registerBalloonDash } from "./qwenBalloonDash";
+import { terminalKanaInk } from "./qwenTerminalKana";
 
 import type { FluxPlanOptions } from "./qwenSelectedPlan";
 
@@ -85,10 +88,7 @@ export function ownedPrintDetections(options: FluxPlanOptions) {
     .filter((block) => block.id !== options.block.id)
     .map((block) => ({
       differentRole: (block.textRole === "sound") !== sound,
-      rect: bboxToPixelRect(
-        normalizeBboxTo1000(block.bbox, options.page, block.bboxSpace),
-        options.page,
-      ),
+      rect: resolveBlockSourceBboxInPixels(block, options.page),
     }));
   if (!others.length) return segments;
   const excludedLabel = sound ? "text" : "onomatopoeia";
@@ -273,13 +273,7 @@ function completeExterior(
     if (interior[i] || !keyline.data[i] || distance[i] > 2) continue;
     const x = bounds.x + (i % bounds.w);
     const y = bounds.y + Math.floor(i / bounds.w);
-    if (
-      x < selected.x ||
-      x >= selected.x + selected.w ||
-      y < selected.y ||
-      y >= selected.y + selected.h
-    )
-      continue;
+    if (!pointInRect({ x, y }, selected)) continue;
     const p = (y * width + x) * 4;
     const luma =
       (29 * bitmap[p] + 150 * bitmap[p + 1] + 77 * bitmap[p + 2]) / 256;
@@ -306,10 +300,7 @@ export function completeDetectedQwenPrintEdges(
     return patches;
   const owners = page.blocks.map((block) => ({
     block,
-    source: bboxToPixelRect(
-      normalizeBboxTo1000(block.bbox, page, block.bboxSpace),
-      page,
-    ),
+    source: resolveBlockSourceBboxInPixels(block, page),
     render: resolveBlockRenderBboxInPixels(block, page, width, height),
   }));
   return patches.map((patch) => {
@@ -323,8 +314,7 @@ export function completeDetectedQwenPrintEdges(
       !isFreshSelectedPrint(patch, targets)
     )
       return patch;
-    if (hasAdjacentOwner(owner, owners, patch, patches)) return patch;
-    const typography = buildKoharuTypographyCompositeMask({
+    const options = {
       page,
       block: owner.block,
       sourceRect: owner.source,
@@ -334,8 +324,18 @@ export function completeDetectedQwenPrintEdges(
       ownedRegionMask: detected,
       coreDilationPx: 0,
       featherPx: 0,
-    });
+    };
+    const tail = terminalKanaInk(options, bitmap, detected, patches);
+    if (tail)
+      return {
+        ...patch,
+        sourceEraseConstraint: unionWindowMasks(detected, tail),
+      };
+    if (hasAdjacentOwner(owner, owners, patch, patches)) return patch;
+    const typography = buildKoharuTypographyCompositeMask(options);
     if (!typography) return patch;
+    const continuation = continueDialogueColumn(options, bitmap, typography);
+    if (continuation) return { ...patch, sourceEraseConstraint: continuation };
     const keyline = measureQwenPrintGlow(
       bitmap,
       { width, height },
@@ -371,10 +371,7 @@ function selectedDialoguePair(
     .filter((b) => b.id !== block.id)
     .map((b) => ({
       block: b,
-      rect: bboxToPixelRect(
-        normalizeBboxTo1000(b.bbox, page, b.bboxSpace),
-        page,
-      ),
+      rect: resolveBlockSourceBboxInPixels(b, page),
     }));
   const members = peers.filter((p) => bboxOverlapRatio(sourceRect, p.rect) > 0);
   if (members.length !== 1) return;

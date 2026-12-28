@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 import onnxruntime as ort
 from match_chapter import Matcher
+from reletter_style import track_print_collisions
 
 _ort_errors = ort.capi.onnxruntime_pybind11_state
 DEVICE_ERRORS = (_ort_errors.EPFail, _ort_errors.Fail, _ort_errors.RuntimeException,
@@ -138,8 +139,10 @@ def main(reference_cache=None, reference_graph=None, worker_assets=Path(__file__
             elif operation != "choose" or (observations is None and cached_rows is None):
                 raise ValueError("Unexpected editorial chapter operation.")
             if cached_rows is None:
-                rows = matcher.styles_from_observations(observations, scope)
+                with track_print_collisions() as alternatives:
+                    rows = matcher.styles_from_observations(observations, scope)
                 if chapter_cache is not None:
+                    native_rows = rows
                     if archive is not None:
                         blocks, _, _, glyphs, _ = observations
                         chapter_cache.print_series, chapter_cache.candidate_series = print_candidates(
@@ -149,15 +152,21 @@ def main(reference_cache=None, reference_graph=None, worker_assets=Path(__file__
                                            observations[3] if letter_digest else (), caption_digest,
                                            context_digest if chapter_cache.horizontal_body else None, short_digest, chart_digest,
                                            worker_assets)
+                    # Confirmed table and caption matches take priority over source-only alternatives.
+                    if alternatives and rows == native_rows:
+                        chapter_cache.alternatives = alternatives
                     chapter_cache.store(rows)
             else:
                 rows = cached_rows
             rows, version = earlier_chapter_choices(matcher, rows, reference_cache, reference_graph, command)
             if archive is not None and chapter_cache is not None and not command.get("reference"):
                 series = chapter_cache.series_for(command.get("preceding"))
-                rows, changed = apply_archive(rows, archive, series, matcher.policy["choices"])
-                if changed:
-                    version = "editorial-archived-print-v1"
+                if series is None:
+                    rows = chapter_cache.unreviewed_choices(rows)
+                else:
+                    rows, changed = apply_archive(rows, archive, series, matcher.policy["choices"])
+                    if changed:
+                        version = "editorial-archived-print-v1"
             observations = chapter_cache = cached_rows = None
             choices = [
                 {

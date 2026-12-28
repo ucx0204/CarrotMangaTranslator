@@ -24,7 +24,12 @@ import {
   readWorkFile,
 } from "./libraryFiles";
 import { runLibraryTransaction } from "./libraryTransaction";
-import { stageChapterFile, stageWorkFile } from "./libraryTransactionFiles";
+import {
+  stageChapterFile,
+  stageWorkFile,
+  stageSoundEffectRecovery,
+  type SoundEffectRecoveryBuilder,
+} from "./libraryTransactionFiles";
 import { getWorksRoot } from "./libraryPaths";
 import { logLibraryWarning } from "./libraryLogger";
 import {
@@ -34,6 +39,7 @@ import {
 } from "../inpainting/inpaintingLayoutState";
 
 export type InpaintingArtifactCleanupOptions = {
+  soundEffectRecovery?: SoundEffectRecoveryBuilder;
   expectedTargets?: PageJobTargetSnapshot[];
   retainedInpaintedArtifactPaths?: string[];
   /**
@@ -154,6 +160,12 @@ async function updatePagesAfterInpaintingWithMaintenance(
     async (transaction) => {
       await stageChapterFile(transaction, chapter);
       await stageWorkFile(transaction, { ...work, updatedAt: now });
+      if (cleanupOptions.soundEffectRecovery)
+        await stageSoundEffectRecovery(
+          transaction,
+          savedChapter,
+          cleanupOptions.soundEffectRecovery,
+        );
     },
     undefined,
     assertCanCommit,

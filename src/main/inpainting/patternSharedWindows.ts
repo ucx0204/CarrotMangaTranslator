@@ -4,11 +4,13 @@ import {
   measureLayeredTitle,
 } from "./qwenCaptionEnvelope";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
+import { protectNestedDialogue } from "./patternNestedDialogue";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   bboxToPixelRect,
   mergeMaskIntoPage,
+  rectsTouchOrOverlap,
   unionRects,
   type PixelRect,
 } from "./maskGeometry";
@@ -24,6 +26,8 @@ import {
   reserveMeasuredSounds,
   reserveDisplayNeighbours,
 } from "./qwenIllustratedPlate";
+import { completeSoundEllipsis } from "./qwenSoundEllipsis";
+import { completeReviewedStroke } from "./patternWindowPolicy";
 import { publisherRowComposite } from "./qwenPublisherRows";
 import { groupMagazineInsets } from "./qwenMagazineGroups";
 import { groupIllustratedTitleLines } from "./qwenIllustratedTitleGroups";
@@ -48,22 +52,52 @@ type SharedWindowEntry = {
   speechBubble: boolean;
 };
 
-type GroupedRegionOptions = Parameters<typeof protectUnselectedFluxPlan>[1] & {
-  bitmap: Buffer;
-  width: number;
-  mode?: string;
-  typographySegmentation?: import("../bubbleLayout/contracts").KoharuTypographySegmentation;
-};
+type GroupedRegionOptions = Parameters<typeof protectUnselectedFluxPlan>[1] &
+  Parameters<typeof protectNestedDialogue>[1] & { mode?: string };
 
 export function prepareGroupedRegionWindows(
   context: PatternMaskContext,
   options: GroupedRegionOptions,
 ) {
-  const title = options.mode === "flux-region" && options.conditionOnTypography;
-  if (!title) {
-    coalesceSharedConstrainedWindows(context);
-    return;
+  const region = options.mode === "flux-region";
+  if (region && options.conditionOnTypography) {
+    prepareIllustratedWindows(context, options);
+    completeSoundEllipsis(context, options);
+    completeReviewedStroke(context, options);
+  } else coalesceSharedConstrainedWindows(context);
+  if (region && context.usesKoharuTypographyComposite)
+    reserveIndependentWindows(context, options);
+}
+
+function reserveIndependentWindows(
+  context: PatternMaskContext,
+  options: GroupedRegionOptions,
+) {
+  const owners = options.sourceEraseConstraintsByBlock;
+  const ids = context.validationBlockIds;
+  if (!owners || ids.length !== context.inpaintWindows.length) return;
+  for (const [i, id] of ids.entries()) {
+    const paper = owners[id];
+    if (!paper || context.inpaintSpeechBubbleWindows[i]) continue;
+    const block = options.page.blocks.find((b) => b.id === id);
+    if (block?.textRole !== "sound") continue;
+    const source = bboxToPixelRect(block.bbox, options.page);
+    const union = unionRects(source, paper.bounds);
+    if (union.w !== source.w || union.h !== source.h) continue;
+    if (
+      context.inpaintWindowMasks.some(
+        (m, j) => j !== i && rectsTouchOrOverlap(m.bounds, paper.bounds),
+      )
+    )
+      continue;
+    protectNestedDialogue(context, options, i, block, source);
   }
+}
+
+function prepareIllustratedWindows(
+  context: PatternMaskContext,
+  options: GroupedRegionOptions,
+) {
   groupMagazineInsets(context, options);
   groupIllustratedTitleLines(context, options.page);
   includeGroupedCaptionPlates(context, options);
@@ -117,12 +151,8 @@ export function prepareGroupedRegionWindows(
     context.inpaintCompositeMasks[index] = plate.compositeMask;
     context.inpaintWindowConstraints[index] = plate.constraint;
     context.inpaintCompositeFeatherPx[index] = 0;
-    mergeMaskIntoPage(
-      context.pageMask,
-      options.width,
-      plate.compositeMask.bounds,
-      plate.compositeMask.data,
-    );
+    const { bounds, data } = plate.compositeMask;
+    mergeMaskIntoPage(context.pageMask, options.width, bounds, data);
   }
 }
 

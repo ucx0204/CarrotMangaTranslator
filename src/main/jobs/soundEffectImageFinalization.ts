@@ -3,59 +3,134 @@ import {
   runSoundEffectImageRecovery,
   type SoundEffectImageRecoveryDependencies,
 } from "./soundEffectImageRecoveryRunner";
-import type { SoundEffectImageRecoveryPlan } from "../soundEffectImageRecoveryStore";
+import type { SoundEffectImageRecoveryPlan } from "../soundEffectImageRecoveryPlan";
 import type { SoundEffectTranslationJobInput } from "./translationJobTypes";
-import type { DeferredSoundEffectPage } from "./soundEffectTranslationReview";
+import {
+  soundEffectReviewOutput,
+  type DeferredSoundEffectPage,
+} from "./soundEffectTranslationReview";
+
+import type { ChapterSnapshot } from "../../shared/libraryTypes";
+import type { appendResolvedSoundEffectPages } from "../library";
+import { prepareSoundEffectPageEntries } from "./soundEffectImageEditing";
+import { emitSoundEffectPageDone } from "./soundEffectTranslationEvents";
+
+type ResolvedPage = Parameters<
+  typeof appendResolvedSoundEffectPages
+>[1][number];
+
+export function recordSavedSoundEffectPage(
+  input: SoundEffectTranslationJobInput,
+  page: DeferredSoundEffectPage,
+  entries: ResolvedPage["entries"],
+) {
+  input.state.createdBlocksByPage.push({
+    pageId: page.target.page.id,
+    blockIds: entries.flatMap((entry) => [
+      entry.block.id,
+      ...(entry.additionalBlocks ?? []).map((block) => block.id),
+    ]),
+  });
+  input.state.translatedRegionCount += entries.length;
+  emitSoundEffectPageDone(
+    input.id,
+    input.emit,
+    page.pageIndex,
+    page.pageTotal,
+    entries.length,
+  );
+}
+
+function reviewedEffects(pages: readonly DeferredSoundEffectPage[]) {
+  return pages.flatMap((page) => {
+    if (!page.items.length || !page.entries?.length) return [];
+    const { reading, target } = page;
+    if (!reading) throw new Error("효과음 번역문 확인 결과를 찾지 못했습니다.");
+    const entries = prepareSoundEffectPageEntries(page, page.entries);
+    if (!entries.length) return [];
+    return [
+      {
+        page,
+        reading,
+        update: {
+          pageId: target.page.id,
+          expectedRevision: target.revision,
+          entries,
+        },
+      },
+    ];
+  });
+}
+
+function confirmedPlan(
+  input: SoundEffectTranslationJobInput,
+  chapter: ChapterSnapshot,
+  effects: ReturnType<typeof reviewedEffects>,
+): SoundEffectImageRecoveryPlan {
+  const stored = new Map(chapter.pages.map((page) => [page.id, page]));
+  return {
+    chapterId: chapter.id,
+    runId: input.id,
+    eraseOriginal: input.request.inpaintAfterTranslation,
+    ...(input.request.ideogramLettering
+      ? ({
+          version: 2,
+          output: "image",
+          ideogramLettering: input.request.ideogramLettering,
+        } as const)
+      : ({
+          version: 1,
+          output: soundEffectReviewOutput(input.request) ?? "image",
+        } as const)),
+    pages: effects.map(({ update, reading }) => {
+      const page = stored.get(update.pageId);
+      if (!page) throw new Error("효과음 저장 결과에 페이지가 없습니다.");
+      return {
+        pageId: page.id,
+        revision: createPageRevision(page),
+        reading,
+        blockIds: reading.regions
+          .filter((region) => region.action !== "keep")
+          .map((region) => region.id),
+        erasedBlockIds: [],
+        completed: false,
+      };
+    }),
+  };
+}
 
 export async function saveConfirmedSoundEffectImages(
   input: SoundEffectTranslationJobInput,
   dependencies: Pick<
     SoundEffectImageRecoveryDependencies,
-    "openChapter" | "getRunPaths"
+    "openChapter" | "getRunPaths" | "imageSessions"
   > &
     Partial<
       Pick<SoundEffectImageRecoveryDependencies, "editImages" | "saveImages">
     > & {
+      appendResolvedPages: typeof appendResolvedSoundEffectPages;
       saveImageRecovery?: SoundEffectImageRecoveryDependencies["saveRecovery"];
     },
   pages: readonly DeferredSoundEffectPage[],
-  persistText: (page: DeferredSoundEffectPage) => Promise<void>,
 ): Promise<void> {
-  // Once the user confirms, save every approved text/box before any image call.
-  for (const page of pages) {
-    await persistText(page);
+  const effects = reviewedEffects(pages);
+  if (!effects.length) return;
+  // Confirmation commits the approved text, geometry and recovery record
+  // together, even if the user cancels the following image work.
+  let plan: SoundEffectImageRecoveryPlan | undefined;
+  input.state.chapter = await dependencies.appendResolvedPages(
+    input.request.chapterId,
+    effects.map(({ update }) => update),
+    (stored) => {
+      plan = confirmedPlan(input, stored, effects);
+      return plan;
+    },
+  );
+  for (const { page, update } of effects) {
+    recordSavedSoundEffectPage(input, page, update.entries);
   }
-  const chapter = input.state.chapter;
-  if (!chapter) return;
-  const plan: SoundEffectImageRecoveryPlan = {
-    version: 1,
-    chapterId: chapter.id,
-    runId: input.id,
-    eraseOriginal: input.request.inpaintAfterTranslation,
-    output:
-      input.request.codexTypesetting?.sfxRendering === "font"
-        ? "text"
-        : "image",
-    pages: pages.flatMap((page) => {
-      const stored = chapter.pages.find(
-        (item) => item.id === page.target.page.id,
-      );
-      if (!stored || !page.reading || !page.items.length) return [];
-      return [
-        {
-          pageId: stored.id,
-          revision: createPageRevision(stored),
-          reading: page.reading,
-          blockIds: page.reading.regions
-            .filter((region) => region.action !== "keep")
-            .map((region) => region.id),
-          erasedBlockIds: [],
-          completed: false,
-        },
-      ];
-    }),
-  };
   if (
+    !plan ||
     !dependencies.editImages ||
     !dependencies.saveImages ||
     !dependencies.saveImageRecovery
@@ -63,13 +138,19 @@ export async function saveConfirmedSoundEffectImages(
     throw new Error(
       "효과음 이미지 저장 서비스를 사용할 수 없습니다. 번역문과 영역은 저장했습니다.",
     );
-  const errors = await runSoundEffectImageRecovery(input, plan, {
-    editImages: dependencies.editImages,
-    saveImages: dependencies.saveImages,
-    saveRecovery: dependencies.saveImageRecovery,
-    openChapter: dependencies.openChapter,
-    getRunPaths: dependencies.getRunPaths,
-  });
+  const errors = await runSoundEffectImageRecovery(
+    input,
+    plan,
+    {
+      imageSessions: dependencies.imageSessions,
+      editImages: dependencies.editImages,
+      saveImages: dependencies.saveImages,
+      saveRecovery: dependencies.saveImageRecovery,
+      openChapter: dependencies.openChapter,
+      getRunPaths: dependencies.getRunPaths,
+    },
+    "confirmed",
+  );
   input.state.warnings.push(...errors);
   if (errors.length)
     throw new Error(

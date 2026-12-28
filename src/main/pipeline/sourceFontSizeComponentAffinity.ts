@@ -3,7 +3,7 @@ import {
   buildCrossProfile,
   clamp,
   median,
-  quantile,
+  projectionInkSpan,
   relativeDispersion,
 } from "./sourceFontSizeMath";
 import type { SourceFontCoreMask } from "./sourceFontSizeRaster";
@@ -209,16 +209,20 @@ function describeCluster(
   components: readonly Component[],
   direction: SourceTextDirection,
 ): ComponentCluster {
-  const pixels = components.flatMap((component) => component.pixels);
-  const crossPositions = pixels
-    .map((pixel) =>
-      direction === "vertical"
-        ? pixel % (components[0]?.rasterWidth ?? 1)
-        : Math.floor(pixel / (components[0]?.rasterWidth ?? 1)),
-    )
-    .sort((left, right) => left - right);
-  const face =
-    quantile(crossPositions, 0.995) - quantile(crossPositions, 0.005) + 1;
+  const vertical = direction === "vertical";
+  const first = Math.min(...components.map((c) => (vertical ? c.x1 : c.y1)));
+  const end = Math.max(...components.map((c) => (vertical ? c.x2 : c.y2)));
+  const counts = new Uint32Array(end - first);
+  for (const { pixels, rasterWidth } of components) {
+    for (const pixel of pixels) {
+      const cross = vertical
+        ? pixel % rasterWidth
+        : Math.floor(pixel / rasterWidth);
+      counts[cross - first]++;
+    }
+  }
+  const mass = components.reduce((sum, component) => sum + component.area, 0);
+  const face = projectionInkSpan(counts, mass, first);
   const majorLow = Math.min(
     ...components.map((component) =>
       direction === "vertical" ? component.y1 : component.x1,
@@ -230,7 +234,6 @@ function describeCluster(
     ),
   );
   const majorSpan = majorHigh - majorLow;
-  const mass = components.reduce((sum, component) => sum + component.area, 0);
   const repetition = Math.min(4, majorSpan / Math.max(1, face));
   const score =
     mass *

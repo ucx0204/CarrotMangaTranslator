@@ -12,34 +12,49 @@ import styles from "./GeneratedLetteringControls.module.css";
 
 export function GeneratedLetteringControls({
   block,
+  command,
   disabled,
   tool = DEFAULT_LETTERING_TOOL,
   onChange,
   onUpdate,
 }: {
   block: TranslationBlock | null;
+  command?: import("../lib/appCommandTypes").AppCommand<"generate-ideogram-lettering">;
   disabled: boolean;
   tool?: LetteringTool;
   onChange?: (tool: LetteringTool) => void;
   onUpdate: (patch: Partial<TranslationBlock>) => void;
 }): React.JSX.Element | null {
   const { t } = useTranslation("components");
-  if (!block?.generatedLettering || !onChange) return null;
+  const generate =
+    command && block ? (
+      <Button
+        size="sm"
+        disabled={disabled || !command.paletteVisible}
+        onClick={command.run}
+      >
+        {command.label}
+      </Button>
+    ) : null;
+  if (!block?.generatedLettering || !onChange) return generate;
   const artwork = block.generatedLettering;
   const active = tool.blockId === block.id;
   const change = (patch: Partial<LetteringTool>) =>
     onChange({ ...tool, ...patch });
   return (
     <div className={styles.controls}>
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={disabled}
-        aria-pressed={active}
-        onClick={() => change({ blockId: active ? null : block.id })}
-      >
-        {t(active ? "letteringBrush.done" : "letteringBrush.title")}
-      </Button>
+      <div className={styles.row}>
+        {generate}
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          aria-pressed={active}
+          onClick={() => change({ blockId: active ? null : block.id })}
+        >
+          {t(active ? "letteringBrush.done" : "letteringBrush.title")}
+        </Button>
+      </div>
       {active ? (
         <>
           <LetteringOutlineSettings

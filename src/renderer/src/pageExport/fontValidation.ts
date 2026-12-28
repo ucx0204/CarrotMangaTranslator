@@ -16,11 +16,12 @@ export function assertExportFontsLoaded(
   );
   const names = new Set(
     requests.map((request) => {
-      const font = options.find(
-        (option) =>
-          request === option.cssFamily ||
-          request.endsWith(` ${option.cssFamily}`),
-      );
+      // A fallback can itself be a complete catalog stack. Match the
+      // requested face, even when its unused companions were not preloaded.
+      const primary = request.match(/"[^"]+"/u)?.[0];
+      const font =
+        primary &&
+        options.find((option) => option.cssFamily.startsWith(`${primary},`));
       return font ? `“${font.label}”` : request;
     }),
   );

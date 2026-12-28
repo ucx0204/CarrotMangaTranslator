@@ -69,13 +69,37 @@ it("ignores another pointer's move, cancellation and release without losing the 
   });
 });
 
-function fixture() {
+it.each([1000, 1600, 2400, 12000])(
+  "suppresses activation on a single-pixel translation at %ipx",
+  (height) => {
+    const editor = fixture(height);
+    const pointerId = 8;
+    const nativeEvent = pointer("pointerdown", pointerId, 200, 200);
+    const bbox = { x: 100, y: 120, w: 100, h: 100 };
+    act(() =>
+      editor.result.current.beginMove(
+        { pointerId, nativeEvent } as React.PointerEvent,
+        "FX",
+        bbox,
+      ),
+    );
+    editor.dispatch("pointermove", pointerId, 200, 201);
+    editor.dispatch("pointerup", pointerId, 200, 201);
+    expect(editor.onUpdateRegion).toHaveBeenCalledExactlyOnceWith("FX", {
+      ...bbox,
+      y: expect.closeTo(120 + 1000 / height, 9),
+    });
+    expect(editor.result.current.suppressClickRef.current).toBe(true);
+  },
+);
+
+function fixture(height = 1000) {
   const stage = document.createElement("div");
   vi.spyOn(stage, "getBoundingClientRect").mockReturnValue(
-    new DOMRect(0, 0, 1000, 1000),
+    new DOMRect(0, 0, 1000, height),
   );
   const stageRef = { current: stage };
-  const visualSize = { width: 1000, height: 1000 };
+  const visualSize = { width: 1000, height };
   const onCreateRegion = vi.fn();
   const onUpdateRegion = vi.fn();
   const { result } = renderHook(() =>
@@ -127,3 +151,86 @@ function pointer(
   Object.defineProperty(event, "pointerId", { value: pointerId });
   return event;
 }
+
+it("leaves a stationary press and a clamped press available to toggle", () => {
+  const editor = fixture(3200),
+    pointerId = 9;
+  const start = () =>
+    act(() =>
+      editor.result.current.beginMove(
+        {
+          pointerId,
+          nativeEvent: pointer("pointerdown", pointerId, 200, 200),
+        } as React.PointerEvent,
+        "FX",
+        { x: 0, y: 0, w: 100, h: 100 },
+      ),
+    );
+  for (const point of [200, 199]) {
+    start();
+    editor.dispatch("pointermove", pointerId, point, point);
+    editor.dispatch("pointerup", pointerId, point, point);
+    expect(editor.result.current.suppressClickRef.current).toBe(false);
+  }
+  start();
+  editor.dispatch("pointermove", pointerId, 201, 201);
+  editor.dispatch("pointermove", pointerId, 200, 200);
+  editor.dispatch("pointerup", pointerId, 200, 200);
+  expect(editor.result.current.suppressClickRef.current).toBe(true);
+  // A subsequent real gesture cannot be eaten if the browser did not click.
+  start();
+  expect(editor.result.current.suppressClickRef.current).toBe(false);
+  editor.dispatch("pointerup", pointerId, 200, 200);
+  expect(editor.result.current.suppressClickRef.current).toBe(false);
+});
+
+it("does not let a second pointer take over a drawing", () => {
+  const editor = fixture();
+  editor.begin(1, 200, 120);
+  const other = {
+    pointerId: 2,
+    nativeEvent: pointer("pointerdown", 2, 70, 80),
+  } as React.PointerEvent;
+  const bbox = { x: 0, y: 0, w: 80, h: 70 };
+  editor.begin(2, 110, 102);
+  editor.result.current.beginMove(other, "FX", bbox);
+  editor.result.current.beginResize(other, "FX", bbox, "e");
+  editor.dispatch("pointermove", 2, 91, 61);
+  editor.dispatch("pointerup", 2, 91, 61);
+  editor.dispatch("pointermove", 1, 370, 490);
+  editor.dispatch("pointerup", 1, 370, 490);
+  expect(editor.onCreateRegion).toHaveBeenCalledExactlyOnceWith({
+    x: 200,
+    y: 120,
+    w: 170,
+    h: 370,
+  });
+  expect(editor.onUpdateRegion).not.toHaveBeenCalled();
+  editor.begin(3, 140, 199);
+  editor.dispatch("pointerup", 3, 140, 199);
+  expect(editor.onCreateRegion).toHaveBeenCalledTimes(1);
+});
+
+it("does not write a clamped or unrelated keyboard edit", () => {
+  const editor = fixture();
+  const region = { id: "FX", bbox: { x: 0, y: 0, w: 80, h: 70 } };
+  const event = (key: string) =>
+    ({
+      key,
+      nativeEvent: new KeyboardEvent("keydown", { key }),
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    }) as React.KeyboardEvent<HTMLButtonElement>;
+  const step = (key: string) =>
+    editor.result.current.step(
+      event(key),
+      { width: 500, height: 1000 },
+      region,
+    );
+  step("ArrowLeft");
+  step("Tab");
+  editor.begin(1, 100, 60);
+  step("ArrowRight");
+  expect(editor.onUpdateRegion).not.toHaveBeenCalled();
+  editor.dispatch("pointercancel", 1, 100, 60);
+});

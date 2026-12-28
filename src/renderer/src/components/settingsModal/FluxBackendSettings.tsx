@@ -10,6 +10,7 @@ import type {
 import { FLUX_BACKEND_OPTIONS } from "../settingsOptions";
 import { FluxHardwareContextNote } from "./HardwareContextNotes";
 import { Button } from "../ui/Button";
+import type { HardwareSettingsPanelProps } from "./hardwareSettingsTypes";
 
 type FluxBackendSettingsProps = {
   clearTestState: () => void;
@@ -182,6 +183,49 @@ function resolveVisibleFluxBackends(
   });
 }
 
+export function IdeogramBackendSettings(props: HardwareSettingsPanelProps) {
+  const { t } = useTranslation("components");
+  const description = React.useId();
+  const id = props.usesAppleHardware
+    ? "metal-native"
+    : props.usesAmdHardware
+      ? "vulkan-native"
+      : props.usesNvidiaHardware
+        ? props.usesSm75Hardware
+          ? "cuda-sm75-experimental"
+          : "cuda-native"
+        : null;
+  const backend = FLUX_BACKEND_OPTIONS.find((option) => option.id === id);
+  const selected = props.fluxBackend === id;
+  return (
+    <div className="settings-field-stack">
+      <span>{t("ideogram.backend")}</span>
+      {backend && (
+        <SegmentedControl
+          ariaLabel={t("ideogram.backend")}
+          ariaDescribedBy={selected ? undefined : description}
+          value={props.fluxBackend}
+          options={[{ id: backend.id, label: t(backend.labelKey) }]}
+          disabled={props.controlsBusy}
+          onChange={() => {
+            props.clearTestState();
+            props.setFluxBackend(backend.id);
+          }}
+        />
+      )}
+      {!selected && (
+        <span
+          role="alert"
+          className="hardware-runtime-warning"
+          id={description}
+        >
+          {t(backend ? "ideogram.chooseBackend" : "ideogram.unsupported")}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function QwenBackendSettings({
   usesAppleHardware,
   usesAmdHardware,
@@ -217,16 +261,21 @@ export function QwenBackendSettings({
     label: t(option.labelKey),
     disabled: option.id === "rocm-native" && supportsQwenRocm === false,
   }));
-  const current = backends.includes(fluxBackend)
-    ? fluxBackend
-    : usesAmdHardware && !supportsQwenRocm
-      ? "vulkan-native"
-      : options[0].id;
+  // Qwen auto-detects a Windows GPU for FLUX's CPU setting. Ideogram
+  // requires an explicit GPU, so leave both choices open until selected.
+  const current = usesAppleHardware
+    ? "metal-native"
+    : fluxBackend === "cuda-sm75-experimental"
+      ? "cuda-native"
+      : fluxBackend;
+  const selected = backends.includes(current);
+  const description = React.useId();
   return (
     <div className="settings-field-stack">
       <span>{t("settings.hardware.qwenBackend")}</span>
       <SegmentedControl
         ariaLabel={t("settings.hardware.qwenBackend")}
+        ariaDescribedBy={selected ? undefined : description}
         options={options}
         value={current}
         disabled={controlsBusy}
@@ -235,6 +284,13 @@ export function QwenBackendSettings({
           setFluxBackend(backend);
         }}
       />
+      {!selected && (
+        <div className="hardware-runtime-warning" role="alert" id={description}>
+          {fluxBackend === "cpu-native" && !intel
+            ? t("settings.hardware.qwenAutoGpu")
+            : t("ideogram.chooseBackend")}
+        </div>
+      )}
     </div>
   );
 }

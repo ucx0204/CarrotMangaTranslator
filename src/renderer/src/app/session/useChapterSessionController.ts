@@ -342,6 +342,7 @@ function resolveRuntimeModalState({
       modalController.settingsDialog.settingsOpen,
       modalController.confirmController.confirmDialog,
       uiState.redactionPreparationRequest,
+      uiState.letteringSelection,
       uiState.inpaintingGuideOpen,
       uiState.autoInpaintingOptionsOpen,
       uiState.exportOptionsOpen,

@@ -84,6 +84,9 @@ function formatPreviousPassBlock(
   const review = classifyPreviousPassTextForPrompt(block, options);
   const languageProfile = resolvePromptLanguageProfile(options);
   const candidate = formatCandidateId(block.candidateId);
+  const speaker =
+    options.workContext?.dialogue?.speakers[Number(block.candidateId)];
+  const speakerText = speaker ? ` speaker:${JSON.stringify(speaker)}` : "";
   const confidence = formatConfidence(block.confidence);
   const reviewText = formatReviewText(review);
   const originalSourceText = normalizePromptAuditText(block.sourceText);
@@ -102,7 +105,7 @@ function formatPreviousPassBlock(
     languageProfile.targetKey,
     review.omitTranslation || omissionApplied,
   );
-  return `previous ${index}:${candidate} bbox:[${bbox.x1},${bbox.y1},${bbox.x2},${bbox.y2}] role:${role}${confidence}${reviewText}${sourceText}${targetText}`;
+  return `previous ${index}:${candidate} bbox:[${bbox.x1},${bbox.y1},${bbox.x2},${bbox.y2}] role:${role}${confidence}${speakerText}${reviewText}${sourceText}${targetText}`;
 }
 
 /** @param {unknown} value @returns {string} */

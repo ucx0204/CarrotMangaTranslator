@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  SaveSoundEffectTextRequestSchema,
+  type SaveSoundEffectTextRequest,
+} from "./ipcSoundEffectReviewSchemas";
+import {
   defineIpcContract,
   diagnosticString,
   MAX_ID_LIST_LENGTH,
@@ -93,6 +97,15 @@ export const chapterPageIpcContracts = {
     channel: "library:save-pages-blocks-patch",
     args: z.tuple([SavePagesBlocksRequestSchema]),
     result: ChapterPagesPatchSchema,
+  }),
+  saveSoundEffectText: defineIpcContract<
+    [SaveSoundEffectTextRequest],
+    ChapterSnapshot
+  >({
+    apiKey: "saveSoundEffectText",
+    channel: "library:save-sound-effect-text",
+    args: z.tuple([SaveSoundEffectTextRequestSchema]),
+    result: ChapterSnapshotSchema,
   }),
   savePageBlocks: defineIpcContract<[SavePageBlocksRequest], ChapterSnapshot>({
     apiKey: "savePageBlocks",

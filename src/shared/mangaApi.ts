@@ -10,6 +10,7 @@ import type {
   AppUpdatePreparation,
   AppUpdateAcknowledgement,
 } from "./appUpdate";
+import type { IdeogramApi } from "./ideogramContracts";
 import type { EditPageOrganizationRequest } from "./pageOrganization";
 import type { ExportPreferences } from "./exportPreferences";
 import type {
@@ -107,6 +108,11 @@ import type {
 } from "./workContextTypes";
 import type { WorkContextUsage } from "./workContextUsageTypes";
 import type { AppSettings, UiLocale } from "./settingsTypes";
+import type {
+  DownloadedModelInventory,
+  ModelRemovalResult,
+  RemoveDownloadedModels,
+} from "./downloadedModelContracts";
 import type {
   ApiModelDiscoveryRequest,
   ApiModelDiscoveryResult,
@@ -219,7 +225,8 @@ type McpApi = {
   copyMcpUrl: () => Promise<{ completed: boolean }>;
 };
 
-export interface MangaApi extends McpApi, ChatApi, ClaudeApi, GrokApi {
+export interface MangaApi
+  extends McpApi, ChatApi, ClaudeApi, GrokApi, IdeogramApi {
   discardEnvironmentBackup: (id: string) => Promise<null>;
   getEnvironmentRestoreReceipt: () => Promise<
     import("./environmentBackup").BackupStatus["restored"]
@@ -254,6 +261,9 @@ export interface MangaApi extends McpApi, ChatApi, ClaudeApi, GrokApi {
   getPageWorkflowTimings: (
     chapterId: string,
   ) => Promise<import("./pageWorkflowTiming").PageWorkflowTiming[]>;
+  saveSoundEffectText: (
+    request: import("./ipcSoundEffectReviewSchemas").SaveSoundEffectTextRequest,
+  ) => Promise<ChapterSnapshot>;
   restoreSoundEffectReview: (
     request: import("./analysisTypes").RestoreSoundEffectReviewRequest,
   ) => Promise<ChapterSnapshot>;
@@ -528,6 +538,11 @@ export interface MangaApi extends McpApi, ChatApi, ClaudeApi, GrokApi {
   ) => Promise<{ opened: boolean; url: string }>;
   getLogPath: () => Promise<string>;
   openModelFolder: () => Promise<{ opened: boolean }>;
+  listDownloadedModels: () => Promise<DownloadedModelInventory>;
+  revealDownloadedModel: (id: string) => Promise<boolean>;
+  removeDownloadedModels: (
+    request: RemoveDownloadedModels,
+  ) => Promise<ModelRemovalResult>;
   openLogFolder: () => Promise<unknown>;
   writeLog: (
     level: "debug" | "info" | "warn" | "error",

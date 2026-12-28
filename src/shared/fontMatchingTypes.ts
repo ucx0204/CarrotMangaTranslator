@@ -18,6 +18,9 @@ export type AutomaticFontCandidate = Readonly<{
   label: string;
   supportedLocales: readonly UiLocale[];
   unicodeRanges: readonly AutomaticFontUnicodeRange[];
+  /** Immutable BMP bitset (one byte per eight code points) for visible
+   * characters without outlines. Preserve the render bank's original cmap. */
+  emptyGlyphs?: string;
   weight: number;
   width: number;
   italic: boolean;

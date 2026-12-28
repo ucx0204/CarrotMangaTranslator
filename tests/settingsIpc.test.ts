@@ -518,7 +518,7 @@ describe("settings IPC model/runtime check", () => {
 
     expect(result).toMatchObject({
       ok: true,
-      message: "OCR과 번역 엔진 확인 완료: model test ok",
+      message: "원문 읽기·번역 확인 완료 · model test ok",
       launchMode: "cached-hf",
     });
     expect(progressEvents.length).toBeGreaterThan(0);
@@ -574,7 +574,7 @@ describe("settings IPC model/runtime check", () => {
       expect.arrayContaining([
         expect.objectContaining({
           ocrPipeline: "hayai",
-          progressText: "HayaiOCR 설치/작동 확인 중",
+          progressText: "HayaiOCR 작동 확인 중",
         }),
         expect.objectContaining({
           ocrPipeline: "hayai",
@@ -601,7 +601,7 @@ describe("settings IPC model/runtime check", () => {
     expect(result.ok).toBe(true);
     expect(runtime.startServer).toHaveBeenCalledTimes(2);
     expect(progressEvents.map((event) => event.progressText)).toContain(
-      "모델/런타임 확인 포트 재시도 중",
+      "다른 포트로 번역 확인 중",
     );
     expect(runtime.stopServer).toHaveBeenCalledTimes(1);
   });
@@ -634,7 +634,7 @@ describe("settings IPC model/runtime check", () => {
       expect.objectContaining({ port: 0, modelProvider: "openai-codex" }),
     );
     expect(progressEvents.map((event) => event.progressText)).toContain(
-      "OpenAI Codex 런타임 엔드포인트 준비 중",
+      "OpenAI Codex 연결 준비 중",
     );
     expect(codexMock.stop).toHaveBeenCalledWith(endpoint);
   });
@@ -670,7 +670,7 @@ describe("settings IPC model/runtime check", () => {
       }),
     );
     expect(progressEvents.map((event) => event.progressText)).toContain(
-      "API 엔드포인트 확인 중",
+      "API 연결 확인 중",
     );
   });
 
@@ -719,7 +719,7 @@ describe("settings IPC model/runtime check", () => {
     });
 
     const expected =
-      "모델/런타임 확인에 실패했습니다. 자세한 원인은 로그에서 확인하세요.";
+      "원문 읽기·번역 확인에 실패했습니다. 로그에서 원인을 확인하세요.";
     expect(result).toMatchObject({ ok: false, message: expected });
     expect(
       progressEvents.find((event) => event.phase === "failed")?.detail,
@@ -779,6 +779,31 @@ describe("settings IPC model/runtime check", () => {
 });
 
 describe("settings IPC recent model directories", () => {
+  it("detects a sibling projector and prefers the known BF16 filename when present", async () => {
+    const root = mkdtempSync(join(tmpdir(), "settings-projector-ipc-"));
+    tempDirs.push(root);
+    const modelPath = join(root, "translation.gguf");
+    const custom = join(root, "mmproj-custom.gguf");
+    const preferred = join(root, "mmproj-BF16.gguf");
+    writeFileSync(modelPath, "model");
+    writeFileSync(custom, "custom");
+    registerSettingsIpc(createContext(root, createRuntime({ cached: true })));
+    const pick = electronMock.handlers.get("settings:pick-local-model");
+    if (!pick) throw new Error("Missing local model picker");
+    const selection = { canceled: false, filePaths: [modelPath] };
+    electronMock.showOpenDialog.mockResolvedValueOnce(selection);
+    await expect(pick(trustedEvent())).resolves.toEqual({
+      modelPath,
+      detectedMmprojPath: custom,
+    });
+    writeFileSync(preferred, "BF16");
+    electronMock.showOpenDialog.mockResolvedValueOnce(selection);
+    await expect(pick(trustedEvent())).resolves.toEqual({
+      modelPath,
+      detectedMmprojPath: preferred,
+    });
+  });
+
   it("keeps local model and MMProj folders independent and reuses each one", async () => {
     const dataRoot = mkdtempSync(join(tmpdir(), "settings-paths-ipc-"));
     tempDirs.push(dataRoot);

@@ -1,9 +1,8 @@
 import type { SourceTextDirection } from "../../shared/textTypes";
 import {
   buildCrossProfile,
-  clamp,
   median,
-  quantile,
+  projectionInkSpan,
 } from "./sourceFontSizeMath";
 import type { SourceFontCoreMask } from "./sourceFontSizeRaster";
 import { selectLineBands } from "./sourceFontSizeProjectionBands";
@@ -19,62 +18,36 @@ export function measureLineFaces(
 ): number[] {
   const profile = buildCrossProfile(core, direction);
   const bands = selectLineBands(profile, expectedLines);
-  const positions = collectBandPositions(
-    core,
-    direction,
-    profile.length,
-    bands,
-  );
-  const measurements = positions.flatMap((bandPositions, index) => {
+  // A later band owns any shared coordinates. The dense interval still uses
+  // the original profile, including all pixels in the selected interval.
+  const remaining = profile.slice();
+  const measurements: BandMeasurement[] = [];
+  for (let index = bands.length - 1; index >= 0; index--) {
+    const [start, end] = bands[index];
     const measurement = measureBand(
-      bandPositions,
-      bands[index] ?? [0, profile.length],
+      remaining.slice(start, end),
+      bands[index],
       profile,
     );
-    return measurement ? [measurement] : [];
-  });
+    remaining.fill(0, start, end);
+    if (measurement) measurements.unshift(measurement);
+  }
   return selectReliableFaces(measurements);
 }
 
-function collectBandPositions(
-  core: SourceFontCoreMask,
-  direction: SourceTextDirection,
-  profileLength: number,
-  bands: readonly Band[],
-): number[][] {
-  const positionsByBand = bands.map(() => [] as number[]);
-  const bandByCross = new Int16Array(profileLength).fill(-1);
-  bands.forEach(([start, end], bandIndex) => {
-    bandByCross.fill(bandIndex, start, end);
-  });
-  for (let y = 0; y < core.height; y += 1) {
-    for (let x = 0; x < core.width; x += 1) {
-      if (!core.mask[y * core.width + x]) continue;
-      const cross = direction === "vertical" ? x : y;
-      const bandIndex = bandByCross[cross] ?? -1;
-      if (bandIndex >= 0) positionsByBand[bandIndex]?.push(cross);
-    }
-  }
-  return positionsByBand;
-}
-
 function measureBand(
-  positions: number[],
+  counts: number[],
   [start, end]: Band,
   profile: readonly number[],
 ): BandMeasurement | null {
-  if (positions.length < 3) return null;
-  positions.sort((left, right) => left - right);
-  const rawFace = quantile(positions, 0.995) - quantile(positions, 0.005) + 1;
-  const denseSpan = shortestProjectionMassSpan(
-    profile.slice(start, end),
-    DOMINANT_PROJECTION_MASS,
-  );
+  const mass = counts.reduce((sum, value) => sum + value, 0);
+  if (mass < 3) return null;
+  const rawFace = projectionInkSpan(counts, mass, start);
+  const denseSpan = shortestProjectionMassSpan(profile.slice(start, end));
   // Restore the dominant interval to a full-width estimate. Ruby/satellite
   // modes below 15% stay outside the core, while the visible span is a cap.
-  const denseFace =
-    denseSpan === null ? rawFace : denseSpan / DOMINANT_PROJECTION_MASS;
-  return { face: Math.min(rawFace, denseFace), mass: positions.length };
+  const denseFace = denseSpan / DOMINANT_PROJECTION_MASS;
+  return { face: Math.min(rawFace, denseFace), mass };
 }
 
 function selectReliableFaces(
@@ -93,23 +66,21 @@ function selectReliableFaces(
     .filter((value) => Number.isFinite(value) && value > 0);
 }
 
-function shortestProjectionMassSpan(
-  profile: readonly number[],
-  targetRatio: number,
-): number | null {
-  const total = profile.reduce((sum, value) => sum + Math.max(0, value), 0);
-  if (total <= 0) return null;
-  const target = total * clamp(targetRatio, 0, 1);
-  let best = Number.POSITIVE_INFINITY;
+function shortestProjectionMassSpan(profile: readonly number[]): number {
+  // This original band contains at least the three pixels claimed above.
+  // The full interval is therefore a valid initial span.
+  const total = profile.reduce((sum, value) => sum + value, 0);
+  const target = total * DOMINANT_PROJECTION_MASS;
+  let best = profile.length;
   let end = 0;
   let mass = 0;
   for (let start = 0; start < profile.length; start += 1) {
     while (end < profile.length && mass < target) {
-      mass += Math.max(0, profile[end] ?? 0);
+      mass += profile[end];
       end += 1;
     }
     if (mass >= target) best = Math.min(best, end - start);
-    mass -= Math.max(0, profile[start] ?? 0);
+    mass -= profile[start];
   }
-  return Number.isFinite(best) && best > 0 ? best : null;
+  return best;
 }

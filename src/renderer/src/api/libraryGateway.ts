@@ -42,6 +42,7 @@ export const libraryGateway = createMangaDomainGateway("Library", [
   "editPageOrganization",
   "resetWorkContext",
   "restoreSoundEffectReview",
+  "saveSoundEffectText",
   "saveChapterStoryMemory",
   "savePageBlocks",
   "savePagesBlocks",

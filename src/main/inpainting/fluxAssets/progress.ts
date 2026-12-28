@@ -13,7 +13,7 @@ export function emitPythonInstallLog(
   const progress = parsePipDownloadProgressLine(trimmed);
   options.onProgress?.({
     progressText: tMain("inpainting.runtime.pythonInstalling"),
-    detail: progress?.detail ?? trimmed.slice(0, 180),
+    detail: progress?.detail,
     progressMode: progress ? "determinate" : "indeterminate",
     progressPercent: progress?.progressPercent,
     progressBytes: progress?.progressBytes,
@@ -96,38 +96,83 @@ export function createCombinedDownloadProgress(
   onProgress: ((progress: FluxAssetProgress) => void) | undefined,
   label: string,
 ): { forFile: () => (progress: FluxAssetProgress) => void } {
-  const slots: Array<{ received: number; total: number }> = [];
+  const slots: Array<{ received: number; total: number; started: boolean }> =
+    [];
   const forFile = () => {
-    const slot = { received: 0, total: 0 };
+    const slot = { received: 0, total: 0, started: false };
     slots.push(slot);
     return (progress: FluxAssetProgress) => {
-      if (
-        Number.isFinite(progress.progressBytes) &&
-        Number.isFinite(progress.progressTotalBytes)
-      ) {
+      if (progress.progressMode === "log-only") {
+        onProgress?.(progress);
+        return;
+      }
+      if (Number.isFinite(progress.progressBytes)) {
+        slot.started = true;
         slot.received = Number(progress.progressBytes);
-        slot.total = Number(progress.progressTotalBytes);
+        slot.total = Number(progress.progressTotalBytes) || 0;
       }
       const received = slots.reduce((sum, file) => sum + file.received, 0);
-      const total = slots.reduce((sum, file) => sum + file.total, 0);
+      const total = slots.some((file) => file.total === 0 && file.started)
+        ? 0
+        : slots.reduce((sum, file) => sum + file.total, 0);
       onProgress?.({
         progressText: tMain("downloads.downloading", { label }),
         detail:
           total > 0
             ? `${formatBytes(received)} / ${formatBytes(total)}`
             : progress.detail,
-        progressMode:
-          total > 0
-            ? "determinate"
-            : (progress.progressMode ?? "indeterminate"),
+        progressMode: total > 0 ? "determinate" : "indeterminate",
         progressPercent: total > 0 ? Math.min(1, received / total) : undefined,
-        progressBytes: total > 0 ? received : undefined,
+        progressBytes: received,
         progressTotalBytes: total > 0 ? total : undefined,
+        progressBytesPerSecond: progress.progressBytesPerSecond,
         installLogLine: progress.installLogLine,
       });
     };
   };
   return { forFile };
+}
+
+// Keep one byte counter for a set of pinned files fetched in sequence.
+// Only subtract an existing file once its normal integrity checks succeed.
+export function createSequentialDownloadProgress(
+  onProgress: ((progress: FluxAssetProgress) => void) | undefined,
+  label: string,
+  totalBytes: number,
+) {
+  const report = createCombinedDownloadProgress(onProgress, label).forFile();
+  let completed = 0;
+  let total = totalBytes;
+  return async (
+    bytes: number,
+    load: (report: (event: FluxAssetProgress) => void) => Promise<string>,
+  ) => {
+    let transferred = false;
+    const path = await load((event) => {
+      if (
+        event.progressBytes === undefined ||
+        event.progressMode === "log-only"
+      )
+        return onProgress?.(event);
+      transferred = true;
+      report({
+        ...event,
+        progressBytes: completed + event.progressBytes,
+        progressTotalBytes: total,
+      });
+    });
+    if (transferred) completed += bytes;
+    else {
+      total -= bytes;
+      if (completed)
+        report({
+          progressText: label,
+          progressBytes: completed,
+          progressTotalBytes: total,
+        });
+    }
+    return path;
+  };
 }
 
 function formatBytes(bytes: number): string {

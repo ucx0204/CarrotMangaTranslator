@@ -10,6 +10,8 @@ export const APP_OPERATION_KINDS = [
   "work-share-import",
   "work-share-export",
   "model-test",
+  "model-removal",
+  "ideogram-lettering",
   "claude-auth",
   "grok-auth",
   "codex-auth",

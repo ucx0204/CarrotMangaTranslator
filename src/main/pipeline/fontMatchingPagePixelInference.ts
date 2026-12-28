@@ -253,6 +253,7 @@ type FontMatchingSessionBundle = Readonly<{
 
 type RuntimeModelLoadOptions = Readonly<{
   artifactDir: string;
+  backend?: "cpu";
   installedCandidates: readonly InstalledAutoMatchCandidate[];
   wasmAssets: OrtWasmAssets;
   allowQaOnlyRuntime?: boolean;
@@ -274,6 +275,7 @@ type RuntimeContract = Readonly<{
 
 type PortDependencies = Readonly<{
   artifactDir: string;
+  backend?: "cpu";
   allowQaOnlyRuntime?: boolean;
   loadSelection: (locale: UiLocale) => AutoMatchActiveCandidateSelection;
   resolveWasmAssets: () => Promise<OrtWasmAssets>;
@@ -333,15 +335,18 @@ export function createFontMatchingPageInferencePort(
 
 export function createDefaultFontMatchingPageInferencePort({
   paths,
+  backend,
   loadSelection,
   reportWarning,
 }: {
   paths: AppPaths;
+  backend?: "cpu";
   loadSelection: (locale: UiLocale) => AutoMatchActiveCandidateSelection;
   reportWarning?: (message: string, detail: unknown) => void;
 }): FontMatchingPageInferencePort {
   return createFontMatchingPageInferencePort({
     artifactDir: resolveFontMatchingArtifactDirSync(paths),
+    backend,
     loadSelection,
     resolveWasmAssets: () => resolveFontMatchingOrtWasmAssets(paths),
     loadRaster: loadFontMatchingPageRaster,
@@ -357,6 +362,7 @@ async function prepareRuntimeForPort(
     const selection = dependencies.loadSelection(locale);
     return await loadFontMatchingRuntimeModel({
       artifactDir: dependencies.artifactDir,
+      backend: dependencies.backend,
       installedCandidates: selection.installedCandidates,
       wasmAssets: await dependencies.resolveWasmAssets(),
       allowQaOnlyRuntime: dependencies.allowQaOnlyRuntime ?? false,
@@ -372,6 +378,7 @@ async function prepareRuntimeForPort(
 
 export async function loadFontMatchingRuntimeModel({
   artifactDir,
+  backend,
   installedCandidates,
   wasmAssets,
   allowQaOnlyRuntime = false,
@@ -400,7 +407,12 @@ export async function loadFontMatchingRuntimeModel({
   });
   if (status.state !== "ready") return { status, model: null };
   try {
-    return await buildFontMatchingRuntimeModel(bundle, wasmAssets, status);
+    return await buildFontMatchingRuntimeModel(
+      bundle,
+      wasmAssets,
+      status,
+      backend,
+    );
   } catch (_error) {
     return { status: disabled("artifact_verification_failed"), model: null };
   }
@@ -410,6 +422,7 @@ async function buildFontMatchingRuntimeModel(
   bundle: VerifiedRuntimeArtifactBundle,
   wasmAssets: OrtWasmAssets,
   status: Extract<FontMatchingRuntimeArtifactStatus, { state: "ready" }>,
+  backend?: "cpu",
 ): Promise<RuntimeLoadResult> {
   const prototypeBytes = requiredBytes(bundle.assetBytes, PROTOTYPE_FILE);
   const contract = parseRuntimeInferenceContract(
@@ -431,6 +444,7 @@ async function buildFontMatchingRuntimeModel(
     bundle.assets[PROTOTYPE_FILE]?.sha256 ?? "",
   );
   const sessions = await getOrCreateSessions({
+    backend,
     encoderBytes: requiredBytes(bundle.assetBytes, ENCODER_FILE),
     encoderSha256: bundle.assets[ENCODER_FILE]?.sha256 ?? "",
     rankerBytes: requiredBytes(bundle.assetBytes, RANKER_FILE),
@@ -2013,19 +2027,20 @@ function readPrototypeFeatures(
 }
 
 async function getOrCreateSessions({
+  backend = resolveFontMatchingExecutionBackend(),
   encoderBytes,
   encoderSha256,
   rankerBytes,
   rankerSha256,
   wasmAssets,
 }: {
+  backend?: FontMatchingExecutionBackend;
   encoderBytes: Uint8Array;
   encoderSha256: string;
   rankerBytes: Uint8Array;
   rankerSha256: string;
   wasmAssets: OrtWasmAssets;
 }): Promise<FontMatchingSessionBundle> {
-  const backend = resolveFontMatchingExecutionBackend();
   const key = JSON.stringify([
     backend,
     encoderSha256,

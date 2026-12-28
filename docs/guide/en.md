@@ -31,32 +31,34 @@
 
 Set the **interface language** in **Settings → General** and the **source/translation languages** separately in **Settings → Translation**.
 
-| Engine          | Prepare                                               | Check after selecting                                                                      |
+| Method          | Prepare                                               | Check after selecting                                                                      |
 | --------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| **Local Gemma** | Model storage and RAM/VRAM                            | Preset and runtime. Try a small preset suited to your device first.                        |
+| **Local Gemma** | Model storage and RAM/VRAM                            | Choose a preset and how to run Gemma on your device. Try a small preset first.             |
 | **Codex**       | Sign in with ChatGPT                                  | The app downloads the required CLI on first use. Select a model available to your account. |
 | **Claude Code** | Sign in with a Claude subscription or Console account | The app downloads the CLI on first use and reuses it later.                                |
 | **API**         | Base URL, model ID, and key if required               | OpenAI compatibility and image input support. Compatible local servers also work.          |
 
-**The AI subtabs configure different jobs.** Changing the translation engine does not also change every OCR, removal, Codex image, and research setting.
+Under **AI models**, choose the translation method, OCR, text removal, lettering and research settings separately.
 
-| AI subtab        | Controls                                                                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Translation**  | Languages, Gemma/Codex/Claude Code/API, generation limits                                                                                      |
-| **OCR**          | HayaiOCR/PaddleOCR and supported devices. Compare on the same page if detection or reading is poor.                                            |
-| **Image**        | **Qwen Image 2.1 / FLUX Klein / LaMa / AOT** removal, supported backends, separate **Codex image model and reasoning effort**, image redaction |
-| **Web research** | Accounts/keys, search-result analysis model, usage limits                                                                                      |
-| **Hardware**     | App graphics GPU, local AI compute GPU, detected-device recommendations. Restart after saving a graphics GPU change.                           |
+| AI models        | Controls                                                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Translation**  | Languages, Gemma/Codex/Claude Code/API, generation limits                                                                                                       |
+| **OCR**          | HayaiOCR/PaddleOCR and supported devices. Compare on the same page if detection or reading is poor.                                                             |
+| **Images**       | **Ideogram 4.6 / Qwen Image 2.1 / Flux / LaMa / AOT** text removal options, Codex image model and reasoning effort, Ideogram lettering version, image redaction |
+| **Web research** | Accounts/keys, search-result analysis model, usage limits                                                                                                       |
+| **Hardware**     | GPU for display, GPU for local AI and recommended settings. Restart the app after changing the display GPU and saving.                                          |
 
 <details>
 <summary>Advanced settings</summary>
 
-- **Gemma:** choose a Hugging Face model or local files. Preset memory labels are guidance; long pages, context size, and other applications also affect memory use. Match the runtime to your device. For OOM errors, try a smaller preset and context limit.
+- **Gemma:** choose a Hugging Face model or local files. The memory values shown for each preset are estimates. Long pages, context size and other apps also affect memory use. Choose how to run Gemma on your device. If memory runs low, try a smaller preset and a shorter context.
 - **API:** set Temperature, top_p, top_k, reasoning_effort, extra JSON, and custom headers only if your server supports them. Adjust request intervals, retries, and keys to the service's limits. Do not share screens showing keys.
-- **Generation limits:** maximum output tokens limit the response; the work-context budget limits reference information. Larger values do not automatically improve translation.
-- **Readiness:** save settings, then run **Check/Update → OCR/model check**. Update checking opens the releases page.
+- **Generation limits:** Maximum output tokens control response length. The work details limit controls how much reference material is included. Larger values do not automatically improve translation.
+- **Readiness:** save settings, then run **Check/update → Test text recognition and translation**. Update checking opens the releases page.
 
 </details>
+
+Open **Settings → AI models → Downloaded models** to check each file’s purpose and size. Select files, then choose **Delete selected → Delete permanently**. Shared files and files in use are protected. To remove the current model, switch models and save your settings first. Your library, originals and exports stay intact.
 
 <a id="import"></a>
 
@@ -88,7 +90,7 @@ In **Workflow view**, the **전체 처리** preset runs detection, OCR, translat
 | Option                               | What it does                                                                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | **Quick single pass**                | Translates each page once using brief recent context.                                                                    |
-| **Cumulative context**               | Builds scene, terminology, and character memory for later pages. Choose detailed, balanced, or essential-term recording. |
+| **Remember earlier pages**           | Use scenes, names, and terms from prior pages. Under **What to remember**, choose Detailed, Balanced or Essentials only. |
 | **Auto-create blocks**               | Detects text regions again.                                                                                              |
 | **Keep existing blocks**             | Keeps regions and formatting while replacing text. Pages without blocks get new ones.                                    |
 | **Natural line breaks**              | Inserts breaks into the translation to suit the block. Check before enabling if you want to keep manual breaks.          |
@@ -96,7 +98,7 @@ In **Workflow view**, the **전체 처리** preset runs detection, OCR, translat
 | **Automatic font matching**          | Applies a suitable **Korean font** to each block. This is separate from sizing.                                          |
 | **Translate only / Remove original** | Stops after translation or continues with text removal.                                                                  |
 | **Fit to balloon**                   | Fits translated text inside balloons after removal.                                                                      |
-| **Codex removal**                    | Uses Codex image processing where available. Check [Image settings](#setup) too.                                         |
+| **Erase with Codex**                 | Uses Codex image processing where available. Check [Image settings](#setup) too.                                         |
 
 Save a useful combination as the default for future translations. `Shift+T` resumes remaining pages. Check progress and errors in task status, then select unfinished pages instead of unnecessarily repeating completed work.
 
@@ -160,19 +162,28 @@ Use **Batch apply** to copy selected formatting groups to a selection, page, or 
 | **Block library**  | Reusable text and block formatting | Block menu → Save to library. Search names/source/translation and insert into the current page.       |
 | **Font manager**   | Registered fonts and display order | Register TTF/OTF, favorite, hide, reorder, and choose a default font.                                 |
 
+For Japanese-to-Korean translation, open **Installed fonts → + Add TTF/OTF font** in the font manager. Go **Back**, check **Auto-match** beside the font and select **Save**. Hidden fonts are excluded. Only fonts you added can be deleted from **Installed fonts**, and deletion takes effect immediately.
+
 Rename/group presets or overwrite them from the current style. Saved library blocks can also be edited. On another computer, register missing fonts or choose replacements. Automatic font matching runs during translation; it does not create reusable style presets.
 
-Save Codex ImageGen sound effects to the **block library**, including their image, mask, and font weight, for reuse on other pages. Copy selected text/image blocks between pages, chapters, and works with `Ctrl+C` / `Ctrl+V`.
+Save generated sound effects to the **block library**, including their image, mask, and font weight, for reuse on other pages. Copy selected text/image blocks between pages, chapters, and works with `Ctrl+C` / `Ctrl+V`.
 
 <a id="erase"></a>
 
 ## Removing text and retouching
 
-Work through **automatic removal → leftover cleanup → original comparison**. Automatic removal uses source-text block regions to reconstruct the background. Mark text you want to keep as **Exclude from automatic removal** in the block menu.
+Work through **automatic removal → leftover cleanup → original comparison**. Automatic removal uses source-text block regions to reconstruct the background. Mark text you want to keep as **Exclude from automatic erase** in the block menu.
+
+Open **Settings → AI models → Images** to set up text removal and lettering separately.
+
+- Under **Default erasure**, choose **Ideogram 4.6** to select a version for removing text.
+- Under **Ideogram lettering**, choose the version for SFX and the editor, then click **Save**. You can also use Qwen for removal and Ideogram for lettering.
+
+Each Ideogram **Version (VRAM)** setting defaults to **Q4(12GB)**. You can choose **Q4(8GB)** or **Q8(16GB)** independently for each task. The VRAM figures are estimates. **Q4(8GB)** is available on supported devices and may use more system memory and run more slowly. Ideogram uses NVIDIA CUDA or Radeon Vulkan on Windows, or Metal on Apple silicon with macOS 26 or later.
 
 | Tool                                  | Action                                                                                  |
 | ------------------------------------- | --------------------------------------------------------------------------------------- |
-| **Automatic removal**, `I`            | Select pages and run the configured inpainting model; optionally fit balloons afterward |
+| **Automatic erase**, `I`              | Apply the text removal model to selected pages. You can also fit the balloons afterward |
 | **Mask**, `J`                         | Paint a removal region and apply it to reconstruct the background                       |
 | **Brush**, `B`                        | Paint the chosen color; useful for small marks on flat backgrounds                      |
 | **Rectangle**, `R`; **Ellipse**, `E`  | Cover a dragged shape with the chosen color                                             |
@@ -187,18 +198,34 @@ Rectangle, ellipse, and rectangle-restore tools use a fixed black/white outlined
 
 ## Sound effects: review before processing
 
-A font change alone can lose the brushwork and impact of a large sound effect. **Codex ImageGen** can localize the image lettering while dialogue stays editable as text blocks.
+You can generate sound effects as images while keeping dialogue editable as text.
 
-HayaiOCR sound-effect candidates can be reviewed separately from dialogue. Open **Translate sound effects**, include/exclude candidates by page, reject drawings mistaken for text, and add or adjust missed regions.
+Open **SFX → Run SFX translation** at the bottom left of the page to review HayaiOCR candidates. If a page is missing, turn on **Show all pages**. Drag on an empty area to add a missing sound effect or cover title. Click a box to select it. Click it again to switch between **Included** and **Excluded**. Use **Zoom to selected region** and the arrow keys to move the box or a handle one pixel at a time on the original page.
 
-1. Check the recognized source and region.
-2. Choose editable **text** or **Codex image** output. Image output uses the separate Codex image settings.
-3. For images, review the translations first and **confirm all pages before generation**. Finalize the words before they become part of an image.
-4. Compare with the original. Edit text as regular blocks; use the provided image editing/restoration controls for generated lettering.
+1. Check the source text, region and inclusion status on each selected page.
+2. Choose **Text** for editable blocks. For images, choose **SFX image**, then **Codex** or **Ideogram 4.6**. Ideogram uses the lettering version saved in settings.
+3. Turn on **Erase original** if needed and start translation. For image output, review the wording and regions on every page in **Review sound effect translations**, then click **Confirm all and generate**.
+4. With **Erase original** on, Ideogram lettering starts after the removal model has processed all selected pages. Leave it off to keep the background intact.
+5. Compare the result with the original and adjust the position and size of the lettering.
 
-Single-region translation keeps the original. Choose removal in the full SFX translation options. **Reset** restores deleted/excluded candidates while keeping region corrections and translations.
+**Translate this region** keeps the original. In **Text** mode, turn on **Erase original** and select **Default** to use your chosen removal model for a batch. **Erase original** and **Automatic font matching** are off by default. **Save as defaults for next translation** remembers both choices. **Reset** brings back deleted or excluded candidates and keeps edits and translations.
 
-When resuming image work, a page whose SFX overlaps a redaction **keeps its translated text and holds its image step**. Other pages continue. Adjust the redaction and resume to process unfinished images. [Redaction](#redaction)
+To correct a misreading, select one box and click **Enter text**. Fill in **Source text** and **Translation**, then click **Save text**. This keeps the background intact. Close the review, select the block and open **Formatting**. Click **Erase source text** beside **Source text** to erase just that region.
+
+If Ideogram cannot generate lettering for a region, the translation stays editable in a regular font. Choose **SFX → Resume images** to retry unfinished work using the saved translations and regions. To adjust an individual block, open **Ideogram lettering** in the editor.
+
+If a sound effect overlaps a redaction, the app saves the translation and pauses image processing for that page. Other pages continue. Adjust the [redaction](#redaction), then choose **Resume images**.
+
+### Korean lettering for dialogue, sound effects and covers
+
+1. Select one or more blocks with a Korean translation on the same page. Open **Ideogram lettering** in the editor. It uses the translation you entered and leaves the background and erasure settings unchanged.
+2. The editor starts with your saved lettering version. Choose a different **Version (VRAM)** for this session if needed. Click **Generate lettering** to preview the generated image and a guide based on the original colors and strokes. For just the guide, select **Generation method → Guide only**, then click **Create guides**.
+3. Use **Zoom to block** to check syllables, punctuation and any remaining source text. Check placement in **Full page**. Switching **Preview image** leaves your choices unchanged. If strokes look hollow or a result is missing, inspect the guide or use **Retry with a new seed**.
+4. Under **Lettering for this block**, choose **Guide**, **Generated** or **Keep current** for each block. If you chose one replacement, click **Apply 1 selected**. Use **Stop** during generation or **Cancel** to discard a preview.
+
+**Font size** uses pixels on the original page. Apply style presets before generating. Preview zoom only changes the view. Both results fit the block's display area. Resize the block and regenerate to change the fit. Under **Guide typeface**, choose **Current style** or **Nanum Myeongjo Bold**. Both preserve the block's formatting.
+
+Applied lettering is saved to the block as a transparent image and exported as an image layer in PSD. Editing the source or translation brings back editable text. If the page changes during review, close the window and reselect the blocks.
 
 <a id="redaction"></a>
 
@@ -270,7 +297,7 @@ Speaker conditions require correctly assigned speakers. IDs differ between works
 
 ## Reading and reviewing dialogue
 
-Press `G` for **Text view**. Read OCR and translation together or show only one, search the chapter, and click page headings to return to the manuscript. Select blocks to apply only the formatting fields you change.
+Press `G` for **Gather text**. Choose **Translation + source**, **Translation only** or **Source only**. Search the chapter and click a page heading to return to the manuscript. Select blocks to apply only the formatting fields you change.
 
 | Exchange format        | Matching method                               | Keep in mind                                                                       |
 | ---------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -292,7 +319,7 @@ Choose chapters/pages in **Export results** or `Ctrl+E`. If preflight lists untr
 | **Without text**                      | Saves the cleaned background without translated lettering; requires a removal result.                                                                                                              |
 | **Layered PSD**                       | Separates original, cleaned background, and block lettering. Supported text stays editable; complex vertical, curved, perspective, or inline-styled text may be rasterized to preserve appearance. |
 
-Choose a new timestamped folder or direct output to a selected folder. For name collisions, check **replace / skip / cancel**. Image export differs from
+Under **Save location**, choose **New folder named with the date and time** or **Save directly to selected folder**. For name collisions, check **replace / skip / cancel**. Image export differs from
 
 <a id="autosave"></a>
 
@@ -345,11 +372,11 @@ Use **`Ctrl+K` to search commands** and **`?` for shortcut help**. Customize bin
 
 | Symptom                       | First checks                                                                                             |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Translation will not start    | Page selection → languages/engine → login/key/model readiness → OCR/model check                          |
+| Translation will not start    | Pages → Languages and translation method → Sign-in, key or model → Test text recognition and translation |
 | First run is slow             | Download/verification progress; compare one representative page after preparation                        |
 | OOM or GPU errors             | Try a smaller Gemma preset, recommended device settings, CPU OCR, and a lighter removal model separately |
 | OCR merges/splits incorrectly | Source language; compare HayaiOCR/PaddleOCR. Keep existing blocks when retranslating corrected regions.  |
-| Inconsistent names/voices     | Glossary, characters, cumulative context; speaker-filtered batch edits for existing translations         |
+| Inconsistent names/voices     | Check the glossary, characters and **Remember earlier pages**. Batch edit existing lines by speaker.     |
 | Text overflows or is tiny     | Region, direction, wrapping, size, width; also check inline formatting and balloon fit                   |
 | Removal damages artwork       | Undo/restore originals, exclude blocks or reduce masks, compare another model                            |
 | SFX image work is held        | Fix redaction overlap and resume image work                                                              |

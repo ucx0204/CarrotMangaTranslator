@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { createSaveSoundEffectText } from "../src/main/library/soundEffectTextFacade";
+import { installLinkedWorkspaceSaveNotifier } from "../src/main/linkedWorkspace/linkedWorkspaceNotifications";
+import { SaveSoundEffectTextRequestSchema } from "../src/shared/ipcSoundEffectReviewSchemas";
 import {
   applyResolvedSoundEffectEntries,
   createPrepareSoundEffectTranslationMutation,
@@ -618,3 +621,164 @@ function makePage(
     updatedAt: timestamp,
   };
 }
+
+describe("explicit manual sound-effect text", () => {
+  function target(chapter: LibraryChapter) {
+    const p = chapter.pages[0];
+    return {
+      chapterId: chapter.id,
+      pageId: p.id,
+      pageRevision: createSoundEffectReviewPageRevision(p),
+      regionId: "FX001",
+      sourceText: "例\n例",
+      translatedText: "쨍!",
+    };
+  }
+  it("serializes simultaneous submissions and announces only a committed page", async () => {
+    const c = makeChapter(),
+      storage = createStorageRuntime(c),
+      save = createSaveSoundEffectText(storage.runtime),
+      request = target(c);
+    const notify = vi.fn(async () => {});
+    const stop = installLinkedWorkspaceSaveNotifier(notify, vi.fn());
+    try {
+      const pair = await Promise.allSettled([save(request), save(request)]);
+      expect(pair.map((v) => v.status).sort()).toEqual([
+        "fulfilled",
+        "rejected",
+      ]);
+      expect(storage.commitChapterAndWork).toHaveBeenCalledExactlyOnceWith(
+        storage.readStoredChapter(),
+        SAVE_TIME,
+        "save-sound-effect-text",
+      );
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        c.id,
+        [request.pageId],
+        undefined,
+      );
+    } finally {
+      stop();
+    }
+  });
+  it("requires two nonblank fields and rejects unrelated payloads", () => {
+    const base = target(makeChapter());
+    expect(SaveSoundEffectTextRequestSchema.parse(base)).toEqual(base);
+    for (const input of [
+      { sourceText: " " },
+      { translatedText: "\t" },
+      { sourceText: "글".repeat(8001) },
+      { translatedText: "글".repeat(8001) },
+      { dismissedRegionIds: ["FX002"] },
+      { imagePath: "outside" },
+      { edit: { kind: "delete" } },
+    ]) {
+      expect(
+        SaveSoundEffectTextRequestSchema.safeParse({ ...base, ...input })
+          .success,
+      ).toBe(false);
+    }
+  });
+  it("records the one selected text without changing a failed job or consuming another pending candidate", async () => {
+    const c = makeChapter(),
+      p = c.pages[0];
+    p.analysisStatus = "failed";
+    p.lastError = "pending";
+    p.inpaintedImagePath = "C:/qa/earlier.png";
+    const prior = structuredClone(c),
+      storage = createStorageRuntime(c),
+      save = createSaveSoundEffectText(storage.runtime),
+      input = target(c);
+    const result = await save(input);
+    const page = result.pages[0],
+      block = page.blocks[0];
+    expect(block).toMatchObject({
+      textRole: "sound",
+      bbox: requireReview(p).regions[0].bbox,
+      rotationDeg: 0,
+      sourceText: input.sourceText,
+      translatedText: input.translatedText,
+    });
+    expect(page).toMatchObject({
+      analysisStatus: "failed",
+      lastError: "pending",
+      inpaintedImagePath: p.inpaintedImagePath,
+    });
+    expect(page.soundEffectReview).toEqual({
+      ...p.soundEffectReview,
+      resolvedRegions: [
+        { regionId: "FX001", blockId: block.id, resolvedAt: SAVE_TIME },
+      ],
+    });
+    expect(storage.readStoredChapter().pages[1]).toEqual(prior.pages[1]);
+    expect(c).toEqual(prior);
+    expect(countChapterPendingSoundEffectRegions(result)).toBe(2);
+    await expect(save(input)).rejects.toThrow(/변경/);
+    await expect(save(target(storage.readStoredChapter()))).rejects.toThrow(
+      /후보/,
+    );
+    expect(storage.commitChapterAndWork).toHaveBeenCalledTimes(1);
+  });
+  it.each(["adjust", "add"] as const)(
+    "saves only the reviewed %s geometry in one transaction",
+    async (kind) => {
+      const c = makeChapter(),
+        p = c.pages[0];
+      const storage = createStorageRuntime(c),
+        save = createSaveSoundEffectText(storage.runtime);
+      const bbox = { x: 3.123, y: 2.345, w: 110.314, h: 250.718 };
+      const regionId =
+        kind === "adjust"
+          ? "FX001"
+          : "manual-00000000-0000-4000-8000-000000000056";
+      const result = await save({
+        ...target(c),
+        regionId,
+        edit: { kind, bbox },
+      });
+      const page = result.pages[0],
+        review = requireReview(page);
+      expect(page.blocks[0].bbox).toEqual(bbox);
+      expect(review.regions).toEqual(requireReview(p).regions);
+      expect(review.resolvedRegions[0].regionId).toBe(regionId);
+      expect(review.manualRegions.length).toBe(kind === "add" ? 1 : 0);
+      expect(review.regionOverrides.length).toBe(kind === "adjust" ? 1 : 0);
+      expect(storage.commitChapterAndWork).toHaveBeenCalledTimes(1);
+    },
+  );
+  it("does not persist invalid, stale or missing candidates", async () => {
+    const c = makeChapter(),
+      storage = createStorageRuntime(c),
+      save = createSaveSoundEffectText(storage.runtime);
+    const input = target(c);
+    for (const patch of [
+      { pageId: "missing" },
+      { regionId: "missing" },
+      { chapterId: "other" },
+      { sourceText: " " },
+      { translatedText: "" },
+    ])
+      await expect(save({ ...input, ...patch })).rejects.toThrow();
+    const p = c.pages[0];
+    requireReview(p).dismissedRegionIds = ["FX001"];
+    await expect(save(target(c))).rejects.toThrow();
+    delete requireReview(p).dismissedRegionIds;
+    requireReview(p).regions[0].bbox.w = 0;
+    await expect(save(target(c))).rejects.toThrow(/영역/);
+    p.blocks = Array(500).fill({});
+    await expect(save(target(c))).rejects.toThrow(/한도/);
+    storage.runtime.findChapterLocation.mockResolvedValueOnce(null);
+    await expect(save(input)).rejects.toThrow(/화/);
+    expect(storage.commitChapterAndWork).not.toHaveBeenCalled();
+  });
+  it("leaves the original unchanged on failed commit", async () => {
+    const c = makeChapter(),
+      storage = createStorageRuntime(c),
+      before = structuredClone(c);
+    storage.commitChapterAndWork.mockRejectedValueOnce(new Error("offline"));
+    await expect(
+      createSaveSoundEffectText(storage.runtime)(target(c)),
+    ).rejects.toThrow("offline");
+    expect(storage.readStoredChapter()).toEqual(before);
+  });
+});

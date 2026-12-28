@@ -33,6 +33,7 @@ import type { AppPaths } from "../appPaths";
 import { logWarn } from "../logger";
 import {
   ensureRemoteFile,
+  formatDownloadLabel,
   type RuntimeAssetProgress,
 } from "../runtimeSupport/modelDownloads";
 import type { PipelineOptions } from "./types";
@@ -124,7 +125,7 @@ export const FONT_MATCHING_RUNTIME_FILES: readonly FontMatchingRuntimeFile[] = [
   },
 ];
 
-const SHARED_CACHE_VERSIONS = [
+export const SHARED_CACHE_VERSIONS = [
   "active21-v8-r3h-manual-v2-release-v1",
   "active21-r5-e1-release-v1",
 ] as const;
@@ -147,7 +148,7 @@ export async function ensureFontMatchingRuntimeAssets(options: {
     "font-matching",
     FONT_MATCHING_RUNTIME_BUNDLE_VERSION,
   );
-  for (const file of FONT_MATCHING_RUNTIME_FILES) {
+  for (const [index, file] of FONT_MATCHING_RUNTIME_FILES.entries()) {
     throwIfAborted(options.signal);
     let migrated = false;
     for (const cacheVersion of SHARED_CACHE_VERSIONS) {
@@ -175,7 +176,10 @@ export async function ensureFontMatchingRuntimeAssets(options: {
       modelDir: cacheDir,
       url: `${baseUrl}/${file.urlName ?? file.fileName}`,
       fileName: file.fileName,
-      label: `font-matching-runtime/${file.fileName}`,
+      label: formatDownloadLabel("fontMatching", {
+        index,
+        count: FONT_MATCHING_RUNTIME_FILES.length,
+      }),
       expectedSha256: file.sha256,
       minimumBytes: file.bytes,
       expectedTotalBytes: file.bytes,
@@ -315,6 +319,7 @@ export async function prepareFontMatchingRuntimeForRun(
           progressPercent: progress.progressPercent,
           progressBytes: progress.progressBytes,
           progressTotalBytes: progress.progressTotalBytes,
+          progressBytesPerSecond: progress.progressBytesPerSecond,
           detail: progress.detail,
           installLogLine: progress.installLogLine,
         }),

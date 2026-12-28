@@ -920,6 +920,28 @@
         "pct": 83.33
       }
     },
+    "src/main/fontCoverage.ts": {
+      "lines": {
+        "covered": 30,
+        "total": 33,
+        "pct": 90.9
+      },
+      "statements": {
+        "covered": 33,
+        "total": 36,
+        "pct": 91.66
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 30,
+        "total": 32,
+        "pct": 93.75
+      }
+    },
     "src/main/fontMatchingPageImage.ts": {
       "lines": {
         "covered": 0,
@@ -1294,6 +1316,50 @@
         "pct": 12
       }
     },
+    "src/main/inpainting/fluxAssets/manifests.ts": {
+      "lines": {
+        "covered": 27,
+        "total": 36,
+        "pct": 75
+      },
+      "statements": {
+        "covered": 27,
+        "total": 36,
+        "pct": 75
+      },
+      "functions": {
+        "covered": 10,
+        "total": 12,
+        "pct": 83.33
+      },
+      "branches": {
+        "covered": 32,
+        "total": 46,
+        "pct": 69.56
+      }
+    },
+    "src/main/inpainting/fluxAssets/progress.ts": {
+      "lines": {
+        "covered": 27,
+        "total": 47,
+        "pct": 57.44
+      },
+      "statements": {
+        "covered": 27,
+        "total": 49,
+        "pct": 55.1
+      },
+      "functions": {
+        "covered": 3,
+        "total": 9,
+        "pct": 33.33
+      },
+      "branches": {
+        "covered": 21,
+        "total": 50,
+        "pct": 42
+      }
+    },
     "src/main/inpainting/fluxAssets/pythonBootstrap.ts": {
       "lines": {
         "covered": 0,
@@ -1424,6 +1490,28 @@
         "total": 35,
         "covered": 15,
         "pct": 42.85
+      }
+    },
+    "src/main/inpainting/fluxAssets/rocmPrebuiltArchive.ts": {
+      "lines": {
+        "covered": 23,
+        "total": 86,
+        "pct": 26.74
+      },
+      "statements": {
+        "covered": 23,
+        "total": 86,
+        "pct": 26.74
+      },
+      "functions": {
+        "covered": 5,
+        "total": 17,
+        "pct": 29.41
+      },
+      "branches": {
+        "covered": 7,
+        "total": 45,
+        "pct": 15.55
       }
     },
     "src/main/inpainting/fluxAssets/rocmPrebuiltRuntime.ts": {
@@ -4638,6 +4726,28 @@
         "pct": 50
       }
     },
+    "src/main/pipeline/automaticFontMatchingV2Catalog.ts": {
+      "lines": {
+        "covered": 13,
+        "total": 14,
+        "pct": 92.85
+      },
+      "statements": {
+        "covered": 14,
+        "total": 15,
+        "pct": 93.33
+      },
+      "functions": {
+        "covered": 6,
+        "total": 7,
+        "pct": 85.71
+      },
+      "branches": {
+        "covered": 6,
+        "total": 8,
+        "pct": 75
+      }
+    },
     "src/main/pipeline/automaticFontMatchingV2ChapterPrior.ts": {
       "lines": {
         "covered": 93,
@@ -5076,6 +5186,28 @@
         "covered": 49,
         "total": 58,
         "pct": 84.48
+      }
+    },
+    "src/main/pipeline/endpointSession.ts": {
+      "lines": {
+        "covered": 16,
+        "total": 17,
+        "pct": 94.11
+      },
+      "statements": {
+        "covered": 17,
+        "total": 18,
+        "pct": 94.44
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
       }
     },
     "src/main/pipeline/failure.ts": {
@@ -8004,6 +8136,28 @@
         "pct": 88.88
       }
     },
+    "src/main/runtime/simple-page-download-utils.cjs": {
+      "lines": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/main/runtime/simple-page-file-search.cjs": {
       "lines": {
         "covered": 30,
@@ -8510,6 +8664,28 @@
         "pct": 72
       }
     },
+    "src/main/runtime/transport/download-progress.cjs": {
+      "lines": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 38,
+        "total": 44,
+        "pct": 86.36
+      }
+    },
     "src/main/runtime/transport/download-range-request.cjs": {
       "lines": {
         "covered": 52,
@@ -8970,6 +9146,28 @@
         "covered": 98,
         "total": 110,
         "pct": 89.09
+      }
+    },
+    "src/main/runtimeSupport/koharuRunner.ts": {
+      "lines": {
+        "covered": 15,
+        "total": 26,
+        "pct": 57.69
+      },
+      "statements": {
+        "covered": 15,
+        "total": 26,
+        "pct": 57.69
+      },
+      "functions": {
+        "covered": 3,
+        "total": 6,
+        "pct": 50
+      },
+      "branches": {
+        "covered": 9,
+        "total": 18,
+        "pct": 50
       }
     },
     "src/main/runtimeSupport/leasedIdleResource.ts": {
@@ -9610,6 +9808,28 @@
         "pct": 83.33
       }
     },
+    "src/main/textDetection/animeTextAssets.ts": {
+      "lines": {
+        "covered": 7,
+        "total": 11,
+        "pct": 63.63
+      },
+      "statements": {
+        "covered": 7,
+        "total": 11,
+        "pct": 63.63
+      },
+      "functions": {
+        "covered": 1,
+        "total": 2,
+        "pct": 50
+      },
+      "branches": {
+        "covered": 1,
+        "total": 2,
+        "pct": 50
+      }
+    },
     "src/main/textDetection/animeTextDetectorPool.ts": {
       "lines": {
         "total": 25,
@@ -9630,6 +9850,28 @@
         "total": 2,
         "covered": 0,
         "pct": 0
+      }
+    },
+    "src/main/textDetection/animeTextEvidence.ts": {
+      "lines": {
+        "covered": 57,
+        "total": 75,
+        "pct": 76
+      },
+      "statements": {
+        "covered": 59,
+        "total": 77,
+        "pct": 76.62
+      },
+      "functions": {
+        "covered": 16,
+        "total": 17,
+        "pct": 94.11
+      },
+      "branches": {
+        "covered": 32,
+        "total": 47,
+        "pct": 68.08
       }
     },
     "src/main/translationRuntime.ts": {
@@ -13922,6 +14164,28 @@
         "pct": 41.17
       }
     },
+    "src/renderer/src/components/settingsModal/gemmaMemoryRisk.ts": {
+      "lines": {
+        "covered": 0,
+        "total": 12,
+        "pct": 0
+      },
+      "statements": {
+        "covered": 0,
+        "total": 15,
+        "pct": 0
+      },
+      "functions": {
+        "covered": 0,
+        "total": 3,
+        "pct": 0
+      },
+      "branches": {
+        "covered": 0,
+        "total": 12,
+        "pct": 0
+      }
+    },
     "src/renderer/src/components/settingsModal/hardwareRecommendation.ts": {
       "lines": {
         "covered": 10,
@@ -15482,6 +15746,28 @@
         "covered": 22,
         "total": 22,
         "pct": 100
+      }
+    },
+    "src/renderer/src/hooks/jobEventUtils.ts": {
+      "lines": {
+        "covered": 3,
+        "total": 4,
+        "pct": 75
+      },
+      "statements": {
+        "covered": 3,
+        "total": 5,
+        "pct": 60
+      },
+      "functions": {
+        "covered": 3,
+        "total": 5,
+        "pct": 60
+      },
+      "branches": {
+        "covered": 7,
+        "total": 9,
+        "pct": 77.77
       }
     },
     "src/renderer/src/hooks/libraryActionTypes.ts": {
@@ -18630,6 +18916,28 @@
         "pct": 100
       }
     },
+    "src/shared/fontMatchingTypes.ts": {
+      "lines": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/shared/gemmaMemoryPolicy.ts": {
       "lines": {
         "covered": 14,
@@ -20414,6 +20722,28 @@
         "pct": 46.66
       }
     },
+    "src/main/application/downloadedModelRemoval.ts": {
+      "lines": {
+        "covered": 37,
+        "total": 41,
+        "pct": 90.24
+      },
+      "statements": {
+        "covered": 44,
+        "total": 51,
+        "pct": 86.27
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 20,
+        "total": 26,
+        "pct": 76.92
+      }
+    },
     "src/main/application/environmentBackupService.ts": {
       "lines": {
         "covered": 31,
@@ -20434,6 +20764,50 @@
         "covered": 10,
         "total": 10,
         "pct": 100
+      }
+    },
+    "src/main/application/ideogramEdit.ts": {
+      "lines": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/main/application/ideogramLetteringPreview.ts": {
+      "lines": {
+        "covered": 74,
+        "total": 74,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 85,
+        "total": 87,
+        "pct": 97.7
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 54,
+        "total": 57,
+        "pct": 94.73
       }
     },
     "src/main/application/mcpBlockEditPolicy.ts": {
@@ -23494,6 +23868,28 @@
         "pct": 70.27
       }
     },
+    "src/main/bubbleLayout/letteringHints.ts": {
+      "lines": {
+        "covered": 94,
+        "total": 94,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 113,
+        "total": 113,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 94,
+        "total": 94,
+        "pct": 100
+      }
+    },
     "src/main/bubbleLayout/nativeDetector.ts": {
       "lines": {
         "total": 36,
@@ -23624,6 +24020,28 @@
         "covered": 6,
         "total": 6,
         "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/stripDetection.ts": {
+      "lines": {
+        "covered": 74,
+        "total": 75,
+        "pct": 98.66
+      },
+      "statements": {
+        "covered": 90,
+        "total": 91,
+        "pct": 98.9
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 42,
+        "total": 47,
+        "pct": 89.36
       }
     },
     "src/main/bubbleLayout/wasmWorker.ts": {
@@ -24550,6 +24968,28 @@
         "pct": 100
       }
     },
+    "src/main/customFontPreferences.ts": {
+      "lines": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      }
+    },
     "src/main/customFontRegistration.ts": {
       "lines": {
         "covered": 20,
@@ -24592,6 +25032,182 @@
         "covered": 11,
         "total": 16,
         "pct": 68.75
+      }
+    },
+    "src/main/downloadedModels/fontInventory.ts": {
+      "lines": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      }
+    },
+    "src/main/downloadedModels/hfInventory.ts": {
+      "lines": {
+        "covered": 71,
+        "total": 76,
+        "pct": 93.42
+      },
+      "statements": {
+        "covered": 75,
+        "total": 81,
+        "pct": 92.59
+      },
+      "functions": {
+        "covered": 11,
+        "total": 14,
+        "pct": 78.57
+      },
+      "branches": {
+        "covered": 59,
+        "total": 67,
+        "pct": 88.05
+      }
+    },
+    "src/main/downloadedModels/inpaintingInventory.ts": {
+      "lines": {
+        "covered": 37,
+        "total": 39,
+        "pct": 94.87
+      },
+      "statements": {
+        "covered": 37,
+        "total": 40,
+        "pct": 92.5
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 13,
+        "total": 15,
+        "pct": 86.66
+      }
+    },
+    "src/main/downloadedModels/modelDeletion.ts": {
+      "lines": {
+        "covered": 19,
+        "total": 21,
+        "pct": 90.47
+      },
+      "statements": {
+        "covered": 21,
+        "total": 28,
+        "pct": 75
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 19,
+        "total": 24,
+        "pct": 79.16
+      }
+    },
+    "src/main/downloadedModels/modelFiles.ts": {
+      "lines": {
+        "covered": 82,
+        "total": 91,
+        "pct": 90.1
+      },
+      "statements": {
+        "covered": 97,
+        "total": 111,
+        "pct": 87.38
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 88,
+        "total": 104,
+        "pct": 84.61
+      }
+    },
+    "src/main/downloadedModels/modelInventory.ts": {
+      "lines": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      }
+    },
+    "src/main/downloadedModels/modelMigration.ts": {
+      "lines": {
+        "covered": 26,
+        "total": 28,
+        "pct": 92.85
+      },
+      "statements": {
+        "covered": 28,
+        "total": 32,
+        "pct": 87.5
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 20,
+        "total": 27,
+        "pct": 74.07
+      }
+    },
+    "src/main/downloadedModels/ocrInventory.ts": {
+      "lines": {
+        "covered": 32,
+        "total": 33,
+        "pct": 96.96
+      },
+      "statements": {
+        "covered": 32,
+        "total": 34,
+        "pct": 94.11
+      },
+      "functions": {
+        "covered": 5,
+        "total": 6,
+        "pct": 83.33
+      },
+      "branches": {
+        "covered": 10,
+        "total": 19,
+        "pct": 52.63
       }
     },
     "src/main/environmentBackup/access.ts": {
@@ -25276,6 +25892,28 @@
         "pct": 83.33
       }
     },
+    "src/main/ideogramReviewedSound.ts": {
+      "lines": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      }
+    },
     "src/main/imageFingerprint.ts": {
       "lines": {
         "covered": 1,
@@ -25826,6 +26464,50 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/flatDialoguePaper.ts": {
+      "lines": {
+        "covered": 206,
+        "total": 208,
+        "pct": 99.03
+      },
+      "statements": {
+        "covered": 258,
+        "total": 265,
+        "pct": 97.35
+      },
+      "functions": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 168,
+        "total": 183,
+        "pct": 91.8
+      }
+    },
+    "src/main/inpainting/fluxAdjacentInk.ts": {
+      "lines": {
+        "covered": 187,
+        "total": 187,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 240,
+        "total": 240,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 155,
+        "total": 155,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/fluxAssets/cpuRunner.ts": {
       "lines": {
         "covered": 20,
@@ -25936,6 +26618,28 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/fluxFeather.ts": {
+      "lines": {
+        "covered": 51,
+        "total": 51,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 62,
+        "total": 62,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/fluxFlatBackground.ts": {
       "lines": {
         "covered": 37,
@@ -26002,6 +26706,1414 @@
         "pct": 76.47
       }
     },
+    "src/main/inpainting/grainDialoguePaper.ts": {
+      "lines": {
+        "covered": 240,
+        "total": 240,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 298,
+        "total": 298,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 37,
+        "total": 37,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 220,
+        "total": 220,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramAdjacentColumn.ts": {
+      "lines": {
+        "covered": 164,
+        "total": 164,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 214,
+        "total": 214,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 45,
+        "total": 45,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 165,
+        "total": 165,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramAssets.ts": {
+      "lines": {
+        "covered": 46,
+        "total": 46,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 48,
+        "total": 48,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramBackend.ts": {
+      "lines": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramBrushEdges.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 92,
+        "pct": 96.73
+      },
+      "statements": {
+        "covered": 106,
+        "total": 113,
+        "pct": 93.8
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 91,
+        "total": 111,
+        "pct": 81.98
+      }
+    },
+    "src/main/inpainting/ideogramBrushMarks.ts": {
+      "lines": {
+        "covered": 159,
+        "total": 159,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 185,
+        "total": 187,
+        "pct": 98.93
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 200,
+        "total": 204,
+        "pct": 98.03
+      }
+    },
+    "src/main/inpainting/ideogramBrushReview.ts": {
+      "lines": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 31,
+        "total": 31,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 45,
+        "total": 45,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramCaptionRule.ts": {
+      "lines": {
+        "covered": 62,
+        "total": 62,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 82,
+        "total": 82,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 50,
+        "total": 50,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramColumnGlow.ts": {
+      "lines": {
+        "covered": 172,
+        "total": 174,
+        "pct": 98.85
+      },
+      "statements": {
+        "covered": 221,
+        "total": 224,
+        "pct": 98.66
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 112,
+        "total": 114,
+        "pct": 98.24
+      }
+    },
+    "src/main/inpainting/ideogramColumnMargin.ts": {
+      "lines": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramColumnRemnant.ts": {
+      "lines": {
+        "covered": 128,
+        "total": 128,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 150,
+        "total": 150,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 136,
+        "total": 136,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramCoverTitle.ts": {
+      "lines": {
+        "covered": 196,
+        "total": 196,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 250,
+        "total": 250,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 44,
+        "total": 44,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 226,
+        "total": 226,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramCrop.ts": {
+      "lines": {
+        "covered": 29,
+        "total": 33,
+        "pct": 87.87
+      },
+      "statements": {
+        "covered": 30,
+        "total": 35,
+        "pct": 85.71
+      },
+      "functions": {
+        "covered": 6,
+        "total": 7,
+        "pct": 85.71
+      },
+      "branches": {
+        "covered": 19,
+        "total": 32,
+        "pct": 59.37
+      }
+    },
+    "src/main/inpainting/ideogramCrossingCurves.ts": {
+      "lines": {
+        "covered": 95,
+        "total": 95,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 115,
+        "total": 115,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 89,
+        "total": 89,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramCrossingPen.ts": {
+      "lines": {
+        "covered": 65,
+        "total": 65,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 87,
+        "total": 87,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 69,
+        "total": 69,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramCrossingStripe.ts": {
+      "lines": {
+        "covered": 49,
+        "total": 49,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 59,
+        "total": 59,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramCurveTrace.ts": {
+      "lines": {
+        "covered": 125,
+        "total": 125,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 152,
+        "total": 152,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 80,
+        "total": 80,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramDiamondCaptions.ts": {
+      "lines": {
+        "covered": 177,
+        "total": 177,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 213,
+        "total": 213,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 194,
+        "total": 194,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramDisplayInk.ts": {
+      "lines": {
+        "covered": 179,
+        "total": 203,
+        "pct": 88.17
+      },
+      "statements": {
+        "covered": 206,
+        "total": 251,
+        "pct": 82.07
+      },
+      "functions": {
+        "covered": 27,
+        "total": 31,
+        "pct": 87.09
+      },
+      "branches": {
+        "covered": 121,
+        "total": 170,
+        "pct": 71.17
+      }
+    },
+    "src/main/inpainting/ideogramEngine.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 67,
+        "pct": 91.04
+      },
+      "statements": {
+        "covered": 64,
+        "total": 72,
+        "pct": 88.88
+      },
+      "functions": {
+        "covered": 12,
+        "total": 14,
+        "pct": 85.71
+      },
+      "branches": {
+        "covered": 43,
+        "total": 49,
+        "pct": 87.75
+      }
+    },
+    "src/main/inpainting/ideogramFineTitle.ts": {
+      "lines": {
+        "covered": 146,
+        "total": 146,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 184,
+        "total": 187,
+        "pct": 98.39
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 132,
+        "total": 140,
+        "pct": 94.28
+      }
+    },
+    "src/main/inpainting/ideogramFineTitleTone.ts": {
+      "lines": {
+        "covered": 68,
+        "total": 71,
+        "pct": 95.77
+      },
+      "statements": {
+        "covered": 80,
+        "total": 86,
+        "pct": 93.02
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 44,
+        "total": 51,
+        "pct": 86.27
+      }
+    },
+    "src/main/inpainting/ideogramFoil.ts": {
+      "lines": {
+        "covered": 95,
+        "total": 95,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 116,
+        "total": 116,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 96,
+        "total": 96,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramFrame.ts": {
+      "lines": {
+        "covered": 52,
+        "total": 60,
+        "pct": 86.66
+      },
+      "statements": {
+        "covered": 58,
+        "total": 67,
+        "pct": 86.56
+      },
+      "functions": {
+        "covered": 7,
+        "total": 8,
+        "pct": 87.5
+      },
+      "branches": {
+        "covered": 37,
+        "total": 42,
+        "pct": 88.09
+      }
+    },
+    "src/main/inpainting/ideogramGlow.ts": {
+      "lines": {
+        "covered": 86,
+        "total": 87,
+        "pct": 98.85
+      },
+      "statements": {
+        "covered": 105,
+        "total": 107,
+        "pct": 98.13
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 81,
+        "total": 85,
+        "pct": 95.29
+      }
+    },
+    "src/main/inpainting/ideogramGlowingRow.ts": {
+      "lines": {
+        "covered": 41,
+        "total": 41,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 52,
+        "total": 55,
+        "pct": 94.54
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 33,
+        "total": 37,
+        "pct": 89.18
+      }
+    },
+    "src/main/inpainting/ideogramInk.ts": {
+      "lines": {
+        "covered": 156,
+        "total": 186,
+        "pct": 83.87
+      },
+      "statements": {
+        "covered": 190,
+        "total": 245,
+        "pct": 77.55
+      },
+      "functions": {
+        "covered": 33,
+        "total": 37,
+        "pct": 89.18
+      },
+      "branches": {
+        "covered": 100,
+        "total": 179,
+        "pct": 55.86
+      }
+    },
+    "src/main/inpainting/ideogramInpaintingEngine.ts": {
+      "lines": {
+        "covered": 31,
+        "total": 32,
+        "pct": 96.87
+      },
+      "statements": {
+        "covered": 34,
+        "total": 35,
+        "pct": 97.14
+      },
+      "functions": {
+        "covered": 10,
+        "total": 11,
+        "pct": 90.9
+      },
+      "branches": {
+        "covered": 15,
+        "total": 18,
+        "pct": 83.33
+      }
+    },
+    "src/main/inpainting/ideogramLongVowel.ts": {
+      "lines": {
+        "covered": 158,
+        "total": 159,
+        "pct": 99.37
+      },
+      "statements": {
+        "covered": 191,
+        "total": 194,
+        "pct": 98.45
+      },
+      "functions": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 190,
+        "total": 196,
+        "pct": 96.93
+      }
+    },
+    "src/main/inpainting/ideogramManualColumn.ts": {
+      "lines": {
+        "covered": 68,
+        "total": 68,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 80,
+        "total": 80,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 108,
+        "total": 108,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramManualTitle.ts": {
+      "lines": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramOutline.ts": {
+      "lines": {
+        "covered": 78,
+        "total": 79,
+        "pct": 98.73
+      },
+      "statements": {
+        "covered": 93,
+        "total": 96,
+        "pct": 96.87
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 83,
+        "total": 88,
+        "pct": 94.31
+      }
+    },
+    "src/main/inpainting/ideogramPaper.ts": {
+      "lines": {
+        "covered": 164,
+        "total": 170,
+        "pct": 96.47
+      },
+      "statements": {
+        "covered": 210,
+        "total": 224,
+        "pct": 93.75
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 150,
+        "total": 176,
+        "pct": 85.22
+      }
+    },
+    "src/main/inpainting/ideogramPaperMargin.ts": {
+      "lines": {
+        "covered": 118,
+        "total": 118,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 156,
+        "total": 156,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 118,
+        "total": 118,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramPaperRinging.ts": {
+      "lines": {
+        "covered": 141,
+        "total": 144,
+        "pct": 97.91
+      },
+      "statements": {
+        "covered": 181,
+        "total": 190,
+        "pct": 95.26
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 136,
+        "total": 148,
+        "pct": 91.89
+      }
+    },
+    "src/main/inpainting/ideogramPenGaps.ts": {
+      "lines": {
+        "covered": 188,
+        "total": 188,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 242,
+        "total": 246,
+        "pct": 98.37
+      },
+      "functions": {
+        "covered": 44,
+        "total": 44,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 158,
+        "total": 162,
+        "pct": 97.53
+      }
+    },
+    "src/main/inpainting/ideogramPenRim.ts": {
+      "lines": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramReviewedTitle.ts": {
+      "lines": {
+        "covered": 108,
+        "total": 108,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 128,
+        "total": 128,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 204,
+        "total": 204,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramRubyPaper.ts": {
+      "lines": {
+        "covered": 156,
+        "total": 156,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 198,
+        "total": 198,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 44,
+        "total": 44,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 196,
+        "total": 196,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramScreen.ts": {
+      "lines": {
+        "covered": 203,
+        "total": 206,
+        "pct": 98.54
+      },
+      "statements": {
+        "covered": 251,
+        "total": 267,
+        "pct": 94
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 149,
+        "total": 168,
+        "pct": 88.69
+      }
+    },
+    "src/main/inpainting/ideogramSelectedTitle.ts": {
+      "lines": {
+        "covered": 211,
+        "total": 211,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 274,
+        "total": 289,
+        "pct": 94.8
+      },
+      "functions": {
+        "covered": 43,
+        "total": 43,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 177,
+        "total": 197,
+        "pct": 89.84
+      }
+    },
+    "src/main/inpainting/ideogramSideCaption.ts": {
+      "lines": {
+        "covered": 127,
+        "total": 127,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 165,
+        "total": 165,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 34,
+        "total": 34,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 154,
+        "total": 154,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramSoundResidue.ts": {
+      "lines": {
+        "covered": 191,
+        "total": 191,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 235,
+        "total": 238,
+        "pct": 98.73
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 208,
+        "total": 211,
+        "pct": 98.57
+      }
+    },
+    "src/main/inpainting/ideogramSoundScope.ts": {
+      "lines": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 80,
+        "total": 80,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 94,
+        "total": 94,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramSoundTip.ts": {
+      "lines": {
+        "covered": 55,
+        "total": 55,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 72,
+        "total": 73,
+        "pct": 98.63
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 102,
+        "total": 105,
+        "pct": 97.14
+      }
+    },
+    "src/main/inpainting/ideogramSplitTitle.ts": {
+      "lines": {
+        "covered": 112,
+        "total": 112,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 141,
+        "total": 141,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 121,
+        "total": 121,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramStripeTrace.ts": {
+      "lines": {
+        "covered": 136,
+        "total": 136,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 164,
+        "total": 165,
+        "pct": 99.39
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 119,
+        "total": 120,
+        "pct": 99.16
+      }
+    },
+    "src/main/inpainting/ideogramSurface.ts": {
+      "lines": {
+        "covered": 106,
+        "total": 118,
+        "pct": 89.83
+      },
+      "statements": {
+        "covered": 147,
+        "total": 171,
+        "pct": 85.96
+      },
+      "functions": {
+        "covered": 23,
+        "total": 27,
+        "pct": 85.18
+      },
+      "branches": {
+        "covered": 56,
+        "total": 78,
+        "pct": 71.79
+      }
+    },
+    "src/main/inpainting/ideogramTintedBand.ts": {
+      "lines": {
+        "covered": 144,
+        "total": 144,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 175,
+        "total": 175,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 89,
+        "total": 89,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTipEdge.ts": {
+      "lines": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 51,
+        "total": 51,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 43,
+        "total": 43,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTitleEnding.ts": {
+      "lines": {
+        "covered": 159,
+        "total": 163,
+        "pct": 97.54
+      },
+      "statements": {
+        "covered": 197,
+        "total": 208,
+        "pct": 94.71
+      },
+      "functions": {
+        "covered": 48,
+        "total": 48,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 164,
+        "total": 177,
+        "pct": 92.65
+      }
+    },
+    "src/main/inpainting/ideogramTitleFrame.ts": {
+      "lines": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 63,
+        "total": 63,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTitleGlow.ts": {
+      "lines": {
+        "covered": 154,
+        "total": 154,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 193,
+        "total": 193,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 123,
+        "total": 123,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTitleRow.ts": {
+      "lines": {
+        "covered": 144,
+        "total": 145,
+        "pct": 99.31
+      },
+      "statements": {
+        "covered": 173,
+        "total": 177,
+        "pct": 97.74
+      },
+      "functions": {
+        "covered": 28,
+        "total": 28,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 143,
+        "total": 148,
+        "pct": 96.62
+      }
+    },
+    "src/main/inpainting/ideogramTitleRules.ts": {
+      "lines": {
+        "covered": 111,
+        "total": 111,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 149,
+        "total": 149,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 104,
+        "total": 104,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTitleSeam.ts": {
+      "lines": {
+        "covered": 125,
+        "total": 125,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 157,
+        "total": 157,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 108,
+        "total": 108,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTitleTypes.ts": {
+      "lines": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTwinColumn.ts": {
+      "lines": {
+        "covered": 129,
+        "total": 130,
+        "pct": 99.23
+      },
+      "statements": {
+        "covered": 158,
+        "total": 169,
+        "pct": 93.49
+      },
+      "functions": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 143,
+        "total": 155,
+        "pct": 92.25
+      }
+    },
+    "src/main/inpainting/ideogramVoicedRim.ts": {
+      "lines": {
+        "covered": 100,
+        "total": 100,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 127,
+        "total": 127,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 98,
+        "total": 98,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramVowelSource.ts": {
+      "lines": {
+        "covered": 88,
+        "total": 89,
+        "pct": 98.87
+      },
+      "statements": {
+        "covered": 117,
+        "total": 118,
+        "pct": 99.15
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 87,
+        "total": 87,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramWhiteHalo.ts": {
+      "lines": {
+        "covered": 124,
+        "total": 125,
+        "pct": 99.2
+      },
+      "statements": {
+        "covered": 154,
+        "total": 155,
+        "pct": 99.35
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 97,
+        "total": 102,
+        "pct": 95.09
+      }
+    },
+    "src/main/inpainting/ideogramWhiteRule.ts": {
+      "lines": {
+        "covered": 150,
+        "total": 150,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 195,
+        "total": 195,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 127,
+        "total": 127,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramWorker.ts": {
+      "lines": {
+        "covered": 64,
+        "total": 65,
+        "pct": 98.46
+      },
+      "statements": {
+        "covered": 68,
+        "total": 70,
+        "pct": 97.14
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 46,
+        "total": 48,
+        "pct": 95.83
+      }
+    },
+    "src/main/inpainting/inpaintEdgeTone.ts": {
+      "lines": {
+        "covered": 79,
+        "total": 82,
+        "pct": 96.34
+      },
+      "statements": {
+        "covered": 94,
+        "total": 99,
+        "pct": 94.94
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 64,
+        "total": 67,
+        "pct": 95.52
+      }
+    },
     "src/main/inpainting/inpaintMaskArtifact.ts": {
       "lines": {
         "total": 70,
@@ -26044,6 +28156,28 @@
         "covered": 47,
         "total": 52,
         "pct": 90.38
+      }
+    },
+    "src/main/inpainting/jpegDialogueRinging.ts": {
+      "lines": {
+        "covered": 92,
+        "total": 93,
+        "pct": 98.92
+      },
+      "statements": {
+        "covered": 118,
+        "total": 121,
+        "pct": 97.52
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 61,
+        "total": 63,
+        "pct": 96.82
       }
     },
     "src/main/inpainting/koharuTypographyMask.ts": {
@@ -26134,6 +28268,28 @@
         "pct": 78.57
       }
     },
+    "src/main/inpainting/patternBackgroundTone.ts": {
+      "lines": {
+        "covered": 88,
+        "total": 89,
+        "pct": 98.87
+      },
+      "statements": {
+        "covered": 113,
+        "total": 119,
+        "pct": 94.95
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 77,
+        "total": 84,
+        "pct": 91.66
+      }
+    },
     "src/main/inpainting/patternEngineRunner.ts": {
       "lines": {
         "total": 8,
@@ -26222,6 +28378,28 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/patternNestedDialogue.ts": {
+      "lines": {
+        "covered": 83,
+        "total": 84,
+        "pct": 98.8
+      },
+      "statements": {
+        "covered": 97,
+        "total": 98,
+        "pct": 98.97
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 75,
+        "total": 77,
+        "pct": 97.4
+      }
+    },
     "src/main/inpainting/patternPageSourceDiagnostics.ts": {
       "lines": {
         "total": 46,
@@ -26264,6 +28442,50 @@
         "total": 30,
         "covered": 21,
         "pct": 70
+      }
+    },
+    "src/main/inpainting/printedRibbonPaper.ts": {
+      "lines": {
+        "covered": 170,
+        "total": 170,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 216,
+        "total": 216,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 34,
+        "total": 34,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 117,
+        "total": 117,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/qwenAutomaticDialogue.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 66,
+        "total": 66,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 149,
+        "total": 149,
+        "pct": 100
       }
     },
     "src/main/inpainting/qwenBalloonDash.ts": {
@@ -26376,6 +28598,50 @@
         "pct": 96.92
       }
     },
+    "src/main/inpainting/qwenBalloonStrokes.ts": {
+      "lines": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/qwenBrushBoundary.ts": {
+      "lines": {
+        "covered": 68,
+        "total": 68,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 93,
+        "total": 93,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 77,
+        "total": 77,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenBrushInk.ts": {
       "lines": {
         "covered": 143,
@@ -26398,6 +28664,28 @@
         "pct": 46.54
       }
     },
+    "src/main/inpainting/qwenCaptionBorder.ts": {
+      "lines": {
+        "covered": 150,
+        "total": 150,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 191,
+        "total": 191,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 141,
+        "total": 141,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenCaptionEnvelope.ts": {
       "lines": {
         "covered": 56,
@@ -26418,6 +28706,28 @@
         "covered": 43,
         "total": 48,
         "pct": 89.58
+      }
+    },
+    "src/main/inpainting/qwenCaptionPaper.ts": {
+      "lines": {
+        "covered": 58,
+        "total": 58,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 66,
+        "total": 66,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 74,
+        "total": 74,
+        "pct": 100
       }
     },
     "src/main/inpainting/qwenCaptionStock.ts": {
@@ -26462,6 +28772,50 @@
         "covered": 45,
         "total": 72,
         "pct": 62.5
+      }
+    },
+    "src/main/inpainting/qwenColumnPaper.ts": {
+      "lines": {
+        "covered": 168,
+        "total": 168,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 198,
+        "total": 198,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 179,
+        "total": 179,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/qwenCompositeTone.ts": {
+      "lines": {
+        "covered": 104,
+        "total": 104,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 120,
+        "total": 120,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 96,
+        "total": 97,
+        "pct": 98.96
       }
     },
     "src/main/inpainting/qwenContextualTypography.ts": {
@@ -26726,6 +29080,50 @@
         "covered": 39,
         "total": 48,
         "pct": 81.25
+      }
+    },
+    "src/main/inpainting/qwenDialogueContinuation.ts": {
+      "lines": {
+        "covered": 74,
+        "total": 74,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 92,
+        "total": 92,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 83,
+        "total": 83,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/qwenDialoguePaperRetry.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 77,
+        "total": 77,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
       }
     },
     "src/main/inpainting/qwenDiamondStock.ts": {
@@ -27058,6 +29456,28 @@
         "pct": 95.45
       }
     },
+    "src/main/inpainting/qwenHorizontalMarks.ts": {
+      "lines": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 86,
+        "total": 86,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 77,
+        "total": 77,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenHorizontalSound.ts": {
       "lines": {
         "covered": 81,
@@ -27166,6 +29586,28 @@
         "covered": 0,
         "total": 23,
         "pct": 0
+      }
+    },
+    "src/main/inpainting/qwenImageProgress.ts": {
+      "lines": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
       }
     },
     "src/main/inpainting/qwenImageWorker.ts": {
@@ -27320,6 +29762,28 @@
         "covered": 51,
         "total": 82,
         "pct": 62.19
+      }
+    },
+    "src/main/inpainting/qwenMastheadRows.ts": {
+      "lines": {
+        "covered": 75,
+        "total": 75,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 96,
+        "total": 96,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 80,
+        "total": 80,
+        "pct": 100
       }
     },
     "src/main/inpainting/qwenNativePrintRegistration.ts": {
@@ -27562,6 +30026,28 @@
         "covered": 22,
         "total": 25,
         "pct": 88
+      }
+    },
+    "src/main/inpainting/qwenPaperBanks.ts": {
+      "lines": {
+        "covered": 149,
+        "total": 149,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 194,
+        "total": 194,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 159,
+        "total": 159,
+        "pct": 100
       }
     },
     "src/main/inpainting/qwenPaperGradient.ts": {
@@ -28026,6 +30512,28 @@
         "pct": 90.9
       }
     },
+    "src/main/inpainting/qwenRimDialoguePaper.ts": {
+      "lines": {
+        "covered": 176,
+        "total": 176,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 217,
+        "total": 217,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 183,
+        "total": 183,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenRuledHeader.ts": {
       "lines": {
         "covered": 74,
@@ -28202,6 +30710,28 @@
         "pct": 88.88
       }
     },
+    "src/main/inpainting/qwenShortRimPaper.ts": {
+      "lines": {
+        "covered": 113,
+        "total": 113,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 135,
+        "total": 135,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 110,
+        "total": 110,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenSignType.ts": {
       "lines": {
         "covered": 106,
@@ -28266,6 +30796,28 @@
         "covered": 61,
         "total": 67,
         "pct": 91.04
+      }
+    },
+    "src/main/inpainting/qwenSoundEllipsis.ts": {
+      "lines": {
+        "covered": 99,
+        "total": 99,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 115,
+        "total": 115,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 94,
+        "total": 94,
+        "pct": 100
       }
     },
     "src/main/inpainting/qwenSoundPen.ts": {
@@ -28444,6 +30996,28 @@
         "pct": 80
       }
     },
+    "src/main/inpainting/qwenTerminalKana.ts": {
+      "lines": {
+        "covered": 116,
+        "total": 116,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 143,
+        "total": 143,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 28,
+        "total": 28,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 110,
+        "total": 110,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenTextArtwork.ts": {
       "lines": {
         "covered": 54,
@@ -28554,6 +31128,28 @@
         "pct": 81.81
       }
     },
+    "src/main/inpainting/qwenVocalContour.ts": {
+      "lines": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 82,
+        "total": 82,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 82,
+        "total": 82,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenVocalStrokes.ts": {
       "lines": {
         "covered": 18,
@@ -28576,6 +31172,28 @@
         "pct": 82.14
       }
     },
+    "src/main/inpainting/repeatingDialoguePaper.ts": {
+      "lines": {
+        "covered": 181,
+        "total": 182,
+        "pct": 99.45
+      },
+      "statements": {
+        "covered": 227,
+        "total": 236,
+        "pct": 96.18
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 143,
+        "total": 153,
+        "pct": 93.46
+      }
+    },
     "src/main/inpainting/retouchPoisson.ts": {
       "lines": {
         "covered": 146,
@@ -28596,6 +31214,28 @@
         "covered": 79,
         "total": 85,
         "pct": 92.94
+      }
+    },
+    "src/main/inpainting/ruledDisplayPaper.ts": {
+      "lines": {
+        "covered": 112,
+        "total": 113,
+        "pct": 99.11
+      },
+      "statements": {
+        "covered": 149,
+        "total": 153,
+        "pct": 97.38
+      },
+      "functions": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 116,
+        "total": 123,
+        "pct": 94.3
       }
     },
     "src/main/inpainting/sampledRetouchClient.ts": {
@@ -28728,6 +31368,116 @@
         "covered": 0,
         "total": 0,
         "pct": 100
+      }
+    },
+    "src/main/inpainting/screenedDialogueInk.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 83,
+        "total": 83,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 62,
+        "total": 62,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/screenedDialoguePaper.ts": {
+      "lines": {
+        "covered": 189,
+        "total": 189,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 236,
+        "total": 236,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 191,
+        "total": 191,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/screenedSoundLines.ts": {
+      "lines": {
+        "covered": 79,
+        "total": 79,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 99,
+        "total": 103,
+        "pct": 96.11
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 32,
+        "total": 37,
+        "pct": 86.48
+      }
+    },
+    "src/main/inpainting/screenedSoundPaper.ts": {
+      "lines": {
+        "covered": 147,
+        "total": 151,
+        "pct": 97.35
+      },
+      "statements": {
+        "covered": 183,
+        "total": 193,
+        "pct": 94.81
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 130,
+        "total": 145,
+        "pct": 89.65
+      }
+    },
+    "src/main/inpainting/screenedSoundTexture.ts": {
+      "lines": {
+        "covered": 154,
+        "total": 154,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 187,
+        "total": 194,
+        "pct": 96.39
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 46,
+        "total": 54,
+        "pct": 85.18
       }
     },
     "src/main/inpainting/sourceGlyphComponentResidual.ts": {
@@ -28904,6 +31654,28 @@
         "total": 130,
         "covered": 99,
         "pct": 76.15
+      }
+    },
+    "src/main/inpainting/whiteDialoguePaper.ts": {
+      "lines": {
+        "covered": 22,
+        "total": 23,
+        "pct": 95.65
+      },
+      "statements": {
+        "covered": 27,
+        "total": 28,
+        "pct": 96.42
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 25,
+        "total": 26,
+        "pct": 96.15
       }
     },
     "src/main/ipc/appOperationIpc.ts": {
@@ -29148,6 +31920,28 @@
         "pct": 100
       }
     },
+    "src/main/ipc/ideogramIpc.ts": {
+      "lines": {
+        "covered": 125,
+        "total": 128,
+        "pct": 97.65
+      },
+      "statements": {
+        "covered": 135,
+        "total": 139,
+        "pct": 97.12
+      },
+      "functions": {
+        "covered": 29,
+        "total": 31,
+        "pct": 93.54
+      },
+      "branches": {
+        "covered": 71,
+        "total": 74,
+        "pct": 95.94
+      }
+    },
     "src/main/ipc/imageRedactionWorkspaceIpc.ts": {
       "lines": {
         "total": 8,
@@ -29368,6 +32162,28 @@
         "pct": 58.33
       }
     },
+    "src/main/ipc/settingsModelStorage.ts": {
+      "lines": {
+        "covered": 31,
+        "total": 34,
+        "pct": 91.17
+      },
+      "statements": {
+        "covered": 32,
+        "total": 36,
+        "pct": 88.88
+      },
+      "functions": {
+        "covered": 16,
+        "total": 17,
+        "pct": 94.11
+      },
+      "branches": {
+        "covered": 10,
+        "total": 16,
+        "pct": 62.5
+      }
+    },
     "src/main/ipc/settingsModelTestActivity.ts": {
       "lines": {
         "total": 10,
@@ -29410,6 +32226,28 @@
         "covered": 26,
         "total": 37,
         "pct": 70.27
+      }
+    },
+    "src/main/jobs/ideogramLetteringJob.ts": {
+      "lines": {
+        "covered": 38,
+        "total": 38,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 42,
+        "total": 42,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
       }
     },
     "src/main/jobs/imageRedactionReview.ts": {
@@ -29742,6 +32580,28 @@
         "pct": 71.42
       }
     },
+    "src/main/jobs/soundEffectIdeogramLettering.ts": {
+      "lines": {
+        "covered": 59,
+        "total": 59,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 70,
+        "total": 70,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 50,
+        "total": 50,
+        "pct": 100
+      }
+    },
     "src/main/jobs/soundEffectImageEditing.ts": {
       "lines": {
         "covered": 14,
@@ -29808,6 +32668,50 @@
         "pct": 53.19
       }
     },
+    "src/main/jobs/soundEffectImageStages.ts": {
+      "lines": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      }
+    },
+    "src/main/jobs/soundEffectReading.ts": {
+      "lines": {
+        "covered": 117,
+        "total": 118,
+        "pct": 99.15
+      },
+      "statements": {
+        "covered": 151,
+        "total": 153,
+        "pct": 98.69
+      },
+      "functions": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 135,
+        "total": 137,
+        "pct": 98.54
+      }
+    },
     "src/main/jobs/soundEffectTargetedInpainting.ts": {
       "lines": {
         "total": 61,
@@ -29828,6 +32732,28 @@
         "total": 25,
         "covered": 17,
         "pct": 68
+      }
+    },
+    "src/main/jobs/soundEffectTitleReading.ts": {
+      "lines": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 74,
+        "total": 74,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 39,
+        "total": 39,
+        "pct": 100
       }
     },
     "src/main/jobs/soundEffectTranslationEvents.ts": {
@@ -30226,6 +33152,28 @@
         "pct": 100
       }
     },
+    "src/main/library/soundEffectTextFacade.ts": {
+      "lines": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/main/libraryStore/importFoldersPreview.ts": {
       "lines": {
         "total": 70,
@@ -30598,6 +33546,28 @@
         "covered": 11,
         "total": 16,
         "pct": 68.75
+      }
+    },
+    "src/main/libraryStore/librarySoundEffectText.ts": {
+      "lines": {
+        "covered": 31,
+        "total": 31,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 31,
+        "total": 31,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
       }
     },
     "src/main/libraryStore/libraryTimingMutations.ts": {
@@ -38036,6 +41006,28 @@
         "pct": 80.95
       }
     },
+    "src/main/mcp/mcpWorkflowErasureBatch.ts": {
+      "lines": {
+        "covered": 34,
+        "total": 34,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 38,
+        "total": 38,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      }
+    },
     "src/main/mcp/mcpWorkflowEvidence.ts": {
       "lines": {
         "covered": 33,
@@ -38342,6 +41334,28 @@
         "total": 14,
         "covered": 11,
         "pct": 78.57
+      }
+    },
+    "src/main/pageExportTextMask.ts": {
+      "lines": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 64,
+        "total": 64,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 41,
+        "total": 41,
+        "pct": 100
       }
     },
     "src/main/pageExportTileStitch.ts": {
@@ -39224,6 +42238,116 @@
         "pct": 91.66
       }
     },
+    "src/main/pipeline/detectedBlockOrder.ts": {
+      "lines": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 28,
+        "total": 29,
+        "pct": 96.55
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 23,
+        "total": 24,
+        "pct": 95.83
+      }
+    },
+    "src/main/pipeline/dialogueAddress.ts": {
+      "lines": {
+        "covered": 65,
+        "total": 65,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 73,
+        "total": 73,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 75,
+        "total": 77,
+        "pct": 97.4
+      }
+    },
+    "src/main/pipeline/dialogueContext.ts": {
+      "lines": {
+        "covered": 117,
+        "total": 117,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 144,
+        "total": 145,
+        "pct": 99.31
+      },
+      "functions": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 145,
+        "total": 149,
+        "pct": 97.31
+      }
+    },
+    "src/main/pipeline/dialogueEcho.ts": {
+      "lines": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 26,
+        "total": 26,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/dialogueStyle.ts": {
+      "lines": {
+        "covered": 82,
+        "total": 82,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 106,
+        "total": 106,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 99,
+        "total": 99,
+        "pct": 100
+      }
+    },
     "src/main/pipeline/editorialFontChapter.ts": {
       "lines": {
         "total": 50,
@@ -39273,6 +42397,28 @@
       "statements": { "total": 23, "covered": 23, "pct": 100 },
       "functions": { "total": 4, "covered": 4, "pct": 100 },
       "branches": { "total": 46, "covered": 46, "pct": 100 }
+    },
+    "src/main/pipeline/editorialRegisteredFonts.ts": {
+      "lines": {
+        "covered": 40,
+        "total": 43,
+        "pct": 93.02
+      },
+      "statements": {
+        "covered": 45,
+        "total": 48,
+        "pct": 93.75
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 29,
+        "total": 30,
+        "pct": 96.66
+      }
     },
     "src/main/pipeline/editorialReviewedPages.ts": {
       "lines": { "total": 16, "covered": 14, "pct": 87.5 },
@@ -40092,6 +43238,2272 @@
         "total": 27,
         "covered": 25,
         "pct": 92.59
+      }
+    },
+    "src/main/pipeline/hunyuanVerticalColumns.ts": {
+      "lines": {
+        "covered": 95,
+        "total": 95,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 119,
+        "total": 119,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 72,
+        "total": 72,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLettering.ts": {
+      "lines": {
+        "covered": 88,
+        "total": 107,
+        "pct": 82.24
+      },
+      "statements": {
+        "covered": 96,
+        "total": 124,
+        "pct": 77.41
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 37,
+        "total": 59,
+        "pct": 62.71
+      }
+    },
+    "src/main/pipeline/ideogramLetteringAccent.ts": {
+      "lines": {
+        "covered": 58,
+        "total": 58,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 70,
+        "total": 70,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 63,
+        "total": 63,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringAlignment.ts": {
+      "lines": {
+        "covered": 201,
+        "total": 201,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 250,
+        "total": 251,
+        "pct": 99.6
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 76,
+        "total": 77,
+        "pct": 98.7
+      }
+    },
+    "src/main/pipeline/ideogramLetteringBrush.ts": {
+      "lines": {
+        "covered": 84,
+        "total": 85,
+        "pct": 98.82
+      },
+      "statements": {
+        "covered": 96,
+        "total": 100,
+        "pct": 96
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 46,
+        "total": 50,
+        "pct": 92
+      }
+    },
+    "src/main/pipeline/ideogramLetteringBrushLayout.ts": {
+      "lines": {
+        "covered": 103,
+        "total": 105,
+        "pct": 98.09
+      },
+      "statements": {
+        "covered": 114,
+        "total": 119,
+        "pct": 95.79
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 88,
+        "total": 97,
+        "pct": 90.72
+      }
+    },
+    "src/main/pipeline/ideogramLetteringBrushSpacing.ts": {
+      "lines": {
+        "covered": 139,
+        "total": 140,
+        "pct": 99.28
+      },
+      "statements": {
+        "covered": 155,
+        "total": 164,
+        "pct": 94.51
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 56,
+        "total": 71,
+        "pct": 78.87
+      }
+    },
+    "src/main/pipeline/ideogramLetteringColors.ts": {
+      "lines": {
+        "covered": 168,
+        "total": 178,
+        "pct": 94.38
+      },
+      "statements": {
+        "covered": 203,
+        "total": 222,
+        "pct": 91.44
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 90,
+        "total": 107,
+        "pct": 84.11
+      }
+    },
+    "src/main/pipeline/ideogramLetteringColumnInk.ts": {
+      "lines": {
+        "covered": 125,
+        "total": 125,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 153,
+        "total": 153,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 78,
+        "total": 79,
+        "pct": 98.73
+      }
+    },
+    "src/main/pipeline/ideogramLetteringColumns.ts": {
+      "lines": {
+        "covered": 158,
+        "total": 162,
+        "pct": 97.53
+      },
+      "statements": {
+        "covered": 191,
+        "total": 197,
+        "pct": 96.95
+      },
+      "functions": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 158,
+        "total": 167,
+        "pct": 94.61
+      }
+    },
+    "src/main/pipeline/ideogramLetteringComposition.ts": {
+      "lines": {
+        "covered": 140,
+        "total": 144,
+        "pct": 97.22
+      },
+      "statements": {
+        "covered": 158,
+        "total": 166,
+        "pct": 95.18
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 85,
+        "total": 101,
+        "pct": 84.15
+      }
+    },
+    "src/main/pipeline/ideogramLetteringContour.ts": {
+      "lines": {
+        "covered": 52,
+        "total": 52,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 47,
+        "total": 47,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringCoverage.ts": {
+      "lines": {
+        "covered": 56,
+        "total": 56,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 76,
+        "total": 76,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 38,
+        "total": 38,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringDryInk.ts": {
+      "lines": {
+        "covered": 109,
+        "total": 109,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 121,
+        "total": 122,
+        "pct": 99.18
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 50,
+        "total": 51,
+        "pct": 98.03
+      }
+    },
+    "src/main/pipeline/ideogramLetteringDryInkRun.ts": {
+      "lines": {
+        "covered": 112,
+        "total": 112,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 121,
+        "total": 122,
+        "pct": 99.18
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 53,
+        "total": 54,
+        "pct": 98.14
+      }
+    },
+    "src/main/pipeline/ideogramLetteringEdges.ts": {
+      "lines": {
+        "covered": 122,
+        "total": 124,
+        "pct": 98.38
+      },
+      "statements": {
+        "covered": 141,
+        "total": 145,
+        "pct": 97.24
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 87,
+        "total": 94,
+        "pct": 92.55
+      }
+    },
+    "src/main/pipeline/ideogramLetteringEffects.ts": {
+      "lines": {
+        "covered": 49,
+        "total": 50,
+        "pct": 98
+      },
+      "statements": {
+        "covered": 59,
+        "total": 60,
+        "pct": 98.33
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 31,
+        "total": 37,
+        "pct": 83.78
+      }
+    },
+    "src/main/pipeline/ideogramLetteringFinish.ts": {
+      "lines": {
+        "covered": 99,
+        "total": 99,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 119,
+        "total": 121,
+        "pct": 98.34
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 42,
+        "total": 59,
+        "pct": 71.18
+      }
+    },
+    "src/main/pipeline/ideogramLetteringFlourish.ts": {
+      "lines": {
+        "covered": 179,
+        "total": 179,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 208,
+        "total": 216,
+        "pct": 96.29
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 117,
+        "total": 128,
+        "pct": 91.4
+      }
+    },
+    "src/main/pipeline/ideogramLetteringFoil.ts": {
+      "lines": {
+        "covered": 119,
+        "total": 119,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 138,
+        "total": 141,
+        "pct": 97.87
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 49,
+        "total": 52,
+        "pct": 94.23
+      }
+    },
+    "src/main/pipeline/ideogramLetteringFrame.ts": {
+      "lines": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringGrain.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 78,
+        "total": 78,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 51,
+        "total": 51,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringGuide.ts": {
+      "lines": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 74,
+        "total": 75,
+        "pct": 98.66
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 35,
+        "total": 44,
+        "pct": 79.54
+      }
+    },
+    "src/main/pipeline/ideogramLetteringHalftone.ts": {
+      "lines": {
+        "covered": 233,
+        "total": 234,
+        "pct": 99.57
+      },
+      "statements": {
+        "covered": 270,
+        "total": 279,
+        "pct": 96.77
+      },
+      "functions": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 125,
+        "total": 137,
+        "pct": 91.24
+      }
+    },
+    "src/main/pipeline/ideogramLetteringHandInk.ts": {
+      "lines": {
+        "covered": 59,
+        "total": 59,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 68,
+        "total": 68,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 61,
+        "total": 62,
+        "pct": 98.38
+      }
+    },
+    "src/main/pipeline/ideogramLetteringHangul.ts": {
+      "lines": {
+        "covered": 99,
+        "total": 99,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 117,
+        "total": 117,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 133,
+        "total": 133,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringHatching.ts": {
+      "lines": {
+        "covered": 101,
+        "total": 101,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 128,
+        "total": 129,
+        "pct": 99.22
+      },
+      "functions": {
+        "covered": 26,
+        "total": 26,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 72,
+        "total": 73,
+        "pct": 98.63
+      }
+    },
+    "src/main/pipeline/ideogramLetteringJoin.ts": {
+      "lines": {
+        "covered": 75,
+        "total": 75,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 91,
+        "total": 91,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 47,
+        "total": 47,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringLayer.ts": {
+      "lines": {
+        "covered": 69,
+        "total": 69,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 81,
+        "total": 82,
+        "pct": 98.78
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 42,
+        "total": 45,
+        "pct": 93.33
+      }
+    },
+    "src/main/pipeline/ideogramLetteringLayout.ts": {
+      "lines": {
+        "covered": 77,
+        "total": 77,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 92,
+        "total": 96,
+        "pct": 95.83
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 40,
+        "total": 44,
+        "pct": 90.9
+      }
+    },
+    "src/main/pipeline/ideogramLetteringMarks.ts": {
+      "lines": {
+        "covered": 124,
+        "total": 124,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 163,
+        "total": 163,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 89,
+        "total": 89,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringNeighbors.ts": {
+      "lines": {
+        "covered": 191,
+        "total": 191,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 236,
+        "total": 238,
+        "pct": 99.15
+      },
+      "functions": {
+        "covered": 31,
+        "total": 31,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 137,
+        "total": 139,
+        "pct": 98.56
+      }
+    },
+    "src/main/pipeline/ideogramLetteringNumeral.ts": {
+      "lines": {
+        "covered": 133,
+        "total": 134,
+        "pct": 99.25
+      },
+      "statements": {
+        "covered": 163,
+        "total": 165,
+        "pct": 98.78
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 109,
+        "total": 114,
+        "pct": 95.61
+      }
+    },
+    "src/main/pipeline/ideogramLetteringNumeralInk.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 78,
+        "total": 79,
+        "pct": 98.73
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 19,
+        "total": 20,
+        "pct": 95
+      }
+    },
+    "src/main/pipeline/ideogramLetteringNumeralShape.ts": {
+      "lines": {
+        "covered": 129,
+        "total": 131,
+        "pct": 98.47
+      },
+      "statements": {
+        "covered": 164,
+        "total": 172,
+        "pct": 95.34
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 70,
+        "total": 81,
+        "pct": 86.41
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPaint.ts": {
+      "lines": {
+        "covered": 68,
+        "total": 68,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 83,
+        "total": 84,
+        "pct": 98.8
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 40,
+        "total": 42,
+        "pct": 95.23
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPalette.ts": {
+      "lines": {
+        "covered": 115,
+        "total": 119,
+        "pct": 96.63
+      },
+      "statements": {
+        "covered": 144,
+        "total": 153,
+        "pct": 94.11
+      },
+      "functions": {
+        "covered": 17,
+        "total": 18,
+        "pct": 94.44
+      },
+      "branches": {
+        "covered": 74,
+        "total": 93,
+        "pct": 79.56
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPanel.ts": {
+      "lines": {
+        "covered": 77,
+        "total": 77,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 99,
+        "total": 99,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPanelRun.ts": {
+      "lines": {
+        "covered": 49,
+        "total": 49,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 42,
+        "total": 42,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPaperGuide.ts": {
+      "lines": {
+        "covered": 45,
+        "total": 45,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 60,
+        "total": 60,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 38,
+        "total": 38,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPaperRim.ts": {
+      "lines": {
+        "covered": 101,
+        "total": 101,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 138,
+        "total": 140,
+        "pct": 98.57
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 81,
+        "total": 84,
+        "pct": 96.42
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPaperRun.ts": {
+      "lines": {
+        "covered": 183,
+        "total": 183,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 222,
+        "total": 225,
+        "pct": 98.66
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 166,
+        "total": 170,
+        "pct": 97.64
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPaperShadow.ts": {
+      "lines": {
+        "covered": 60,
+        "total": 60,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 70,
+        "total": 70,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 31,
+        "total": 31,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPen.ts": {
+      "lines": {
+        "covered": 123,
+        "total": 123,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 134,
+        "total": 134,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPenCheck.ts": {
+      "lines": {
+        "covered": 42,
+        "total": 42,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 53,
+        "total": 53,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 26,
+        "total": 26,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPigment.ts": {
+      "lines": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 83,
+        "total": 83,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 37,
+        "total": 37,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPixels.ts": {
+      "lines": {
+        "covered": 55,
+        "total": 56,
+        "pct": 98.21
+      },
+      "statements": {
+        "covered": 77,
+        "total": 78,
+        "pct": 98.71
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPlacement.ts": {
+      "lines": {
+        "covered": 198,
+        "total": 218,
+        "pct": 90.82
+      },
+      "statements": {
+        "covered": 215,
+        "total": 243,
+        "pct": 88.47
+      },
+      "functions": {
+        "covered": 30,
+        "total": 32,
+        "pct": 93.75
+      },
+      "branches": {
+        "covered": 72,
+        "total": 93,
+        "pct": 77.41
+      }
+    },
+    "src/main/pipeline/ideogramLetteringPunctuation.ts": {
+      "lines": {
+        "covered": 98,
+        "total": 98,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 117,
+        "total": 117,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 94,
+        "total": 94,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringRaster.ts": {
+      "lines": {
+        "covered": 49,
+        "total": 51,
+        "pct": 96.07
+      },
+      "statements": {
+        "covered": 56,
+        "total": 58,
+        "pct": 96.55
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 24,
+        "total": 26,
+        "pct": 92.3
+      }
+    },
+    "src/main/pipeline/ideogramLetteringRegions.ts": {
+      "lines": {
+        "covered": 58,
+        "total": 58,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 76,
+        "total": 77,
+        "pct": 98.7
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 36,
+        "total": 38,
+        "pct": 94.73
+      }
+    },
+    "src/main/pipeline/ideogramLetteringRelief.ts": {
+      "lines": {
+        "covered": 73,
+        "total": 73,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 95,
+        "total": 96,
+        "pct": 98.95
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 43,
+        "total": 44,
+        "pct": 97.72
+      }
+    },
+    "src/main/pipeline/ideogramLetteringScreen.ts": {
+      "lines": {
+        "covered": 156,
+        "total": 156,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 180,
+        "total": 184,
+        "pct": 97.82
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 104,
+        "total": 109,
+        "pct": 95.41
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSerif.ts": {
+      "lines": {
+        "covered": 154,
+        "total": 154,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 190,
+        "total": 195,
+        "pct": 97.43
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 152,
+        "total": 160,
+        "pct": 95
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundCaption.ts": {
+      "lines": {
+        "covered": 107,
+        "total": 107,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 141,
+        "total": 141,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 101,
+        "total": 103,
+        "pct": 98.05
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundClearance.ts": {
+      "lines": {
+        "covered": 105,
+        "total": 105,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 142,
+        "total": 143,
+        "pct": 99.3
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 88,
+        "total": 91,
+        "pct": 96.7
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundClusters.ts": {
+      "lines": {
+        "covered": 183,
+        "total": 186,
+        "pct": 98.38
+      },
+      "statements": {
+        "covered": 229,
+        "total": 235,
+        "pct": 97.44
+      },
+      "functions": {
+        "covered": 35,
+        "total": 36,
+        "pct": 97.22
+      },
+      "branches": {
+        "covered": 110,
+        "total": 118,
+        "pct": 93.22
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundContour.ts": {
+      "lines": {
+        "covered": 242,
+        "total": 243,
+        "pct": 99.58
+      },
+      "statements": {
+        "covered": 296,
+        "total": 305,
+        "pct": 97.04
+      },
+      "functions": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 134,
+        "total": 144,
+        "pct": 93.05
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundCoverage.ts": {
+      "lines": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundFinish.ts": {
+      "lines": {
+        "covered": 143,
+        "total": 144,
+        "pct": 99.3
+      },
+      "statements": {
+        "covered": 180,
+        "total": 184,
+        "pct": 97.82
+      },
+      "functions": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 89,
+        "total": 96,
+        "pct": 92.7
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundGrain.ts": {
+      "lines": {
+        "covered": 156,
+        "total": 156,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 189,
+        "total": 189,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 94,
+        "total": 96,
+        "pct": 97.91
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundInk.ts": {
+      "lines": {
+        "covered": 120,
+        "total": 120,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 150,
+        "total": 150,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 67,
+        "total": 67,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundKeyline.ts": {
+      "lines": {
+        "covered": 107,
+        "total": 107,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 138,
+        "total": 143,
+        "pct": 96.5
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 87,
+        "total": 98,
+        "pct": 88.77
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundLayout.ts": {
+      "lines": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundMarks.ts": {
+      "lines": {
+        "covered": 88,
+        "total": 88,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 111,
+        "total": 111,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 93,
+        "total": 93,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundMotion.ts": {
+      "lines": {
+        "covered": 142,
+        "total": 143,
+        "pct": 99.3
+      },
+      "statements": {
+        "covered": 173,
+        "total": 175,
+        "pct": 98.85
+      },
+      "functions": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 111,
+        "total": 116,
+        "pct": 95.68
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundNib.ts": {
+      "lines": {
+        "covered": 202,
+        "total": 202,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 237,
+        "total": 238,
+        "pct": 99.57
+      },
+      "functions": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 92,
+        "total": 93,
+        "pct": 98.92
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundPen.ts": {
+      "lines": {
+        "covered": 41,
+        "total": 41,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 50,
+        "total": 50,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundPhrase.ts": {
+      "lines": {
+        "covered": 169,
+        "total": 172,
+        "pct": 98.25
+      },
+      "statements": {
+        "covered": 201,
+        "total": 216,
+        "pct": 93.05
+      },
+      "functions": {
+        "covered": 39,
+        "total": 39,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 186,
+        "total": 208,
+        "pct": 89.42
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundPlacement.ts": {
+      "lines": {
+        "covered": 175,
+        "total": 175,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 225,
+        "total": 225,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 105,
+        "total": 105,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundPlan.ts": {
+      "lines": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundRetouch.ts": {
+      "lines": {
+        "covered": 85,
+        "total": 85,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 92,
+        "total": 92,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 69,
+        "total": 69,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundSheet.ts": {
+      "lines": {
+        "covered": 144,
+        "total": 144,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 159,
+        "total": 162,
+        "pct": 98.14
+      },
+      "functions": {
+        "covered": 21,
+        "total": 22,
+        "pct": 95.45
+      },
+      "branches": {
+        "covered": 104,
+        "total": 109,
+        "pct": 95.41
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundSurface.ts": {
+      "lines": {
+        "covered": 185,
+        "total": 186,
+        "pct": 99.46
+      },
+      "statements": {
+        "covered": 229,
+        "total": 232,
+        "pct": 98.7
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 131,
+        "total": 136,
+        "pct": 96.32
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundTrail.ts": {
+      "lines": {
+        "covered": 97,
+        "total": 97,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 125,
+        "total": 128,
+        "pct": 97.65
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 85,
+        "total": 90,
+        "pct": 94.44
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundVertical.ts": {
+      "lines": {
+        "covered": 62,
+        "total": 62,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 81,
+        "total": 81,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 49,
+        "total": 49,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSpacing.ts": {
+      "lines": {
+        "covered": 151,
+        "total": 155,
+        "pct": 97.41
+      },
+      "statements": {
+        "covered": 185,
+        "total": 195,
+        "pct": 94.87
+      },
+      "functions": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 133,
+        "total": 145,
+        "pct": 91.72
+      }
+    },
+    "src/main/pipeline/ideogramLetteringStarCaps.ts": {
+      "lines": {
+        "covered": 154,
+        "total": 156,
+        "pct": 98.71
+      },
+      "statements": {
+        "covered": 207,
+        "total": 210,
+        "pct": 98.57
+      },
+      "functions": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 131,
+        "total": 135,
+        "pct": 97.03
+      }
+    },
+    "src/main/pipeline/ideogramLetteringStroke.ts": {
+      "lines": {
+        "covered": 47,
+        "total": 47,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 54,
+        "total": 55,
+        "pct": 98.18
+      }
+    },
+    "src/main/pipeline/ideogramLetteringStyle.ts": {
+      "lines": {
+        "covered": 182,
+        "total": 183,
+        "pct": 99.45
+      },
+      "statements": {
+        "covered": 215,
+        "total": 219,
+        "pct": 98.17
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 85,
+        "total": 100,
+        "pct": 85
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSurface.ts": {
+      "lines": {
+        "covered": 101,
+        "total": 101,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 116,
+        "total": 121,
+        "pct": 95.86
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 59,
+        "total": 69,
+        "pct": 85.5
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTemplate.ts": {
+      "lines": {
+        "covered": 43,
+        "total": 43,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 46,
+        "total": 46,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleBadges.ts": {
+      "lines": {
+        "covered": 147,
+        "total": 149,
+        "pct": 98.65
+      },
+      "statements": {
+        "covered": 187,
+        "total": 194,
+        "pct": 96.39
+      },
+      "functions": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 100,
+        "total": 109,
+        "pct": 91.74
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleColumn.ts": {
+      "lines": {
+        "covered": 70,
+        "total": 70,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 88,
+        "total": 88,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 75,
+        "total": 75,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleEmblems.ts": {
+      "lines": {
+        "covered": 201,
+        "total": 203,
+        "pct": 99.01
+      },
+      "statements": {
+        "covered": 249,
+        "total": 256,
+        "pct": 97.26
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 125,
+        "total": 135,
+        "pct": 92.59
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleEmphasis.ts": {
+      "lines": {
+        "covered": 173,
+        "total": 173,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 220,
+        "total": 220,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 50,
+        "total": 50,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 156,
+        "total": 156,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleEvidence.ts": {
+      "lines": {
+        "covered": 184,
+        "total": 184,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 226,
+        "total": 233,
+        "pct": 96.99
+      },
+      "functions": {
+        "covered": 42,
+        "total": 42,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 138,
+        "total": 147,
+        "pct": 93.87
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleGradient.ts": {
+      "lines": {
+        "covered": 92,
+        "total": 92,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 125,
+        "total": 125,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 28,
+        "total": 28,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 66,
+        "total": 66,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleOrnaments.ts": {
+      "lines": {
+        "covered": 149,
+        "total": 149,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 192,
+        "total": 195,
+        "pct": 98.46
+      },
+      "functions": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 88,
+        "total": 94,
+        "pct": 93.61
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitlePanels.ts": {
+      "lines": {
+        "covered": 160,
+        "total": 161,
+        "pct": 99.37
+      },
+      "statements": {
+        "covered": 193,
+        "total": 198,
+        "pct": 97.47
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 117,
+        "total": 124,
+        "pct": 94.35
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitlePen.ts": {
+      "lines": {
+        "covered": 75,
+        "total": 75,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 87,
+        "total": 87,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 71,
+        "total": 71,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleReading.ts": {
+      "lines": {
+        "covered": 161,
+        "total": 161,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 208,
+        "total": 209,
+        "pct": 99.52
+      },
+      "functions": {
+        "covered": 45,
+        "total": 45,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 158,
+        "total": 159,
+        "pct": 99.37
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleReference.ts": {
+      "lines": {
+        "covered": 44,
+        "total": 44,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 56,
+        "total": 57,
+        "pct": 98.24
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 38,
+        "total": 41,
+        "pct": 92.68
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleRules.ts": {
+      "lines": {
+        "covered": 178,
+        "total": 178,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 223,
+        "total": 223,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 28,
+        "total": 28,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 163,
+        "total": 163,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleShadow.ts": {
+      "lines": {
+        "covered": 117,
+        "total": 117,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 147,
+        "total": 148,
+        "pct": 99.32
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 83,
+        "total": 85,
+        "pct": 97.64
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleSlope.ts": {
+      "lines": {
+        "covered": 146,
+        "total": 146,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 179,
+        "total": 181,
+        "pct": 98.89
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 103,
+        "total": 105,
+        "pct": 98.09
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleSuffix.ts": {
+      "lines": {
+        "covered": 62,
+        "total": 62,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 79,
+        "total": 79,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 69,
+        "total": 69,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleTrack.ts": {
+      "lines": {
+        "covered": 94,
+        "total": 94,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 124,
+        "total": 124,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 108,
+        "total": 108,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTrim.ts": {
+      "lines": {
+        "covered": 95,
+        "total": 95,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 128,
+        "total": 132,
+        "pct": 96.96
+      },
+      "functions": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 90,
+        "total": 96,
+        "pct": 93.75
+      }
+    },
+    "src/main/pipeline/ideogramLetteringVowel.ts": {
+      "lines": {
+        "covered": 66,
+        "total": 70,
+        "pct": 94.28
+      },
+      "statements": {
+        "covered": 72,
+        "total": 86,
+        "pct": 83.72
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 74,
+        "total": 87,
+        "pct": 85.05
+      }
+    },
+    "src/main/pipeline/ideogramLetteringWear.ts": {
+      "lines": {
+        "covered": 173,
+        "total": 173,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 212,
+        "total": 212,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 37,
+        "total": 37,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 117,
+        "total": 117,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringWeight.ts": {
+      "lines": {
+        "covered": 60,
+        "total": 62,
+        "pct": 96.77
+      },
+      "statements": {
+        "covered": 70,
+        "total": 76,
+        "pct": 92.1
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 67,
+        "total": 73,
+        "pct": 91.78
+      }
+    },
+    "src/main/pipeline/ideogramLetteringWordHeight.ts": {
+      "lines": {
+        "covered": 77,
+        "total": 77,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 105,
+        "total": 106,
+        "pct": 99.05
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 47,
+        "total": 48,
+        "pct": 97.91
       }
     },
     "src/main/pipeline/imageJobFailure.ts": {
@@ -41568,6 +46980,28 @@
         "pct": 66.66
       }
     },
+    "src/main/runtimeSupport/ideogramRuntime.ts": {
+      "lines": {
+        "covered": 44,
+        "total": 44,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 51,
+        "total": 51,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 58,
+        "total": 58,
+        "pct": 100
+      }
+    },
     "src/main/runtimeSupport/inferenceUtilityHost.ts": {
       "lines": {
         "total": 6,
@@ -41786,6 +47220,28 @@
         "total": 22,
         "covered": 17,
         "pct": 77.27
+      }
+    },
+    "src/main/runtimeSupport/nativeRuntimeDigest.ts": {
+      "lines": {
+        "covered": 45,
+        "total": 47,
+        "pct": 95.74
+      },
+      "statements": {
+        "covered": 46,
+        "total": 48,
+        "pct": 95.83
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 36,
+        "total": 38,
+        "pct": 94.73
       }
     },
     "src/main/runtimeSupport/observeProcessErrors.ts": {
@@ -42404,6 +47860,50 @@
         "pct": 75.92
       }
     },
+    "src/main/soundEffectDrawingGuides.ts": {
+      "lines": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 40,
+        "total": 40,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 50,
+        "total": 50,
+        "pct": 100
+      }
+    },
+    "src/main/soundEffectImageRecoveryPlan.ts": {
+      "lines": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/main/soundEffectImageRecoveryStore.ts": {
       "lines": {
         "total": 63,
@@ -42446,6 +47946,28 @@
         "covered": 22,
         "total": 25,
         "pct": 88
+      }
+    },
+    "src/main/stripOrientation.ts": {
+      "lines": {
+        "covered": 30,
+        "total": 33,
+        "pct": 90.9
+      },
+      "statements": {
+        "covered": 34,
+        "total": 37,
+        "pct": 91.89
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 20,
+        "total": 24,
+        "pct": 83.33
       }
     },
     "src/main/tavilyClient.ts": {
@@ -42514,6 +48036,28 @@
         "pct": 36.41
       }
     },
+    "src/main/textDetection/hayaiRegionManifest.ts": {
+      "lines": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/main/textDetection/hayaiRegionPrepass.ts": {
       "lines": {
         "covered": 0,
@@ -42556,6 +48100,72 @@
         "covered": 0,
         "total": 0,
         "pct": 100
+      }
+    },
+    "src/main/textDetection/panelReadingOrder.ts": {
+      "lines": {
+        "covered": 84,
+        "total": 84,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 100,
+        "total": 100,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 85,
+        "total": 86,
+        "pct": 98.83
+      }
+    },
+    "src/main/textDetection/stripManifest.ts": {
+      "lines": {
+        "covered": 25,
+        "total": 26,
+        "pct": 96.15
+      },
+      "statements": {
+        "covered": 26,
+        "total": 28,
+        "pct": 92.85
+      },
+      "functions": {
+        "covered": 8,
+        "total": 9,
+        "pct": 88.88
+      },
+      "branches": {
+        "covered": 8,
+        "total": 10,
+        "pct": 80
+      }
+    },
+    "src/main/trueTypeInk.ts": {
+      "lines": {
+        "covered": 43,
+        "total": 44,
+        "pct": 97.72
+      },
+      "statements": {
+        "covered": 53,
+        "total": 54,
+        "pct": 98.14
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 43,
+        "total": 44,
+        "pct": 97.72
       }
     },
     "src/main/vertexServiceAccountAuth.ts": {
@@ -43284,6 +48894,28 @@
         "pct": 100
       }
     },
+    "src/renderer/src/api/ideogramGateway.ts": {
+      "lines": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/renderer/src/api/linkedWorkspaceGateway.ts": {
       "lines": {
         "total": 1,
@@ -43677,6 +49309,28 @@
       "branches": {
         "total": 6,
         "covered": 6,
+        "pct": 100
+      }
+    },
+    "src/renderer/src/components/BlockFontSample.tsx": {
+      "lines": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
         "pct": 100
       }
     },
@@ -45022,6 +50676,94 @@
         "pct": 95.45
       }
     },
+    "src/renderer/src/components/IdeogramArtwork.tsx": {
+      "lines": {
+        "covered": 52,
+        "total": 52,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 57,
+        "total": 58,
+        "pct": 98.27
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 37,
+        "total": 38,
+        "pct": 97.36
+      }
+    },
+    "src/renderer/src/components/IdeogramGenerationOptions.tsx": {
+      "lines": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 37,
+        "total": 38,
+        "pct": 97.36
+      }
+    },
+    "src/renderer/src/components/IdeogramLetteringModal.tsx": {
+      "lines": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 68,
+        "total": 68,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 87,
+        "total": 95,
+        "pct": 91.57
+      }
+    },
+    "src/renderer/src/components/IdeogramVersionControl.tsx": {
+      "lines": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      }
+    },
     "src/renderer/src/components/ImageGenerationBlockedOverlay.tsx": {
       "lines": {
         "total": 2,
@@ -45902,6 +51644,28 @@
         "pct": 100
       }
     },
+    "src/renderer/src/components/SoundEffectGenerationOptions.tsx": {
+      "lines": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      }
+    },
     "src/renderer/src/components/SoundEffectImageRecoveryAction.tsx": {
       "lines": {
         "total": 22,
@@ -45988,6 +51752,28 @@
         "covered": 0,
         "total": 21,
         "pct": 0
+      }
+    },
+    "src/renderer/src/components/SoundEffectTextEntry.tsx": {
+      "lines": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
       }
     },
     "src/renderer/src/components/SoundEffectTextReviewDialog.tsx": {
@@ -46890,6 +52676,28 @@
         "total": 10,
         "covered": 9,
         "pct": 90
+      }
+    },
+    "src/renderer/src/components/ideogramVersions.ts": {
+      "lines": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
       }
     },
     "src/renderer/src/components/imageRedaction/ManualRedactionWorkspace.tsx": {
@@ -48586,6 +54394,50 @@
         "pct": 77.14
       }
     },
+    "src/renderer/src/components/settingsModal/DownloadedModelList.tsx": {
+      "lines": {
+        "covered": 41,
+        "total": 45,
+        "pct": 91.11
+      },
+      "statements": {
+        "covered": 42,
+        "total": 48,
+        "pct": 87.5
+      },
+      "functions": {
+        "covered": 16,
+        "total": 17,
+        "pct": 94.11
+      },
+      "branches": {
+        "covered": 44,
+        "total": 52,
+        "pct": 84.61
+      }
+    },
+    "src/renderer/src/components/settingsModal/DownloadedModelsPanel.tsx": {
+      "lines": {
+        "covered": 44,
+        "total": 45,
+        "pct": 97.77
+      },
+      "statements": {
+        "covered": 48,
+        "total": 49,
+        "pct": 97.95
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 55,
+        "total": 63,
+        "pct": 87.3
+      }
+    },
     "src/renderer/src/components/settingsModal/EnvironmentBackupSection.tsx": {
       "lines": {
         "covered": 15,
@@ -49356,6 +55208,28 @@
         "pct": 90.9
       }
     },
+    "src/renderer/src/components/settingsModal/useDownloadedModels.ts": {
+      "lines": {
+        "covered": 96,
+        "total": 116,
+        "pct": 82.75
+      },
+      "statements": {
+        "covered": 103,
+        "total": 130,
+        "pct": 79.23
+      },
+      "functions": {
+        "covered": 27,
+        "total": 32,
+        "pct": 84.37
+      },
+      "branches": {
+        "covered": 30,
+        "total": 52,
+        "pct": 57.69
+      }
+    },
     "src/renderer/src/components/settingsModal/useEnvironmentBackup.ts": {
       "lines": {
         "covered": 18,
@@ -49442,6 +55316,28 @@
         "covered": 9,
         "total": 10,
         "pct": 90
+      }
+    },
+    "src/renderer/src/components/soundEffectTextDraft.ts": {
+      "lines": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 26,
+        "total": 26,
+        "pct": 100
       }
     },
     "src/renderer/src/components/soundEffectTranslationDraft.ts": {
@@ -51094,6 +56990,28 @@
         "pct": 94.73
       }
     },
+    "src/renderer/src/components/useSoundEffectTextEntry.ts": {
+      "lines": {
+        "covered": 43,
+        "total": 43,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 45,
+        "total": 46,
+        "pct": 97.82
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 20,
+        "total": 21,
+        "pct": 95.23
+      }
+    },
     "src/renderer/src/components/useSoundEffectTranslationModalState.ts": {
       "lines": {
         "total": 32,
@@ -51114,6 +57032,28 @@
         "total": 12,
         "covered": 9,
         "pct": 75
+      }
+    },
+    "src/renderer/src/components/useSoundEffectZoom.ts": {
+      "lines": {
+        "covered": 53,
+        "total": 53,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 55,
+        "total": 57,
+        "pct": 96.49
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 31,
+        "total": 35,
+        "pct": 88.57
       }
     },
     "src/renderer/src/features/chat/ChatComposer.tsx": {
@@ -51884,6 +57824,28 @@
         "total": 4,
         "covered": 0,
         "pct": 0
+      }
+    },
+    "src/renderer/src/hooks/useIdeogramLettering.ts": {
+      "lines": {
+        "covered": 133,
+        "total": 136,
+        "pct": 97.79
+      },
+      "statements": {
+        "covered": 154,
+        "total": 163,
+        "pct": 94.47
+      },
+      "functions": {
+        "covered": 28,
+        "total": 29,
+        "pct": 96.55
+      },
+      "branches": {
+        "covered": 65,
+        "total": 76,
+        "pct": 85.52
       }
     },
     "src/renderer/src/hooks/useLetteringPageMask.ts": {
@@ -52942,6 +58904,28 @@
         "pct": 100
       }
     },
+    "src/renderer/src/lib/fontRangeLoading.ts": {
+      "lines": {
+        "covered": 31,
+        "total": 31,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 40,
+        "total": 42,
+        "pct": 95.23
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 35,
+        "total": 38,
+        "pct": 92.1
+      }
+    },
     "src/renderer/src/lib/inlineBubbleLineSlots.ts": {
       "lines": {
         "covered": 29,
@@ -53512,6 +59496,50 @@
         "covered": 0,
         "total": 6,
         "pct": 0
+      }
+    },
+    "src/renderer/src/lib/registeredFontInk.ts": {
+      "lines": {
+        "covered": 64,
+        "total": 65,
+        "pct": 98.46
+      },
+      "statements": {
+        "covered": 75,
+        "total": 77,
+        "pct": 97.4
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 42,
+        "total": 47,
+        "pct": 89.36
+      }
+    },
+    "src/renderer/src/lib/registeredFontMatch.ts": {
+      "lines": {
+        "covered": 98,
+        "total": 99,
+        "pct": 98.98
+      },
+      "statements": {
+        "covered": 121,
+        "total": 123,
+        "pct": 98.37
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 43,
+        "total": 45,
+        "pct": 95.55
       }
     },
     "src/renderer/src/lib/renderedGlyphEvidence.ts": {
@@ -54215,6 +60243,28 @@
       "branches": {
         "covered": 0,
         "total": 0,
+        "pct": 100
+      }
+    },
+    "src/shared/automaticFontChoices.ts": {
+      "lines": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 9,
+        "total": 9,
         "pct": 100
       }
     },
@@ -54922,6 +60972,28 @@
         "pct": 100
       }
     },
+    "src/shared/downloadedModelContracts.ts": {
+      "lines": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/shared/editableRenderGeometry.ts": {
       "lines": {
         "total": 36,
@@ -55382,6 +61454,94 @@
         "total": 48,
         "covered": 46,
         "pct": 95.83
+      }
+    },
+    "src/shared/ideogramContracts.ts": {
+      "lines": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      }
+    },
+    "src/shared/ideogramGenerationSchemas.ts": {
+      "lines": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      }
+    },
+    "src/shared/ideogramLettering.ts": {
+      "lines": {
+        "covered": 20,
+        "total": 22,
+        "pct": 90.9
+      },
+      "statements": {
+        "covered": 21,
+        "total": 24,
+        "pct": 87.5
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 20,
+        "total": 23,
+        "pct": 86.95
+      }
+    },
+    "src/shared/ideogramModels.ts": {
+      "lines": {
+        "covered": 7,
+        "total": 8,
+        "pct": 87.5
+      },
+      "statements": {
+        "covered": 8,
+        "total": 9,
+        "pct": 88.88
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 2,
+        "total": 3,
+        "pct": 66.66
       }
     },
     "src/shared/imageEditingBudget.ts": {
@@ -58791,6 +64951,28 @@
       "branches": {
         "covered": 0,
         "total": 0,
+        "pct": 100
+      }
+    },
+    "src/shared/verticalStrip.ts": {
+      "lines": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 5,
+        "total": 5,
         "pct": 100
       }
     },

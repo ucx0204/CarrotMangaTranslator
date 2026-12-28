@@ -3,6 +3,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LocalModelPickResult } from "../../shared/jobTypes";
+import type { AppSettings } from "../../shared/settingsTypes";
+import { settingsModelStorage } from "./settingsModelStorage";
 import {
   getRecentDialogDirectory,
   recentDialogPathKeys,
@@ -15,7 +17,11 @@ import { tMain } from "./localization";
 import { trustedHandleContract } from "./trustedIpc";
 import { settingsIpcContracts } from "../../shared/ipcContextSettingsContracts";
 
-export function registerSettingsFilePickers(context: IpcContext): void {
+export function registerSettingsFilePickers(
+  context: IpcContext,
+  readSettings?: () => Promise<AppSettings>,
+): void {
+  if (readSettings) registerModelManagement(context, readSettings);
   trustedHandleContract(
     context,
     settingsIpcContracts.openModelFolder,
@@ -46,6 +52,33 @@ export function registerSettingsFilePickers(context: IpcContext): void {
     context,
     settingsIpcContracts.pickVertexServiceAccountFile,
     async () => pickVertexServiceAccountFile(context),
+  );
+}
+
+function registerModelManagement(
+  context: IpcContext,
+  readSettings: () => Promise<AppSettings>,
+) {
+  const service = settingsModelStorage(context, readSettings);
+  trustedHandleContract(
+    context,
+    settingsIpcContracts.listDownloadedModels,
+    service.list,
+  );
+  trustedHandleContract(
+    context,
+    settingsIpcContracts.removeDownloadedModels,
+    (_event, request) => service.remove(request),
+  );
+  trustedHandleContract(
+    context,
+    settingsIpcContracts.revealDownloadedModel,
+    async (_event, id) => {
+      const path = await service.locate(id);
+      if (!path) return false;
+      shell.showItemInFolder(path);
+      return true;
+    },
   );
 }
 

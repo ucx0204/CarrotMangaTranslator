@@ -193,7 +193,7 @@ describe("InternetResearchSettingsPanel", () => {
       (screen.getAllByLabelText("컨텍스트 길이")[0] as HTMLInputElement).value,
     ).toBe("32768");
     expect(
-      screen.getByText("최대 출력 24,576 · 컨텍스트 길이 32,768"),
+      screen.getByText("최대 출력 24,576 · 입력과 출력 합계 32,768"),
     ).toBeTruthy();
     expect(screen.queryByText(/작품 컨텍스트/)).toBeNull();
     expect(

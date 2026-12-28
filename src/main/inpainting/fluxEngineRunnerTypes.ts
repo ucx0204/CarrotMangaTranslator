@@ -1,4 +1,4 @@
-import type { FluxCropStrategy } from "./fluxCropTiling";
+import type { FluxCropInput, FluxCropStrategy } from "./fluxCropTiling";
 import type {
   FluxWorkerRequest,
   FluxWorkerCropResult,
@@ -22,6 +22,7 @@ export type FluxInpaintRunOptions = {
   windowProcessingOrder?: readonly number[];
   compositeMasks?: InpaintingWindowMask[];
   compositeFeatherPx?: number[];
+  recordCompositeChanges?: boolean;
   compositeConstraints?: Array<InpaintingWindowMask | null>;
   requirePixelChange?: boolean;
 };
@@ -33,14 +34,22 @@ export type ResolvedFluxInpaintOptions = {
   maxPixels: number;
 };
 
+type FluxCropWorker = {
+  inpaint(
+    request: FluxWorkerRequest,
+    signal?: AbortSignal,
+  ): Promise<FluxWorkerCropResult>;
+};
+
 export type FluxInpaintRunnerArgs = {
   bitmap: Buffer;
-  getWorker: () => {
-    inpaint(
-      request: FluxWorkerRequest,
-      signal?: AbortSignal,
-    ): Promise<FluxWorkerCropResult>;
-  };
+  getWorker: () => FluxCropWorker;
+  /** A prepared worker consumes this private crop once. Its input and mask
+   * paths are reserved for diagnostics and must not be opened. */
+  prepareOpaqueCrop?: (
+    crop: FluxCropInput,
+    bitmap: Buffer,
+  ) => Promise<FluxCropWorker | undefined>;
   height: number;
   isolateWindowMasks: boolean;
   packLightWindows?: boolean;
@@ -62,6 +71,7 @@ export type FluxWindowProcessArgs = {
   sourceBitmap: Buffer;
   contextBitmap: Buffer;
   getWorker: FluxInpaintRunnerArgs["getWorker"];
+  prepareOpaqueCrop?: FluxInpaintRunnerArgs["prepareOpaqueCrop"];
   height: number;
   index: number;
   isolateWindowMasks: boolean;

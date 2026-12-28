@@ -1,4 +1,5 @@
 import type { JobEvent } from "../../shared/jobTypes";
+import { isLogOnlyEvent } from "../../shared/jobContracts";
 
 export const JOB_EVENT_DISPATCH_INTERVAL_MS = 32;
 
@@ -42,6 +43,7 @@ export function createJobEventDispatchQueue(
   > = productionScheduler,
 ): JobEventDispatchQueue {
   let pending: PendingJobEvent | null = null;
+  let trailingLog: PendingJobEvent | null = null;
   let scheduledHandle: unknown;
   let disposed = false;
 
@@ -51,10 +53,13 @@ export function createJobEventDispatchQueue(
       scheduledHandle = undefined;
     }
     const next = pending;
+    const log = trailingLog;
     pending = null;
+    trailingLog = null;
     if (next) {
       dispatch(next.mainWindow, next.event);
     }
+    if (log) dispatch(log.mainWindow, log.event);
   };
 
   return {
@@ -64,6 +69,7 @@ export function createJobEventDispatchQueue(
       }
       scheduledHandle = undefined;
       pending = null;
+      trailingLog = null;
       disposed = true;
     },
     enqueue: (mainWindow, event) => {
@@ -75,7 +81,14 @@ export function createJobEventDispatchQueue(
         dispatch(mainWindow, event);
         return;
       }
+      // A cache hit or diagnostic in the same frame must not eat the last
+      // measured byte count. Keep at most one progress update and one log.
+      if (pending && !isLogOnlyEvent(pending.event) && isLogOnlyEvent(event)) {
+        trailingLog = { mainWindow, event };
+        return;
+      }
       pending = { mainWindow, event };
+      trailingLog = null;
       if (scheduledHandle === undefined) {
         scheduledHandle = runtime.schedule(
           flush,

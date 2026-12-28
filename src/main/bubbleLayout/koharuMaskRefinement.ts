@@ -5,7 +5,7 @@ import {
   extractPromptedMaskRegions,
   fillEnclosedMaskHoles,
 } from "./bubbleMaskComponents";
-import type { KoharuInstanceMask } from "./contracts";
+import { maskRow, type KoharuInstanceMask } from "./contracts";
 import type { BubbleMaskRefinementResult } from "./bubbleMaskTypes";
 
 /**
@@ -72,7 +72,8 @@ function rasterizeMaskLogits(
   const output = new Uint8Array(crop.width * crop.height);
   for (let localY = 0; localY < crop.height; localY += 1) {
     const pageY = crop.y + localY + 0.5;
-    const maskY = (pageY / imageSize.imageHeight) * mask.height - 0.5;
+    const maskY = maskRow(mask, pageY, imageSize.imageHeight);
+    if (maskY < -0.5 || maskY >= mask.height - 0.5) continue;
     for (let localX = 0; localX < crop.width; localX += 1) {
       const pageX = crop.x + localX + 0.5;
       const maskX = (pageX / imageSize.imageWidth) * mask.width - 0.5;

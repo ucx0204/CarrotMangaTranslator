@@ -61,8 +61,6 @@ async function researchWorkContextWithSettings(
   onProgress?.({
     progressText: "조사 자료 준비 중",
     phase: "booting",
-    detail:
-      "저장된 용어와 OCR 텍스트를 조사에 필요한 범위로 정리하고 있습니다.",
     progressMode: "indeterminate",
     research: { stage: "preparing" },
   });
@@ -91,9 +89,8 @@ async function researchWorkContextWithSettings(
           );
   signal?.throwIfAborted();
   onProgress?.({
-    progressText: "조사 결과 검증 중",
+    progressText: "조사 결과 확인 중",
     phase: "finalizing",
-    detail: "검색 근거를 대조하고 중복·오진을 정리하고 있습니다.",
     progressMode: "indeterminate",
     research: { stage: "finalizing" },
   });
@@ -276,7 +273,6 @@ async function researchWithCodex(
   emitCodexResearchProgress(onProgress, {
     stage: "preparing",
     progressText: "Codex 연결 확인 중",
-    detail: "로그인 상태와 사용할 조사 모델을 확인하고 있습니다.",
   });
   const paths = getAppPaths();
   const client = await CodexAppServerClient.start({
@@ -294,14 +290,11 @@ async function researchWithCodex(
     });
     emitCodexResearchProgress(onProgress, {
       stage: "planning",
-      progressText: "Codex 조사 요청 구성 중",
-      detail: "기존 용어와 캐릭터를 기준으로 조사 목표를 구성하고 있습니다.",
+      progressText: "Codex 조사 준비 중",
     });
     emitCodexResearchProgress(onProgress, {
       stage: "searching",
       progressText: "Codex 웹 조사 중",
-      detail:
-        "Codex가 필요한 출처를 검색하고 번역에 유용한 근거를 선별하고 있습니다.",
     });
     const runResearchTurn = (
       model: string,
@@ -327,14 +320,14 @@ async function researchWithCodex(
       onFallback: (fallback) =>
         emitCodexResearchProgress(onProgress, {
           stage: "searching",
-          progressText: "호환 Codex 모델로 웹 조사 재시도 중",
-          detail: `${settings.internetResearch.codexModel}의 웹 검색 기록이 없어 ${fallback.model}로 다시 조사하고 있습니다.`,
+          progressText: "Codex 웹 조사 재시도 중",
+          detail: `${settings.internetResearch.codexModel}의 검색 기록이 없어 ${fallback.model}로 다시 검색합니다.`,
         }),
     });
     emitCodexResearchProgress(onProgress, {
       stage: "synthesizing",
       progressText: "조사 결과 정리 중",
-      detail: `${result.webSearchCount ?? 0}회의 웹 검색 결과에서 변경안을 정리하고 있습니다.`,
+      detail: `웹 검색 ${result.webSearchCount ?? 0}회`,
     });
     return {
       raw: parseWorkContextModelJson(result.text),
@@ -374,7 +367,7 @@ function emitCodexResearchProgress(
   progress: {
     stage: "preparing" | "planning" | "searching" | "synthesizing";
     progressText: string;
-    detail: string;
+    detail?: string;
   },
 ): void {
   onProgress?.({

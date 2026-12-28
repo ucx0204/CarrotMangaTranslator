@@ -121,6 +121,54 @@ it("keeps edits across pages and confirms the entire batch together", async () =
   ]);
 });
 
+it("uses the newly selected effect as the reference after unmatching and linking in reverse", async () => {
+  const input = structuredClone(review);
+  const { regions } = input.pages[0].review;
+  regions.push({
+    ...regions[0],
+    id: "anchor",
+    translatedText: "쿵",
+    sourceBbox: { x: 600, y: 500, w: 200, h: 100 },
+  });
+  const onConfirm = vi.fn();
+  render(
+    <SoundEffectTextReviewModal
+      review={input}
+      onConfirm={onConfirm}
+      onClose={vi.fn()}
+    />,
+  );
+  const peer = await screen.findByRole("checkbox", {
+    name: "2번과 스타일 맞추기",
+  });
+  fireEvent.click(peer);
+  fireEvent.click(peer);
+  fireEvent.focus(screen.getByRole("textbox", { name: "번역문 2" }));
+  const first = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "1번과 스타일 맞추기",
+  });
+  expect(first.checked).toBe(false);
+  fireEvent.click(first);
+  expect(first.checked).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /two.png/ }));
+  const submit = screen.getByRole<HTMLButtonElement>("button", {
+    name: "전체 확정 후 생성",
+  });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(submit);
+  await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
+  expect(onConfirm.mock.calls[0][0]).toMatchObject([
+    {
+      pageId: "one",
+      translations: [
+        { regionId: "one", styleGroupId: "anchor" },
+        { regionId: "anchor", styleGroupId: "anchor" },
+      ],
+    },
+    { pageId: "two", translations: [{ regionId: "two", styleGroupId: "two" }] },
+  ]);
+});
+
 it.each(["button", "escape"])(
   "keeps a failed confirmation editable and cancels the actual job with %s",
   async (method) => {

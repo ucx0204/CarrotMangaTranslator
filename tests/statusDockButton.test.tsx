@@ -547,9 +547,7 @@ describe("status dock", () => {
 
     act(() => requestStatusCenterOpen());
     expect(screen.getByRole("region", { name: "작업 센터" })).not.toBeNull();
-    expect(
-      screen.getByText("브라우저에서 사용자 작업을 기다리는 중"),
-    ).not.toBeNull();
+    expect(screen.getByText("브라우저에서 진행해 주세요")).not.toBeNull();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
       "1",
     );
@@ -654,7 +652,7 @@ describe("status dock", () => {
       />,
     );
 
-    expect(screen.getByText("지우기·인페인팅 · 취소됨")).not.toBeNull();
+    expect(screen.getByText("지우기·보정 · 취소됨")).not.toBeNull();
   });
 
   it("turns a completed translation into a result card with next actions", () => {

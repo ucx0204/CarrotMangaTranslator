@@ -349,6 +349,18 @@ describe("Codex terminology and memory", () => {
   });
   it("carries grounded readings forward without persisting early or overwriting manual terms", async () => {
     const { page, reading, options, dependencies } = codexContextFixture();
+    // Reading image data would signal an unintended deep clone of the
+    // ordinary page context in the independent Codex path.
+    if (options.workContext) {
+      options.workContext.dialoguePages = [
+        {
+          ...page,
+          get dataUrl(): string {
+            throw new Error("unexpected image read");
+          },
+        },
+      ];
+    }
     const context = createCodexRunContext(options, dependencies);
     context.rememberReading(page, reading);
     const prompt = context.translationContext({ ...page, id: "next" });

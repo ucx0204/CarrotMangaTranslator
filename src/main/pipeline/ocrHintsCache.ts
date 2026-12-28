@@ -3,8 +3,13 @@ import { dirname, join } from "node:path";
 import type { TranslationOptions } from "../appSettings";
 import type { ChapterRunPaths } from "../library";
 import type { MangaPage } from "../../shared/libraryTypes";
-import { normalizeSourceLanguageCode } from "../../shared/translationLanguages";
+import {
+  isJapaneseLanguageCode,
+  normalizeSourceLanguageCode,
+} from "../../shared/translationLanguages";
 import { DEFAULT_SOURCE_LANGUAGE } from "../../shared/translationLanguageDefaults";
+import { isRegionOcrPipeline } from "../../shared/ocrEngines";
+import { verticalStripRevision } from "../../shared/verticalStrip";
 import {
   buildOcrCacheConfiguration,
   matchesOcrCacheConfiguration,
@@ -16,6 +21,7 @@ import type { OcrBboxResult } from "./types";
 // metadata, so legacy caches can still upgrade without rerunning OCR.
 const OCR_HINT_CACHE_SCHEMA_VERSION = 11;
 const GROUPING_EVIDENCE_MIGRATION_SCHEMA_VERSION = 9;
+const PANEL_ORDER_REVISION = "ja-panel-order-v1";
 const ANIME_TEXT_EVIDENCE_KEYS = [
   "animeTextRegionId",
   "animeTextRegionScore",
@@ -33,6 +39,9 @@ export type CachedOcrHints = {
 
 type RawCachedOcrHints = {
   schemaVersion?: number;
+  stripRevision?: string;
+  panelOrderRevision?: string;
+  panelOrder?: unknown;
   imagePath?: string;
   width?: number;
   height?: number;
@@ -105,10 +114,64 @@ function isCompatibleCachedOcrHints(
     raw.imagePath === page.imagePath &&
     raw.width === page.width &&
     raw.height === page.height &&
+    raw.stripRevision === stripRevision(page, options) &&
     raw.sourceLanguage === normalizeOcrCacheLanguage(options.sourceLanguage) &&
     matchesOcrCacheConfiguration(raw.configuration, options) &&
-    Array.isArray(raw.hints)
+    Array.isArray(raw.hints) &&
+    matchesPanelOrder(raw, raw.hints, page, options)
   );
+}
+
+function panelOrderRevision(page: MangaPage, options: TranslationOptions) {
+  return isRegionOcrPipeline(options.ocrPipeline) &&
+    isJapaneseLanguageCode(options.sourceLanguage) &&
+    !stripRevision(page, options)
+    ? PANEL_ORDER_REVISION
+    : undefined;
+}
+
+function matchesPanelOrder(
+  raw: RawCachedOcrHints,
+  hints: unknown[],
+  page: MangaPage,
+  options: TranslationOptions,
+) {
+  const expected = panelOrderRevision(page, options);
+  if (raw.panelOrder === undefined) {
+    // A legacy cache without panels is still enough for a single region or
+    // a page whose ordering already belongs to the editor.
+    return (
+      raw.panelOrderRevision === expected ||
+      hints.length < 2 ||
+      Boolean(page.blocks.length || page.blockOrder?.length)
+    );
+  }
+  return (
+    expected === PANEL_ORDER_REVISION &&
+    raw.panelOrderRevision === expected &&
+    orderMatchesHints(raw.panelOrder, hints)
+  );
+}
+
+function orderMatchesHints(order: unknown, hints: unknown[]) {
+  if (
+    !Array.isArray(order) ||
+    order.length !== hints.length ||
+    order.length < 2
+  )
+    return false;
+  const ids = new Set(
+    hints.map((hint) => (hint as { id?: unknown } | null)?.id),
+  );
+  return order.every(
+    (id) => Number.isSafeInteger(id) && id > 0 && ids.delete(id),
+  );
+}
+
+function stripRevision(page: MangaPage, options: TranslationOptions) {
+  return isRegionOcrPipeline(options.ocrPipeline)
+    ? verticalStripRevision(page.width, page.height)
+    : undefined;
 }
 
 function buildCachedOcrHints(
@@ -123,6 +186,7 @@ function buildCachedOcrHints(
       groupingEvidence?.status === "unavailable",
     result: {
       hints: raw.hints,
+      ...(Array.isArray(raw.panelOrder) ? { panelOrder: raw.panelOrder } : {}),
       effectReviewRegions: normalizeEffectReviewRegions(
         raw.effectReviewRegions,
       ),
@@ -169,6 +233,7 @@ export async function writeCachedOcrHints(
   options: TranslationOptions,
 ): Promise<void> {
   await mkdir(dirname(cachePath), { recursive: true });
+  const revision = panelOrderRevision(page, options);
   await writeFile(
     cachePath,
     `${JSON.stringify(
@@ -178,6 +243,14 @@ export async function writeCachedOcrHints(
         height: page.height,
         sourceLanguage: normalizeOcrCacheLanguage(options.sourceLanguage),
         configuration: buildOcrCacheConfiguration(options, result),
+        stripRevision: stripRevision(page, options),
+        panelOrderRevision: revision,
+        // A recognition backend may have filtered one detection. Its OCR
+        // remains reusable even when the proposed order is no longer complete.
+        panelOrder:
+          revision && orderMatchesHints(result.panelOrder, result.hints)
+            ? result.panelOrder
+            : undefined,
         schemaVersion: OCR_HINT_CACHE_SCHEMA_VERSION,
         hints: result.hints,
         effectReviewRegions: result.effectReviewRegions,

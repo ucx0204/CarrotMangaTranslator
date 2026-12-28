@@ -1,5 +1,6 @@
 import type { MangaPage } from "../shared/libraryTypes";
 import { readFile } from "node:fs/promises";
+import { orientStripImage } from "./stripOrientation";
 import type { ImageDecodeFallback } from "./regionCrop";
 import { decodeOriginalThroughRuntime } from "./simplePageRuntime";
 import type { FontMatchingRasterPage } from "./pipeline/fontMatchingPagePixelPreprocessing";
@@ -25,6 +26,14 @@ export async function loadFontMatchingPageRaster(
   let image = nativeImage.createFromPath(page.imagePath);
   if (image.isEmpty())
     image = nativeImage.createFromBuffer(await readFile(page.imagePath));
+  if (!image.isEmpty())
+    image = await orientStripImage(
+      image,
+      page.imagePath,
+      nativeImage,
+      undefined,
+      signal,
+    );
   if (image.isEmpty()) {
     throwIfAborted(signal);
     const png = await decodeFallback(page.imagePath, signal);

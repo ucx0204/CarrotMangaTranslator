@@ -44,6 +44,7 @@ export function isAppModalSubtreeActive(props: {
 export function isFloatingOverlaySubtreeActive(props: {
   autoInpaintingOptionsProps: unknown;
   blockLibraryProps: unknown;
+  letteringEditorProps?: unknown;
   commandPaletteProps: { open: boolean };
   exportOptionsProps: unknown;
   gatherTextProps: unknown;
@@ -56,6 +57,7 @@ export function isFloatingOverlaySubtreeActive(props: {
 }): boolean {
   return Boolean(
     props.blockLibraryProps ||
+    props.letteringEditorProps ||
     props.autoInpaintingOptionsProps ||
     props.commandPaletteProps.open ||
     props.exportOptionsProps ||

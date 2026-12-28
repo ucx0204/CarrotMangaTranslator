@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { sha256File } from "../runtimeSupport/fileProbe";
 import {
   ensureRemoteFile,
+  formatDownloadLabel,
   type RuntimeAssetProgress,
 } from "../runtimeSupport/modelDownloads";
 import {
@@ -147,13 +148,17 @@ async function install(options: Options, root: string) {
   await mkdir(stage, { recursive: true });
   try {
     const archives: string[] = [];
-    for (const asset of assets) {
+    for (const [index, asset] of assets.entries()) {
       archives.push(
         await ensureRemoteFile({
           modelDir: join(options.runtimeDir, "downloads"),
           fileName: asset.name,
           url: asset.url,
-          label: "Qwen Image 2.1 · " + asset.name,
+          label: formatDownloadLabel("runtimeFiles", {
+            model: "Qwen Image 2.1",
+            index,
+            count: assets.length,
+          }),
           minimumBytes: asset.bytes,
           maximumBytes: asset.bytes,
           expectedTotalBytes: asset.bytes,
@@ -234,7 +239,7 @@ async function installPrintTools(options: Options, root: string) {
     url:
       "https://files.pythonhosted.org/packages/86/8a/69176a64335aed183529207ba8bc3d329c2999d852b4f3818027203f50e6/" +
       name,
-    label: "Qwen Image 2.1 · 원본 선 복원",
+    label: formatDownloadLabel("runtimeFiles", { model: "Qwen Image 2.1" }),
     minimumBytes: 39402386,
     maximumBytes: 39402386,
     expectedTotalBytes: 39402386,

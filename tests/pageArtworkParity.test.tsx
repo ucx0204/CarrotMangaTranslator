@@ -232,7 +232,7 @@ describe("page artwork renderer parity", () => {
         '[data-image-generation-blocked="sexual"]',
       ),
     ).toHaveLength(1);
-    expect(editor.container.textContent).toContain("sexual로 판정됨");
+    expect(editor.container.textContent).toContain("선정성 판단으로 생성 차단");
     expect(editor.container.textContent).not.toContain("거부된 글자");
     expect(editor.container.textContent).toContain("성공");
     const exported = render(

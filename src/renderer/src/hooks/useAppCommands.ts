@@ -33,6 +33,7 @@ type UseAppCommandsOptions = {
   openTranslateOptions: () => void;
   openChat?: () => void;
   editBlockText?: () => void;
+  generateIdeogramLettering?: () => void;
   openWorkContext?: (workId: string) => void;
   linkedResults?: LinkedResultsCommandSource;
   runCurrentPageInpainting: () => void;
@@ -57,7 +58,8 @@ type UseAppCommandsOptions = {
 export function useAppCommands(
   options: UseAppCommandsOptions,
 ): AppCommandRegistry {
-  const { t, componentText } = useCommandTranslations();
+  const { t } = useTranslation("renderer");
+  const { t: componentText } = useTranslation("components");
   return useMemo(
     () =>
       buildAppCommandRegistry({
@@ -84,6 +86,7 @@ export function useAppCommands(
         openTranslateOptions: options.openTranslateOptions,
         openChat: options.openChat,
         editBlockText: options.editBlockText,
+        generateIdeogramLettering: options.generateIdeogramLettering,
         openWorkContext: options.openWorkContext,
         linkedResults: options.linkedResults,
         openTranslationSource: options.openTranslationSource,
@@ -118,6 +121,7 @@ export function useAppCommands(
       options.openTranslateOptions,
       options.openChat,
       options.editBlockText,
+      options.generateIdeogramLettering,
       options.openWorkContext,
       options.linkedResults,
       options.openTranslationSource,
@@ -129,12 +133,6 @@ export function useAppCommands(
       options.toggleTextBlocks,
     ],
   );
-}
-
-function useCommandTranslations() {
-  const { t } = useTranslation("renderer");
-  const { t: componentText } = useTranslation("components");
-  return { t, componentText };
 }
 
 type LocalizedCommandOptions = UseAppCommandsOptions & {

@@ -1,5 +1,8 @@
 import { bboxOverlapRatio } from "../../shared/geometry";
-import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
+import {
+  maskRow,
+  type KoharuTypographySegmentation,
+} from "../bubbleLayout/contracts";
 import { resolveEffectiveTextOutlineWidthPx } from "../../shared/textOutline";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { TranslationBlock } from "../../shared/textTypes";
@@ -79,7 +82,8 @@ export function buildKoharuTypographyCompositeMask(
             detection.box,
             options.ownedRegionMask,
           ))) &&
-      selectedInkMatches(detection, options),
+      (!options.requireInkInSourceRect ||
+        hasNativeKoharuInk(detection, options, options.sourceRect)),
   );
   if (detections.length === 0) return null;
 
@@ -147,20 +151,15 @@ function paddedOutline(
   return { bounds, data: projectWindowMask(complete, bounds) };
 }
 
-function selectedInkMatches(
-  detection: KoharuTypographySegmentation["detections"][number],
-  options: Parameters<typeof buildKoharuTypographyCompositeMask>[0],
+export function hasNativeKoharuInk(
+  { box, mask }: KoharuTypographySegmentation["detections"][number],
+  size: { width: number; height: number },
+  bounds = clampDetectionBox(box, size),
 ) {
-  if (!options.requireInkInSourceRect) return true;
   return (
-    !!detection.mask &&
-    rasterizeInstanceMaskInto(
-      undefined,
-      options.sourceRect,
-      detection.box,
-      detection.mask,
-      options,
-    )
+    !!mask &&
+    !!bounds &&
+    rasterizeInstanceMaskInto(undefined, bounds, box, mask, size)
   );
 }
 
@@ -229,10 +228,7 @@ export function unionWindowMasks(
 ): InpaintingWindowMask {
   const bounds = unionRects(left.bounds, right.bounds);
   const data = projectWindowMask(left, bounds);
-  const projectedRight = projectWindowMask(right, bounds);
-  for (let index = 0; index < data.length; index += 1) {
-    if (projectedRight[index]) data[index] = 1;
-  }
+  projectWindowMask(right, bounds, data);
   return trimWindowMask({ bounds, data });
 }
 
@@ -278,7 +274,7 @@ function boxCenterBelongsToOwnedRegion(
   );
 }
 
-function readWindowMaskPixel(
+export function readWindowMaskPixel(
   mask: InpaintingWindowMask,
   pageX: number,
   pageY: number,
@@ -306,12 +302,8 @@ function rasterizeInstanceMaskInto(
 ): boolean {
   const detectionBounds = boxToRect(detectionBox);
   if (!detectionBounds) return false;
-  const sampleBounds = expandRect(
-    detectionBounds,
-    imageSize.width,
-    imageSize.height,
-    2,
-  );
+  const { width, height } = imageSize;
+  const sampleBounds = expandRect(detectionBounds, width, height, 2);
   // A single detector instance may contain several separate SFX blocks.
   // Only the selected source region may claim it; detected balloon ownership
   // supplies its own hard constraint and may legitimately span two lobes.
@@ -329,9 +321,10 @@ function rasterizeInstanceMaskInto(
   );
   let found = false;
   for (let y = top; y < bottom; y += 1) {
-    const maskY = ((y + 0.5) / imageSize.height) * mask.height - 0.5;
+    const maskY = maskRow(mask, y + 0.5, height);
+    if (maskY < -0.5 || maskY >= mask.height - 0.5) continue;
     for (let x = left; x < right; x += 1) {
-      const maskX = ((x + 0.5) / imageSize.width) * mask.width - 0.5;
+      const maskX = ((x + 0.5) / width) * mask.width - 0.5;
       if (!(bilinearSample(mask, maskX, maskY) > 0)) continue;
       if (!output) return true;
       found = true;
@@ -379,23 +372,23 @@ function bilinearSample(
 
 export function trimWindowMask(
   mask: InpaintingWindowMask,
+  margin = 0,
 ): InpaintingWindowMask {
   const { bounds, data } = mask;
   const active = maskBoundsInRect(data, bounds.w, { ...bounds, x: 0, y: 0 });
-  if (!active) {
+  if (!active)
     throw new Error("Koharu typography mask unexpectedly became empty.");
+  const { x, y, w, h } = margin
+    ? expandRect(active, bounds.w, bounds.h, margin)
+    : active;
+  if (w === bounds.w && h === bounds.h) return mask;
+  const trimmed = new Uint8Array(w * h);
+  for (let row = 0; row < h; row++) {
+    const start = (y + row) * bounds.w + x;
+    trimmed.set(data.subarray(start, start + w), row * w);
   }
-  const { x: left, y: top, w: width, h: height } = active;
-  if (width === bounds.w && height === bounds.h) return mask;
-  const trimmed = new Uint8Array(width * height);
-  for (let y = 0; y < height; y += 1) {
-    const sourceStart = (top + y) * bounds.w + left;
-    trimmed.set(data.subarray(sourceStart, sourceStart + width), y * width);
-  }
-  return {
-    bounds: { x: bounds.x + left, y: bounds.y + top, w: width, h: height },
-    data: trimmed,
-  };
+  const crop = { x: bounds.x + x, y: bounds.y + y, w, h };
+  return { bounds: crop, data: trimmed };
 }
 
 function assertMatchingImageSize(options: {

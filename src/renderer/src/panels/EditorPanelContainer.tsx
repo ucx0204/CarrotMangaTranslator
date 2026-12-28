@@ -173,6 +173,7 @@ function EditorPanelLibraryModals({
 function PanelLetteringControls({ session }: { session: PanelSessionValue }) {
   return (
     <GeneratedLetteringControls
+      command={session.letteringCommand}
       block={session.selectedBlock}
       disabled={session.editorDisabled}
       tool={session.letteringTool}

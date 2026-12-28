@@ -21,7 +21,7 @@ Windows 用户运行安装程序。macOS 14 及以上版本的用户打开 DMG�
 1. 在[起始页面](docs/images/readme-v312/zh-Hans/start.png)选择 **打开设置 → 翻译**。
 2. 将 **原文语言** 设为 **自动**，**目标语言** 设为 **简体中文**。
 3. 选择一个翻译引擎。以图中的 **Codex** 为例，点击 **使用 ChatGPT 登录**。更改设置后点击 **保存**。
-4. 打开 **设置 → 检查/更新 → [检查OCR/模型](docs/images/readme-v312/zh-Hans/test.png)**。OCR 用于识别图片中的文字。首次运行需要联网下载文件，请预留磁盘空间。
+4. 打开 **设置 → 检查/更新 → [检查原文识别和翻译](docs/images/readme-v312/zh-Hans/test.png)**。OCR 用于识别图片中的文字。首次运行需要联网下载文件，请预留磁盘空间。
 
 ![翻译引擎、语言和 ChatGPT 登录按钮](docs/images/readme-v312/zh-Hans/settings.png)
 
@@ -70,7 +70,7 @@ Windows 用户运行安装程序。macOS 14 及以上版本的用户打开 DMG�
 - [排版与字体](docs/guide/zh-Hans.md#edit) · [去除原文和修图](docs/guide/zh-Hans.md#erase) · [翻译拟声词](docs/guide/zh-Hans.md#sfx)
 - [功能指南](docs/guide/zh-Hans.md) · [连接外部 AI 应用（MCP）](docs/mcp-user-guide.md)
 
-如果无法开始翻译，请检查 OCR 和模型的检测结果以及登录状态。查阅[常见问题](docs/guide/zh-Hans.md#troubleshooting)后仍未解决时，可[提交问题](https://github.com/ucx0204/CarrotMangaTranslator/issues)，注明应用版本、操作系统、翻译引擎及复现步骤。请勿附上 API 密钥或未公开的原稿。
+如果无法开始翻译，请查看“检查原文识别和翻译”的结果，并确认已登录。查阅[常见问题](docs/guide/zh-Hans.md#troubleshooting)后仍未解决时，可[提交问题](https://github.com/ucx0204/CarrotMangaTranslator/issues)，注明应用版本、操作系统、翻译引擎及复现步骤。请勿附上 API 密钥或未公开的原稿。
 
 ---
 

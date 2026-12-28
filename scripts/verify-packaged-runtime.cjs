@@ -189,6 +189,8 @@ const qwenWorkers = readdirSync(runtimeSourceDir).filter((file) =>
 if (qwenWorkers.length !== 45) throw new Error("Qwen worker inventory changed");
 for (const file of [
   ...qwenWorkers,
+  "hayai-bboxes.py",
+  "runtime-integrity-manifest.json",
   "qwen-native-session.cjs",
   "koharu-layout-cuda.py",
   "koharu-sparse-model.json",
@@ -368,8 +370,14 @@ if (
 
 const packageStats = countFiles(unpackedDir);
 const editorialRuntime = verifyEditorialRuntimeFiles();
+const hayaiInference = verifyHayaiInferenceModule();
+// Count only the byte-verified local inference module separately. The existing
+// payload and size limits still apply in full. Model weights remain external.
 const fileBudget =
-  MAX_PACKAGED_FILES + verifyNsisUpdaterFiles() + editorialRuntime.files;
+  MAX_PACKAGED_FILES +
+  verifyNsisUpdaterFiles() +
+  editorialRuntime.files +
+  hayaiInference.files;
 const byteBudget = MAX_PACKAGED_BYTES + editorialRuntime.bytes;
 if (packageStats.files > fileBudget) {
   throw new Error(
@@ -400,6 +408,28 @@ console.log(
 console.log(
   `[installer] ${zipSafety.entries} ASCII payload entries, longest relative path ${zipSafety.maxRelativePathLength} chars`,
 );
+
+function verifyHayaiInferenceModule() {
+  const directory = join(resourcesDir, "app-runtime", "ocr");
+  const modules = readdirSync(directory).filter((file) => file.endsWith(".py"));
+  deepStrictEqual(
+    modules,
+    ["hayai_supernova.py"],
+    "Unexpected packaged OCR modules",
+  );
+  const source = readFileSync(join(runtimeSourceDir, "ocr", modules[0]));
+  const packaged = readFileSync(join(directory, modules[0]));
+  if (!source.length || source.length > 32 * 1024 || !packaged.equals(source)) {
+    throw new Error(
+      "Packaged Hayai inference module is empty, oversized or differs from its source",
+    );
+  }
+  const digest = createHash("sha256").update(packaged).digest("hex");
+  console.log(
+    `[package] ${modules[0]} ${packaged.length} bytes sha256 ${digest}`,
+  );
+  return { files: modules.length };
+}
 
 function verifyEditorialRuntimeFiles() {
   const { win } = require("../electron-builder.config.cjs");

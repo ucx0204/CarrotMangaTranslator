@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
-import { chmod, copyFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, copyFile, lstat, mkdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { createNativeRuntimeDigest } from "./nativeRuntimeDigest";
 
 const KOHARU_RUNNER_EXECUTABLE =
   process.platform === "win32"
@@ -23,11 +24,50 @@ export async function ensureManagedKoharuRunner(options: {
   const managedDir = join(options.runtimeDir, KOHARU_RUNNER_DIRECTORY);
   const managedPath = join(managedDir, KOHARU_RUNNER_EXECUTABLE);
   await mkdir(managedDir, { recursive: true });
-  await copyFile(sourcePath, managedPath);
+  try {
+    await copyFile(sourcePath, managedPath);
+  } catch (error) {
+    // Windows can lock the same managed executable while another model runs.
+    // Preserve the original copy failure unless both files can be verified.
+    if ((error as NodeJS.ErrnoException)?.code !== "EBUSY") throw error;
+    const matches = await matchesBusyRunner(
+      sourcePath,
+      managedPath,
+      options.signal,
+    ).catch(() => false);
+    throwIfAborted(options.signal);
+    if (!matches) throw error;
+  }
   if (process.platform !== "win32") {
     await chmod(managedPath, 0o755);
   }
   return { path: managedPath, sourcePath };
+}
+
+async function matchesBusyRunner(
+  sourcePath: string,
+  managedPath: string,
+  signal?: AbortSignal,
+) {
+  const [folder, source, managed] = await Promise.all([
+    lstat(dirname(managedPath)),
+    lstat(sourcePath),
+    lstat(managedPath),
+  ]);
+  if (
+    !folder.isDirectory() ||
+    !source.isFile() ||
+    !managed.isFile() ||
+    managed.nlink !== 1 ||
+    source.size === 0 ||
+    source.size !== managed.size ||
+    (source.dev === managed.dev && source.ino === managed.ino)
+  )
+    return false;
+  const digest = createNativeRuntimeDigest(signal);
+  return (
+    (await digest(sourcePath, source)) === (await digest(managedPath, managed))
+  );
 }
 
 function resolveKoharuRunnerSource(): string | null {

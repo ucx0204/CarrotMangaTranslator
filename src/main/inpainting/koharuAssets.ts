@@ -10,6 +10,7 @@ import type {
 } from "../../shared/inpaintingSettingsTypes";
 import {
   ensureRemoteFile,
+  formatDownloadLabel,
   hfResolveUrl,
 } from "../runtimeSupport/modelDownloads";
 import { createCombinedDownloadProgress } from "./fluxAssets/progress";
@@ -93,7 +94,7 @@ export async function ensureKoharuModelAssets(options: {
       weightsPath: await ensureRemoteFile({
         modelDir: options.modelDir,
         fileName,
-        label: "LaMa Manga",
+        label: "LaMa",
         url: hfResolveUrl(modelFiles.repo, fileName, LAMA_MODEL_REVISION),
         expectedSha256: LAMA_MODEL_SHA256,
         maximumBytes: MAX_REMOTE_SUPPORT_ASSET_BYTES,
@@ -218,7 +219,7 @@ async function ensureKoharuCuda12Launch(
   const executable = await ensureRemoteFile({
     modelDir: join(options.runtimeDir, "cuda12-sm75", revision),
     fileName,
-    label: "Koharu LaMa CUDA 12.9",
+    label: formatDownloadLabel("runtimeFiles", { model: "LaMa" }),
     url: `https://raw.githubusercontent.com/ucx0204/CarrotMangaTranslator/${revision}/tools/mgt-koharu-inpaint-runner/${fileName}`,
     expectedSha256:
       "8fa9e363fe81f6e3bae0088c592b4d67d6a032d251c6d0363fbace9b8e6b0a25",
@@ -279,6 +280,7 @@ function reportKoharuReady(
     progressText: tMain("inpainting.runtime.koharuReady"),
     detail: `${options.model} / ${options.backend}`,
     progressMode: "log-only",
+    assetsReady: true,
     installLogLine: tMain("inpainting.runtime.koharuReadyLog", {
       model: options.model,
       file: basename(runtimePath),

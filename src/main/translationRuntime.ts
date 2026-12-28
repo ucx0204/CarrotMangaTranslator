@@ -14,7 +14,7 @@ import { getAppPaths } from "./appPaths";
 import { createAnimeTextEvidencePort } from "./textDetection/animeTextEvidence";
 import type { OcrGroupingEvidencePort } from "./pipeline/ocrGroupingEvidencePort";
 import { prepareHayaiRegions } from "./textDetection/hayaiRegionPrepass";
-import type { HayaiRegionManifest } from "./textDetection/hayaiRegionGeometry";
+import type { HayaiRegionManifest } from "./textDetection/hayaiRegionManifest";
 import type { SoundEffectReviewRegion } from "../shared/soundEffectReview";
 import { disposeCachedKoharuLayoutSessions } from "./bubbleLayout/session";
 
@@ -27,8 +27,16 @@ const hayaiRegionPrepass: HayaiOcrRegionPrepassPort = {
     const prepared = await prepareHayaiRegions(options);
     return {
       manifestPath: prepared.manifestPath,
-      finalize: (result) =>
-        attachEffectReviewRegions(result, prepared.manifest, options.outputDir),
+      finalize: async (result) => {
+        const recognized = await attachEffectReviewRegions(
+          result,
+          prepared.manifest,
+          options.outputDir,
+        );
+        return prepared.panelOrder
+          ? { ...recognized, panelOrder: prepared.panelOrder }
+          : recognized;
+      },
     };
   },
   releaseDetectorResources: async (_reason) =>
@@ -94,7 +102,7 @@ async function attachEffectReviewRegions(
   outputDir: string,
 ): Promise<OcrBboxResult> {
   if (result.effectReviewRegions) return result;
-  const recognized = await readRecognizedEffectText(
+  const { recognized, hayaiRevision } = await readHayaiOutput(
     join(outputDir, "ocr-bbox-hints.json"),
   );
   const effectReviewRegions: SoundEffectReviewRegion[] =
@@ -117,21 +125,22 @@ async function attachEffectReviewRegions(
         ...(text ? { recognizedText: text } : {}),
       };
     });
-  return { ...result, effectReviewRegions };
+  return { ...result, effectReviewRegions, hayaiRevision };
 }
 
-async function readRecognizedEffectText(
+async function readHayaiOutput(
   outputPath: string,
-): Promise<Map<string, string>> {
+): Promise<{ recognized: Map<string, string>; hayaiRevision?: string }> {
   try {
     const payload = JSON.parse(await readFile(outputPath, "utf8")) as {
+      model?: { revision?: unknown };
       effectReviewRegions?: Array<{
         regionId?: unknown;
         recognizedText?: unknown;
         ocrText?: unknown;
       }>;
     };
-    return new Map(
+    const recognized = new Map(
       (payload.effectReviewRegions ?? []).flatMap((item) => {
         const id = typeof item.regionId === "string" ? item.regionId : "";
         const text =
@@ -143,9 +152,14 @@ async function readRecognizedEffectText(
         return id ? [[id, text] as const] : [];
       }),
     );
+    const revision = payload.model?.revision;
+    return {
+      recognized,
+      hayaiRevision: typeof revision === "string" ? revision : undefined,
+    };
   } catch (error) {
     void error;
-    return new Map();
+    return { recognized: new Map() };
   }
 }
 

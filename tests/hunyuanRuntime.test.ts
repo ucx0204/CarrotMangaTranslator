@@ -58,13 +58,22 @@ it.each(["cuda", "vulkan", "metal"] as const)(
   },
 );
 
+it.each([
+  [undefined, "SPEED_LLAMA_RUNTIME_CUDA12"],
+  ["cu128", "SPEED_LLAMA_RUNTIME_CUDA12"],
+  ["cu129", "SPEED_LLAMA_RUNTIME_CUDA13"],
+  ["cu130", "SPEED_LLAMA_RUNTIME_CUDA13"],
+] as const)(
+  "selects a compatible HunyuanOCR runtime for Windows CUDA tag %s",
+  (tag, expected) => {
+    expect(hunyuanRuntimeKey(execution, "win32", tag)).toBe(expected);
+  },
+);
+
 it("selects standalone mainline assets on Windows and Metal on Apple including CPU", () => {
   expect(
     hunyuanRuntimeKey({ ...execution, device: "cpu", backend: "cpu" }, "win32"),
   ).toBe("SPEED_LLAMA_RUNTIME_CPU");
-  expect(hunyuanRuntimeKey(execution, "win32", "cu129")).toBe(
-    "SPEED_LLAMA_RUNTIME_CUDA13",
-  );
   expect(hunyuanRuntimeKey({ ...execution, backend: "vulkan" }, "win32")).toBe(
     "SPEED_LLAMA_RUNTIME_VULKAN",
   );
@@ -160,6 +169,35 @@ it("separates actual CPU fallback, GPU execution, model and GPU selection caches
     ],
   });
   expect(matchesOcrCacheConfiguration(fallback, options)).toBe(false);
+});
+
+it("invalidates prior Hunyuan crops only for an explicit Chinese source", () => {
+  const options = {
+    ocrPipeline: "hunyuan",
+    hunyuanOcr: execution,
+  } as TranslationOptions;
+  const prior = buildOcrCacheConfiguration(options);
+  expect(JSON.parse(prior.hunyuanIdentity ?? "{}")).not.toHaveProperty(
+    "verticalColumns",
+  );
+  for (const sourceLanguage of ["auto", "ja", "en", "ko", "zhx"]) {
+    expect(
+      matchesOcrCacheConfiguration(prior, { ...options, sourceLanguage }),
+    ).toBe(true);
+  }
+  for (const sourceLanguage of [
+    "zh",
+    "zh-Hans",
+    "zh-Hant",
+    "zh-TW",
+    " ZH-cn ",
+  ]) {
+    const chinese = { ...options, sourceLanguage };
+    const current = buildOcrCacheConfiguration(chinese);
+    expect(matchesOcrCacheConfiguration(prior, chinese)).toBe(false);
+    expect(matchesOcrCacheConfiguration(current, chinese)).toBe(true);
+    expect(matchesOcrCacheConfiguration(current, options)).toBe(false);
+  }
 });
 
 it.each([

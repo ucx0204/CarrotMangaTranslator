@@ -186,6 +186,7 @@ export async function runResolvedAnalysisJob(
       chapterId: request.chapterId,
       recentPageCount: 6,
       previousStoryPages,
+      dialoguePages: resolved.chapter.pages,
     },
     collectPageContext: request.collectPageContext,
     cumulativeContextDetail: request.cumulativeContextDetail,

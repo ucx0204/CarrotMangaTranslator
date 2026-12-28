@@ -87,13 +87,16 @@ async function translateOneStoredSoundEffectRegion(
     attempt: 2,
     retryFeedback: first.warnings.join(" "),
   });
-  const warnings = [...first.warnings, ...retry.warnings];
-  if (retry.retryRegionIds.length > 0) {
-    warnings.push(
-      `${input.target.page.name} / ${input.region.id}: 이미지 재판독 후에도 pending으로 남겼습니다.`,
-    );
-  }
-  return { items: retry.valid, warnings };
+  // Retry feedback is addressed to the model. A successful retry may still
+  // include a genuine warning, such as a difference from the original OCR.
+  if (!retry.retryRegionIds.length)
+    return { items: retry.valid, warnings: retry.warnings };
+  return {
+    items: retry.valid,
+    warnings: [
+      `${input.target.page.name} / ${input.region.id}: 번역을 확인할 수 없어 보류했습니다. 효과음 영역을 확인하고 다시 시도해 주세요.`,
+    ],
+  };
 }
 
 type RequestOneRegionInput = {
@@ -151,6 +154,7 @@ async function requestAndValidateOneRegion({
     pageOptions.outputDir,
     context.decodeImage,
     abortController.signal,
+    pageOptions,
   );
   Object.assign(pageOptions, {
     imagePath: images.crop.path,

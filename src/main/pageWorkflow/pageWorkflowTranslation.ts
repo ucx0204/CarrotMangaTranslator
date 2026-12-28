@@ -56,6 +56,7 @@ export async function translateWorkflowPage(
         chapterId: chapter.id,
         recentPageCount: 6,
         previousStoryPages: context.previousStoryPages,
+        dialoguePages: chapter.pages,
       },
       canonicalPageIndexById: new Map(
         chapter.pages.map((item, index) => [item.id, index]),

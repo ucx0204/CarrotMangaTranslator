@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { JobEvent } from "../../shared/jobTypes";
+import { isLogOnlyEvent } from "../../shared/jobContracts";
 import type { AppActivityResource } from "../../shared/appActivityTypes";
 import {
   AppActivityGate,
@@ -182,7 +183,9 @@ export class ActiveJobStore {
 
   updateLastEvent(jobId: string, event: JobEvent): void {
     const entry = this.entries.get(jobId);
-    if (entry) entry.job.lastEvent = event;
+    if (entry && (!entry.job.lastEvent || !isLogOnlyEvent(event))) {
+      entry.job.lastEvent = event;
+    }
     this.reportDiagnostics.update(event);
   }
 

@@ -97,7 +97,7 @@ const { FakeWorker } = vi.hoisted(() => {
               type: "ready",
               id,
               status: readyStatus(),
-              backend: "wasm",
+              backend: data.backend ?? "wasm",
             });
             if (FakeWorker.exitAfterReady) {
               FakeWorker.exitAfterReady = false;
@@ -154,8 +154,11 @@ vi.mock("node:worker_threads", () => ({ Worker: FakeWorker }));
 
 const { createWorkerFontMatchingPageInferencePort } =
   await import("../src/main/pipeline/fontMatchingInferenceWorkerClient");
+const { createLocalFontMatchingPageInferencePort } =
+  await import("../src/main/pipeline/localInferenceRuntimePort");
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   FakeWorker.instances.length = 0;
   FakeWorker.failSpawn = false;
   FakeWorker.failNextInit = false;
@@ -258,10 +261,8 @@ type PortOverrides = {
   reportWarning?: (message: string, detail: unknown) => void;
 };
 
-function makePort(
-  overrides: PortOverrides = {},
-): FontMatchingPageInferencePort {
-  return createWorkerFontMatchingPageInferencePort({
+function workerOptions(overrides: PortOverrides = {}) {
+  return {
     paths: PATHS,
     loadSelection: () => selection(),
     resolveWorkerScript:
@@ -276,10 +277,121 @@ function makePort(
     createFallbackPort: overrides.createFallbackPort,
     reportInfo: overrides.reportInfo,
     reportWarning: overrides.reportWarning,
-  });
+  };
+}
+
+function makePort(
+  overrides: PortOverrides = {},
+): FontMatchingPageInferencePort {
+  return createWorkerFontMatchingPageInferencePort(workerOptions(overrides));
 }
 
 describe("font matching worker client protocol", () => {
+  it.runIf(process.platform === "win32")(
+    "replaces a live DirectML worker once, joins cleanup and scopes recovery to this job",
+    async () => {
+      vi.stubEnv("MANGA_TRANSLATOR_FONT_MATCHING_BACKEND", "dml");
+      const reportInfo = vi.fn();
+      const job = createLocalFontMatchingPageInferencePort(
+        workerOptions({ reportInfo }),
+      );
+      const other = createLocalFontMatchingPageInferencePort(workerOptions());
+      const cleanup = deferredAssets();
+      try {
+        await job.inferPage(makeRequest());
+        const prior = FakeWorker.instances[0];
+        const terminate = vi
+          .spyOn(prior, "terminate")
+          .mockImplementationOnce(async () => void (await cleanup.promise));
+        const first = job.avoidDirectMl();
+        const repeated = job.avoidDirectMl();
+        const page = job.inferPage(makeRequest());
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(FakeWorker.instances).toHaveLength(1);
+        expect(terminate).toHaveBeenCalledOnce();
+        cleanup.resolve();
+        await Promise.all([first, repeated, page]);
+        await job.inferPage(makeRequest());
+        await other.inferPage(makeRequest());
+        expect(FakeWorker.instances).toHaveLength(3);
+        const [, cpu, untouched] = FakeWorker.instances;
+        expect(cpu.posted[0]).toMatchObject({ type: "init", backend: "cpu" });
+        expect(cpu.posted.map(({ type }) => type)).toEqual([
+          "init",
+          "infer",
+          "infer",
+        ]);
+        expect(untouched.posted[0]).not.toMatchObject({ backend: "cpu" });
+        expect(process.env.MANGA_TRANSLATOR_FONT_MATCHING_BACKEND).toBe("dml");
+        expect(reportInfo).toHaveBeenCalledExactlyOnceWith(
+          "Font matching inference backend ready",
+          { requestedBackend: "cpu", activeBackend: "cpu" },
+        );
+      } finally {
+        cleanup.resolve();
+        await Promise.all([job.dispose?.(), other.dispose?.()]);
+      }
+      await job.avoidDirectMl();
+      await expect(job.inferPage(makeRequest())).rejects.toThrow("disposed");
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "drops a late decode and exit from the retired worker without affecting its replacement",
+    async () => {
+      vi.stubEnv("MANGA_TRANSLATOR_FONT_MATCHING_BACKEND", "dml");
+      const port = createLocalFontMatchingPageInferencePort(workerOptions());
+      let finish!: (raster: FontMatchingRasterPage) => void;
+      const loadRaster = () =>
+        new Promise<FontMatchingRasterPage>((resolve) => {
+          finish = resolve;
+        });
+      try {
+        const initial = port.inferPage(makeRequest({ loadRaster }));
+        await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+        const retired = FakeWorker.instances[0];
+        await port.avoidDirectMl();
+        expect((await initial).runtimeArtifactStatus?.state).toBe("disabled");
+        await port.inferPage(makeRequest());
+        retired.emit("exit", 1);
+        finish(makeRaster());
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(retired.posted.map(({ type }) => type)).toEqual(["init"]);
+        expect(FakeWorker.instances[1].posted.map(({ type }) => type)).toEqual([
+          "init",
+          "infer",
+        ]);
+        expect(
+          (await port.inferPage(makeRequest())).runtimeArtifactStatus?.state,
+        ).toBe("ready");
+        expect(FakeWorker.instances).toHaveLength(2);
+      } finally {
+        await port.dispose?.();
+      }
+    },
+  );
+
+  it.each(["cpu", "wasm", "webgpu"])(
+    "keeps an explicit %s page session when avoiding DirectML",
+    async (backend) => {
+      vi.stubEnv("MANGA_TRANSLATOR_FONT_MATCHING_BACKEND", backend);
+      const port = createLocalFontMatchingPageInferencePort(workerOptions());
+      try {
+        await port.inferPage(makeRequest());
+        await port.avoidDirectMl();
+        await port.inferPage(makeRequest());
+        expect(FakeWorker.instances).toHaveLength(1);
+        expect(FakeWorker.instances[0].posted.map(({ type }) => type)).toEqual([
+          "init",
+          "infer",
+          "infer",
+        ]);
+      } finally {
+        await port.dispose?.();
+      }
+    },
+  );
+
   it("leaves a page unchanged when its source raster cannot be decoded", async () => {
     const reportWarning = vi.fn();
     const port = makePort({

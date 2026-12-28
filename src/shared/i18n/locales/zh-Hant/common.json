@@ -4,5 +4,16 @@
   },
   "panel": {
     "editorTitle": "文字區塊編輯"
+  },
+  "ideogram": {
+    "sfxGenerating": "正在使用 Ideogram 產生音效文字",
+    "sfxErasing": "正在清除原音效文字",
+    "sfxPreparing": "正在準備 Ideogram 模型",
+    "sfxDownloading": "正在下載 Ideogram 模型",
+    "waiting": {
+      "memory": "正在等待釋出視訊記憶體。",
+      "inference": "正在等待其他 GPU 推論工作完成。",
+      "telemetry": "正在等候視訊記憶體監測恢復。"
+    }
   }
 }

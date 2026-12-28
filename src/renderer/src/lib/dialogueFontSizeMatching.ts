@@ -11,6 +11,7 @@ import {
 } from "./overlayLayout";
 import { resolvePageSourceFontFaceFallbacks } from "./sourceFontSizeMatching";
 import { assessWrappedTextQuality } from "./bubbleTextQuality";
+import { observeRenderedShapeFlow } from "./renderedGlyphEvidence";
 
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -53,6 +54,8 @@ export function resolvePageDialogueFontSizes(
   const result = new Map<string, number>();
   if (selected.length < 4) return result;
   const fallbacks = resolvePageSourceFontFaceFallbacks(blocks, pageSize);
+  // Determine the common size before correcting individual line endings.
+  // A narrow rectangle must not shrink its neighbours on the same page.
   const measured = selected.map((block) => ({
     block,
     ratio: faceRatio(block, catalog),
@@ -62,7 +65,10 @@ export function resolvePageDialogueFontSizes(
       pageSize,
       pageSize,
       catalog,
-      { sourceFontFaceFallbackPx: fallbacks.get(block.id) },
+      {
+        sourceFontFaceFallbackPx: fallbacks.get(block.id),
+        measuringDialoguePeers: true,
+      },
     ),
   }));
   const sourceCenter = median(selected.map((b) => Number(b.sourceFontFacePx)));
@@ -106,6 +112,7 @@ export function resolvePageDialogueFontSizes(
       {
         sourceFontFaceFallbackPx: fallbacks.get(block.id),
         dialogueFontSizePx: desired,
+        measuringDialoguePeers: true,
       },
     );
     if (
@@ -151,6 +158,13 @@ function preservesDialogueWrapping(
     !after.lines ||
     after.lines.length >
       Math.min(before.lines.length + 1, before.lines.length * 1.25)
+  )
+    return false;
+  // A larger peer size can fit the outer rectangle only by dropping the
+  // balloon's line slots. Keep the original size if it followed the outline.
+  if (
+    observeRenderedShapeFlow(block, before) === "contained" &&
+    observeRenderedShapeFlow(block, after) !== "contained"
   )
     return false;
   const plain = parseRichText(

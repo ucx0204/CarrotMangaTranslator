@@ -11,7 +11,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StatusDockButton } from "../src/renderer/src/components/StatusDockButton";
-import type { JobState } from "../src/shared/jobTypes";
+import { appI18n, initializeAppI18n } from "../src/renderer/src/appI18n";
+import { reduceJobEventBatch } from "../src/renderer/src/hooks/jobEventState";
+import { resolveProgressSnapshot } from "../src/renderer/src/lib/jobProgress";
+import type { JobEvent, JobState } from "../src/shared/jobTypes";
 
 beforeEach(() => {
   window.mangaApi = createTestMangaGatewayStub();
@@ -23,6 +26,96 @@ afterEach(() => {
 });
 
 describe("install progress in the Work Center", () => {
+  it.each([
+    "model_downloading",
+    "ocr_downloading",
+    "font_matching_downloading",
+  ] as const)(
+    "shows %s instead of page counts and returns to the original page",
+    async (phase) => {
+      await initializeAppI18n("ko");
+      const t = appI18n.getFixedT("ko", "renderer");
+      const running: JobEvent = {
+        id: "workflow",
+        kind: "gemma-analysis",
+        status: "running",
+        phase: "model_requesting",
+        progressText: "1화 · 원문 제거 · 001.jpg",
+        progressCurrent: 176,
+        progressTotal: 308,
+        workflowProgress: { pageCount: 44, stageCount: 7 },
+      };
+      const current = (job: JobState) => (
+        <StatusDockButton
+          jobState={job}
+          progressSnapshot={resolveProgressSnapshot(job)}
+          showProgressBar
+          statusLines={[]}
+          onCancelJob={vi.fn()}
+          onClear={vi.fn()}
+        />
+      );
+      const transfer: JobEvent = {
+        ...running,
+        phase,
+        progressText: "모델 다운로드 중",
+        detail: "native/model.bin",
+        progressBytes: 2_890_500_000,
+        progressTotalBytes: 6_150_000_000,
+      };
+      const unknown = reduceJobEventBatch(
+        running,
+        [
+          {
+            ...transfer,
+            progressTotalBytes: undefined,
+            progressMode: "indeterminate",
+          },
+        ],
+        t,
+      );
+      const view = render(current(unknown));
+      fireEvent.click(screen.getByRole("button", { name: "작업 센터 열기" }));
+      expect(
+        screen.getByRole("progressbar").hasAttribute("aria-valuenow"),
+      ).toBe(false);
+      expect(screen.getByText("2.89 GB")).not.toBeNull();
+      expect(screen.queryByText("진행 중")).toBeNull();
+      expect(
+        screen.getByRole("progressbar").getAttribute("aria-valuetext"),
+      ).toBe("2.89 GB");
+      const downloading = reduceJobEventBatch(
+        unknown,
+        [
+          transfer,
+          {
+            ...running,
+            progressMode: "log-only",
+            installLogLine: "runtime diagnostic",
+          },
+        ],
+        t,
+      );
+      view.rerender(current(downloading));
+      expect(screen.getByText("47%")).not.toBeNull();
+      expect(screen.getByText("2.89 GB / 6.15 GB")).not.toBeNull();
+      expect(
+        screen.getByRole("progressbar").getAttribute("aria-valuenow"),
+      ).toBe("47");
+      expect(
+        screen.queryByText(/단계 작업|native\/model|runtime diagnostic/),
+      ).toBeNull();
+      const resumed = reduceJobEventBatch(downloading, [running], t);
+      view.rerender(current(resumed));
+      expect(resumed.detail).toBeUndefined();
+      expect(screen.getByText("단계 작업 176 / 308")).not.toBeNull();
+      expect(
+        screen.getByRole("progressbar").getAttribute("aria-valuenow"),
+      ).toBe("176");
+      expect(screen.queryByText(/GB|다운로드/)).toBeNull();
+    },
+  );
+
   it("shows download bytes without a dialog or verbose install log", () => {
     const lines = Array.from(
       { length: 30 },
@@ -49,7 +142,7 @@ describe("install progress in the Work Center", () => {
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
       "5",
     );
-    expect(screen.getByText("5.00 MB / 10.0 MB")).not.toBeNull();
+    expect(screen.getByText("5.24 MB / 10.49 MB")).not.toBeNull();
     expect(screen.queryByText("다운로드·설치 상세")).toBeNull();
     expect(screen.queryByText("setup 30")).toBeNull();
     expect(screen.getAllByText("모델 다운로드 중")).toHaveLength(1);

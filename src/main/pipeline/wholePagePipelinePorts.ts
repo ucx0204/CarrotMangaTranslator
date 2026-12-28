@@ -101,6 +101,12 @@ export function createDefaultWholePagePipelineDependencies(
     selectionByLocale.set(locale, currentSelection);
     return currentSelection;
   };
+  const pageInference = createLocalFontMatchingPageInferencePort({
+    paths,
+    loadSelection,
+    reportInfo: logInfo,
+    reportWarning: logWarn,
+  });
   return {
     paths,
     settings: { getAppSettings },
@@ -109,6 +115,7 @@ export function createDefaultWholePagePipelineDependencies(
         paths,
         undefined,
         readPrecedingChapters,
+        pageInference.avoidDirectMl,
       ),
       loadCandidates: (targetLanguage) => {
         const locale = resolveUiLocale(targetLanguage);
@@ -118,12 +125,7 @@ export function createDefaultWholePagePipelineDependencies(
         return selection.renderCandidates ?? selection.candidates;
       },
       loadProfile: readWorkTypographyProfile,
-      pageInference: createLocalFontMatchingPageInferencePort({
-        paths,
-        loadSelection,
-        reportInfo: logInfo,
-        reportWarning: logWarn,
-      }),
+      pageInference,
     },
     pageContext: { saveChapterStoryMemory, saveWorkStyleGuide },
     diagnostics: {

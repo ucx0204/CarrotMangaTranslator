@@ -84,6 +84,7 @@ export type PipelineRegionContext = {
 };
 
 export type PipelineWorkContext = {
+  readingDirection?: import("../../shared/blockReadingOrder").StoredReadingDirection;
   instructions?: import("../../shared/workContextInstructions").WorkInstructionSnapshot;
   workId: string;
   /** Display/prompt context only; automatic font matching must not infer style from it. */
@@ -94,6 +95,9 @@ export type PipelineWorkContext = {
   recentPageCount?: number;
   /** Prompt-only live pages from preceding chapters; never persisted into this chapter. */
   previousStoryPages?: PageStoryMemory[];
+  /** Canonical chapter order. Only the job's shallow copy receives approved projections.
+   * A null slot is a run target whose old translation must not seed a later page. */
+  dialoguePages?: (MangaPage | null)[];
 };
 
 type ServerHandle = {
@@ -156,6 +160,9 @@ export type CompletedPageBuildResult = {
 
 export type OcrBboxResult = {
   hints: unknown[];
+  /** Optional panel-derived order of detector IDs, never a remapping. */
+  panelOrder?: number[];
+  hayaiRevision?: string;
   effectReviewRegions?: SoundEffectReviewRegion[];
   diagnostics: unknown[];
   noTextDetected?: boolean;

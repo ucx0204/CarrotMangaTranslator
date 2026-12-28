@@ -215,8 +215,8 @@ function buildRuntimeDownloadTask(runtime, archive, destination) {
     destination,
     maximumBytes: resolveRuntimeArchiveMaximumBytes(archive),
     progressPhase: "model_downloading",
-    progressTitle: "Gemma 실행 런타임 다운로드 중",
-    completeTitle: "Gemma 실행 런타임 다운로드 완료",
+    progressTitle: "Gemma 실행 파일 다운로드 중",
+    completeTitle: "Gemma 실행 파일 다운로드 완료",
   };
 }
 
@@ -225,8 +225,8 @@ function emitRuntimeInstallStart(options, runtime) {
   emitRuntimeProgress(
     options,
     "model_downloading",
-    "Gemma 실행 런타임 설치 중",
-    runtime.dir,
+    "Gemma 실행 파일 설치 중",
+    formatLlamaRuntimeBackend(runtime),
     {
       progressMode: "indeterminate",
       installLogLine: `Gemma 실행 파일과 ${formatLlamaRuntimeBackend(runtime)} 런타임 파일을 앱 데이터 폴더에 풀고 있습니다.`,
@@ -409,8 +409,8 @@ function emitRuntimeInstallComplete(options, runtime) {
   emitRuntimeProgress(
     options,
     "model_downloading",
-    "Gemma 실행 런타임 설치 완료",
-    runtime.dir,
+    "Gemma 실행 파일 설치 완료",
+    formatLlamaRuntimeBackend(runtime),
     {
       progressMode: "determinate",
       progressPercent: 1,

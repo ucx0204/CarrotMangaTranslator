@@ -267,6 +267,7 @@ export function resolveReconciledStoryMemory(
 export async function resolveWorkContextForChapter(chapterId: string): Promise<{
   workId: string;
   workTitle: string;
+  readingDirection?: import("../../shared/blockReadingOrder").StoredReadingDirection;
   styleGuide: WorkStyleGuide;
   storyMemory: ChapterStoryMemory;
 }> {
@@ -287,6 +288,7 @@ export async function resolveWorkContextForChapter(chapterId: string): Promise<{
   return {
     workId: locator.workId,
     workTitle: work.title,
+    readingDirection: work.readingDirection,
     styleGuide: await readWorkStyleGuide(locator.workId),
     storyMemory: {
       ...storyMemory,

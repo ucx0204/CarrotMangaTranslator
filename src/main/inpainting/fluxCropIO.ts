@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { nativeImage } from "electron";
+import { setImmediate as yieldToMain } from "node:timers/promises";
 import type { FluxCropInput, FluxPreparedCrop } from "./fluxCropTiling";
 import {
   maskBoundsInRect,
+  nativeImageFromMask,
   readGeneratedBitmap,
   writePngFromBitmap,
   writePngFromMask,
@@ -25,6 +27,45 @@ export async function readNativeCropInputs(
 ) {
   const source = nativeImage.createFromBuffer(await readFile(inputPath));
   const mask = nativeImage.createFromBuffer(await readFile(maskPath));
+  return validateNativeCrop(source, mask);
+}
+
+/** An opaque, unscaled native crop has no premultiplied alpha to round-trip.
+ * Retain the same image builders, size checks and private bitmap snapshots. */
+export async function prepareOpaqueCropInputs(
+  crop: FluxCropInput,
+  bitmap: Buffer,
+) {
+  const {
+    paddedBounds: { w, h },
+    processSize,
+    localMask,
+  } = crop;
+  if (
+    !Number.isSafeInteger(w) ||
+    !Number.isSafeInteger(h) ||
+    w <= 0 ||
+    h <= 0 ||
+    w !== processSize.width ||
+    h !== processSize.height ||
+    bitmap.length !== 4 * w * h ||
+    localMask.length !== w * h
+  )
+    return;
+  for (let p = 3; p < bitmap.length; p += 4) if (bitmap[p] !== 255) return;
+  const source = nativeImage.createFromBitmap(bitmap, { width: w, height: h });
+  if (source.isEmpty()) return;
+  const mask = await nativeImageFromMask(localMask, w, h, processSize);
+  // Let the caller observe cancellation before starting inference, as it
+  // would after waiting for the file writes.
+  await yieldToMain();
+  return validateNativeCrop(source, mask);
+}
+
+function validateNativeCrop(
+  source: Electron.NativeImage,
+  mask: Electron.NativeImage,
+) {
   const { width, height } = source.getSize();
   if (
     source.isEmpty() ||

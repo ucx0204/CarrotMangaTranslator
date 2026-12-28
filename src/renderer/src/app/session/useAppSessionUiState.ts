@@ -33,6 +33,11 @@ export function useAppSessionUiState() {
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [textViewOpen, setTextViewOpen] = useState(false);
   const [blockLibraryOpen, setBlockLibraryOpen] = useState(false);
+  const [letteringSelection, setLetteringSelection] = useState<{
+    chapterId: string;
+    pageId: string;
+    blockIds: string[];
+  } | null>(null);
   const [fontManagerOpen, setFontManagerOpen] = useState(false);
   const [conditionalBatchOpen, setConditionalBatchOpen] = useState(false);
   const [batchInitialFind, setBatchInitialFind] = useState("");
@@ -66,6 +71,7 @@ export function useAppSessionUiState() {
   const resetChapterScopedUi = useCallback(() => {
     resetInpaintingUi();
     setBlockLibraryOpen(false);
+    setLetteringSelection(null);
     setFontManagerOpen(false);
     setConditionalBatchOpen(false);
     setBatchInitialFind("");
@@ -92,6 +98,8 @@ export function useAppSessionUiState() {
     ...jobFlow,
     ...soundEffectReview,
     blockLibraryOpen,
+    letteringSelection,
+    setLetteringSelection,
     fontManagerOpen,
     conditionalBatchOpen,
     conditionalBatchInitialFind: batchInitialFind,

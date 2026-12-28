@@ -83,9 +83,10 @@ function emitCpuWorkerBatchStarted(dependencies, context, chunkCount) {
   dependencies.emitRuntimeProgress(
     context.batchOptions,
     "ocr_running",
-    `${dependencies.resolveOcrEngineLabel(context.batchOptions)} CPU 병렬 배치 위치 분석 중`,
-    `${context.items.length}페이지, ${chunkCount}워커, 워커당 ${threads}스레드`,
+    `${dependencies.resolveOcrEngineLabel(context.batchOptions)} 글자 인식 중`,
+    `${context.items.length}페이지 · CPU`,
     {
+      installLogLine: `${context.items.length}페이지, ${chunkCount}워커, 워커당 ${threads}스레드`,
       pageIndex: null,
       pageTotal: null,
       progressCurrent:
@@ -312,7 +313,7 @@ function buildChunkProgressHandler(dependencies, context) {
     context.batchOptions,
     {
       engineLabel: engine,
-      progressText: `${engine} CPU 병렬 배치 위치 분석 중`,
+      progressText: `${engine} 글자 인식 중`,
       progressCurrent:
         dependencies.readPositiveInteger(
           context.firstOptions.ocrBatchCompletedBefore,

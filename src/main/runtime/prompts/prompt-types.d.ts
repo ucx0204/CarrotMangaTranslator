@@ -51,6 +51,7 @@ export type PromptSection = string[];
 export type PromptWorkContext = {
   styleGuide?: PromptStyleGuide | null;
   storyMemory?: { pages?: PromptStoryPage[] } | null;
+  dialogue?: import("../../../shared/workContextTypes").PromptWorkContext["dialogue"];
 };
 
 export type PromptStyleGuide = {

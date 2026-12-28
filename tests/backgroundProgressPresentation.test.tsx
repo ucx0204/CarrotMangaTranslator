@@ -104,9 +104,7 @@ describe("background progress presentation", () => {
       />,
     );
     expect(screen.getByText(/1.*KB.*2.*KB/)).not.toBeNull();
-    expect(
-      screen.getByText("브라우저에서 사용자 작업을 기다리는 중"),
-    ).not.toBeNull();
+    expect(screen.getByText("브라우저에서 진행해 주세요")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "현재 작업 취소" }));
     expect(onCancel).toHaveBeenCalledOnce();
 

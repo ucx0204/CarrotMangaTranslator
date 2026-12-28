@@ -475,6 +475,7 @@
 .hardware-route-grid strong {
   color: var(--text);
   font-size: var(--font-sm);
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 

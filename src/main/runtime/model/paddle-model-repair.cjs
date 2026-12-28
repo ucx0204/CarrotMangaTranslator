@@ -59,7 +59,7 @@ function emitRepairStart(options, names, reason) {
   emitRuntimeProgress(
     options,
     "ocr_downloading",
-    "Paddle OCR 모델 캐시 복구 중",
+    "Paddle OCR 모델 복구 중",
     names.join(", "),
     {
       progressMode: "log-only",

@@ -1,10 +1,14 @@
-import { usesRegionInpainting } from "../../shared/inpaintingSettingsTypes";
+import {
+  usesRegionInpainting,
+  usesTypographyInpainting,
+} from "../../shared/inpaintingSettingsTypes";
 import { nativeImage } from "electron";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { InpaintingEngine } from "./inpaintingEngine";
 import { removeArtifactAfterFailure } from "../artifactCleanup";
+import { restoreHiddenPixels } from "../imageRedactionPixels";
 import { logInpaintingRuntimeInfo } from "./inpaintingRuntimeLogger";
 import { loadPageImage, resolveInpaintedImagePath } from "./imageIO";
 import { measureWindowMaskedRegionChange } from "./fluxChangeStats";
@@ -12,7 +16,7 @@ import {
   resolveEligiblePatternBlocks,
   shouldUseOriginalPatternImage,
 } from "./patternBlockEligibility";
-import { runPatternInpaintingEngine } from "./patternEngineRunner";
+import * as runner from "./patternEngineRunner";
 import type { PatternMaskContext } from "./patternPageMask";
 import { preparePatternPageMask } from "./patternMaskWorker";
 import { pasteMeasuredPaper } from "./patternMaskContext";
@@ -31,6 +35,7 @@ import {
 } from "./sourceGlyphEvidenceReceipt";
 import {
   persistActualInpaintMask,
+  loadMaskArtifact,
   buildMaskFromBitmapDifference,
 } from "./inpaintMaskArtifact";
 
@@ -40,27 +45,29 @@ export async function inpaintPatternPage(
 ): Promise<PatternPageInpaintingResult> {
   const patternBlockIds = resolvePatternBlockIds(page, options);
   if (patternBlockIds.length === 0) return { page, blocksErased: 0 };
-  const working = await loadPatternWorkingBitmap(
-    page,
-    options.decodeFallback,
-    options.sourceEvidenceMode === "required",
-    options.preserveExistingInpainting === true,
-  );
+  const working = await loadPatternWorkingBitmap(page, options);
   const size = { width: working.width, height: working.height };
+  assertProtectionDimensions(page, size, options.protectedMask);
   const bitmap = Buffer.from(working.bitmap);
 
   const maskContext = await planPageMasks(page, bitmap, size, options);
   if (maskContext.blocksErased === 0) return { page, blocksErased: 0 };
-  await runPatternInpaintingEngine({
+  await runner.runPatternInpaintingEngine({
     ...options,
     ...size,
     sourceImagePath: page.imagePath,
     inputImagePath: working.assetPath,
+    toneReference: { source: working.bitmap, page },
     bitmap,
     engine: options.inpaintingEngine,
     maskContext,
   });
-  pasteMeasuredPaper(maskContext, bitmap, size.width);
+  const edit = { page, options, working, runner, loadMaskArtifact };
+  await pasteMeasuredPaper(maskContext, bitmap, size.width, {
+    ...edit,
+    loadPageImage,
+  });
+  restoreHiddenPixels(working.bitmap, bitmap, options.protectedMask);
   const changes = resolvePatternPixelChanges(
     working.bitmap,
     bitmap,
@@ -68,25 +75,25 @@ export async function inpaintPatternPage(
     options.inpaintingEngine,
     size.width,
   );
+  const diagnostics = {
+    afterBitmap: bitmap,
+    maskContext,
+    options,
+    page,
+    patternBlockIds,
+    working,
+  };
   if (changes.erasedBlockIds.length === 0) {
     const unchangedResult: PatternPageInpaintingResult = {
       page,
       blocksErased: 0,
       blocksIncomplete: changes.incompleteBlockIds.length,
-      erasedBlockIds: [],
-      incompleteBlockIds: changes.incompleteBlockIds,
+      ...changes,
     };
     if (options.sourceEvidenceMode !== "required") return unchangedResult;
-    return attachRequiredSourceDiagnostics(unchangedResult, {
-      afterBitmap: bitmap,
-      maskContext,
-      options,
-      page,
-      patternBlockIds,
-      working,
-    });
+    return attachRequiredSourceDiagnostics(unchangedResult, diagnostics);
   }
-  if (options.inpaintingEngine?.model === "codex")
+  if (options.protectedMask || options.inpaintingEngine?.model === "codex")
     maskContext.pageMask = buildMaskFromBitmapDifference(
       working.bitmap,
       bitmap,
@@ -103,24 +110,26 @@ export async function inpaintPatternPage(
   });
   if (options.sourceEvidenceMode !== "required") return completedResult;
   return attachRequiredSourceDiagnostics(completedResult, {
-    afterBitmap: bitmap,
-    maskContext,
-    options,
+    ...diagnostics,
     output,
-    page,
-    patternBlockIds,
-    working,
   });
 }
 
-async function persistPatternResult({
-  bitmap,
-  changes,
-  maskContext,
-  options,
-  page,
-  size,
-}: {
+function assertProtectionDimensions(
+  page: MangaPage,
+  size: { width: number; height: number },
+  mask?: Uint8Array,
+) {
+  if (!mask) return;
+  if (
+    size.width !== page.width ||
+    size.height !== page.height ||
+    mask.length !== size.width * size.height
+  )
+    throw new Error("제외 영역의 크기가 현재 페이지와 다릅니다.");
+}
+
+async function persistPatternResult(input: {
   bitmap: Buffer;
   changes: ReturnType<typeof resolvePatternPixelChanges>;
   maskContext: PatternMaskContext;
@@ -128,14 +137,14 @@ async function persistPatternResult({
   page: MangaPage;
   size: { height: number; width: number };
 }) {
+  const { bitmap, changes, maskContext, options, page, size } = input;
   const output = await writePatternInpaintedImage(page, bitmap, size);
   let persistedMask: Awaited<ReturnType<typeof persistActualInpaintMask>>;
   try {
     persistedMask = await persistActualInpaintMask({
       page,
       mask: maskContext.pageMask,
-      width: size.width,
-      height: size.height,
+      ...size,
       suffix: "pattern",
       decodeFallback: options.decodeFallback,
     });
@@ -147,8 +156,7 @@ async function persistPatternResult({
     completedResult: {
       blocksErased: changes.erasedBlockIds.length,
       blocksIncomplete: changes.incompleteBlockIds.length,
-      erasedBlockIds: changes.erasedBlockIds,
-      incompleteBlockIds: changes.incompleteBlockIds,
+      ...changes,
       page: {
         ...page,
         inpaintedImagePath: output.path,
@@ -178,20 +186,25 @@ function planPageMasks(
   size: { height: number; width: number },
   options: PatternPageInpaintingOptions,
 ): Promise<PatternMaskContext> {
+  const model = options.inpaintingEngine?.model;
+  const conditionOnTypography = usesTypographyInpainting(model);
+  const { workflowDialogueRunId } = options;
   return preparePatternPageMask({
     blockId: options.blockId,
     blockIds: options.blockIds,
+    ...(workflowDialogueRunId && { workflowDialogueRunId }),
     page,
     bitmap,
+    ...(options.protectedMask && { hasProtectedMask: true }),
     collectSourceGlyphEvidence: false,
-    conditionOnTypography: options.inpaintingEngine?.model === "qwen-image-2.1",
-    width: size.width,
-    height: size.height,
+    conditionOnTypography,
+    measureIdeogramOutline: conditionOnTypography && model !== "qwen-image-2.1",
+    measureQwenBrush: model === "qwen-image-2.1",
+    ...size,
     mode:
-      options.inpaintingEngine?.model === "codex"
+      model === "codex"
         ? "codex-region"
-        : usesRegionInpainting(options.inpaintingEngine?.model) ||
-            options.typographySegmentation
+        : usesRegionInpainting(model) || options.typographySegmentation
           ? "flux-region"
           : "glyph",
     bubbleLayoutConstraintBlockIds: options.bubbleLayoutConstraintBlockIds,
@@ -213,15 +226,14 @@ type PatternWorkingBitmap = {
 
 async function loadPatternWorkingBitmap(
   page: MangaPage,
-  decodeFallback: ImageDecodeFallback | undefined,
-  strictEvidence: boolean,
-  preserveExistingInpainting: boolean,
+  options: PatternPageInpaintingOptions,
 ): Promise<PatternWorkingBitmap> {
+  const { decodeFallback, preserveExistingInpainting } = options;
   const beforePath =
-    !preserveExistingInpainting && shouldUseOriginalPatternImage(page)
+    preserveExistingInpainting !== true && shouldUseOriginalPatternImage(page)
       ? page.imagePath
       : (page.inpaintedImagePath ?? page.imagePath);
-  if (strictEvidence) {
+  if (options.sourceEvidenceMode === "required") {
     const strictBaseline = await loadPatternBitmapBaseline(
       page,
       beforePath,
@@ -230,20 +242,15 @@ async function loadPatternWorkingBitmap(
     return { ...strictBaseline, strictBaseline };
   }
   const image = await loadPageImage(beforePath, decodeFallback);
-  const size = image.getSize();
-  if (!size.width || !size.height) {
+  const { width, height } = image.getSize();
+  if (!width || !height) {
     throw new Error(`페이지 이미지를 읽지 못했습니다: ${page.name}`);
   }
   const bitmap = image.toBitmap();
-  if (bitmap.length < size.width * size.height * 4) {
+  if (bitmap.length < width * height * 4) {
     throw new Error(`페이지 이미지 비트맵을 만들지 못했습니다: ${page.name}`);
   }
-  return {
-    assetPath: beforePath,
-    bitmap,
-    height: size.height,
-    width: size.width,
-  };
+  return { assetPath: beforePath, bitmap, height, width };
 }
 
 async function loadPatternBitmapBaseline(
@@ -350,9 +357,7 @@ function resolvePatternPixelChanges(
     };
   });
   const unchangedTargets = stats.filter((item) => item.changedPixels <= 0);
-  const incompleteBlockIds = stats
-    .filter((item) => item.changedPixels <= 0)
-    .map((item) => item.blockId);
+  const incompleteBlockIds = unchangedTargets.map((item) => item.blockId);
   if (unchangedTargets.length > 0) {
     logInpaintingRuntimeInfo(
       "Selected inpainting model left one or more target masks unchanged",

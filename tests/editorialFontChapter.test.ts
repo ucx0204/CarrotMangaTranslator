@@ -7,6 +7,7 @@ import type { FontChapterC18Page } from "../src/main/pipeline/fontChapterC18Type
 import { fontChapterItemIdentity } from "../src/main/pipeline/fontChapterC18Input";
 import { createTranslationChapterFontPort } from "../src/main/pipeline/editorialFontChapter";
 import {
+  EditorialDeviceError,
   prepareEditorialFontRuntime,
   resolveEditorialFontRuntime,
 } from "../src/main/pipeline/editorialFontRuntime";
@@ -48,6 +49,7 @@ input.on("line", (line) => {
       if (result.cacheHit) throw Error("Analyzed an already cached chapter.");
       deepStrictEqual(req.pages.length, 1);
       observed.push(req.pages[0]);
+      if (result.exitOnPage === req.pages[0].id) process.exit(result.exitCode);
       if (result.failOnPage === req.pages[0].id) {
         console.log(JSON.stringify({ok: false, error: "page read failed", id: req.id}));
         return;
@@ -225,10 +227,196 @@ describe("ordinary translation chapter font selection", () => {
   beforeEach(() => {
     vi.stubEnv("MGT_EDITORIAL_FONT_PYTHON", resolve("python"));
     vi.stubEnv("MGT_EDITORIAL_FONT_ASSETS", resolve("assets"));
+    vi.stubEnv("MANGA_TRANSLATOR_FONT_MATCHING_BACKEND", undefined);
     vi.clearAllMocks();
     existing.prepare.mockReset();
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("recognizes signed and unsigned native access violations only", () => {
+    for (const code of [0xc0000005, -1073741819]) {
+      const error = EditorialDeviceError.fromExit(code, "worker detail");
+      expect(error).toBeInstanceOf(EditorialDeviceError);
+      expect(error.message).toContain(`(${code}): worker detail`);
+    }
+    for (const code of [null, 0, 1, 5, 0xc0000006]) {
+      expect(
+        EditorialDeviceError.fromExit(code, "0xC0000005"),
+      ).not.toBeInstanceOf(EditorialDeviceError);
+    }
+  });
+
+  describe("installed chapter device recovery", () => {
+    let appPaths: AppPaths;
+    beforeEach(() => {
+      const resourcesDir = mkdtempSync(join(tmpdir(), "editorial-device-"));
+      const model = join(resourcesDir, "font-editorial", "v9-r2");
+      mkdirSync(join(model, "model"), { recursive: true });
+      writeFileSync(join(model, "edition.json"), "{}");
+      writeFileSync(join(model, "model", "reletter-manifest.json"), "{}");
+      appPaths = {
+        ...paths,
+        resourcesDir,
+        dataRoot: resourcesDir,
+        isPackaged: true,
+      };
+    });
+    afterEach(() =>
+      rmSync(appPaths.resourcesDir, { recursive: true, force: true }),
+    );
+
+    it.each([
+      ["cpu", "cpu"],
+      [" WASM ", "cpu"],
+      ["dml", "auto"],
+      ["webgpu", "auto"],
+      ["unknown", "auto"],
+    ])(
+      "honors %s for installed Windows while preserving experiment overrides",
+      (backend, device) => {
+        vi.stubEnv("MANGA_TRANSLATOR_FONT_MATCHING_BACKEND", backend);
+        vi.stubEnv("MGT_EDITORIAL_FONT_VISION_DEVICE", "directml");
+        const win = { platform: "win32", arch: "x64" } as const;
+        expect(
+          resolveEditorialFontRuntime(appPaths, win)?.env
+            .MGT_EDITORIAL_FONT_VISION_DEVICE,
+        ).toBe(device);
+        expect(
+          resolveEditorialFontRuntime(paths, win)?.env
+            .MGT_EDITORIAL_FONT_VISION_DEVICE,
+        ).toBe("directml");
+      },
+    );
+
+    const windows = it.runIf(
+      process.platform === "win32" && process.arch === "x64",
+    );
+    const exit = (code: number, page = entry.page.id) =>
+      respond({ exitOnPage: page, exitCode: code });
+    const devices = () =>
+      spawn.mock.calls.map(
+        (call) => call[2].env.MGT_EDITORIAL_FONT_VISION_DEVICE,
+      );
+
+    windows(
+      "replays the complete chapter after a native exit and confines CPU recovery to this job",
+      async () => {
+        const next = { ...entry, page: { ...entry.page, id: "second" } };
+        const recovered = vi.fn(async () => {
+          expect(spawn.mock.results[0].value.exitCode).toBe(0xc0000005);
+        });
+        const job = createTranslationChapterFontPort(
+          appPaths,
+          existing,
+          undefined,
+          recovered,
+        );
+        const other = createTranslationChapterFontPort(appPaths, existing);
+        exit(-1073741819, next.page.id);
+        const crash = spawn.getMockImplementation();
+        if (!crash) throw new Error("Missing worker");
+        spawn.mockImplementationOnce(crash);
+        const original = { ...choice, runtimeVersion: "editorial-reletter-v9" };
+        respond({
+          ok: true,
+          choices: [original, { ...original, page: next.page.id }],
+        });
+        const result = await job.prepare([entry, next], signal);
+        for (const page of [entry.page, next.page]) {
+          expect(result?.(page.id, ordinary)).toMatchObject({
+            fontId: original.font,
+            fontWeight: original.weight,
+            runtimeVersion: original.runtimeVersion,
+          });
+        }
+        respond({ ok: true, choices: [original] });
+        await job.prepare([entry], signal);
+        await other.prepare([entry], signal);
+        expect(recovered).toHaveBeenCalledOnce();
+        expect(existing.prepare).not.toHaveBeenCalled();
+        expect(devices()).toEqual(["auto", "cpu", "cpu", "auto"]);
+      },
+    );
+
+    windows.each([0, 1, 0xffff7003, 0xc0000005])(
+      "does not loop on repeated exit %i",
+      async (code) => {
+        exit(code);
+        const recovered = vi.fn(async () => undefined);
+        const job = createTranslationChapterFontPort(
+          appPaths,
+          existing,
+          undefined,
+          recovered,
+        );
+        const classic = vi.fn();
+        existing.prepare.mockResolvedValueOnce(classic);
+        expect(await job.prepare([entry], signal)).toBe(classic);
+        expect(existing.prepare).toHaveBeenCalledOnce();
+        expect(recovered).toHaveBeenCalledTimes(code === 0xc0000005 ? 1 : 0);
+        expect(devices()).toEqual(
+          code === 0xc0000005 ? ["auto", "cpu"] : ["auto"],
+        );
+      },
+    );
+
+    windows(
+      "reuses a previously prepared mixed chapter if both native attempts exit",
+      async () => {
+        const incomplete = {
+          ...ordinary,
+          id: 2,
+          textRole: "sound" as const,
+          bbox: { ...ordinary.bbox, w: 0 },
+        };
+        const mixed = { ...entry, items: [ordinary, incomplete] };
+        const classic = vi.fn();
+        existing.prepare.mockResolvedValueOnce(classic);
+        exit(0xc0000005);
+        const job = createTranslationChapterFontPort(appPaths, existing);
+        expect(await job.prepare([mixed], signal)).toBe(classic);
+        expect(existing.prepare).toHaveBeenCalledOnce();
+        expect(devices()).toEqual(["auto", "cpu"]);
+      },
+    );
+
+    windows.each(["cpu", "wasm"])(
+      "does not retry an already portable %s run",
+      async (backend) => {
+        vi.stubEnv("MANGA_TRANSLATOR_FONT_MATCHING_BACKEND", backend);
+        exit(0xc0000005);
+        const recovered = vi.fn(async () => undefined);
+        const job = createTranslationChapterFontPort(
+          appPaths,
+          existing,
+          undefined,
+          recovered,
+        );
+        await job.prepare([entry], signal);
+        expect(recovered).not.toHaveBeenCalled();
+        expect(devices()).toEqual(["cpu"]);
+      },
+    );
+
+    windows(
+      "honors cancellation during cleanup before a CPU retry",
+      async () => {
+        const controller = new AbortController();
+        respond({ ok: false, retryOnCpu: true });
+        const job = createTranslationChapterFontPort(
+          appPaths,
+          existing,
+          undefined,
+          async () => controller.abort(),
+        );
+        await expect(
+          job.prepare([entry], controller.signal),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(existing.prepare).not.toHaveBeenCalled();
+        expect(devices()).toEqual(["auto"]);
+      },
+    );
+  });
 
   it("prepares the release only for eligible pages and forwards installation progress and errors", async () => {
     const local = resolveEditorialFontRuntime(paths);

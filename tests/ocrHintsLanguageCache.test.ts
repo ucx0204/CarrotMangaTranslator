@@ -11,6 +11,7 @@ import {
 } from "../src/main/pipeline/ocrHintsCache";
 import type { TranslationRuntimePort } from "../src/main/pipeline/translationRuntimePort";
 import type { OcrBboxResult } from "../src/main/pipeline/types";
+import { RUNTIME_INTEGRITY_MANIFEST } from "../src/main/runtimeSupport/runtimeIntegrity";
 
 const tempDirs: string[] = [];
 
@@ -363,6 +364,30 @@ describe("OCR hint language cache", () => {
         status: "completed",
       },
     });
+  });
+
+  it("keeps old and offline v2 results out of the Supernova cache", async () => {
+    const chapterDir = await mkdtemp(join(tmpdir(), "mgt-hayai-revision-"));
+    tempDirs.push(chapterDir);
+    const path = join(chapterDir, "result.json");
+    const page = makePage();
+    const options = { ocrPipeline: "hayai" } as TranslationOptions;
+    const pins = RUNTIME_INTEGRITY_MANIFEST.hayai;
+    for (const { revision } of [pins.legacy, pins.supernova]) {
+      const result = {
+        hints: [{ ocrText: "原文" }],
+        diagnostics: [],
+        hayaiRevision: revision,
+      };
+      await writeCachedOcrHints(path, page, result, options);
+      const cached = await readCachedOcrHints(path, page, options);
+      expect(!!cached).toBe(revision === pins.supernova.revision);
+      const raw = JSON.parse(await readFile(path, "utf8"));
+      expect(raw.configuration.hayaiRevision).toBe(revision);
+      delete raw.configuration.hayaiRevision;
+      await writeFile(path, JSON.stringify(raw));
+      expect(await readCachedOcrHints(path, page, options)).toBeNull();
+    }
   });
 
   it("round-trips only valid effect review candidates at the cache boundary", async () => {

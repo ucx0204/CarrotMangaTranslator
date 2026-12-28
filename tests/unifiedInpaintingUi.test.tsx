@@ -905,13 +905,13 @@ describe("unified right rail", () => {
     fireEvent.pointerEnter(hint);
     expect(
       screen.getByRole("tooltip", {
-        name: "먼저 현재 페이지를 지워 주세요.",
+        name: "블록이 있는 페이지에서 원문을 먼저 지우세요.",
       }),
     ).not.toBeNull();
     fireEvent.pointerLeave(hint);
     expect(
       screen.queryByRole("tooltip", {
-        name: "먼저 현재 페이지를 지워 주세요.",
+        name: "블록이 있는 페이지에서 원문을 먼저 지우세요.",
       }),
     ).toBeNull();
     expect(disabledBubbleLayout.hasAttribute("title")).toBe(false);
@@ -1173,7 +1173,7 @@ describe("persistent library sidebar", () => {
 
     expect(screen.getByRole("heading", { name: "보관함" })).not.toBeNull();
     expect(screen.getByText("page-1.png")).not.toBeNull();
-    expect(screen.queryByText("인페인팅 나가기")).toBeNull();
+    expect(screen.queryByText("원문 지우기 종료")).toBeNull();
     const addSource = screen.getByRole("button", { name: "원본 추가" });
     expect(addSource.className.includes("_primary_")).toBe(false);
     fireEvent.click(addSource);

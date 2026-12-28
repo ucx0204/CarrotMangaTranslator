@@ -23,6 +23,8 @@ export type PatternPageInpaintingOptions = {
   blockId?: string;
   /** Explicit batch selection. Selected excluded blocks become eligible. */
   blockIds?: readonly string[];
+  /** Job-local proof of the first full automatic translation and erasure. */
+  workflowDialogueRunId?: string;
   signal?: AbortSignal;
   decodeFallback?: ImageDecodeFallback;
   inpaintingEngine?: InpaintingEngine;
@@ -39,4 +41,6 @@ export type PatternPageInpaintingOptions = {
   sourceEvidenceMode?: "disabled" | "required";
   /** Add this pass to the currently stored cleaned page instead of restarting. */
   preserveExistingInpainting?: boolean;
+  /** Nonzero pixels retain the pre-edit bitmap, including previous erasures. */
+  protectedMask?: Uint8Array;
 };

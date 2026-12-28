@@ -1,4 +1,84 @@
 {
+  "ideogram": {
+    "name": "Ideogram 4.6",
+    "description": "Try this first for sound effects over artwork or text covering lines and screentones.",
+    "version": "Version (VRAM)",
+    "versions": {
+      "q4": "Q4(12GB)",
+      "lowMemory": "Q4(8GB)",
+      "q8": "Q8(16GB)"
+    },
+    "title": "Ideogram lettering",
+    "keywords": "Korean Hangul dialogue sound effects lettering local",
+    "backend": "How to run Ideogram",
+    "lowMemory": {
+      "warning": "Uses more RAM and may run slower.",
+      "unavailable": "Q4(8GB) is unavailable with the current settings.",
+      "unsupportedDevice": "Q4(8GB) is unavailable on this device."
+    },
+    "chooseBackend": "Choose how to use your GPU.",
+    "unsupported": "Requires NVIDIA CUDA or Radeon Vulkan on Windows, or Apple Silicon Metal on macOS 26 or later.",
+    "compare": "Preview image",
+    "zoom": "Preview area",
+    "page": "Full page",
+    "block": "Zoom to block",
+    "views": {
+      "original": "Original",
+      "current": "Current",
+      "guide": "Guide",
+      "generated": "Generated"
+    },
+    "imagePending": "Waiting for the page image…",
+    "previous": "Previous block",
+    "next": "Next block",
+    "blocks": "Block to review",
+    "source": "Source",
+    "target": "Translation",
+    "noSource": "No source text",
+    "choice": "Lettering for this block",
+    "keep": "Keep current",
+    "held": "Select Keep current to regenerate this block.",
+    "hollow": "Some strokes may be hollow. Zoom in and compare with the guide.",
+    "method": "Generation method",
+    "guideOnly": "Guide only",
+    "style": "Guide typeface",
+    "currentStyle": "Current style",
+    "myeongjo": "Nanum Myeongjo Bold",
+    "seed": "Seed",
+    "regenerateRemaining": "Keep picks and generate {{count}} remaining",
+    "generateGuide": "Create guides",
+    "newSeed": "Retry with a new seed",
+    "generate": "Generate lettering",
+    "apply": "Apply {{count}} selected",
+    "stop": "Stop",
+    "rendering": "Preparing lettering {{done}} / {{total}}",
+    "downloading": "Downloading files {{percent}}",
+    "stage": {
+      "saving": "Saving page edits…",
+      "approving": "Checking selections…",
+      "preview": "Preparing preview…",
+      "applying": "Applying selections…",
+      "stopping": "Stopping…"
+    },
+    "issue": {
+      "blocked": "Image generation is blocked for this block.",
+      "empty": "Enter a translation in the block first.",
+      "guide": "Guide creation failed. Check the typeface and block size.",
+      "generation": "Generation failed. Use the guide or retry.",
+      "matte": "The result was excluded because the background could not be separated.",
+      "edge": "The result was excluded because letters may be clipped.",
+      "coverage": "The lettering area differed too much from the guide. The result was excluded.",
+      "storage": "The preview is full. Try a smaller selection."
+    },
+    "error": {
+      "changed": "The page changed. Close this window and select the blocks again.",
+      "saving": "Could not save the page. Check the edits and retry.",
+      "approving": "Preview expired or selection verification failed. Generate again.",
+      "preview": "Could not create a preview. Check task history and image settings, then retry.",
+      "applying": "Could not apply lettering. Check whether the page is locked.",
+      "stopping": "Could not confirm cancellation. Check task history."
+    }
+  },
   "common": {
     "add": "Add",
     "all": "All",
@@ -17,7 +97,7 @@
     "collapseSection": "Collapse {{title}}",
     "expandSection": "Expand {{title}}",
     "import": "Import",
-    "inpainting": "Inpainting",
+    "inpainting": "Erase source text",
     "inProgress": "In progress",
     "loading": "Loading…",
     "original": "Original",
@@ -63,7 +143,7 @@
     }
   },
   "sidebar": {
-    "exitInpainting": "Exit inpainting",
+    "exitInpainting": "Exit text erasing",
     "noCurrentChapter": "No chapter open",
     "translate": "Add new source",
     "batchTranslate": "Add multiple chapters",
@@ -92,9 +172,9 @@
       "ellipsisHelp": "Changes ... to … and collapses repeated spaces in translated text.",
       "unsaved": "Unsaved new rule",
       "new": "New rule",
-      "save": "Save to YAML",
+      "save": "Save rule",
       "delete": "Delete saved rule",
-      "yamlHint": "Saved rules are kept in batch-edit-schemes.yaml.",
+      "yamlHint": "You can use saved rules again.",
       "name": "Rule name",
       "descriptionOptional": "Description (optional)"
     },
@@ -114,7 +194,7 @@
       "all": "Match all",
       "any": "Match any",
       "allBlocks": "Every bubble",
-      "allBlocksHelp": "Targets every block in scope without testing conditions.",
+      "allBlocksHelp": "Apply to every block in the selected range.",
       "allBlocksWarning": "Every speech bubble is selected.",
       "allBlocksDetail": "Check the preview and result count carefully before applying.",
       "add": "Add condition",
@@ -134,7 +214,7 @@
     },
     "then": {
       "title": "Replace",
-      "target": "Text to replace",
+      "target": "Text to change",
       "targets": {
         "translatedText": "Translated text",
         "sourceText": "Source text",
@@ -197,9 +277,9 @@
       "import": "Import",
       "yamlLabel": "Batch edit YAML",
       "yamlError": "YAML error",
-      "reflect": "Apply to rule",
+      "reflect": "Apply to editor",
       "importNew": "Import as new rule",
-      "overwrite": "Replace matching IDs",
+      "overwrite": "Overwrite rules with matching IDs",
       "close": "Close",
       "rules": "Batch edit rules",
       "scope": "Scope",
@@ -232,7 +312,7 @@
       "original": "Original",
       "showControl": "Open original opacity control",
       "hideControl": "Close original opacity control",
-      "unavailable": "Original opacity is available on pages with an inpainted result."
+      "unavailable": "You can adjust the original’s opacity after erasing the source text."
     },
     "quickRail": {
       "hideTop": "Hide upper tools",
@@ -242,7 +322,7 @@
     },
     "empty": {
       "title": "Start translating manga",
-      "description": "Import images, folders, or ZIP files, organize them by work and chapter, then translate, inpaint, and edit each page.",
+      "description": "Import images, a folder, or a ZIP file to translate and edit each page.",
       "startTranslation": "Add new source",
       "importSharedCopy": "Import work",
       "openSettings": "Open settings",
@@ -253,8 +333,8 @@
       },
       "steps": {
         "engine": {
-          "title": "Configure translation engine",
-          "description": "Check the model, OCR, and hardware first."
+          "title": "Choose how to translate",
+          "description": "Choose how to read and translate the source text."
         },
         "import": {
           "title": "Import source",
@@ -321,7 +401,7 @@
     "fontSizeIncrease": "Increase font size",
     "decreaseValue": "Decrease {{label}}",
     "increaseValue": "Increase {{label}}",
-    "autoFitTitle": "Automatically fit text to the text box",
+    "autoFitTitle": "Fit text to the box automatically",
     "auto": "Auto",
     "rotation": "Rotation",
     "textOpacity": "Text opacity",
@@ -388,14 +468,14 @@
       },
       "selectAll": "Select all",
       "selectAllTitle": "Select the whole translation to format it character by character",
-      "selectOutputLine": "Select output line",
-      "selectOutputLineTitle": "Select the current line as rendered on the canvas",
+      "selectOutputLine": "Select current line",
+      "selectOutputLineTitle": "Select the entire line as it appears on the page.",
       "finishEditing": "Finish editing",
       "finishEditingTitle": "Finish text editing and format the whole block"
     },
     "blockSettings": {
       "title": "Whole-block settings",
-      "description": "Always applies to the whole block, regardless of the selected characters.",
+      "description": "Applies to the whole block even if you select only part of the text.",
       "descriptionMultiple": "Applies to all {{count}} selected blocks."
     },
     "bubblePadding": {
@@ -523,7 +603,7 @@
       }
     },
     "warp": {
-      "disabledDescription": "Deform the complete text with a smooth mesh while preserving fonts, outlines, inline emphasis, and curves.",
+      "disabledDescription": "Drag the grid to reshape the text. Fonts, outlines, emphasis, and curves stay in place.",
       "start": "Start warp",
       "remove": "Remove warp",
       "gridSize": "Grid",
@@ -550,11 +630,11 @@
   "editor": {
     "text": "Text",
     "translatedText": "Translation",
-    "sourceText": "Source OCR",
+    "sourceText": "Source text",
     "eraseOriginal": "Erase source text",
     "fitBubble": "Bubble fitting",
     "moreActions": "More block actions",
-    "sourceEmpty": "No OCR text",
+    "sourceEmpty": "No source text was found.",
     "tabs": {
       "label": "Block editing sections",
       "text": "Text",
@@ -572,12 +652,12 @@
     "inpainting": {
       "title": "Automatic erase",
       "exclude": "Exclude from automatic erase",
-      "excludeHint": "Automatic inpainting will leave the text inside this block untouched."
+      "excludeHint": "Keep this block’s source text during automatic erasing."
     },
     "bubbleLayout": {
       "active": "Bubble fitting applied",
       "remove": "Remove bubble fitting",
-      "removeHint": "Remove the automatic or manual bubble region and return to the original OCR text area."
+      "removeHint": "Turn off bubble fitting and return to the original text area."
     },
     "markupHint": {
       "emphasis": "Emphasis:",
@@ -653,6 +733,15 @@
     "manageFonts": "Manage fonts"
   },
   "fontManager": {
+    "match": "Auto-match",
+    "matchNamedFont": "Include {{label}} in automatic font matching",
+    "checking": "Comparing…",
+    "matchHint": "Include this font in automatic matching when translating Japanese manga into Korean.",
+    "matchedFace": "Use for lettering similar to {{label}} {{weight}}.",
+    "emphasisOnly": "Emphasis & titles",
+    "emphasisNamedFont": "Auto-match {{label}} for emphasis and titles only",
+    "emphasisMatch": "The strokes differ from {{label}} {{weight}}, so only titles and emphasized dialogue use this font automatically.",
+    "matchUnavailable": "This font can’t be matched automatically. Choose another Korean font.",
     "title": "Manage fonts",
     "favorites": "Favorites",
     "otherFonts": "Other fonts",
@@ -693,16 +782,16 @@
     "approximately": "about ",
     "selectionSummary": "Chapters: {{chapterCount}} · Pages: {{approximate}}{{pageCount}}",
     "resumeTooltip": {
-      "translation": "Reuse translation · Continue from font matching",
-      "typography": "Reuse translation and fonts · Continue from source cleanup",
-      "erasePartial": "Reuse completed cleanup · Continue with the remainder"
+      "translation": "Keep translations and resume at font matching.",
+      "typography": "Keep translations and fonts and resume at text erasing.",
+      "erasePartial": "Erase only the remaining source text."
     },
     "resumeSummary": {
-      "contiguous": "Reuse translations for pages {{resumeStart}}–{{resumeEnd}} · Translate from page {{restartStart}}",
-      "contiguousSingle": "Reuse translation for page {{resumePage}} · Translate from page {{restartStart}}",
-      "postprocess": "Reuse translation and fonts for pages {{resumeStart}}–{{resumeEnd}} · Continue source cleanup",
-      "postprocessSingle": "Reuse translation and fonts for page {{resumePage}} · Continue source cleanup",
-      "mixed": "Reuse {{resumeCount}} pages · Translate {{restartCount}} pages",
+      "contiguous": "Keep pages {{resumeStart}}–{{resumeEnd}} translated · Translate from page {{restartStart}}",
+      "contiguousSingle": "Keep the translation on page {{resumePage}} · Translate from page {{restartStart}}",
+      "postprocess": "Keep translations and fonts on pages {{resumeStart}}–{{resumeEnd}} · Resume erasing",
+      "postprocessSingle": "Keep translation and fonts on page {{resumePage}} · Resume erasing",
+      "mixed": "Resume {{resumeCount}} pages · Translate {{restartCount}} pages from scratch",
       "resumeOnly": "Continue {{resumeCount}} pages",
       "restartOnly": "Translate {{restartCount}} pages"
     }
@@ -720,7 +809,7 @@
     "starting": "Preparing export…",
     "omitText": "Export without text",
     "omitTextHint": "Exports only the inpainted background without compositing translated text.",
-    "omitTextHintPsd": "Exports only the original and cleaned background layers without text layers.",
+    "omitTextHintPsd": "Save only the original and the cleaned background as PSD layers.",
     "outputFormat": "File format",
     "formats": {
       "source": "Source format",
@@ -730,9 +819,9 @@
       "psd": "Layered document (PSD)"
     },
     "quality": "Quality",
-    "destination": "Destination mode",
+    "destination": "Save location",
     "destinations": {
-      "timestamped": "New timestamped folder",
+      "timestamped": "New folder named with the date and time",
       "fixed": "Save directly to selected folder"
     },
     "collision": "Existing files",
@@ -750,7 +839,7 @@
       "title": "Pre-export check",
       "nextStep": "Choose the destination folder after reviewing this check.",
       "checking": "Checking the selected pages…",
-      "failed": "The preflight check failed. Select the range again.",
+      "failed": "Couldn’t check the pages. Select the export range again.",
       "ready": "Ready to export",
       "warningCount": "{{count}} warnings",
       "chapterCount": "{{count}} chapters",
@@ -768,10 +857,10 @@
       "moreIssues": "{{count}} more issues",
       "issues": {
         "job-running": "This page is currently being processed.",
-        "translation-failed": "Translation or post-processing failed.",
+        "translation-failed": "Translation or a finishing step failed.",
         "translation-pending": "Translation is not complete.",
-        "postprocess-pending": "Translation is done, but erase/post-processing remains.",
-        "inpainted-image-missing": "No inpainted result is available for text-free output.",
+        "postprocess-pending": "Translated · Waiting for final steps such as erasing source text",
+        "inpainted-image-missing": "Erase the source text before exporting without text.",
         "empty-translation": "One or more translated blocks are empty."
       }
     },
@@ -780,18 +869,18 @@
     "preferencesSaveFailed": "Could not save export settings."
   },
   "autoInpaintingOptions": {
-    "title": "Choose pages to erase",
-    "prompt": "Choose the pages to erase automatically.",
+    "title": "Choose pages for text removal",
+    "prompt": "Choose the pages where you want to erase the source text automatically.",
     "currentChapter": "Current chapter",
     "chapterSummary": "Pages: {{count}}",
     "noSelectedPages": "No pages selected.",
     "selectionSummary": "Chapters: {{chapterCount}} · Pages: {{pageCount}}",
     "start": "Start automatic erase",
     "workUnavailable": "Could not load work information. Only the current page will be processed.",
-    "currentPageSummary": "Erase only the current page.",
-    "allPagesSummary": "Erase all {{count}} pages in the current chapter.",
-    "bubbleLayout": "Bubble fitting after inpainting",
-    "bubbleLayoutHint": "Detects bubble interiors in the erased image and automatically fits translated text."
+    "currentPageSummary": "Erase the source text on this page only.",
+    "allPagesSummary": "Erase the source text on all {{count}} pages in this chapter.",
+    "bubbleLayout": "Fit text to bubbles after erasing",
+    "bubbleLayoutHint": "Fit the translation inside each bubble after erasing the source text."
   },
   "translationOptions": {
     "codexErasure": "Erase with Codex",
@@ -823,27 +912,27 @@
     "workflowOptions": {
       "standard": {
         "label": "Quick single pass",
-        "description": "Translates each page once using only brief recent context. This is the fastest option."
+        "description": "Translate each page quickly using only recent context."
       },
       "cumulative": {
-        "label": "Cumulative context (Recommended)",
-        "description": "Builds page summaries, terms, and character memory while translating, then uses them from the next page onward."
+        "label": "Remember earlier pages (recommended)",
+        "description": "Use scenes, characters, and terms from earlier pages to translate the next page."
       }
     },
     "cumulativeDetail": {
-      "label": "Context recording scope",
+      "label": "What to remember",
       "options": {
         "detailed": {
-          "label": "Detailed (Existing)",
-          "description": "Keeps the current behavior and records broad scene, character, and term information."
+          "label": "Detailed",
+          "description": "Keep detailed notes on scenes, characters, and terms."
         },
         "balanced": {
           "label": "Balanced",
-          "description": "Focuses on characters, places, and terms likely to matter across pages."
+          "description": "Remember characters, places, and key terms used across pages."
         },
         "essential": {
           "label": "Essentials only",
-          "description": "Records names, aliases, places, and repeated work-specific terms only."
+          "description": "Keep only names, nicknames, places, and recurring terms specific to the story."
         }
       }
     },
@@ -856,13 +945,13 @@
     "naturalTextLayoutOn": "On",
     "naturalTextLayoutHint": "Adds hard line breaks to the translated text for the block size. A very narrow, tall new block switches to vertical only when it fits in one column. The block's wrapping policy is left unchanged.",
     "naturalTextLayoutSummaries": {
-      "off": "Leave translated-text wrapping to each block.",
+      "off": "Use the block’s current line wrapping.",
       "on": "Arrange translated-text line breaks for the block size."
     },
     "autoFontMatching": "Automatic font matching",
-    "autoFontMatchingSummary": "Automatically applies a Korean font that matches the source text's mood to each block.",
+    "autoFontMatchingSummary": "Choose a Korean font for each block to match the original style.",
     "fontSizeAutoFit": "AI font size matching",
-    "fontSizeAutoFitSummary": "Estimates the font size from the source glyphs.",
+    "fontSizeAutoFitSummary": "Adjust the translated text size to match the original.",
     "completionMode": "Completion mode",
     "completionModeTranslate": "Translate only",
     "completionModeErase": "Erase source text",
@@ -886,8 +975,8 @@
     "start": "Retranslate this page",
     "context": "Page: {{pageName}} (Blocks: {{count}})",
     "keepBlocksHint": "Keep the current block regions and formatting, and refill only the text in each region.",
-    "autoBlocksHint": "Remove all existing blocks and detect new ones automatically.",
-    "overwriteTitle": "Existing results are saved as a checkpoint"
+    "autoBlocksHint": "Delete all existing blocks and find them again in the original.",
+    "overwriteTitle": "Save a copy of the current results before retranslating"
   },
   "translateSource": {
     "title": "Add new source",
@@ -923,7 +1012,7 @@
     "clearAll": "Clear all",
     "selectedSummary": "{{selected}} of {{visible}} selected",
     "noMatchingImages": "No images match this size",
-    "tryAnotherFilter": "Try All or Medium+ to widen the range.",
+    "tryAnotherFilter": "Try All or Medium+.",
     "skippedResult": "Skipped {{skipped}} unsupported, duplicate, or broken images.",
     "partialResult": "Only partial results are shown because a limit was reached. {{skipped}} items were skipped.",
     "skipReasons": {
@@ -935,10 +1024,10 @@
     "imageSelectionLabel": "Select image {{index}}, {{width}} by {{height}}",
     "progress": {
       "starting": "Preparing the page.",
-      "validating": "Checking the link safely.",
+      "validating": "Checking link safety…",
       "loading": "Opening the web page.",
       "scrolling": "Looking for images further down the page.",
-      "discovering": "Checking image positions on the page.",
+      "discovering": "Finding images on the page…",
       "downloading": "Checking images {{completed}}/{{total}}"
     },
     "errors": {
@@ -950,7 +1039,7 @@
       "busy": "Another task is running. Try again when it finishes.",
       "cancelled": "Image loading was cancelled.",
       "scanFailed": "Could not load images from the web page.",
-      "prepareFailed": "Could not pass the selected images to the import window."
+      "prepareFailed": "Couldn’t import the selected images."
     }
   },
   "libraryDrop": {
@@ -970,7 +1059,7 @@
     "selectWork": "Select work",
     "chaptersToCreate": "Chapters to create",
     "chapterTitle": "Chapter title",
-    "excludedImagesTitle": "Excluded {{count}} image(s) during import preflight",
+    "excludedImagesTitle": "Skipped {{count}} images during import",
     "excludedImagesDetail": "These files are damaged or are not actually PNG, JPEG, or WebP images: {{files}}{{more}}",
     "excludedImagesMore": " and {{count}} more",
     "liveResults": {
@@ -998,7 +1087,7 @@
       "openTranslation": "Open translation settings after import",
       "openTranslationHint": "Translation does not start on its own. Review the settings and start it yourself.",
       "skipDuplicates": "Skip chapters whose title already exists",
-      "skipDuplicatesHint": "A chapter is skipped when its title, ignoring leading and trailing spaces, exactly matches an existing chapter in this work, including letter case. If selected chapters share a title, only the first one in the list is imported.",
+      "skipDuplicatesHint": "Skip titles already in this work. For duplicate new titles, import only the first. Matching ignores spaces at either end and distinguishes upper and lower case.",
       "noDuplicates": "No duplicates",
       "allDuplicates": "Skip all {{count}}",
       "duplicateCounts": "Skip {{skipped}} · Import {{remaining}}"
@@ -1118,22 +1207,22 @@
       "grandTotal": "Overall total",
       "recordedPages": "{{count}} measured pages",
       "emptyTitle": "No timing data yet.",
-      "emptyDescription": "Complete a new translation to save detailed page timings here.",
+      "emptyDescription": "Page times appear here after translation.",
       "page": "Page",
       "total": "Page total",
-      "preparingHelp": "Includes pre-run saves, settings and output setup, model/API endpoint startup, font and inpainting runtime setup, stage transitions, and result persistence.",
+      "preparingHelp": "Time spent preparing the job, switching steps, and saving results.",
       "states": {
         "running": "Running",
         "interrupted": "Interrupted",
         "completed": "Completed"
       },
       "stages": {
-        "preparing": "Setup & model load",
-        "ocr": "OCR",
+        "preparing": "Preparation",
+        "ocr": "Read source text",
         "translation": "AI translation",
         "postprocessing": "Result processing",
         "typography": "Text & font",
-        "inpainting": "Inpainting",
+        "inpainting": "Erase source text",
         "bubbleLayout": "Bubble layout"
       },
       "duration": {
@@ -1158,11 +1247,11 @@
         "notFinished": "Not finished",
         "coverage": "Run covers",
         "coverageValue": "{{chapters}} chapters · {{pages}} pages",
-        "runningNote": "Still running. Times are from the last saved point and refresh while this window is open.",
-        "interruptedNote": "The app closed before this run finished. Only the times saved until then are shown.",
+        "runningNote": "Times update automatically while the job runs.",
+        "interruptedNote": "The app closed during the job. Times are shown up to the last save.",
         "multiChapterNote": "This run also covered other chapters. The whole-run column includes all of them; the page column shows a page from this chapter.",
         "pageSelect": "Page in this chapter",
-        "noChapterPages": "No page from this chapter was recorded in this run.",
+        "noChapterPages": "This job has no page records for this chapter.",
         "stage": "Stage",
         "wholeRun": "Whole run",
         "selectedPage": "Selected page",
@@ -1179,8 +1268,8 @@
           "interrupted": "Interrupted"
         },
         "stages": {
-          "detect": "Block detection",
-          "ocr": "Source reading · OCR",
+          "detect": "Find blocks",
+          "ocr": "Read source text",
           "source-rules": "Source batch edits",
           "translate": "Translation",
           "translation-rules": "Translation batch edits",
@@ -1189,7 +1278,7 @@
           "erase": "Source text removal",
           "layout": "Bubble & line layout",
           "review": "Automatic review",
-          "preparing": "Setup & model load"
+          "preparing": "Preparation"
         },
         "measuredTotal": "Recorded stage total",
         "recorded": "Recorded",
@@ -1363,12 +1452,12 @@
     "styleGuide": "Terminology/memory"
   },
   "overlay": {
-    "sexualImageBlocked": "Flagged as sexual",
+    "sexualImageBlocked": "Blocked as sexual content",
     "exclude": "Exclude",
     "excluded": "Excluded",
     "resize": "Resize",
-    "includeInInpainting": "Include in inpainting again",
-    "excludeFromInpainting": "Exclude from inpainting",
+    "includeInInpainting": "Include in automatic erasing again",
+    "excludeFromInpainting": "Exclude from automatic erasing",
     "excludedFromInpainting": "Excluded from automatic erase"
   },
   "imageStage": {
@@ -1378,7 +1467,7 @@
     "logLabel": "Installation log",
     "checkingLogs": "Checking logs",
     "preparingModel": "Preparing Gemma 4 model",
-    "installingOcr": "Installing OCR"
+    "installingOcr": "Installing the text reader"
   },
   "toast": {
     "close": "Close notification",
@@ -1386,7 +1475,7 @@
   },
   "errorBoundary": {
     "title": "Something went wrong",
-    "description": "An error occurred while rendering the screen. Your work may already be saved in the library. Restarting usually restores it.",
+    "description": "The screen couldn’t load. Restart the app and check the library for your saved work.",
     "report": "Report error",
     "restart": "Restart",
     "openLogs": "Open log folder",
@@ -1413,7 +1502,7 @@
     "retry": "Try again",
     "preparing": "Preparing diagnostics…",
     "copySuccess": "Copied the diagnostic preview.",
-    "clipboardFallback": "The report was shortened to fit the browser URL. The expanded report is on the clipboard if you want to paste it.",
+    "clipboardFallback": "The report was shortened. Paste the full details from the clipboard.",
     "githubOpened": "The GitHub issue page is open. Review the content before submitting it.",
     "openLogs": "Open log folder",
     "openingLogs": "Opening log folder…",
@@ -1445,7 +1534,7 @@
     "deviceReopen": "Reopen browser",
     "retrySubmit": "Retry report",
     "openSubmittedIssue": "Open submitted issue",
-    "accountUnconfigured": "GitHub sign-in is not configured in this build. Update to the latest app.",
+    "accountUnconfigured": "GitHub sign-in is unavailable in this version. Update the app.",
     "accountError": "GitHub sign-in failed. Please sign in again.",
     "submitted": "Report submitted. {{url}}",
     "submittedBrowserFailed": "Issue created. Open this address in your browser: {{url}}"
@@ -1458,7 +1547,7 @@
       "chapterSelection": "Move checked chapters in the chapter selection list",
       "previousNextPage": "Previous / next page",
       "previousNextPageCenter": "Previous / next page (center panel)",
-      "escape": "Close modal · cancel drag / region selection",
+      "escape": "Close the dialog or cancel dragging or selecting a region",
       "wheelPages": "Change page at the top or bottom edge",
       "fitHeight": "Fit the page to workspace height",
       "toggleSelection": "Add or remove a block from selection",
@@ -1478,9 +1567,9 @@
     "entireChapter": "Entire chapter",
     "display": "Display",
     "fields": {
-      "both": "Translation + OCR",
+      "both": "Translation + source",
       "translated": "Translation only",
-      "source": "OCR only"
+      "source": "Source only"
     },
     "reviewWarnings": "Review-table warnings: {{count}}",
     "copySuccess": "Text copied to the clipboard.",
@@ -1525,10 +1614,10 @@
     "toggleOff": "Off",
     "importTxt": {
       "button": "Import translation TXT",
-      "title": "New TXT files use saved identities. For legacy files, select the matching text format.",
+      "title": "New TXT exports match blocks automatically. For older files, choose a TXT with translations only.",
       "noChanges": "There are no changed translations.",
       "noApplicableText": "No text can be applied. Check the warnings.",
-      "confirm": "Replace {{count}} translations with the TXT contents? OCR source text is preserved.",
+      "confirm": "Replace {{count}} translations with the TXT contents? The source text stays unchanged.",
       "updated": "Updated translation blocks: {{count}}.",
       "warnings": "TXT import warnings: {{count}}.",
       "failed": "Could not import the TXT file.",
@@ -1538,7 +1627,7 @@
       "title": "Review table",
       "saveSuccess": "Review table saved.",
       "saveFailed": "Could not save the review table.",
-      "importConfirm": "Importing a review table updates only translations, review status, and notes.\nOCR source text is unchanged, and only rows with matching block_id values are applied.",
+      "importConfirm": "Only translations, review status, and notes in rows with matching block IDs will change.\nThe source text stays unchanged.",
       "updated": "Updated blocks: {{count}}.",
       "warnings": "Review-table warnings: {{count}}.",
       "importFailed": "Could not import the review table.",
@@ -1602,32 +1691,32 @@
           "preparing": {
             "short": "Prepare",
             "title": "Preparing research material",
-            "description": "Organizing saved terms, characters, and available OCR text."
+            "description": "Organizing saved terms, characters, and available source text."
           },
           "planning": {
             "short": "Plan",
-            "title": "Building the search plan",
-            "description": "Prioritizing characters and terms that matter for translation consistency."
+            "title": "Choosing what to look up first",
+            "description": "Starting with names and terms that need consistent translations."
           },
           "searching": {
             "short": "Sources",
-            "title": "Collecting evidence from the web",
-            "description": "Finding work-specific sources and excluding unrelated results."
+            "title": "Finding relevant sources",
+            "description": "Searching the web for information about this work."
           },
           "synthesizing": {
             "short": "Organize",
             "title": "Organizing terms and characters",
-            "description": "Turning collected evidence into proposed additions and corrections."
+            "description": "Identifying entries to add or update based on the sources."
           },
           "auditing": {
-            "short": "Verify",
-            "title": "Cross-checking proposals",
-            "description": "Removing false positives and duplicates while protecting manual entries."
+            "short": "Check entries",
+            "title": "Checking suggested changes",
+            "description": "Checking for errors and duplicates while keeping your own entries."
           },
           "finalizing": {
             "short": "Finish",
             "title": "Finalizing proposals for review",
-            "description": "Comparing web evidence with local appearances to prepare the final proposal."
+            "description": "Comparing search results with the text in this work."
           }
         }
       },
@@ -1646,7 +1735,7 @@
         "high": "High confidence",
         "medium": "Needs review"
       },
-      "localEvidence": "Local use: {{pages}} pages · {{mentions}} mentions",
+      "localEvidence": "In this work · {{mentions}} mentions across {{pages}} pages",
       "previewReady": "Created {{count}} unsaved proposals.",
       "failed": "Internet research failed.",
       "cancelled": "Internet research was cancelled.",
@@ -1701,7 +1790,7 @@
     },
     "budget": {
       "total": "Terminology/memory {{tokens}}",
-      "outputHeadroom": "Output headroom {{percent}}%",
+      "outputHeadroom": "Space left for translation {{percent}}%",
       "breakdown": "Story {{story}} · glossary {{glossary}} · characters {{characters}}",
       "tokenCount": "Tokens: {{count}}",
       "effectiveHeadroom": "{{tokens}} · {{percent}}%",
@@ -1710,12 +1799,12 @@
         "glossary": "glossary",
         "characters": "character memory"
       },
-      "warningInsufficient": "When output headroom is below {{minimum}}, story memory is omitted first, followed by the glossary and character memory if needed. Even after omitting {{omitted}}, the estimated headroom is only {{effective}}, so the response may be cut off.",
-      "warningAdjusted": "When output headroom is below {{minimum}}, story memory is omitted first, followed by the glossary and character memory if needed. Omitting {{omitted}} raises the estimated headroom to {{effective}}."
+      "warningInsufficient": "Even after leaving out {{omitted}}, only {{effective}} remains for the translation. This is below {{minimum}}, so the translation may be cut short.",
+      "warningAdjusted": "Less than {{minimum}} remains for the translation. Omitting {{omitted}} should leave about {{effective}} available."
     },
     "glossary": {
       "empty": "No terminology is registered. Start with Current chapter analysis, Entire work, or Add row.",
-      "omissionHint": "Leave an active entry's translation blank to omit its source term and aliases from translation input and output.",
+      "omissionHint": "Leave an active entry’s translation blank to skip the term and its aliases and hide them from the result.",
       "source": "Source",
       "translation": "Translation",
       "category": "Category",
@@ -1781,14 +1870,14 @@
       "groupLabel": "Terminology file",
       "import": "Import",
       "export": "Export",
-      "importHint": "Adds the glossary and characters from a JSON terminology file to this draft. Existing entries are never removed.",
-      "exportHint": "Saves the glossary and characters shown here as a JSON file, for backup or for importing into another work.",
+      "importHint": "Add terms and characters from the file to your draft and keep existing entries.",
+      "exportHint": "Save the glossary and character details to a file for use in other works.",
       "fileName": "{{title}} glossary",
       "exported": "Exported {{glossary}} terms and {{characters}} characters.",
       "exportFailed": "Could not save the terminology file.",
       "openFailed": "Could not open the terminology file.",
       "errors": {
-        "invalid-json": "This file is not JSON. Choose a terminology file created with Export.",
+        "invalid-json": "This file format isn’t supported. Choose a glossary file exported from this app.",
         "unrecognized": "No glossary or character list was found. Check that the file was exported from this app.",
         "unsupported-version": "This app version cannot read this terminology file. Update the app and try again.",
         "empty": "The file has no terms or characters to import.",
@@ -1835,12 +1924,12 @@
       "completed": "Complete {{count}}"
     },
     "guide": {
-      "title": "Inpainting guide",
+      "title": "Guide to erasing source text",
       "hideNextTime": "Don't show again",
-      "imageAlt": "Inpainting guide: first erase backgrounds automatically, then retouch remaining marks, and finally export."
+      "imageAlt": "Guide to erasing text. Erase the source text automatically, touch up any marks, then export."
     },
     "steps": {
-      "label": "Inpainting steps",
+      "label": "Text removal steps",
       "auto": "Auto",
       "retouch": "Retouch",
       "export": "Export",
@@ -1848,7 +1937,7 @@
       "toggleBorders": "Toggle background/border visibility",
       "borders": "Borders",
       "guide": "Guide",
-      "guideTitle": "How to use inpainting"
+      "guideTitle": "How to erase source text"
     },
     "tools": {
       "brush": "Brush",
@@ -1863,23 +1952,23 @@
       "heal": "Healing brush"
     },
     "auto": {
-      "description": "First, erase the source text automatically. Process one page or all remaining pages at once.",
+      "description": "Erase the source text one page at a time or on all remaining pages at once.",
       "currentPageAction": "Erase source text on the current page",
       "eraseShort": "Erase source text",
       "bubbleLayoutAction": "Auto-detect bubbles on this page",
       "bubbleLayoutShort": "Bubble fitting",
-      "bubbleLayoutRequiresBlocks": "Erase the current page first.",
+      "bubbleLayoutRequiresBlocks": "Choose a page with text blocks and erase its source text first.",
       "nextRetouch": "Next: Retouch →",
       "noOpenChapter": "No chapter is open.",
       "remainingSummary": "Pages remaining: {{pendingPages}}/{{totalPages}} · Blocks: {{blockCount}}",
       "remainingPages": "Remaining pages",
       "showingOriginal": "Showing original (click to turn off)",
       "compareOriginal": "Compare original",
-      "excludeHint": "Use the Exclude button on a block corner to remove that block from inpainting or add it back.",
-      "revert": "Revert inpainting"
+      "excludeHint": "Click Exclude in the corner of a block to skip it during automatic erasing. Click again to include it.",
+      "revert": "Undo text removal"
     },
     "retouch": {
-      "description": "Paint over sound effects with the mask brush, and clean up small marks with the brush and restore tools.",
+      "description": "Paint over the sound effects to erase. Touch up small marks with the brush or restore tool.",
       "undoLabel": "Undo (Ctrl+Z)",
       "redoLabel": "Redo (Ctrl+Y)",
       "redoTitle": "Redo (Ctrl+Y / Ctrl+Shift+Z)",
@@ -1905,7 +1994,7 @@
       "syncFailed": "Automatic save failed",
       "syncDisabled": "Automatic result saving is off",
       "synced": "Latest results saved",
-      "description": "Refine block fonts, colors, and positions, then export a finished PNG or layered PSD.",
+      "description": "Adjust the font, color, and position, then save an image or a layered PSD.",
       "result": "Export results",
       "pagesSaved": "Pages saved: {{count}}",
       "allPages": "All pages",
@@ -1913,16 +2002,16 @@
     },
     "progress": {
       "processingPages": "Processing pages: {{count}}",
-      "inProgress": "Inpainting in progress"
+      "inProgress": "Erasing source text"
     },
     "stamp": {
       "source": "Sample",
       "current": "Current result",
       "original": "Page original",
-      "currentTooltip": "Copy from the retouched image you see now. Text layers are not included.",
+      "currentTooltip": "Copy the retouched image without the translated text.",
       "originalTooltip": "Copy from the page before any retouching.",
       "aligned": "Aligned",
-      "alignedTooltip": "On: the source follows the brush across strokes. Off: every stroke starts again from the point you set.",
+      "alignedTooltip": "When on, the source follows the brush. When off, each stroke starts at the original sample point.",
       "opacity": "Opacity",
       "hardness": "Hardness",
       "pick": "Set source",
@@ -1940,6 +2029,107 @@
   },
   "settings": {
     "title": "Settings",
+    "models": {
+      "summary": "Model files ({{amount}}) · {{size}}",
+      "available": "{{size}} removable. Models selected in settings and shared files are protected.",
+      "refresh": "Refresh",
+      "search": "Search name, use or path",
+      "filter": "Filter models",
+      "sort": "Sort models",
+      "filters": {
+        "all": "All models",
+        "removable": "Removable",
+        "legacy": "Older versions",
+        "selected": "Selected in settings",
+        "protected": "Protected",
+        "translation": "Translation",
+        "ocr": "Text recognition",
+        "erase": "Text removal",
+        "font": "Font matching"
+      },
+      "sorts": {
+        "largest": "Largest first",
+        "smallest": "Smallest first",
+        "name": "Name",
+        "role": "Use"
+      },
+      "roles": {
+        "translation": "Text translation",
+        "vision": "Image input for translation",
+        "speed": "Translation acceleration",
+        "ocr": "Text recognition",
+        "detection": "Find text on the page",
+        "layout": "Page layout analysis",
+        "erase": "Text removal and background repair",
+        "eraseText": "Read text removal instructions",
+        "eraseSharedInstructions": "Read instructions for Qwen and Ideogram",
+        "eraseLettering": "Text removal and Korean lettering",
+        "eraseLetteringDecoder": "Create restored backgrounds and Korean lettering",
+        "eraseVision": "Analyze images for text removal",
+        "eraseDecoder": "Create restored background images",
+        "eraseDetection": "Check for leftover text",
+        "eraseControl": "Adjust the text removal area",
+        "font": "Automatic font matching",
+        "glyph": "Glyph shape matching",
+        "unknown": "Unknown use"
+      },
+      "selected": "Selected in settings",
+      "research": "Internet research",
+      "legacy": "Older version",
+      "locks": {
+        "shared": "Shared",
+        "custom": "Custom file",
+        "unverified": "Unverified",
+        "download": "Download pending",
+        "required": "Required"
+      },
+      "explain": {
+        "shared": "Other apps or models may also use this file.",
+        "custom": "Files you chose manually are protected from deletion here.",
+        "unverified": "The app couldn't verify the source of this download, so the file is protected.",
+        "download": "Refresh the list once the download finishes.",
+        "required": "The app needs this file.",
+        "selected": "Choose a different model and save settings to make this file removable."
+      },
+      "details": "Details for {{name}}",
+      "reveal": "Show in folder",
+      "restore": "You can download this file again in the app while the publisher offers it.",
+      "retired": "You may not be able to download this file again in the app.",
+      "shown": "Showing {{amount}}",
+      "checkAll": "Select removable files ({{amount}})",
+      "estimate": "Selected {{amount}} · Free about {{size}}",
+      "hidden": "Includes {{amount}} hidden by filters",
+      "clear": "Clear selection",
+      "remove": "Delete selected",
+      "review": "Delete selected models?",
+      "confirm": "Delete permanently",
+      "warning": "The app checks the selected model files and permanently deletes them right away. Your library, originals and exports stay intact. You may need to download the files again.",
+      "verifying": "Verifying files",
+      "stop": "Stop verification",
+      "removing": "Deleting files",
+      "removed": "Deleted {{amount}} · {{size}}",
+      "notRemoved": "No files were deleted.",
+      "cancelled": "Deletion cancelled.",
+      "reasons": {
+        "busy": "Try again when the task finishes.",
+        "changed": "The file or settings changed. Check the list again.",
+        "verification": "The file did not match the original and was kept.",
+        "access": "Check file permissions and whether the file is in use.",
+        "metadata": "The model was deleted. Its verification record remains.",
+        "cancelled": "Verification stopped. The file was kept."
+      },
+      "revealFailed": "File unavailable. Refresh the list and try again.",
+      "removeFailed": "Could not confirm deletion. Refresh the list.",
+      "cancelFailed": "Could not stop verification. Try again.",
+      "listFailed": "Couldn't load the model list. Refresh to try again.",
+      "incomplete": "Folders the app couldn't check are missing from the list and the size total.",
+      "busy": "Models are in use. You can delete files when the task finishes.",
+      "dirty": "“Selected in settings” reflects your saved settings. Files are deleted immediately, even if you don't save your settings.",
+      "loading": "Checking model files",
+      "empty": "No downloaded models.",
+      "noMatches": "No matching models.",
+      "reset": "Clear search and filters"
+    },
     "tabs": {
       "ariaLabel": "Settings sections",
       "llmAriaLabel": "AI",
@@ -1949,6 +2139,7 @@
       "translation": "Translation",
       "research": "Internet research",
       "hardware": "Hardware",
+      "models": "Downloaded models",
       "format": "Default formatting",
       "results": "Automatic result saving",
       "shortcuts": "Shortcuts",
@@ -1966,7 +2157,7 @@
       "languageDescription": "Changes the language used throughout the app.",
       "wheelZoom": {
         "title": "Wheel zoom",
-        "description": "Sets the zoom change for one mouse-wheel notch. Lower values give finer control.",
+        "description": "Lower values give you finer zoom control with the mouse wheel.",
         "label": "Wheel zoom sensitivity"
       }
     },
@@ -2014,34 +2205,34 @@
       "limits": {
         "title": "Generation limits",
         "recommendedFor": "Recommended for {{model}}",
-        "recommendedValuesGemma": "Max output {{maxTokens}} · context length {{contextTokens}}",
-        "recommendedValuesRemote": "Max output {{maxTokens}} · work-information budget {{contextTokens}}",
-        "publicLimits": "Published model limits: output {{maxOutput}} · context {{contextWindow}}",
-        "publicContextOnly": "Published model context: {{contextWindow}} · maximum output is not published",
-        "unknownLimits": "No published model limits are available, so a safe shared recommendation is used.",
+        "recommendedValuesGemma": "Max output {{maxTokens}} · input and output combined {{contextTokens}}",
+        "recommendedValuesRemote": "Max output {{maxTokens}} · work details limit {{contextTokens}}",
+        "publicLimits": "Model limits · output {{maxOutput}} · input and output combined {{contextWindow}}",
+        "publicContextOnly": "Input and output combined {{contextWindow}} · output limit unpublished",
+        "unknownLimits": "Using default limits because this model has no published limits.",
         "applyRecommended": "Apply recommended",
         "recommendedApplied": "Using recommended"
       },
       "provider": {
-        "label": "Translation engine"
+        "label": "Translation method"
       },
       "maxTokens": {
         "label": "Maximum output tokens",
-        "remoteDescription": "Caps the full response, including visible text and reasoning. The task recommendation is safer than using the model ceiling.",
-        "gemmaDescription": "Caps what the local model can generate in one response. Higher values can increase processing time and memory use."
+        "remoteDescription": "Limits each response, including reasoning. Use the recommended value for more reliable results.",
+        "gemmaDescription": "Sets the maximum length of each response. Higher values can take more time and memory."
       },
       "contextTokens": {
-        "remoteLabel": "Work-information budget",
-        "remoteDescription": "Maximum tokens used for work memory, glossary, and character notes.",
+        "remoteLabel": "Work details limit",
+        "remoteDescription": "Maximum tokens for work notes, glossary entries and character details combined.",
         "gemmaLabel": "Context length",
-        "gemmaDescription": "The actual context length for local Gemma. Higher values can use more VRAM.",
+        "gemmaDescription": "How many tokens Gemma can read and write in one request. Larger values can use more VRAM.",
         "modelLabel": "Context length",
-        "modelDescription": "The total context length used for internet-research input and output."
+        "modelDescription": "Limits the research material and the answer combined in one request."
       }
     },
     "research": {
       "analyzer": {
-        "label": "LLM for Tavily results",
+        "label": "AI for analyzing Tavily results",
         "gemma": "Gemma",
         "api": "API"
       },
@@ -2061,11 +2252,11 @@
       },
       "codex": {
         "title": "Codex",
-        "description": "Find sources with built-in web search and create proposals."
+        "description": "Codex searches the web for details about the work and suggests edits."
       },
       "tavily": {
         "title": "Tavily",
-        "description": "Collect web results and analyze them with Gemma or API.",
+        "description": "Gemma or an API model analyzes the results from Tavily.",
         "connection": "Search API",
         "apiKey": "Tavily API key",
         "apiKeyPlaceholder": "Enter API key",
@@ -2080,7 +2271,7 @@
         "checking": "Checking…",
         "checkFailed": "Could not check the Tavily connection. Try again shortly.",
         "invalidKey": "The Tavily API key is invalid.",
-        "quotaReached": "The included Tavily credits have been exhausted.",
+        "quotaReached": "You've used all the Tavily credits included in your plan.",
         "rateLimited": "Tavily is receiving too many requests. Try again shortly.",
         "invalidResponse": "Could not read the Tavily usage response.",
         "networkFailed": "Could not connect to Tavily. Check your network connection."
@@ -2097,51 +2288,51 @@
         },
         "minimum12b": {
           "label": "12B (8GB)",
-          "description": "The legacy 12B model for 8 GB VRAM. Choose it when you need the same setup as earlier versions."
+          "description": "Choose this to keep using the earlier 12B model with 8 GB of VRAM."
         },
         "qat12b": {
           "label": "12B (8GB)",
-          "description": "For 8 GB VRAM. It is the fastest and lightest choice for most work."
+          "description": "For 8 GB of VRAM. The fastest and lightest option for everyday translation."
         },
         "economy26b": {
           "label": "26B (16GB)",
-          "description": "The legacy 26B model for 16 GB VRAM. It offers better quality than 12B but runs more slowly."
+          "description": "Earlier model for 16 GB of VRAM. Slower than 12B, with better translation quality."
         },
         "qat26b": {
           "label": "26B (16GB)",
-          "description": "For 16 GB VRAM. It improves translation quality over 12B while balancing speed and memory use."
+          "description": "For 16 GB of VRAM. Improves on 12B translation quality while balancing speed and memory use."
         },
         "full31b": {
           "label": "31B (24GB)",
-          "description": "The legacy 31B model for 24 GB VRAM. It aims for the best quality but is the heaviest option."
+          "description": "Earlier model for 24 GB of VRAM. Prioritizes translation quality and uses the most memory."
         },
         "qat31b": {
           "label": "31B (24GB)",
-          "description": "For 24 GB VRAM. It aims for the best translation quality and uses more memory than 12B or 26B."
+          "description": "For 24 GB of VRAM. Prioritizes translation quality and uses more memory than 12B or 26B."
         }
       },
       "modelSources": {
         "huggingface": {
           "label": "Hugging Face",
-          "description": "Download the model automatically from a Hugging Face repository."
+          "description": "Download the model automatically from Hugging Face."
         },
         "local": {
           "label": "Local files",
-          "description": "Use GGUF and mmproj files you provide."
+          "description": "Choose the GGUF and mmproj files on your computer."
         }
       },
       "providers": {
         "gemma": {
           "label": "Local Gemma",
-          "description": "Run a Gemma model directly on this PC."
+          "description": "Translate with Gemma on this computer."
         },
         "codex": {
           "label": "Codex",
-          "description": "Translate with your ChatGPT account through the official Codex App Server embedded in the app."
+          "description": "Sign in with your ChatGPT account to translate."
         },
         "api": {
           "label": "API",
-          "description": "Use an OpenAI-compatible API endpoint."
+          "description": "Connect to an OpenAI-compatible API to translate."
         },
         "claude": {
           "label": "Claude Code",
@@ -2155,7 +2346,7 @@
         },
         "low": {
           "label": "Low",
-          "description": "Fast, lightweight reasoning."
+          "description": "For quick translations of simple lines."
         },
         "medium": {
           "label": "Medium",
@@ -2163,11 +2354,11 @@
         },
         "high": {
           "label": "High",
-          "description": "Uses more reasoning for better quality."
+          "description": "Gives complex dialogue more thought. This may take longer."
         },
         "xhigh": {
           "label": "Very high",
-          "description": "Uses extra reasoning for complex translations."
+          "description": "For dialogue where the context is hard to follow. May take longer."
         },
         "max": {
           "label": "Maximum",
@@ -2190,98 +2381,104 @@
       "ocrDevices": {
         "xpu": {
           "label": "Intel XPU",
-          "description": "Run HayaiOCR on Intel Arc. PyTorch checks the device on first use."
+          "description": "Read text with HayaiOCR on Intel Arc. The app checks compatibility on first use."
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "Run OCR on an NVIDIA GPU."
+          "description": "Read text with an NVIDIA GPU."
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "Use the experimental OCR engine for AMD GPUs."
+          "description": "Text recognition on AMD GPUs is experimental. Choose CPU if it fails."
         },
         "cpu": {
           "label": "CPU",
-          "description": "Run OCR on the CPU without a GPU."
+          "description": "Read text without a GPU. This may be slower."
         }
       },
       "ocrQuality": {
         "economy": {
           "label": "Economy",
-          "description": "Balances speed and accuracy."
+          "description": "Use a smaller model to save memory. This mode also runs on CPU."
         },
         "full": {
           "label": "Full",
-          "description": "Gemma 4 groups high-quality OCR fragments and coordinates into semantic units."
+          "description": "Use a larger model than in Economy mode. Selecting this switches text recognition to the GPU."
         }
       },
       "llamaRuntimes": {
         "cpu": {
-          "description": "Run the local model on CPU using system memory."
+          "description": "Run the model on the CPU using system RAM."
         },
         "metal": {
           "label": "Apple Metal",
-          "description": "Metal llama.cpp runtime for Apple Silicon."
+          "description": "For Macs with Apple silicon."
         },
         "cuda12": {
           "label": "CUDA 12",
-          "description": "llama.cpp runtime for NVIDIA CUDA 12."
+          "description": "For NVIDIA GPUs that support CUDA 12. For RTX 50 series cards, choose RTX 50."
         },
         "rtx50": {
           "label": "RTX 50",
-          "description": "CUDA runtime tuned for RTX 50-series GPUs."
+          "description": "Recommended for NVIDIA RTX 50 series cards."
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "Vulkan GPU runtime."
+          "description": "For GPUs that support Vulkan."
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD ROCm/HIP llama.cpp runtime."
+          "description": "For AMD GPUs that support ROCm."
         }
       },
       "fluxBackends": {
         "metal": {
           "label": "Apple Metal",
-          "description": "Required native Metal runtime for Flux Klein on Apple Silicon."
+          "description": "Flux requires Metal on Macs with Apple silicon."
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "The fastest native Flux runtime on RTX GPUs."
+          "description": "The fastest option for Flux on NVIDIA RTX GPUs."
         },
         "sm75": {
           "label": "SM75 CUDA",
-          "description": "An FP16 CUDA compatibility path for RTX 20-series GPUs (SM 7.5)."
+          "description": "Choose this for RTX 20 and GTX 16 series cards (SM 7.5)."
         },
         "cpu": {
           "label": "CPU",
-          "description": "CPU-only native Flux without Python or Diffusers. This compatibility mode can take many minutes per page; LaMa or AOT is recommended for practical CPU inpainting."
+          "description": "Flux can take several minutes or more per page without a GPU. For CPU text removal, use LaMa or AOT."
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "Runs the native ROCm 10 engine on AMD GPUs. The app prepares the required runtime automatically."
+          "description": "Uses ROCm 10 on AMD GPUs. The app downloads the files you need."
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "Use Vulkan on an Intel or AMD GPU with an up-to-date graphics driver."
+          "description": "For Intel and AMD GPUs. Update your graphics driver first."
         }
       },
       "inpaintingModels": {
+        "q8": {
+          "label": "Ideogram 4.6 Dev Q8"
+        },
+        "q4": {
+          "label": "Ideogram 4.6 Dev Q4"
+        },
         "qwen": {
           "label": "Qwen Image 2.1",
-          "description": "Remove lettering with NVIDIA CUDA, AMD ROCm, Intel or AMD Vulkan, or Apple Silicon Metal (macOS 26+)."
+          "description": "A good choice for pages with text both inside balloons and over artwork."
         },
         "aot": {
-          "label": "AOT minimum",
-          "description": "The lightest Koharu AOT inpainting model."
+          "label": "AOT",
+          "description": "Use this if memory is limited or you have no dedicated GPU. Detailed backgrounds may show traces of the text."
         },
         "lama": {
-          "label": "LaMa economy",
-          "description": "A lightweight, fast LaMa model specialized for manga."
+          "label": "LaMa",
+          "description": "Quickly clears text from white balloons and simple backgrounds with little memory."
         },
         "flux": {
-          "label": "Flux full",
-          "description": "The default quality-first Flux inpainting model."
+          "label": "Flux",
+          "description": "Redraws the area behind the text. Try it if the background looks unnatural with another model."
         }
       }
     },
@@ -2318,32 +2515,32 @@
       "hfRepo": "Hugging Face repository",
       "ggufFile": "GGUF file",
       "runtime": {
-        "label": "llama.cpp runtime",
-        "appleNote": "Only the Metal runtime is shown on Apple Silicon.",
-        "mismatchTitle": "Runtime does not match the detected GPU",
-        "rtx50UsingCuda12Warning": "{{gpu}} is an RTX 50-series GPU. The RTX 50 runtime is recommended instead of CUDA 12.",
-        "nonRtx50UsingRtx50Warning": "{{gpu}} is not an RTX 50-series GPU. The RTX 50 runtime may not start, so CUDA 12 is recommended."
+        "label": "How to run Gemma",
+        "appleNote": "Only Metal is available on Macs with Apple silicon.",
+        "mismatchTitle": "The selected option doesn't match your GPU",
+        "rtx50UsingCuda12Warning": "Choose RTX 50 for {{gpu}}.",
+        "nonRtx50UsingRtx50Warning": "Choose CUDA 12 for {{gpu}}. Gemma may fail to start with the RTX 50 option."
       },
       "vramTuning": {
         "reserveLabel": "Free VRAM",
         "reserveOption": "{{value}} MiB",
         "reserveInputAria": "Free VRAM in MiB",
         "reserveAddAria": "Add {{value}} MiB to free VRAM",
-        "reserveDescription": "VRAM kept free after model load. Lower can be faster, but too low may spill into shared memory and make translation and the whole PC extremely slow. Raise it only when using other GPU apps.",
-        "mmprojLabel": "mmproj processing",
+        "reserveDescription": "VRAM to leave free. Lowering this may improve speed, but too little can slow your computer down considerably. Increase it only if other apps use the GPU.",
+        "mmprojLabel": "Image processing device (mmproj)",
         "mmprojGpu": "GPU (faster)",
         "mmprojCpu": "CPU (save VRAM)",
-        "mmprojGpuDescription": "Keep mmproj on the GPU to prioritize image-input speed.",
-        "mmprojCpuDescription": "Process mmproj on the CPU to save VRAM. Image input may be slower, and MTP is disabled automatically."
+        "mmprojGpuDescription": "Read images faster with the GPU.",
+        "mmprojCpuDescription": "Saves VRAM but may slow down image reading. Translation acceleration (MTP) turns off automatically."
       },
       "memory": {
-        "summary": "Unified memory {{available}} · recommended {{required}} · first download about {{download}}",
-        "sufficient": "Recommended for this memory tier.",
-        "insufficient": "{{shortage}} below the recommendation. Select the model to confirm a risky run.",
-        "unsafeAllowed": "Risky execution with a {{shortage}} shortfall is allowed for this configuration.",
-        "unsafeConfirm": "This Mac has {{available}} unified memory; the selected model recommends {{required}}. Its first-use download is about {{download}} and may take substantial time. The app may terminate or make the system extremely slow. Allow this risky run?",
+        "summary": "Unified memory {{available}} · recommended {{required}} · fresh download about {{download}}",
+        "sufficient": "You have enough memory for this model's recommended settings.",
+        "insufficient": "You're {{shortage}} below the recommended memory. Review the risks before running this model.",
+        "unsafeAllowed": "You've allowed this model to run with a memory shortfall of {{shortage}}.",
+        "unsafeConfirm": "This Mac has {{available}} of unified memory. The recommended amount is {{required}}. The app may quit or your Mac may slow down considerably. The full download is about {{download}}. Allow this model to run anyway?",
         "vramInsufficientTitle": "There is not enough VRAM for the selected model.",
-        "vramInsufficientDescription": "Detected VRAM is {{available}}, while this model is intended for {{required}}-class GPUs. Parts of the model may spill into system memory, become extremely slow, or fail to load."
+        "vramInsufficientDescription": "You have {{available}} of VRAM. This model is for GPUs with about {{required}}. Using system RAM may slow it down considerably or prevent it from loading."
       },
       "local": {
         "modelFile": "Local model file",
@@ -2354,10 +2551,10 @@
       },
       "sampling": {
         "title": "Translation generation",
-        "description": "Applies to translation generation. Bubble grouping keeps its fixed settings. Environment variables take precedence when configured.",
-        "temperature": "Lower values favor more likely wording. Higher values increase variation, but do not guarantee more accurate translation.",
-        "topP": "Limits candidate tokens by cumulative probability. Start with the default of 0.95.",
-        "topK": "Limits candidates to the K most likely tokens. Start with the default of 64.",
+        "description": "These settings affect translation wording only. They don't change how speech bubbles are grouped.",
+        "temperature": "Lower values give more consistent wording. Higher values add variety without guaranteeing accuracy.",
+        "topP": "Lower values favor more likely wording. The recommended value is 0.95.",
+        "topK": "Sets how many choices the model considers at each step. The recommended value is 64.",
         "reset": "Restore defaults"
       }
     },
@@ -2388,10 +2585,10 @@
       "reviewReasoning": "Codex review effort only",
       "imageGenerationModel": "Image model",
       "imageGenerationAuto": "Codex default",
-      "imageGenerationAutoHint": "Uses the built-in Codex image tool.",
+      "imageGenerationAutoHint": "Generate and edit images with the default Codex image model.",
       "imageGenerationFlareHint": "For fast image generation and editing.",
       "imageGenerationSunburstHint": "For precise image editing.",
-      "imageModelWarning": "Image tasks may not work correctly with this model. Astra is strongly recommended.",
+      "imageModelWarning": "Image tasks may fail with this model. We recommend Astra.",
       "modelUnavailable": "The selected model is missing from the account catalog. Your selection is preserved. Sign in again or choose an available model."
     },
     "api": {
@@ -2411,8 +2608,8 @@
         "ollama": "Ollama (local)",
         "openCodeGo": "OpenCode GO"
       },
-      "providerHintCustom": "Enter a Base URL and model ID. Keys, models, and generation limits are saved separately for each provider.",
-      "providerHintVerified": "Only models with verified image input are loaded. Keys, models, and generation limits are saved separately for each provider.",
+      "providerHintCustom": "Enter the Base URL and model ID. API keys, models and generation limits are saved separately for each provider.",
+      "providerHintVerified": "Only models confirmed to accept images are shown. API keys, models and generation limits are saved separately for each provider.",
       "vertexProject": "Google Cloud project ID",
       "vertexLocation": "Vertex region",
       "vertexAuthMode": "Vertex authentication",
@@ -2423,16 +2620,16 @@
       "vertexServiceAccountSelect": "Select JSON",
       "vertexServiceAccountChange": "Change",
       "vertexServiceAccountClear": "Remove",
-      "vertexServiceAccountDescription": "The JSON key is read only from the selected file on this PC and is never copied into app settings. The service account needs the Vertex AI User role on the target project. Never share or commit the key file.",
+      "vertexServiceAccountDescription": "The app reads the key from the JSON file on this computer and keeps it out of settings. Grant the service account the Vertex AI User role for this project. Never share the key file or upload it to a repository.",
       "availableModel": "Available models",
       "modelListLoaded": "Loaded {{count}} models.",
       "providerHintCatalog": "Load the provider’s model list.",
-      "discoveredModel": "Verified image-input model",
+      "discoveredModel": "Models that accept images",
       "chooseModel": "Choose a model…",
       "loadModels": "Load models",
       "loadingModels": "Checking…",
       "modelLoadError": "Could not load models: {{message}}",
-      "modelLoadSuccess": "Checked {{checked}} models and found {{count}} verified image-input models. {{excluded}} unverified models were excluded for safety.",
+      "modelLoadSuccess": "Checked {{checked}} · {{count}} accept images · {{excluded}} excluded because support was unconfirmed",
       "baseUrl": "API base URL",
       "model": "API model",
       "key": "API key",
@@ -2444,7 +2641,7 @@
       "openVertexAuth": "Open Vertex authentication guide",
       "vertexGuide": {
         "title": "Set up a Vertex service account JSON",
-        "intro": "After you connect a service account JSON once, the app refreshes the required access tokens automatically instead of asking you to paste a new token every hour.",
+        "intro": "Connect the service account JSON file to renew access tokens automatically. You won't need to enter one every hour.",
         "project": {
           "title": "Create a Google Cloud project",
           "description": "Create a project, or use an existing one, for <highlight>Vertex AI usage and credits</highlight>.",
@@ -2489,11 +2686,11 @@
         "extraBody": "Extra body JSON",
         "customHeaders": "Custom headers JSON",
         "help": {
-          "temperature": "Controls randomness. Higher values allow more varied wording.",
-          "topP": "Limits token candidates by cumulative probability.",
-          "topK": "Limits the number of highest-probability token candidates.",
-          "reasoningEffort": "Sets reasoning effort. Supported values depend on the provider and model.",
-          "extraBody": "A JSON object added to the request body. Use properties supported by your provider.",
+          "temperature": "Higher values vary the wording. Lower values make it more consistent.",
+          "topP": "Lower values narrow the choices to more likely wording.",
+          "topK": "How many choices the model considers at each step. Lower values narrow the selection.",
+          "reasoningEffort": "Choose how much reasoning the AI uses. Available levels depend on the provider.",
+          "extraBody": "Enter extra request settings as a JSON object. Use only fields your provider supports.",
           "customHeaders": "Additional HTTP request headers as a JSON object."
         }
       },
@@ -2501,51 +2698,51 @@
       "customProfiles": {
         "session": "Send a conversation session header",
         "header": "Session header name",
-        "invalidHeader": "Enter a valid, non-reserved header name that does not conflict with custom headers.",
+        "invalidHeader": "Enter a valid header name. Avoid authentication headers, transfer controls and names already in your custom headers.",
         "client": "Client identity"
       }
     },
     "hardware": {
-      "summaryTitle": "Auto-detected GPU and active routes",
-      "intelVulkan": "Vulkan is available for Gemma, HunyuanOCR, FLUX and Qwen on this Intel GPU.",
-      "intelCpu": "No Vulkan device was found. CPU is recommended for OCR and text removal.",
-      "detectedTitle": "GPU used for auto-detection",
+      "summaryTitle": "Detected GPU and current settings",
+      "intelVulkan": "This Intel GPU can run Gemma, HunyuanOCR, Flux and Qwen with Vulkan.",
+      "intelCpu": "No Vulkan GPU found. Use the CPU to read and remove text.",
+      "detectedTitle": "Detected GPU",
       "detectedUnknown": "GPU information unavailable",
-      "memoryValue": "{{memory}} detected memory",
-      "computeRoute": "Local AI compute device",
+      "memoryValue": "Memory {{memory}}",
+      "computeRoute": "Device for local AI",
       "computeRouteAuto": "Automatic selection",
       "computeRouteManual": "Device {{index}} (manual)",
-      "ocrRoute": "Current OCR",
-      "inpaintingRoute": "Current inpainting",
-      "recommendedMatch": "Using the recommended settings for this hardware.",
-      "recommendedDifferent": "Some advanced settings differ from the recommendation.",
+      "ocrRoute": "Text recognition",
+      "inpaintingRoute": "Text removal",
+      "recommendedMatch": "Using the recommended settings for this device.",
+      "recommendedDifferent": "Some settings differ from those recommended for this device.",
       "applyRecommended": "Apply recommended",
       "gpuAdvanced": "Advanced GPU assignment",
       "ocrAdvanced": "Advanced OCR device",
       "inpaintingBackendAdvanced": "Advanced inpainting backend",
-      "gpuSection": "GPU assignment",
-      "graphicsGpu": "App graphics GPU",
+      "gpuSection": "GPU selection",
+      "graphicsGpu": "GPU for display",
       "graphicsGpuAuto": "Automatic (use OS preference)",
       "graphicsGpuHighPerformance": "Prefer high-performance GPU (RTX/discrete)",
-      "computeGpu": "Local AI compute GPU",
+      "computeGpu": "GPU for local AI",
       "computeGpuAuto": "Automatic (recommended)",
-      "computeGpuOption": "Compute device {{index}} (CUDA/HIP/Vulkan)",
-      "graphicsGpuRestartNote": "Graphics GPU changes require an app restart after saving.",
+      "computeGpuOption": "GPU {{index}} (CUDA/HIP/Vulkan)",
+      "graphicsGpuRestartNote": "After changing the display GPU, save and restart the app.",
       "ocrSection": "OCR",
       "inpaintingSection": "Inpainting",
-      "ocrPipeline": "Text region detector",
+      "ocrPipeline": "Text recognition method",
       "ocrPipelines": {
         "hayai": {
           "label": "HayaiOCR",
-          "description": "The text detector separates ordinary text from sound-effect regions, then Hayai OCR reads each fixed crop. Sound effects stay out of normal translation and are saved for review."
+          "description": "Recommended for Japanese manga. Sound effects are set aside for separate review."
         },
         "paddle-legacy": {
           "label": "PaddleOCR (Legacy)",
-          "description": "Keeps the previous Paddle OCR fragments and Gemma grouping behavior."
+          "description": "Use the older method. Gemma groups text read by PaddleOCR into dialogue lines."
         },
         "hunyuan": {
           "label": "HunyuanOCR 1.5",
-          "description": "Multilingual OCR of one fixed region at a time. F16 by default; Q4 optional."
+          "description": "Recommended for multilingual text. Choose Q4 if VRAM is limited."
         }
       },
       "ocrQuality": "Paddle OCR quality",
@@ -2555,28 +2752,30 @@
         "rocm-transformers": "Run HayaiOCR with AMD ROCm.",
         "cpu": "Run HayaiOCR on the CPU. This may be slower than a GPU."
       },
-      "fluxMode": "FLUX inpainting mode",
+      "fluxMode": "Flux mode",
       "fluxModeNormal": "Normal",
       "fluxModeLight": "Lightweight",
-      "qwenBackend": "Qwen backend",
-      "fluxBackend": "Flux inpainting backend",
-      "inpaintingModel": "Inpainting model",
+      "qwenBackend": "How to run Qwen",
+      "qwenAutoGpu": "Qwen picks a GPU automatically. To create lettering with Ideogram, select a GPU.",
+      "fluxBackend": "How to run Flux",
+      "inpaintingModel": "Text removal model",
+      "inpaintingRecommendation": "Recommended order {{order}}",
       "amdOcrExperimental": "AMD GPU OCR is experimental. If it fails, you can switch only OCR to the CPU.",
-      "fluxAppleNote": "Only the native Metal backend is used on Apple Silicon. Flux recommends at least 16 GB unified memory.",
+      "fluxAppleNote": "Apple Silicon supports Metal only. We recommend at least 16 GB of unified memory for Flux.",
       "fluxOnlyNote": "This backend setting applies only to the Flux Klein model.",
-      "fluxLowMemoryConfirm": "This Mac has {{available}} unified memory, below Flux's 16 GB recommendation. The app may terminate or make the system extremely slow. Allow this risky run?",
+      "fluxLowMemoryConfirm": "This Mac has {{available}} of unified memory. Flux recommends 16 GB. The app may quit or your Mac may slow down considerably. Allow Flux to run anyway?",
       "fluxLowMemoryOverride": "Allow risky Flux runs with {{available}} unified memory",
       "sm75FluxWarningTitle": "RTX 20-series only",
       "sm75FluxWarningDetail": "Behavior or output may differ slightly from the standard NVIDIA CUDA backend.",
-      "fluxAmdUnsupportedTitle": "AMD GPU runtime compatibility needs verification",
-      "fluxAmdUnsupportedDetail": "A matching ROCm runtime could not be confirmed for {{gpu}}. GPU compatibility is checked again at launch.",
-      "fluxAmdUseCpu": "Switch to CPU backend",
+      "fluxAmdUnsupportedTitle": "Check AMD GPU compatibility",
+      "fluxAmdUnsupportedDetail": "The app will check ROCm support on {{gpu}} again when Flux starts. If that fails, switch to CPU.",
+      "fluxAmdUseCpu": "Switch to CPU",
       "downloadHipSdk": "Download AMD HIP SDK",
       "openLinkFailed": "Could not open the link. Check your default browser.",
-      "resetGemmaHint": "Also resets local Gemma settings for translation and research.",
+      "resetGemmaHint": "This also resets Gemma to its recommended settings for translation and web research.",
       "resetFailed": "Could not load recommendations. Please try again.",
       "fluxRequirements": {
-        "cuda-native": "Requires NVIDIA GPU other than SM75",
+        "cuda-native": "Requires an NVIDIA GPU. For RTX 20 or GTX 16, choose SM75 CUDA.",
         "cuda-sm75-experimental": "RTX 20 / GTX 16 (SM75) only",
         "cpu-native": "No GPU needed · Slow",
         "metal-native": "Requires Apple Silicon",
@@ -2596,10 +2795,10 @@
         "apply": "Apply recommendation",
         "model": "Hunyuan model",
         "autoModel": "Auto (F16)",
-        "modelHelp": "F16 is the default. Q4 saves VRAM; both use the same vision model.",
+        "modelHelp": "F16 is the default. Choose Q4 to use less VRAM.",
         "device": "Execution device",
         "autoDevice": "Auto",
-        "deviceHelp": "GPU initialization or memory failures retry once on CPU with the same model."
+        "deviceHelp": "If the GPU can't start or runs out of memory, the app retries once on the CPU with the same model."
       }
     },
     "format": {
@@ -2633,7 +2832,7 @@
       },
       "bubbleLayout": {
         "title": "Bubble fitting",
-        "description": "Space reserved inside the detected bubble boundary",
+        "description": "Space between the text and the edge of the speech bubble.",
         "padding": "Inner padding"
       },
       "color": {
@@ -2661,7 +2860,7 @@
         "view": "Display / View",
         "tool": "Tools",
         "translate": "Translation",
-        "inpaint": "Inpainting",
+        "inpaint": "Text removal",
         "edit": "Block editing",
         "global": "Global"
       },
@@ -2687,7 +2886,7 @@
         "retouch-redo": "Redo retouch",
         "delete-block": "Delete selected block",
         "duplicate-block": "Duplicate selected block",
-        "toggle-block-excluded": "Toggle block inpainting exclusion",
+        "toggle-block-excluded": "Exclude or include the selected block in text removal",
         "toggle-command-palette": "Command palette",
         "toggle-shortcut-help": "Shortcut help",
         "open-settings": "Open settings"
@@ -2695,7 +2894,7 @@
     },
     "test": {
       "title": "Installation/function check",
-      "run": "Check OCR/model",
+      "run": "Test text recognition and translation",
       "running": "Checking…",
       "description": "Check whether the selected OCR and translation engine prepare and start correctly.",
       "logAria": "Installation/function check log",
@@ -2705,7 +2904,7 @@
         "endpoint": "Endpoint: {{endpoint}}"
       },
       "status": {
-        "running": "Checking OCR, the model runtime, and a simple text response in sequence…",
+        "running": "Testing text recognition and translation…",
         "gemmaDetail": "Shows readiness logs for the selected OCR and the Gemma runtime.",
         "codexDetail": "Checks the selected OCR and the Codex endpoint together.",
         "apiDetail": "Checks the selected OCR and the API endpoint response together."
@@ -2755,17 +2954,17 @@
       "preferenceError": "Could not save the setting."
     },
     "validation": {
-      "languageCode": "Translation language codes must use a format such as en, ja, zh-Hans, or pt-BR.",
-      "apiBaseUrl": "The API base URL must be an HTTP or HTTPS URL.",
+      "languageCode": "Enter a language code such as en, ja, zh-Hans or pt-BR.",
+      "apiBaseUrl": "The API Base URL must start with http:// or https://.",
       "apiAdvanced": "Check the advanced API settings.",
-      "maxTokens": "Maximum output tokens must be an integer from {{min}} to {{max}}.",
-      "contextTokens": "Context length must be an integer of at least {{min}}.",
-      "apiNumberRange": "The API number setting must be from {{min}} to {{max}}.",
-      "apiIntegerRange": "The API integer setting must be an integer from {{min}} to {{max}}.",
-      "apiJsonInvalid": "The API JSON setting must be a valid JSON object.",
-      "apiJsonObject": "The API JSON setting must be an object.",
+      "maxTokens": "Enter a whole number from {{min}} to {{max}} for maximum output tokens.",
+      "contextTokens": "Enter a whole number of at least {{min}} for the context length.",
+      "apiNumberRange": "Enter a number from {{min}} to {{max}} in the API settings.",
+      "apiIntegerRange": "Enter an integer from {{min}} to {{max}} in the API settings.",
+      "apiJsonInvalid": "Check the JSON syntax in your API settings.",
+      "apiJsonObject": "Enter a JSON object in the API settings.",
       "customHeaderBlocked": "The {{name}} header cannot be overridden in Custom headers.",
-      "customHeaderValue": "Custom header values may only be strings, numbers, or booleans.",
+      "customHeaderValue": "Use only strings, numbers, true or false as custom header values.",
       "apiKeyCount": "You can enter up to {{max}} API keys.",
       "reviewField": "Check the value for {{field}}.",
       "modelLocation": "Model file / repository",
@@ -2794,27 +2993,27 @@
       "includes": "Includes library originals and edits, settings, custom fonts, presets and redaction drafts.",
       "excludes": "Excludes credentials, models, runtimes and files in external folders.",
       "counts": "{{works}} works · {{pages}} pages",
-      "dirty": "Save or discard your settings changes before transferring your environment.",
+      "dirty": "Save or discard your settings changes before continuing.",
       "export": "Export backup",
       "import": "Import backup",
       "recover": "Open previous environment",
       "confirmTitle": "Confirm environment restore",
-      "confirmDescription": "Replace your library and settings with this backup. Your current environment is saved separately.",
+      "confirmDescription": "The backup will replace your current library and settings. A separate copy of both will be kept.",
       "details": "Details",
       "previousLocation": "Current environment will be saved to",
       "restoreFrom": "Restore from",
       "reconnectFolders": "Folders to reconnect",
       "apply": "Restore and restart app",
       "close": "Close",
-      "progress": "Processing your environment. Editing is paused until this finishes.",
+      "progress": "You can edit again when the backup operation finishes.",
       "cancel": "Cancel operation",
       "saved": "Backup saved: {{path}}",
-      "restored": "Environment restored. Check API keys, account sign-in, external folders and custom model paths. Reconfigure custom API headers and extra request bodies.",
+      "restored": "Restored. Check your sign-ins, API keys, external folders and custom model paths. Set up custom API headers and extra request body fields again.",
       "excludesHelp": "Credentials, models, runtime tools and external folders are excluded. Sign in and download the required models on the new computer.",
       "mode": "Restore mode",
       "addMode": "Add to current library",
       "replaceMode": "Replace everything",
-      "addDescription": "Keep your settings. Works with the same title are added as separate copies.",
+      "addDescription": "Keeps your settings. Works with matching names are added as separate copies.",
       "empty": "This backup has no works to add.",
       "selectedWorks": "Works to add · {{selected}} / {{total}}",
       "selectAll": "Select all",
@@ -2832,7 +3031,7 @@
       "testing": "Checking Claude Code connection and model response."
     },
     "accountRuntime": {
-      "missingTitle": "The {{name}} runtime isn't installed yet",
+      "missingTitle": "Download the files needed to start using {{name}}",
       "missingDetail": "The first time you connect, the official {{name}} runtime is downloaded once and kept on this PC. Later connections and tasks reuse the stored copy.",
       "downloading": "Downloading…",
       "downloadFailed": "Couldn't download the {{name}} runtime",
@@ -2867,14 +3066,14 @@
       "logs": "Open log folder",
       "retry": "Reload settings",
       "credentialsTitle": "Saved credentials cannot be read",
-      "credentialsDetail": "The current app encryption key could not unlock the saved API credentials. Try reloading if this is temporary.",
+      "credentialsDetail": "Couldn't open your saved API credentials. Try reloading them first.",
       "loadTitle": "Settings could not be loaded",
-      "loadDetail": "Try reloading settings. If the problem persists, check the log folder for details.",
+      "loadDetail": "Try reloading. If it fails again, check the log folder for details.",
       "preserve": "Recovery backs up the encrypted settings, then clears API keys and authentication headers. Translation, font and display settings, and your library are preserved.",
       "confirm": "I understand that I will need to enter my API credentials again",
       "recover": "Back up and reset credentials",
       "busy": "Processing settings…",
-      "waitForJob": "Wait for the current job to finish before recovering credentials."
+      "waitForJob": "Finish the current task before resetting credentials."
     }
   },
   "pageBlocks": {
@@ -2946,7 +3145,7 @@
         "gemma-analysis": "Translation",
         "mcp-edit": "MCP editing",
         "internet-research": "Internet research",
-        "inpainting": "Erase and inpaint",
+        "inpainting": "Erase and retouch",
         "page-export": "Export",
         "library-import": "Add to library",
         "library-import-preview": "Prepare import",
@@ -2956,6 +3155,8 @@
         "environment-backup": "Environment backup",
         "environment-backup-preview": "Verify backup ZIP",
         "environment-restore": "Schedule backup restore",
+        "model-removal": "Model deletion",
+        "ideogram-lettering": "Local lettering preview",
         "model-test": "Model check",
         "codex-auth": "ChatGPT account",
         "grok-auth": "Grok Build",
@@ -2977,7 +3178,7 @@
       "summary": "{{kind}} · {{state}}",
       "replacePrefix": "{{kind}}",
       "cancelFailed": "Could not request cancellation.",
-      "waitingForUser": "Waiting for your action in the browser",
+      "waitingForUser": "Continue in your browser",
       "progressLabel": "Task progress",
       "percent": "{{value}}%",
       "kind": {
@@ -3052,6 +3253,21 @@
     "deleteFailed": "Could not delete the block."
   },
   "soundEffectReview": {
+    "letteringEngine": "Lettering generator",
+    "resumeImages": "Resume images · {{engine}} · Pages {{pages}}",
+    "resumeImagesHint": "Resume with the saved regions. Changes you just made apply only to new jobs.",
+    "resumeReadFailed": "Couldn’t load the previous image job. {{error}}",
+    "nudge": "Use the arrow keys to move the region or handle by one source pixel.",
+    "zoomSelection": "Zoom to selected region",
+    "textEntry": "Enter text",
+    "textHint": "Select one region to enter its text.",
+    "textTranslation": "Translation",
+    "textOnly": "Save only the text for region {{number}} on page {{page}}. The image stays unchanged.",
+    "textSave": "Save text",
+    "textSaved": "Saved the text for this sound effect.",
+    "textDirty": "Save your pending page edits first.",
+    "textStale": "The chapter changed. Reopen the review window.",
+    "textError": "Could not save the text. Try again.",
     "reset": "Reset",
     "resetting": "Resetting…",
     "resetHint": "Restore deleted or excluded SFX candidates in this chapter. Region edits and translation results are kept.",
@@ -3064,7 +3280,7 @@
     "unreadable": "Uncertain reading",
     "boxTag": "SFX?",
     "reviewTitle": "Sound effect to review",
-    "inpaintHint": "Single-region translation keeps the source. Source erasure can be enabled from the full SFX translation dialog.",
+    "inpaintHint": "Translating just this region keeps the original text. To erase it too, open “Translate all SFX”.",
     "runAll": "Translate all SFX",
     "translateOne": "Translate this region",
     "modalTitle": "Run SFX translation",
@@ -3078,11 +3294,13 @@
     "included": "Included",
     "excluded": "Excluded",
     "candidateToggleLabel": "SFX candidate {{index}}, {{state}}: {{text}}",
-    "inpaintAfterTranslation": "Erase source after translation (inpainting)",
+    "inpaintAfterTranslation": "Erase the original text after translation",
     "startSelected": "Translate {{count}} selected SFX",
     "allComplete": "No SFX candidates are pending.",
-    "allCompleteHint": "Detection and translation history is retained. New candidates will appear here.",
+    "allCompleteHint": "Newly found sound effects appear here.",
     "dismiss": "Remove from review",
+    "drawingHints": "Suggestions ({{count}})",
+    "addDrawingHint": "Add suggestion {{number}} as a manual region",
     "showAllPages": "Show all pages",
     "showTranslations": "Show translations",
     "saveAsDefault": "Save as defaults for next translation",
@@ -3120,7 +3338,7 @@
     "editorTitle": "Preset · {{name}}",
     "includedGroups": "Preset fields",
     "includedGroupsHint": "{{count}} fields applied",
-    "disabledGroupTooltip": "This field is excluded from the preset. Scroll down and enable it under Preset fields.",
+    "disabledGroupTooltip": "Turn this on under “Preset fields” below.",
     "minimumGroupRequired": "A preset must apply at least one formatting field.",
     "createQuick": "Add preset",
     "backToEditor": "Back to editor",
@@ -3134,27 +3352,27 @@
   },
   "codexTypesetting": {
     "title": "Astra translation & lettering",
-    "description": "Use Astra with your ChatGPT account to read, translate and choose fonts, sizes and line breaks.",
-    "process": "Compare source crops → group font families → translate and typeset → inspect the rendered page. Preserve weight and effects within each family.",
+    "description": "Astra uses your ChatGPT account to read and translate the text, then adjusts fonts, sizes and line breaks.",
+    "process": "Astra keeps fonts and weights consistent throughout the chapter and checks the finished pages.",
     "engine": "Translation method",
     "preset": "Font preset",
     "copyPreset": "Duplicate preset",
     "presetName": "Preset name",
-    "fontCount": "Selected fonts: {{count}} / 10",
+    "fontCount": "Selected fonts {{count}} / 10",
     "font": "Font {{index}}",
     "removeFont": "Remove font {{index}}",
     "remove": "Remove",
-    "purpose": "Intended use",
-    "purposeHint": "For example: calm dialogue; keep the same family for bold emphasis.",
+    "purpose": "Font use",
+    "purposeHint": "Use for calm dialogue. For emphasis, use the same font in bold.",
     "addFont": "Add font",
-    "imageActive": "Image lettering. Editing the wording switches to editable text.",
-    "imageEdited": "Editable text. The cleaned background stays in place.",
+    "imageActive": "Changing the wording replaces the sound effect image with editable text.",
+    "imageEdited": "Editing the text keeps the background with the original text erased.",
     "editableText": "Use editable text",
     "restoreImage": "Use image lettering",
     "sfxRendering": "Sound effect rendering",
     "sfxImage": "Generated image",
     "sfxFont": "Font",
-    "sfxImageDescription": "Create separate image layers that preserve the strokes and texture of sound effects. Editing the wording switches to editable text.",
+    "sfxImageDescription": "Create a sound effect image with the original strokes and texture. Changing the wording switches it to editable text.",
     "sfxFontDescription": "Set sound effects in the selected fonts. You can edit the wording, size and weight directly."
   },
   "codexDelegation": {
@@ -3173,7 +3391,7 @@
     "image": "SFX image",
     "erase": "Erase original",
     "invertColors": "Process inverted",
-    "invertColorsHint": "Invert the source lettering colors before image generation, then invert the result back before compositing.",
+    "invertColorsHint": "Send the sound effect with its colors inverted, then invert the result back for display.",
     "cancel": "Cancel",
     "run": "Run",
     "unavailable": "Check your Codex connection.",
@@ -3273,7 +3491,7 @@
   },
   "imageOptions": {
     "default": "Default",
-    "connect": "Connect Codex in Settings → AI → Images."
+    "connect": "To connect Codex, go to Settings → Images and select “Sign in with ChatGPT”."
   },
   "imageRedaction": {
     "enabled": "Redact outgoing images",
@@ -3349,10 +3567,10 @@
     "replaceExisting": "Replace existing masks",
     "copyReviewHint": "Check placement after applying. Batch undo is available.",
     "examplePreview": "Example result · {{name}}",
-    "chooseScaling": "Choose dimension handling to preview the result.",
+    "chooseScaling": "Choose a scaling option to preview the result.",
     "close": "Close",
     "usePreset": "Use preset",
-    "presetHint": "Save selected masks, or all masks on this page when none are selected. Limit: 30 presets.",
+    "presetHint": "Save the selected masks, or all masks on this page if none are selected. You can save up to 30 presets.",
     "presetName": "Preset name",
     "presetNameHint": "For example: top watermark",
     "savePreset": "Save preset",
@@ -3402,7 +3620,7 @@
   },
   "soundEffectTextReview": {
     "title": "Review sound effect translations",
-    "hint": "Confirming all pages starts text removal and image generation.",
+    "hint": "Check the wording on all pages. Confirm to generate sound effect images with your chosen settings.",
     "generate": "Confirm all and generate",
     "pages": "Translated pages",
     "count": "{{count}} sound effects",
@@ -3583,7 +3801,7 @@
       "pages": "{{count}} pages"
     },
     "redo": "Check reapply",
-    "redoRequest": "Check the retained recovery record and current revision for {{tool}}. Reapply only if still available without overwriting later manual edits. Result: {{result}}",
+    "redoRequest": "Compare the recovery record for {{tool}} with the current state. Reapply only if it’s still safe. Never overwrite later manual edits. Previous result — {{result}}",
     "runtime": "Assistant",
     "claudeLoginHint": "Sign in to Claude to start chatting.",
     "claudeLogin": "Sign in to Claude",
@@ -3618,7 +3836,7 @@
   },
   "mcp": {
     "title": "AI connections",
-    "description": "Browse, translate and edit from an MCP app.",
+    "description": "Open your library in a connected AI app to translate and edit your comics.",
     "checking": "Checking status…",
     "copy": "Copy address",
     "connectedApps": "Connected apps",
@@ -3633,15 +3851,15 @@
     "permissionLabel": "MCP permissions",
     "images": "Send images and output files",
     "editing": "Edit text, formatting and context",
-    "processing": "Manage blocks and library; run OCR and translation",
+    "processing": "Manage blocks and the library, read source text and translate",
     "cost": "External AI processing sends text and images and may incur charges.",
     "help": "Connection help",
     "diagnose": "Check connection",
     "lifecycle": "Closing this app stops the connection. Disconnecting revokes that app’s access.",
-    "processingHelp": "Image-containing files follow image permissions. Processing uses your configured engines; approval alone does not start tasks.",
+    "processingHelp": "Image sharing permissions also cover files containing images. Jobs run with your settings only when the connected AI app requests them.",
     "passed": "Connection check passed",
     "needsAttention": "Connection needs attention",
-    "diagnosticNote": "Checks public connection settings only, excluding AI sign-in and tool execution.",
+    "diagnosticNote": "This only checks public connection settings. Check sign-in and tool access in the AI app separately.",
     "pass": "Pass",
     "fail": "Fail",
     "off": "Off",
@@ -3706,7 +3924,7 @@
     "addConditionGroup": "Add condition group",
     "speakerConditionValue": "Speaker condition value",
     "fontConditionValue": "Font condition value",
-    "comparesSavedRuleIdsAsTextToSelectBy": "Compares saved rule IDs as text. To select by name, change the comparison to Equals or Not equal.",
+    "comparesSavedRuleIdsAsTextToSelectBy": "This compares speaker IDs. To choose by name, select “Equals” or “Not equal”.",
     "valueToCompare": "Value to compare",
     "conditionValue": "Condition value",
     "minimum": "Minimum",
@@ -3783,7 +4001,7 @@
     "on": "On",
     "off": "Off",
     "useNewValue": "Use new value",
-    "clearsThisPropertySSavedValueInTheSelected": "Clears this property's saved value in the selected balloons.",
+    "clearsThisPropertySSavedValueInTheSelected": "Clear this setting from the selected balloons.",
     "speakerToApply": "Speaker to apply",
     "fontToApply": "Font to apply",
     "valueToApply": "Value to apply",
@@ -3828,7 +4046,7 @@
     "sourceDirection": "Source direction",
     "outputDirection": "Output direction",
     "reviewStatus": "Review status",
-    "ocrConfidence": "OCR confidence",
+    "ocrConfidence": "Source text recognition confidence",
     "fontConfidence": "Font confidence",
     "outlineScale": "Outline scale",
     "pageIndex": "Page index",
@@ -3840,7 +4058,7 @@
     "balloonHeight": "Balloon height",
     "balloonAspectRatio": "Balloon aspect ratio",
     "textAreaBackgroundColor": "Text area background color",
-    "excludedFromInpainting": "Excluded from inpainting",
+    "excludedFromInpainting": "Excluded from automatic erasing",
     "hasInlineFormatting": "Has inline formatting",
     "hasSpeaker": "Has speaker",
     "hasGlossaryLink": "Has glossary link",
@@ -3901,38 +4119,38 @@
     "workflowConfiguration": "Workflow configuration",
     "resumePreviousPageWorkflow": "Resume previous page workflow",
     "resumePreviousRun": "Resume previous run",
-    "resumeSavedRunChangedSettingsStartANewRun": "Resume saved run · Changed settings start a new run",
-    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "This previous workflow is not linked to the current pages. Start a new run for the current selection.",
+    "resumeSavedRunChangedSettingsStartANewRun": "Resuming the previous job. Changing the settings starts a new job.",
+    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "You can’t resume this job on the current pages. Start a new job.",
     "saveChanges": "Save changes",
     "saveAsNew": "Save as new",
     "customPresetName": "Custom preset name",
     "workflowPreset": "Workflow preset",
     "customConfiguration": "Custom configuration",
-    "findTextBlocksAndReadingOrderInTheSource": "Find text blocks and reading order in the source image.",
-    "fillEmptySourceTextInExistingBlocksWithOcr": "Fill empty source text in existing blocks with OCR.",
+    "findTextBlocksAndReadingOrderInTheSource": "Find where the text is and in what order to read it.",
+    "fillEmptySourceTextInExistingBlocksWithOcr": "Read the text only in blocks with an empty source field.",
     "correctSourceTextWithSelectedRulesBeforeTranslation": "Correct source text with selected rules before translation.",
-    "fillEmptyTranslationsUsingSavedSourceText": "Fill empty translations using saved source text.",
+    "fillEmptyTranslationsUsingSavedSourceText": "Translate the saved source text only where the translation is blank.",
     "cleanUpTranslationsWithSelectedRules": "Clean up translations with selected rules.",
     "matchTranslatedTextFontsAndSizesToTheSource": "Match translated text fonts and sizes to the source.",
     "applyFontSizeAndEmphasisRulesAfterAutomaticFormatting": "Apply font, size and emphasis rules after automatic formatting.",
     "eraseSourceTextWithinBlockAreas": "Erase source text within block areas.",
     "fitTranslationsIntoBalloonsAndAdjustLineBreaks": "Fit translations into balloons and adjust line breaks.",
-    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "Check empty translations, numbers, brackets, whitespace and glossary mismatches.",
+    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "Check for missing translations and errors in numbers, brackets, spacing and glossary terms.",
     "automaticallyChooseAFontThatMatchesTheSource": "Automatically choose a font that matches the source.",
     "matchTranslationTextSizeToTheSourceTextSize": "Match translation text size to the source text size.",
     "fitTranslationsInsideTheirBalloons": "Fit translations inside their balloons.",
     "breakTranslatedTextAtNaturalReadingBoundaries": "Break translated text at natural reading boundaries.",
-    "carryTranslationContextFromPreviousPagesToTheNext": "Carry translation context from previous pages to the next page.",
+    "carryTranslationContextFromPreviousPagesToTheNext": "Use earlier pages’ translations as a reference.",
     "showIssuesOnly": "Show issues only",
-    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "Replace existing blocks, source text, translations and manual formatting with new detection results.",
-    "reapplyToCompletedItemsAndManualSettingsToo": "Reapply to completed items and manual settings too.",
+    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "Delete all existing blocks, source text, translations and manual formatting, then find the blocks again.",
+    "reapplyToCompletedItemsAndManualSettingsToo": "Overwrite completed items and manual changes too.",
     "replaceExistingBlocksDeletesSourceTranslationAndManualFormatting": "Replace existing blocks (deletes source, translation and manual formatting)",
     "reapplyToExistingValues": "Reapply to existing values",
     "ruleSelected": "Rule selected",
     "selectRule": "Select rule",
     "overwrite": "Overwrite",
     "cumulativeTranslation": "Cumulative translation",
-    "localEngine": "Local engine",
+    "localEngine": "This device",
     "preserveExistingBlocks": "Preserve existing blocks",
     "emptySourceTextOnly": "Empty source text only",
     "configurationRequired": "Configuration required",
@@ -3940,11 +4158,11 @@
     "matchFont": "Match font",
     "matchSourceTextSize": "Match source text size",
     "naturalLineBreaks": "Natural line breaks",
-    "chooseTheEngineUsedToEraseSourceText": "Choose the engine used to erase source text.",
-    "sourceErasureEngine": "Source erasure engine",
-    "configuredLocalErasureEngine": "Configured local erasure engine",
-    "setHowMuchTranslationMemoryToCarryToThe": "Set how much translation memory to carry to the next page.",
-    "cumulativeMemoryDetail": "Cumulative memory detail",
+    "chooseTheEngineUsedToEraseSourceText": "Choose whether to erase the original text on this device or with Codex.",
+    "sourceErasureEngine": "How to erase original text",
+    "configuredLocalErasureEngine": "Default eraser on this device",
+    "setHowMuchTranslationMemoryToCarryToThe": "Choose how much detail to remember from earlier pages.",
+    "cumulativeMemoryDetail": "What to remember",
     "detailed": "Detailed",
     "balanced": "Balanced",
     "essential": "Essential",
@@ -3952,7 +4170,7 @@
     "preserveExistingResultsProcessEmptyItemsOnly": "Preserve existing results · Process empty items only",
     "hideDetails": "Hide details",
     "processingDetails": "Processing details",
-    "ocrRequiredForFontAnalysis": "OCR required for font analysis",
+    "ocrRequiredForFontAnalysis": "Turn on “Read source text” for automatic font matching.",
     "workflowOrder": "Workflow order",
     "process": "Process",
     "preserve": "Preserve",
@@ -3998,7 +4216,7 @@
     "applyPreset": "Apply preset {{p0}}",
     "applyPartialFormattingTo": "Apply partial formatting to {{p0}}",
     "clearOverride": "Clear {{p0}} override",
-    "savedSnapshot": "{{p0}} (saved snapshot)",
+    "savedSnapshot": "{{p0}} (formatting as saved)",
     "matches": "{{p0}} matches",
     "applyTo": "Apply to {{p0}}/{{p1}}",
     "itemsMatchedButNoValuesWouldChange": "{{p0}} items matched, but no values would change.",
@@ -4019,7 +4237,7 @@
     "resultFor": "Result for {{p0}}",
     "enableForAllSelectedBalloons": "Enable {{p0}} for all selected balloons.",
     "disableForAllSelectedBalloons": "Disable {{p0}} for all selected balloons.",
-    "clearTheSavedValueAndUseTheApp": "Clear the saved {{p0}} value and use the app default.",
+    "clearTheSavedValueAndUseTheApp": "Clear the saved setting for {{p0}} and restore the app default.",
     "setToTheValueBelow": "Set {{p0}} to the value below.",
     "valueFor": "Value for {{p0}}",
     "colorFor": "Color for {{p0}}",

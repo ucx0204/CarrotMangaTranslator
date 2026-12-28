@@ -16,7 +16,7 @@ describe("runPatternInpaintingEngine", () => {
     maskContext.inpaintWindows.push({ x: 0, y: 0, w: 32, h: 32 });
     await expect(runPatternInpaintingEngine(request)).rejects.toThrow("엔진");
   });
-  it.each(["flux-klein", "codex"] as const)(
+  it.each(["flux-klein", "qwen-image-2.1", "codex"] as const)(
     "keeps %s windows aligned with their owned masks",
     async (model) => {
       const inpaint = vi.fn().mockResolvedValue(undefined);
@@ -75,8 +75,11 @@ describe("runPatternInpaintingEngine", () => {
         model === "codex" ? undefined : masks,
       );
       expect(runOptions.compositeConstraints).toBeUndefined();
+      expect(runOptions.recordCompositeChanges).toBe(
+        model === "codex" ? undefined : true,
+      );
       expect(runOptions.speechBubbleWindows).toEqual(
-        model === "flux-klein" ? [true, false] : undefined,
+        model === "codex" ? undefined : [true, false],
       );
     },
   );

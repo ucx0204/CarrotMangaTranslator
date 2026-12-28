@@ -21,6 +21,11 @@ export type HardwareSettingsPanelProps = {
   >;
   onApplyGemmaDefaults?: () => Promise<void>;
   allowUnsafeLowMemoryFlux: boolean;
+  ideogramQ4LowMemory?: {
+    checked: boolean;
+    supported: boolean;
+    onChange: (checked: boolean) => void;
+  };
   clearTestState: () => void;
   computeGpuIndex: number | null;
   controlsBusy: boolean;

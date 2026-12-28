@@ -20,8 +20,10 @@ import {
 import { logPipelineWarning } from "./pipelineLogger";
 import type { BBox } from "../../shared/textTypes";
 import { editorialFontCrop } from "./editorialFontCrop";
+import { attachRegisteredEditorialFonts } from "./editorialRegisteredFonts";
 import { createFontChapterC18Port } from "./fontChapterC18";
 import {
+  EditorialDeviceError,
   prepareEditorialFontRuntime,
   resolveEditorialFontRuntime,
 } from "./editorialFontRuntime";
@@ -34,7 +36,6 @@ import {
 type EditorialRuntime = NonNullable<
   ReturnType<typeof resolveEditorialFontRuntime>
 >;
-class EditorialDeviceError extends Error {}
 
 const choiceSchema = z.array(
   z.object({
@@ -51,6 +52,7 @@ export function createTranslationChapterFontPort(
   paths: AppPaths,
   existing: FontChapterC18Port = createFontChapterC18Port(paths),
   earlier?: EarlierEditorialReader,
+  onDeviceFailure?: () => Promise<void>,
 ): FontChapterC18Port {
   const runtime = resolveEditorialFontRuntime(paths);
   if (!runtime) return existing;
@@ -85,7 +87,7 @@ export function createTranslationChapterFontPort(
         if (pages.length)
           styles = await runLocalInference(
             () =>
-              readWithDeviceFallback(ready, signal, (device) =>
+              readWithDeviceFallback(ready, signal, onDeviceFailure, (device) =>
                 readEditorialChoices(device, pages, scope, signal, earlier),
               ),
             signal,
@@ -99,6 +101,7 @@ export function createTranslationChapterFontPort(
         return needsExisting ? previous : existing.prepare(entries, signal);
       }
       if (!styles && !previous) return undefined;
+      attachRegisteredEditorialFonts(paths, styles);
       return (pageId, item) => {
         const key = JSON.stringify([pageId, fontChapterItemIdentity(item)]);
         if (pageSounds.has(key)) return undefined;
@@ -111,6 +114,7 @@ export function createTranslationChapterFontPort(
 async function readWithDeviceFallback<T>(
   runtime: EditorialRuntime,
   signal: AbortSignal,
+  onDeviceFailure: (() => Promise<void>) | undefined,
   read: (device: EditorialRuntime) => Promise<T>,
 ) {
   try {
@@ -119,17 +123,19 @@ async function readWithDeviceFallback<T>(
     if (
       !(error instanceof EditorialDeviceError) ||
       !runtime.installed ||
+      runtime.env.MGT_EDITORIAL_FONT_VISION_DEVICE !== "auto" ||
       signal.aborted
     )
       throw error;
     logPipelineWarning(
-      "Retrying editorial chapter on CPU after DirectML failure",
+      "Retrying editorial chapter on CPU after automatic device failure",
       { error },
     );
-    return read({
-      ...runtime,
-      env: { ...runtime.env, MGT_EDITORIAL_FONT_VISION_DEVICE: "cpu" },
-    });
+    // This environment belongs to the job's port. Keep later chapters on CPU too.
+    runtime.env.MGT_EDITORIAL_FONT_VISION_DEVICE = "cpu";
+    await onDeviceFailure?.();
+    signal.throwIfAborted();
+    return read(runtime);
   }
 }
 
@@ -248,8 +254,7 @@ function createEditorialWorker(runtime: EditorialRuntime) {
       VECLIB_MAXIMUM_THREADS: "1",
     },
     workerName: "Editorial chapter font matcher",
-    buildExitError: (code, detail) =>
-      new Error(`Editorial font worker exited (${code}): ${detail}`),
+    buildExitError: EditorialDeviceError.fromExit,
     buildNotRunningError: (detail) =>
       new Error(`Editorial font worker is unavailable: ${detail}`),
     sanitizeStderr: (detail) => detail,

@@ -21,7 +21,7 @@ On Windows, run the installer. On macOS 14 or later, open the DMG and drag the a
 1. From the [start screen](docs/images/readme-v312/en/start.png), choose **Open settings → Translation**.
 2. Set **Source language** to **Auto** and **Target language** to **English**.
 3. Choose one engine. For **Codex**, select **Sign in with ChatGPT**. Save any changes.
-4. Open **Settings → Check/update → [Check OCR/model](docs/images/readme-v312/en/test.png)**. OCR reads the text in the image. The first run needs an internet connection and free disk space to download the files.
+4. Open **Settings → Check/update → [Test text recognition and translation](docs/images/readme-v312/en/test.png)**. OCR reads the text in the image. The first run needs an internet connection and free disk space to download the files.
 
 ![Translation settings, language selection, and the ChatGPT sign-in button](docs/images/readme-v312/en/settings.png)
 
@@ -70,7 +70,7 @@ Select a balloon to see its original text and translation in the right panel. Ed
 - [Edit lettering](docs/guide/en.md#edit) · [Remove text and retouch art](docs/guide/en.md#erase) · [Translate sound effects](docs/guide/en.md#sfx)
 - [Feature guide](docs/guide/en.md) · [Connect external AI apps via MCP](docs/mcp-user-guide.md)
 
-If translation fails to start, check the OCR/model test and your sign-in status. See [troubleshooting](docs/guide/en.md#troubleshooting) or [report an issue](https://github.com/ucx0204/CarrotMangaTranslator/issues) with your app version, OS, engine, and steps to reproduce. Omit API keys and private pages.
+If translation fails to start, check the results of **Test text recognition and translation** and make sure you’re signed in. See [troubleshooting](docs/guide/en.md#troubleshooting) or [report an issue](https://github.com/ucx0204/CarrotMangaTranslator/issues) with your app version, OS, engine, and steps to reproduce. Omit API keys and private pages.
 
 ---
 

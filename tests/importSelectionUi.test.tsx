@@ -218,7 +218,7 @@ describe("ImportModal selection surfaces", () => {
     );
 
     expect(
-      screen.getByText("가져오기 전 검사에서 이미지 1개를 제외했습니다"),
+      screen.getByText("이미지 1개를 가져오기에서 제외했습니다"),
     ).not.toBeNull();
     expect(screen.getByText(/1화 \/ 002\.png/)).not.toBeNull();
   });

@@ -1,4 +1,4 @@
-import type { MangaPage } from "../../shared/libraryTypes";
+import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import {
   createPageRevision,
   createPageJobTargetSnapshot,
@@ -12,8 +12,8 @@ import {
 import {
   CodexImageEditError,
   CodexImageRedactionOverlapError,
-  editTranslatedPageWithCodex,
 } from "../codexImageEditing";
+import { editSoundEffectImages } from "./soundEffectImageEditing";
 import { ImageCheckpointError } from "../pipeline/imageJobFailure";
 import { createCodexProgressReporter } from "../pipeline/codexTypesettingProgress";
 import type { SoundEffectTranslationJobInput } from "./translationJobTypes";
@@ -23,21 +23,34 @@ import {
   reserveJobChapter,
 } from "./jobPageOwnership";
 import {
+  nextSoundEffectImageTarget,
+  matchesMovedSoundEffectRevision,
   saveSoundEffectImageRecovery,
   loadSoundEffectImageRecovery,
-  type SoundEffectImageRecoveryPlan,
 } from "../soundEffectImageRecoveryStore";
+import type { SoundEffectImageRecoveryPlan } from "../soundEffectImageRecoveryPlan";
 import { withImageRedactionReview } from "./imageRedactionReview";
+import {
+  runSoundEffectImageStages,
+  type SoundEffectImageStage,
+  type SoundEffectImageSessions,
+} from "./soundEffectImageStages";
+import {
+  emitSoundEffectImagePageDone,
+  localImageLabel,
+  localImageProgress,
+} from "./soundEffectTranslationEvents";
 
 export type SoundEffectImageRecoveryDependencies = {
-  editImages: typeof editTranslatedPageWithCodex;
+  imageSessions?: SoundEffectImageSessions;
+  editImages: typeof editSoundEffectImages;
   openChapter: typeof openChapter;
   saveImages: typeof updatePagesAfterInpainting;
   getRunPaths: typeof getRunPaths;
   saveRecovery: typeof saveSoundEffectImageRecovery;
 };
 const productionDependencies: SoundEffectImageRecoveryDependencies = {
-  editImages: editTranslatedPageWithCodex,
+  editImages: editSoundEffectImages,
   openChapter,
   saveImages: updatePagesAfterInpainting,
   getRunPaths,
@@ -46,14 +59,21 @@ const productionDependencies: SoundEffectImageRecoveryDependencies = {
 
 export async function resumeSoundEffectImages(
   input: SoundEffectTranslationJobInput,
+  dependencies = productionDependencies,
 ) {
-  const chapter = await openChapter(input.request.chapterId);
+  const chapter = await dependencies.openChapter(input.request.chapterId);
   const plan = await loadSoundEffectImageRecovery(
     chapter,
     input.request.resumeImageRunId ?? "",
   );
   if (!plan)
     throw new Error("이어서 실행할 효과음 이미지 작업을 찾지 못했습니다.");
+  if (
+    plan.ideogramLettering?.variant !==
+      input.request.ideogramLettering?.variant ||
+    (plan.ideogramLettering && input.request.codexTypesetting)
+  )
+    throw new Error("저장된 효과음 이미지 모델과 요청한 모델이 다릅니다.");
   const pages = plan.pages.filter((page) => !page.completed);
   const requested = new Set(input.request.targets.map((page) => page.pageId));
   if (pages.some((page) => !requested.has(page.pageId)))
@@ -65,6 +85,40 @@ export async function resumeSoundEffectImages(
     chapter,
     pages.map((page) => page.pageId),
   );
+  const resume = async () => {
+    const errors = await runSoundEffectImageRecovery(input, plan, dependencies);
+    const remaining = plan.pages.filter((page) => !page.completed).length;
+    const status = remaining ? ("partial" as const) : ("completed" as const);
+    const detail = remaining
+      ? `번역문과 지정 영역은 보존했습니다. 이미지 작업 ${remaining}페이지를 다시 시도할 수 있습니다.`
+      : "저장된 효과음 이미지 작업을 완료했습니다.";
+    input.emit({
+      id: input.id,
+      kind: "sound-effect-translation",
+      status,
+      phase: remaining ? "partial" : "done",
+      progressText: "효과음 이미지 작업",
+      detail,
+    });
+    return {
+      status,
+      chapter: input.state.chapter ?? chapter,
+      createdBlocksByPage: pages.map((page) => ({
+        pageId: page.pageId,
+        blockIds: page.blockIds,
+      })),
+      translatedRegionCount: 0,
+      remainingRegionCount: 0,
+      warnings: errors.slice(0, 500),
+      ...(remaining ? { error: detail } : {}),
+    };
+  };
+  if (plan.ideogramLettering) {
+    // The lettering pipeline already tries seed + 1 for suspect output.
+    plan.ideogramLettering.seed =
+      (plan.ideogramLettering.seed + 2) % 2_147_483_648;
+    return resume();
+  }
   return withImageRedactionReview(
     {
       jobId: input.id,
@@ -74,34 +128,7 @@ export async function resumeSoundEffectImages(
       emit: input.emit,
       imageEdit: true,
     },
-    async () => {
-      const errors = await runSoundEffectImageRecovery(input, plan);
-      const remaining = plan.pages.filter((page) => !page.completed).length;
-      const status = remaining ? ("partial" as const) : ("completed" as const);
-      const detail = remaining
-        ? `번역문과 지정 영역은 보존했습니다. 이미지 작업 ${remaining}페이지를 다시 시도할 수 있습니다.`
-        : "저장된 효과음 이미지 작업을 완료했습니다.";
-      input.emit({
-        id: input.id,
-        kind: "sound-effect-translation",
-        status,
-        phase: remaining ? "partial" : "done",
-        progressText: "효과음 이미지 작업",
-        detail,
-      });
-      return {
-        status,
-        chapter: input.state.chapter ?? chapter,
-        createdBlocksByPage: pages.map((page) => ({
-          pageId: page.pageId,
-          blockIds: page.blockIds,
-        })),
-        translatedRegionCount: 0,
-        remainingRegionCount: 0,
-        warnings: errors.slice(0, 500),
-        ...(remaining ? { error: detail } : {}),
-      };
-    },
+    resume,
   );
 }
 
@@ -110,6 +137,7 @@ export async function runSoundEffectImageRecovery(
   input: SoundEffectTranslationJobInput,
   plan: SoundEffectImageRecoveryPlan,
   dependencies = productionDependencies,
+  source: "confirmed" | "resume" = "resume",
 ): Promise<string[]> {
   const errors: string[] = [];
   const pages = plan.pages.filter((page) => !page.completed);
@@ -119,55 +147,55 @@ export async function runSoundEffectImageRecovery(
     pages.length,
     input.emit,
     "sound-effect-translation",
+    plan.ideogramLettering ? ({ step }) => localImageLabel(step) : undefined,
   );
-  await dependencies.saveRecovery(plan);
-  for (const [index, target] of pages.entries()) {
-    input.abortController.signal.throwIfAborted();
-    const error = await recoverPageImage(
-      input,
-      plan,
-      target,
-      dependencies,
-      paths.runDir,
-      (update) =>
-        report({
-          ...update,
-          stage: "images",
-          page: index + 1,
-          completed: index,
-        }),
-    );
-    if (error) errors.push(error);
-    await dependencies.saveRecovery(plan);
-    releaseJobPage(
-      input.context.jobs,
-      input.id,
-      plan.chapterId,
-      target.pageId,
-      !target.completed,
-    );
-    input.emit({
-      id: input.id,
-      kind: "sound-effect-translation",
-      status: "running",
-      phase: "page_done",
-      progressText: target.completed
-        ? "효과음 이미지 저장 완료"
-        : "이 페이지 이미지 작업 보류 · 다음 페이지 진행",
-      pageIndex: index + 1,
-      pageTotal: pages.length,
-      progressCurrent: index + 1,
-      progressTotal: pages.length,
-      codexProgress: {
-        stage: "images",
-        step: "saving",
-        page: index + 1,
-        completed: index + 1,
-        total: pages.length,
-      },
-      detail: error,
-    });
-  }
+  if (source === "resume") await dependencies.saveRecovery(plan);
+  for (const page of pages) page.error = undefined;
+  await runSoundEffectImageStages(
+    input,
+    plan,
+    pages,
+    async (target, index, stage) => {
+      const error = await recoverPageImage(
+        input,
+        plan,
+        target,
+        dependencies,
+        paths.runDir,
+        (update) =>
+          report({
+            ...update,
+            stage: "images",
+            page: index + 1,
+            completed: index,
+          }),
+        stage,
+      );
+      if (stage?.kind === "erase") {
+        if (error) await dependencies.saveRecovery(plan);
+        return;
+      }
+      if (error) {
+        errors.push(error);
+        await dependencies.saveRecovery(plan);
+      }
+      releaseJobPage(
+        input.context.jobs,
+        input.id,
+        plan.chapterId,
+        target.pageId,
+        !target.completed,
+      );
+      emitSoundEffectImagePageDone(
+        input,
+        target.completed,
+        index,
+        pages.length,
+        error,
+      );
+    },
+    dependencies.imageSessions,
+  );
   return errors;
 }
 
@@ -178,49 +206,114 @@ function createImageCheckpoint(
   saved: { page: MangaPage },
   dependencies: SoundEffectImageRecoveryDependencies,
 ) {
-  return async (page: MangaPage, erasedBlockId?: string) => {
+  return async (page: MangaPage, erased?: string | readonly string[]) => {
     input.abortController.signal.throwIfAborted();
     const current = saved.page;
-    const updates = new Map(page.blocks.map((block) => [block.id, block]));
+    const updates = new Map(
+      page.blocks
+        .filter((block) => target.blockIds.includes(block.id))
+        .map((block) => [block.id, block]),
+    );
     const next = {
       ...current,
       inpaintedImagePath: page.inpaintedImagePath,
       inpaintMaskPath: page.inpaintMaskPath,
+      ...(plan.ideogramLettering && {
+        maskProvenance: page.maskProvenance,
+        translationCompletion: page.translationCompletion,
+      }),
       blocks: current.blocks.map((block) => updates.get(block.id) ?? block),
     };
-    const chapter = await dependencies.saveImages(plan.chapterId, [next], {
-      expectedTargets: [createPageJobTargetSnapshot(plan.chapterId, current)],
+    // The local generator returns its last checkpoint on success or partial failure.
+    if (
+      plan.ideogramLettering &&
+      !erased &&
+      createPageRevision(next) === target.revision
+    )
+      return;
+    const snapshot = createPageJobTargetSnapshot(plan.chapterId, current);
+    let committed: typeof target | undefined;
+    const options = {
+      soundEffectRecovery: (chapter: ChapterSnapshot) => {
+        const stored = chapter.pages.find((page) => page.id === target.pageId);
+        if (!stored) throw new Error("효과음 저장 결과에 페이지가 없습니다.");
+        const entry = nextSoundEffectImageTarget(plan, target, stored, erased);
+        committed = entry;
+        return {
+          ...plan,
+          pages: plan.pages.map((page) => (page === target ? entry : page)),
+        };
+      },
+      expectedTargets: [snapshot],
       layoutPatches: [
         {
           pageId: next.id,
           states: [],
           replacementBlocks: next.blocks,
-          expectedRevision: createPageRevision(current),
+          expectedRevision: snapshot.revision,
         },
       ],
-    });
+    };
+    const chapter = plan.ideogramLettering
+      ? await dependencies.saveImages(plan.chapterId, [next], options, () =>
+          input.abortController.signal.throwIfAborted(),
+        )
+      : await dependencies.saveImages(plan.chapterId, [next], options);
     const stored = chapter.pages.find((page) => page.id === target.pageId);
-    if (!stored) throw new Error("효과음 저장 결과에 페이지가 없습니다.");
+    if (!stored || !committed)
+      throw new Error("효과음 복구 기록을 저장하지 못했습니다.");
     saved.page = stored;
     input.state.chapter = chapter;
-    target.revision = createPageRevision(stored);
-    target.reading = {
-      ...target.reading,
-      regions: target.reading.regions.map((region) => {
-        const block = stored.blocks.find((block) => block.id === region.id);
-        return block
-          ? {
-              ...region,
-              sourceBbox: block.bbox,
-              renderBbox: block.renderBbox ?? block.bbox,
-            }
-          : region;
-      }),
-    };
-    if (erasedBlockId && !target.erasedBlockIds.includes(erasedBlockId))
-      target.erasedBlockIds.push(erasedBlockId);
-    await dependencies.saveRecovery(plan);
+    Object.assign(target, committed);
   };
+}
+
+async function readCurrentRecoveryPage(
+  input: SoundEffectTranslationJobInput,
+  plan: SoundEffectImageRecoveryPlan,
+  target: SoundEffectImageRecoveryPlan["pages"][number],
+  dependencies: SoundEffectImageRecoveryDependencies,
+): Promise<MangaPage> {
+  const resource = pageContentResource(plan.chapterId, target.pageId);
+  const held = input.context.jobs
+    .get(input.id)
+    ?.resources?.some(
+      (item) => item.kind === resource.kind && item.scope === resource.scope,
+    );
+  const current =
+    held || !input.context.jobs.get(input.id)?.resources
+      ? (await dependencies.openChapter(plan.chapterId)).pages.find(
+          (page) => page.id === target.pageId,
+        )
+      : await acquireJobPage(
+          input.context.jobs,
+          input.id,
+          plan.chapterId,
+          target.pageId,
+          dependencies.openChapter,
+        );
+  if (current && createPageRevision(current) === target.revision)
+    return current;
+  const approved = input.request.targets.find(
+    (entry) => entry.pageId === target.pageId,
+  );
+  if (
+    !current ||
+    input.request.resumeImageRunId !== plan.runId ||
+    !matchesMovedSoundEffectRevision(
+      plan,
+      target,
+      current,
+      approved?.pageRevision,
+    )
+  )
+    throw new Error(
+      "효과음 페이지가 바뀌어 이전 이미지 결과 적용을 건너뛰었습니다.",
+    );
+  Object.assign(target, nextSoundEffectImageTarget(plan, target, current));
+  await dependencies.saveRecovery(plan);
+  input.abortController.signal.throwIfAborted();
+  return current;
 }
 
 async function recoverPageImage(
@@ -229,29 +322,15 @@ async function recoverPageImage(
   target: SoundEffectImageRecoveryPlan["pages"][number],
   dependencies: SoundEffectImageRecoveryDependencies,
   directory: string,
-  progress: Parameters<typeof editTranslatedPageWithCodex>[0]["progress"],
+  progress: Parameters<typeof editSoundEffectImages>[0]["progress"],
+  localStage?: SoundEffectImageStage,
 ): Promise<string | undefined> {
-  const resource = pageContentResource(plan.chapterId, target.pageId);
-  const held = input.context.jobs
-    .get(input.id)
-    ?.resources?.some(
-      (item) => item.kind === resource.kind && item.scope === resource.scope,
-    );
-  const chapter = await dependencies.openChapter(plan.chapterId);
-  const current =
-    held || !input.context.jobs.get(input.id)?.resources
-      ? chapter.pages.find((page) => page.id === target.pageId)
-      : await acquireJobPage(
-          input.context.jobs,
-          input.id,
-          plan.chapterId,
-          target.pageId,
-          dependencies.openChapter,
-        );
-  if (!current || createPageRevision(current) !== target.revision)
-    throw new Error(
-      "효과음 페이지가 바뀌어 이전 이미지 결과 적용을 건너뛰었습니다.",
-    );
+  const current = await readCurrentRecoveryPage(
+    input,
+    plan,
+    target,
+    dependencies,
+  );
   const saved = { page: current };
   const checkpoint = createImageCheckpoint(
     input,
@@ -262,6 +341,10 @@ async function recoverPageImage(
   );
   try {
     const edited = await dependencies.editImages({
+      localStage,
+      ideogramLettering: plan.ideogramLettering,
+      chapterId: plan.chapterId,
+      fullPage: current,
       page: {
         ...current,
         blocks: current.blocks.filter((block) =>
@@ -276,12 +359,17 @@ async function recoverPageImage(
       erasedBlockIds: target.erasedBlockIds,
       decode: input.context.decodeImage,
       onCheckpoint: checkpoint,
+      ...localImageProgress(input),
       progress,
     });
     input.abortController.signal.throwIfAborted();
+    if (localStage?.kind === "erase") return;
     await checkpoint(edited);
-    target.completed = true;
-    target.error = undefined;
+    if (target.error) return `${current.name}: ${target.error}`;
+    if (!target.completed) {
+      target.completed = true;
+      await dependencies.saveRecovery(plan);
+    }
   } catch (error) {
     input.abortController.signal.throwIfAborted();
     if (error instanceof CodexImageRedactionOverlapError) {
@@ -290,11 +378,14 @@ async function recoverPageImage(
     }
     if (!(error instanceof CodexImageEditError)) throw error;
     try {
-      await checkpoint(error.page);
+      if (localStage?.kind !== "erase") await checkpoint(error.page);
     } catch (saveError) {
       throw new ImageCheckpointError(saveError);
     }
-    target.error = error.message.slice(0, 4000);
+    target.error = [target.error, error.message]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 4000);
     return `${current.name}: ${target.error}`;
   }
   return undefined;

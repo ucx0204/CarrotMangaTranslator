@@ -60,6 +60,7 @@ export function useStablePanelSessionValue(
     () => ({
       ...callbacks,
       letteringTool: value.letteringTool,
+      letteringCommand: value.letteringCommand,
       onChangeLetteringTool: value.onChangeLetteringTool,
       areaTranslateAvailable: value.areaTranslateAvailable,
       areaTranslateSelecting: value.areaTranslateSelecting,
@@ -90,6 +91,7 @@ export function useStablePanelSessionValue(
       selectedPageSize,
       value.bubblePaddingRatio,
       value.letteringTool,
+      value.letteringCommand,
       value.onChangeLetteringTool,
       value.areaTranslateAvailable,
       value.areaTranslateSelecting,

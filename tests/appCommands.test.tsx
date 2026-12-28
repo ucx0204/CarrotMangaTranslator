@@ -24,6 +24,29 @@ beforeEach(() => {
 });
 
 describe("chapter display commands", () => {
+  it("offers Ideogram lettering only when the editor supplies a usable selection", () => {
+    const options = makeCommandOptions();
+    const generateIdeogramLettering = vi.fn();
+    const { result, rerender } = renderHook(
+      (available: boolean) =>
+        useAppCommands({
+          ...options,
+          generateIdeogramLettering: available
+            ? generateIdeogramLettering
+            : undefined,
+        }),
+      { initialProps: false },
+    );
+    const id = "generate-ideogram-lettering";
+    expect(result.current.byId[id].paletteVisible).toBe(false);
+    act(() => result.current.run(id));
+    expect(generateIdeogramLettering).not.toHaveBeenCalled();
+    rerender(true);
+    expect(result.current.byId[id].paletteVisible).toBe(true);
+    expect(result.current.byId[id].label).toBe("Ideogram 글자 생성");
+    act(() => result.current.run(id));
+    expect(generateIdeogramLettering).toHaveBeenCalledOnce();
+  });
   it("only offers work export for a populated library, even with no chapter open", () => {
     const options = { ...makeCommandOptions(), currentChapter: null };
     const { result, rerender } = renderHook(

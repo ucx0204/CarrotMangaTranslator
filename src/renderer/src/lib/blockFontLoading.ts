@@ -5,9 +5,19 @@ import {
   isBuiltInBlockFontId,
 } from "../../../shared/blockFontCatalog";
 import { parseRichText } from "../../../shared/richTextMarkup";
-import { resolveBlockFontPunctuationFallback } from "../../../shared/blockFontPunctuationFallback";
+import {
+  resolveBlockFontPunctuationFallback,
+  supportsBlockFontFallback,
+} from "../../../shared/blockFontPunctuationFallback";
 import type { TranslationBlock } from "../../../shared/textTypes";
 import { clearSourceFontFaceRatioCache } from "./sourceFontSizeMatching";
+import {
+  checkedSample,
+  checkRegisteredInk,
+  waitForRegisteredFallback,
+  registeredFontRule,
+} from "./registeredFontInk";
+import { preloadFamily } from "./fontRangeLoading";
 import {
   normalizeBlockFontFamily,
   resolveBlockFontFamily,
@@ -18,6 +28,7 @@ type BlockFontLoadRequest = {
   css: string;
   family: string;
   required: boolean;
+  probe?: string;
 };
 
 export type BlockFontLoadReport = {
@@ -40,6 +51,7 @@ type BlockFontRequestOutcome = {
 
 type BlockFontRequestEntry = {
   status: "loading" | "ready";
+  checked?: Set<string>;
   promise: Promise<BlockFontRequestOutcome>;
 };
 
@@ -73,9 +85,7 @@ export async function loadBlockFontsForKey(
 ): Promise<BlockFontLoadReport> {
   const requests = parseBlockFontLoadKey(loadKey);
   const outcomes = await Promise.all(
-    requests.map((request) =>
-      loadBlockFontRequest(targetDocument, request.css),
-    ),
+    requests.map((request) => prepareRequest(targetDocument, request)),
   );
   const failures: BlockFontLoadReport["failures"] = [];
   const missingFamilies = new Set<string>();
@@ -92,6 +102,40 @@ export async function loadBlockFontsForKey(
   return { failures, missingFamilies: [...missingFamilies] };
 }
 
+async function prepareRequest(
+  doc: BlockFontDocument,
+  request: BlockFontLoadRequest,
+) {
+  const css = request.css;
+  const primary = request.probe ? css.split(",")[0] : css;
+  const entry = loadBlockFontRequest(doc, css, primary);
+  const outcome = await entry.promise;
+  if (
+    !request.probe ||
+    !outcome.faces ||
+    checkedSample(entry.checked, request.probe)
+  )
+    return outcome;
+  const face = outcome.faces.find((f) =>
+    request.family.startsWith(`"${f.family}",`),
+  );
+  // Loading a fallback must not conceal a missing registration on export.
+  const rule = face && registeredFontRule(face.family);
+  if (!rule) return { faces: [] };
+  try {
+    if (checkRegisteredInk(rule, request.probe)) {
+      await doc.fonts.load(primary, BLOCK_FONT_LOAD_SAMPLE);
+    }
+    await waitForRegisteredFallback(css, request.probe);
+    entry.checked ??= new Set();
+    for (const char of request.probe) entry.checked.add(char);
+  } catch (error) {
+    requestCacheByDocument.get(doc)?.delete(request.css);
+    return { error };
+  }
+  return outcome;
+}
+
 /** True only after every concrete face request in the key has settled. */
 export function areBlockFontsReadyForKey(
   targetDocument: BlockFontDocument,
@@ -102,7 +146,13 @@ export function areBlockFontsReadyForKey(
   const cache = requestCacheByDocument.get(targetDocument);
   return Boolean(
     cache &&
-    requests.every((request) => cache.get(request.css)?.status === "ready"),
+    requests.every(({ css, probe }) => {
+      const entry = cache.get(css);
+      return (
+        entry?.status === "ready" &&
+        (!probe || checkedSample(entry.checked, probe))
+      );
+    }),
   );
 }
 
@@ -117,17 +167,18 @@ export function clearBlockFontLoadCache(
 function loadBlockFontRequest(
   targetDocument: BlockFontDocument,
   css: string,
-): Promise<BlockFontRequestOutcome> {
+  primary: string,
+): BlockFontRequestEntry {
   let cache = requestCacheByDocument.get(targetDocument);
   if (!cache) {
     cache = new Map();
     requestCacheByDocument.set(targetDocument, cache);
   }
   const existing = cache.get(css);
-  if (existing) return existing.promise;
+  if (existing) return existing;
 
   const promise = Promise.resolve()
-    .then(() => targetDocument.fonts.load(css, BLOCK_FONT_LOAD_SAMPLE))
+    .then(() => targetDocument.fonts.load(primary, BLOCK_FONT_LOAD_SAMPLE))
     .then<BlockFontRequestOutcome, BlockFontRequestOutcome>(
       (faces) => {
         clearSourceFontFaceRatioCache();
@@ -143,7 +194,7 @@ function loadBlockFontRequest(
     );
   const entry: BlockFontRequestEntry = { promise, status: "loading" };
   cache.set(css, entry);
-  return promise;
+  return entry;
 }
 
 function collectBlockFontLoadRequests(
@@ -151,10 +202,11 @@ function collectBlockFontLoadRequests(
   catalog: BlockFontCatalog,
 ): BlockFontLoadRequest[] {
   const requests = new Map<string, BlockFontLoadRequest>();
+  const probes = new Map<string, Set<string>>();
   for (const block of blocks) {
     const displayText = resolveBlockDisplayText(block);
     if (!displayText.trim()) continue;
-    const { runs } = parseRichText(
+    const { runs, plainText } = parseRichText(
       displayText,
       Boolean(block.bold),
       Boolean(block.italic),
@@ -162,6 +214,7 @@ function collectBlockFontLoadRequests(
     );
     for (const run of [
       {
+        text: plainText,
         fontFamily: block.fontFamily,
         bold: Boolean(block.bold),
         fontWeight: block.fontWeight,
@@ -171,31 +224,48 @@ function collectBlockFontLoadRequests(
     ]) {
       const fontId = run.fontFamily ?? block.fontFamily;
       const family = resolveBlockFontFamily(fontId, catalog);
-      const required = isManagedFont(
-        resolveEffectiveFontId(fontId, catalog),
-        catalog,
-      );
-      const css = `${run.italic ? "italic" : "normal"} ${resolveFontWeight(run)} 16px ${family}`;
+      const id = resolveEffectiveFontId(fontId, catalog);
+      const required = isManagedFont(id, catalog);
+      const fallback = resolveBlockFontPunctuationFallback(id);
+      const style = `${run.italic ? "italic" : "normal"} ${resolveFontWeight(run)} 16px`;
+      const css = `${style} ${preloadFamily(family, fallback, run.text)}`;
       requests.set(css, { css, family, required });
-      const fallback = resolveBlockFontPunctuationFallback(
-        resolveEffectiveFontId(fontId, catalog),
-      );
-      if (
-        fallback &&
-        [...displayText].some((c) => fallback.characters.includes(c))
-      ) {
-        const fallbackCss = `${run.italic ? "italic" : "normal"} ${resolveFontWeight(run)} 16px ${fallback.cssFamily}`;
-        requests.set(fallbackCss, {
-          css: fallbackCss,
-          family: fallback.cssFamily,
-          required: true,
-        });
-      }
+      if (required && !isBuiltInBlockFontId(id))
+        addProbe(probes, css, run.text);
+      if (fallback && css.includes(fallback.cssFamily))
+        addCompanion(requests, style, fallback, run.text);
     }
   }
+  probes.forEach((chars, css) => {
+    const request = requests.get(css);
+    if (request) request.probe = [...chars].sort().join("");
+  });
   return [...requests.values()].sort((left, right) =>
     left.css.localeCompare(right.css),
   );
+}
+
+function addCompanion(
+  requests: Map<string, BlockFontLoadRequest>,
+  style: string,
+  fallback: NonNullable<ReturnType<typeof resolveBlockFontPunctuationFallback>>,
+  text: string,
+) {
+  for (const character of text) {
+    const needsExplicitRequest = fallback.checkRange
+      ? fallback.characters.includes(character)
+      : supportsBlockFontFallback(fallback, character);
+    if (!needsExplicitRequest) continue;
+    const css = `${style} ${fallback.cssFamily}`;
+    requests.set(css, { css, family: fallback.cssFamily, required: true });
+    return;
+  }
+}
+
+function addProbe(probes: Map<string, Set<string>>, css: string, text: string) {
+  const sample = probes.get(css) ?? new Set<string>();
+  for (const char of text.normalize("NFC")) sample.add(char);
+  probes.set(css, sample);
 }
 
 function resolveEffectiveFontId(
@@ -234,6 +304,7 @@ function isBlockFontLoadRequest(value: unknown): value is BlockFontLoadRequest {
     "family" in value &&
     typeof value.family === "string" &&
     "required" in value &&
-    typeof value.required === "boolean"
+    typeof value.required === "boolean" &&
+    (!("probe" in value) || typeof value.probe === "string")
   );
 }

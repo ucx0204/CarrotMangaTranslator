@@ -1,4 +1,4 @@
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import {
   compareBalancedParagraphs,
   measureBalancedBubbleParagraph,
@@ -22,6 +22,70 @@ const slots = (widths: number[]): TextLineSlot[] =>
   }));
 
 describe("balanced source-matched paragraph", () => {
+  it("reuses only word boundaries across slot plans and invalidates in-place edits", () => {
+    const text = glyphs("가 다라");
+    const lines = slots([40, 40]);
+    const strict = () =>
+      measureBalancedBubbleParagraph(text, lines, 24, 0, "keep-all");
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    try {
+      expect(strict()?.wordSplitCount).toBe(0);
+      text[3].width = 21;
+      expect(strict()).toBeNull();
+      lines[1].availableWidth = 42;
+      text[3].italic = true;
+      const adjusted = strict();
+      expect(adjusted?.lines[1].width).toBe(41);
+      expect(adjusted?.lines[1].runs.at(-1)?.italic).toBe(true);
+      expect(segment).toHaveBeenCalledTimes(1);
+      text[1].text = "나";
+      expect(strict()).toBeNull();
+      expect(
+        measureBalancedBubbleParagraph(text, lines, 24, 0, "normal")
+          ?.wordSplitCount,
+      ).toBe(1);
+      text[1] = glyphs(" ")[0];
+      expect(strict()?.wordSplitCount).toBe(0);
+      text[1].text = "\n";
+      expect(strict()).toBeNull();
+      text.splice(1, 1);
+      expect(strict()).toBeNull();
+    } finally {
+      segment.mockRestore();
+    }
+  });
+
+  it("follows the shared default locale segmenter when the platform changes", () => {
+    const text = glyphs("abcd");
+    const strict = () =>
+      measureBalancedBubbleParagraph(text, slots([40, 40]), 24, 0, "keep-all");
+    expect(strict()).toBeNull();
+    const segment = vi.fn(() => [
+      { index: 0, segment: "ab", isWordLike: true },
+      { index: 2, segment: "cd", isWordLike: true },
+    ]);
+    class TestSegmenter {
+      segment = segment;
+    }
+    try {
+      vi.stubGlobal(
+        "Intl",
+        Object.create(Intl, { Segmenter: { value: TestSegmenter } }),
+      );
+      expect(strict()?.wordSplitCount).toBe(0);
+      expect(strict()?.wordSplitCount).toBe(0);
+      expect(segment).toHaveBeenCalledTimes(1);
+      vi.stubGlobal(
+        "Intl",
+        Object.create(Intl, { Segmenter: { value: undefined } }),
+      );
+      expect(strict()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(strict()).toBeNull();
+  });
+
   it("uses fewer complete rows before rewarding a thin column's equal widths", () => {
     const text = glyphs("작은 문단을 온전히 배치해 주세요");
     const compact = measureBalancedBubbleParagraph(

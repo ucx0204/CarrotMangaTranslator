@@ -9,6 +9,7 @@ export function createCodexProgressReporter(
   total: number,
   emit: (event: JobEvent) => void,
   kind: JobEvent["kind"] = "gemma-analysis",
+  label?: (progress: CodexTypesettingProgress) => string,
 ) {
   let current: CodexTypesettingProgress = {
     stage: "reading",
@@ -35,7 +36,8 @@ export function createCodexProgressReporter(
       kind,
       status: "running",
       phase: pageCommitted ? "page_done" : "model_requesting",
-      progressText: `Codex · ${current.stage} · ${current.step}`,
+      progressText:
+        label?.(current) ?? `Codex · ${current.stage} · ${current.step}`,
       codexProgress: { ...current },
       pageIndex: current.page,
       pageTotal: total,

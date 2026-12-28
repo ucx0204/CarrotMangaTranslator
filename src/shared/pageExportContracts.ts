@@ -11,6 +11,8 @@ import {
   type PageExportRasterSize,
 } from "./pageExportLimits";
 
+import { automaticFontChoicesSchema } from "./automaticFontChoices";
+
 export const PAGE_EXPORT_ASSET_DIRECTORY = "page-export";
 export const PAGE_EXPORT_RUNTIME_FILE = "runtime.js";
 export const PAGE_EXPORT_STYLES_FILE = "styles.css";
@@ -89,6 +91,7 @@ const CustomFontSchema = z
 
 const FontPreferencesSchema = z
   .object({
+    autoMatches: automaticFontChoicesSchema.optional(),
     favoriteIds: z.array(z.string().min(1).max(200)).max(1000),
     orderedIds: z.array(z.string().min(1).max(200)).max(1000),
     hiddenIds: z.array(z.string().min(1).max(200)).max(1000),

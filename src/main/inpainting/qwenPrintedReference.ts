@@ -151,13 +151,14 @@ function describeMagazineMasthead(
   reading: string,
 ) {
   const [title, ...lines] = reading.split("」「");
-  if (!title || !lines.length) return;
+  if (!title) return;
+  if (!lines.length)
+    return `把插画中「${title}」整组印字全部擦干净，包括各行的小字、不同颜色的大字、行末假名、白色描边、光晕和阴影。按原画续接被遮住的头发、衣物褶皱和背景。保留人物和未选中的其他文字、装饰。`;
   const { winner, strength, marked } = measurePrintColours(source, stencil);
   if (strength < Math.max(180, 0.04 * marked)) return;
-  const latin = lines.filter((line) =>
-    /^[\p{Script=Latin}\d\s.-]+$/u.test(line),
-  );
-  const slogans = lines.filter((line) => !latin.includes(line));
+  const isLatin = (s: string) => /^[\p{Script=Latin}\d\s.-]+$/u.test(s);
+  const latin = lines.filter(isLatin);
+  const slogans = lines.filter((line) => !isLatin(line));
   const submark = latin.length
     ? `、同一标志的小英文「${latin.join("」「")}」`
     : "";

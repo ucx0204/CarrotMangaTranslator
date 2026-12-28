@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync, type Stats } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
+import { isMarkedAsUntransferable } from "node:worker_threads";
 import {
   BUILT_IN_BLOCK_FONTS,
   isRetiredBuiltInBlockFontId,
@@ -134,20 +135,48 @@ const productionDependencies: Omit<
   "reportWarning"
 > = {
   assetRoots: resolveBuiltInFontMatchingAssetRoots(),
-  inspectFontBuffer: inspectCustomFontBuffer,
+  inspectFontBuffer: inspectBuiltInFont,
   readDirectory: (path) => readdirSync(path),
   readFontFile: (path) => readFileSync(path),
   statFontFile: (path) => statSync(path),
 };
 
+function inspectBuiltInFont(bytes: Buffer): CustomFontInspection {
+  // Production reads a fresh file per face. The inspection retains only
+  // metadata, so release this file before reading the next one. Never
+  // detach a view into a pool or a buffer provided by an injected reader.
+  try {
+    return inspectCustomFontBuffer(bytes);
+  } finally {
+    const storage = bytes.buffer;
+    if (
+      storage instanceof ArrayBuffer &&
+      storage.byteLength === bytes.byteLength &&
+      !isMarkedAsUntransferable(storage) &&
+      "transfer" in storage &&
+      typeof storage.transfer === "function"
+    ) {
+      storage.transfer(0);
+    }
+  }
+}
+
 export function loadBuiltInFontMatchingCandidates(
   locale: UiLocale,
   reportWarning: BuiltInFontMatchingCatalogDependencies["reportWarning"],
 ): AutomaticFontCandidate[] {
-  return loadBuiltInFontMatchingCandidatesWith(locale, {
+  const candidates = loadBuiltInFontMatchingCandidatesWith(locale, {
     ...productionDependencies,
     reportWarning,
   });
+  // These ranges belong to the inspection cache. Keep a single immutable
+  // copy when several job snapshots share the same installed font.
+  for (const { unicodeRanges } of candidates) {
+    if (Object.isFrozen(unicodeRanges)) continue;
+    unicodeRanges.forEach(Object.freeze);
+    Object.freeze(unicodeRanges);
+  }
+  return candidates;
 }
 
 export function loadBuiltInFontMatchingCandidatesWith(
@@ -182,6 +211,9 @@ export function loadBuiltInFontMatchingCandidatesWith(
         supportedLocales: inspection.supportedLocales,
         unicodeRanges:
           additionalFontCoverage(definition.id) ?? inspection.unicodeRanges,
+        ...(inspection.emptyGlyphs
+          ? { emptyGlyphs: inspection.emptyGlyphs }
+          : {}),
         weight: inspection.weight,
         width: inspection.width,
         italic: inspection.italic,

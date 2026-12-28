@@ -1,10 +1,26 @@
 """Choose a distinct built-in Hangul face for each style already recognized in a chapter."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 
 import numpy as np
 
 from series_style import file_digest
+
+
+_collisions = ContextVar("chapter_font_collisions", default=None)
+
+
+@contextmanager
+def track_print_collisions():
+    """Keep unreviewed alternatives separate from the calibrated source labels."""
+    candidates = {}
+    token = _collisions.set(candidates)
+    try:
+        yield candidates
+    finally:
+        _collisions.reset(token)
 
 
 def distinct_columns(scores):
@@ -84,6 +100,9 @@ class ChapterReletter:
     def assign(self, scores, choices):
         labels, groups, frequency = np.unique(choices, return_inverse=True, return_counts=True)
         totals = np.zeros((len(labels), self.count))
+        alternatives = _collisions.get()
+        if alternatives is not None:
+            influence = np.zeros(len(self.weight))
         for start in range(0, len(choices), 128):
             rows = slice(start, start + 128)
             p = scores[rows]
@@ -94,8 +113,26 @@ class ChapterReletter:
                 selected = weights[:, mask]
                 mass = selected.sum(axis=1)
                 gain = p[:, original] / (1 + mass)
+                if alternatives is not None:
+                    # Only direct transfers from this source style can explain its fallback.
+                    influence[mask] += (gain * (choices[rows] == original)) @ selected
                 translated[:, original] -= gain * mass
                 translated += gain[:, None] * (selected @ targets)
             np.add.at(totals, groups[rows], translated)
         columns = distinct_columns(totals / np.sqrt(frequency[:, None]))
+        if alternatives is not None:
+            for row, (source, assigned) in enumerate(zip(labels, columns, strict=True)):
+                if totals[row].argmax() == assigned or source in columns:
+                    continue
+                if scores[choices == source].sum(axis=0).argmax() != source:
+                    continue
+                # A stronger class claimed the preferred face. Keep the unused source
+                # face if one calibration example alone outweighs the fallback's lead.
+                margin = totals[row, assigned] - totals[row, source]
+                for original, mask, targets in self.transitions:
+                    if original == source:
+                        support = influence[mask][targets[:, assigned] > 0]
+                        if np.any(support > margin):
+                            alternatives[int(assigned)] = int(source)
+                        break
         return columns[groups]

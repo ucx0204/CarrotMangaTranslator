@@ -8,6 +8,7 @@ import {
   qwenBoardStatus,
   qwenWorkerEnvironment,
   waitForQwenGpu,
+  type NativeGpuPolicy,
   type QwenGpuStatus,
 } from "./qwenGpuBudget";
 
@@ -159,6 +160,7 @@ export async function prepareQwenPlatformGpu(
   backend: QwenNativeBackend,
   index?: number,
   signal?: AbortSignal,
+  policy?: NativeGpuPolicy,
 ) {
   const listing = await execute(executable, ["--list-devices"], {
     env: qwenWorkerEnvironment(env),
@@ -172,6 +174,7 @@ export async function prepareQwenPlatformGpu(
       : null;
   const intel = detected?.vendor === "intel" ? detected : null;
   const device = qwenNativeDevice(listing.stdout, backend, index, intel?.name);
+  policy?.checkDevice?.(device.name);
   const read =
     backend === "metal"
       ? metalGpuReading
@@ -179,7 +182,9 @@ export async function prepareQwenPlatformGpu(
   const status = async (pid: number, watching: AbortSignal) => {
     const samples = await read(pid, watching);
     const board = samples.map((sample) =>
-      qwenBoardStatus(sample.total, sample.used, pid ? 1024 : 5000),
+      policy
+        ? policy.checkBoard(sample.total, sample.used, Boolean(pid))
+        : qwenBoardStatus(sample.total, sample.used, pid ? 1024 : 5000),
     );
     if (samples.some((sample) => sample.peer)) return "inference" as const;
     return board.includes("memory") ? ("memory" as const) : ("ready" as const);

@@ -10,6 +10,7 @@ import {
 } from "../shared/pageExportLimits";
 import { tMain } from "./i18n";
 import { throwIfAborted, withTimeout } from "./pageExportLifecycle";
+import { captureLetteringMask } from "./pageExportTextMask";
 import {
   assertPageExportImageBuffer,
   assertPageExportPngBuffer,
@@ -37,6 +38,7 @@ export type PageExportCaptureOptions = {
   quality?: number;
   resolutionMode?: PageExportResolutionMode | "strict-safe";
   visibleBlockIds?: string[];
+  letteringMask?: true;
 };
 
 export type PageExportCaptureRuntime = {
@@ -60,21 +62,11 @@ export async function captureExportPageImage(
       ? ORIGINAL_PAGE_EXPORT_RASTER_LIMITS
       : SAFE_PAGE_EXPORT_RASTER_LIMITS;
   assertPageExportRasterBudget(expected, pageName, rasterLimits);
-  if (transparentBackground && options.format !== "png") {
-    throw new Error("Transparent page export requires PNG.");
-  }
-  if (transparentBackground) {
-    await withTimeout(
-      win.webContents.debugger.sendCommand(
-        "Emulation.setDefaultBackgroundColorOverride",
-        { color: { r: 0, g: 0, b: 0, a: 0 } },
-      ),
-      SCREENSHOT_CAPTURE_TIMEOUT_MS,
-      "PNG export transparent background setup timeout",
-      signal,
-    );
-  }
+  const mask = transparentBackground
+    ? await prepareTransparentCapture(win, expected, pageName, options, signal)
+    : undefined;
   try {
+    if (mask) return mask;
     if (requiresPageExportTiles(expected)) {
       if (!runtime) {
         throw new Error("Tiled page export requires a temporary directory.");
@@ -106,6 +98,36 @@ export async function captureExportPageImage(
       );
     }
   }
+}
+
+async function prepareTransparentCapture(
+  win: BrowserWindow,
+  expected: PageExportRasterSize,
+  pageName: string,
+  options: PageExportCaptureOptions,
+  signal?: AbortSignal,
+) {
+  if (options.format !== "png")
+    throw new Error("Transparent page export requires PNG.");
+  const api = win.webContents.debugger;
+  const setTransparent = () =>
+    withTimeout(
+      api.sendCommand("Emulation.setDefaultBackgroundColorOverride", {
+        color: { r: 0, g: 0, b: 0, a: 0 },
+      }),
+      SCREENSHOT_CAPTURE_TIMEOUT_MS,
+      "PNG export transparent background setup timeout",
+      signal,
+    );
+  if (options.letteringMask && !requiresPageExportTiles(expected))
+    return captureLetteringMask(
+      api,
+      expected,
+      pageName,
+      setTransparent,
+      signal,
+    );
+  await setTransparent();
 }
 
 function requiresPageExportTiles(expected: PageExportRasterSize): boolean {

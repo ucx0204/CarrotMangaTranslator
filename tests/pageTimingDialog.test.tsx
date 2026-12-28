@@ -46,7 +46,7 @@ describe("page timing dialog", () => {
     expect(within(dialog).getAllByText("5.00초").length).toBeGreaterThan(0);
     expect(within(dialog).getByText("001.jpg")).not.toBeNull();
     expect(
-      within(dialog).getByRole("rowheader", { name: "원문 읽기 · OCR" }),
+      within(dialog).getByRole("rowheader", { name: "원문 읽기" }),
     ).not.toBeNull();
     expect(
       within(dialog).getByRole("rowheader", { name: "번역" }),

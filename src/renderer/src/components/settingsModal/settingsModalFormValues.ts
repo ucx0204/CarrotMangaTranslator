@@ -1,4 +1,8 @@
 import { DEFAULT_INPAINTING_MODEL } from "../../../../shared/inpaintingSettingsTypes";
+import {
+  resolveIdeogramLetteringSettings,
+  type IdeogramLetteringSettings,
+} from "../../../../shared/ideogramModels";
 import { resolveDefaultFluxMode } from "../../../../shared/fluxHardwarePolicy";
 import type { HunyuanSettings } from "../../../../shared/settingsTypes";
 import {
@@ -80,6 +84,7 @@ export type SettingsFormValues = {
   llamaRuntimeProfile: LlamaRuntimeProfile;
   allowUnsafeUnifiedMemory: boolean;
   imageReview: NonNullable<AppSettings["imageReview"]>;
+  ideogramLettering: IdeogramLetteringSettings;
   claudeModel: string;
   claudeEffort: import("../../../../shared/claudeTypes").ClaudeEffort;
   codexModel: string;
@@ -138,6 +143,7 @@ export type SettingsFormValues = {
   fluxBackend: FluxBackend;
   fluxMode: FluxMode;
   allowUnsafeLowMemoryFlux: boolean;
+  ideogramQ4LowMemory: boolean;
   bubbleLayoutPaddingRatio: number;
   maxTokens: string;
   contextTokens: string;
@@ -244,6 +250,7 @@ function resolveModelFormValues(
   | "allowUnsafeUnifiedMemory"
   | "codexModel"
   | "imageReview"
+  | "ideogramLettering"
   | "claudeModel"
   | "claudeEffort"
   | "codexReasoningEffort"
@@ -274,6 +281,9 @@ function resolveModelFormValues(
     llamaRuntimeProfile: settings.gemma.llamaRuntimeProfile ?? "cuda12",
     allowUnsafeUnifiedMemory: settings.gemma.allowUnsafeUnifiedMemory === true,
     ...resolveClaudeFormValues(settings),
+    ideogramLettering: resolveIdeogramLetteringSettings(
+      settings.ideogramLettering,
+    ),
     codexModel: settings.codex.model,
     codexImageReasoningEffort: settings.codex.imageReasoningEffort ?? "low",
     codexImageModel: settings.codex.imageModel ?? "gpt-6-astra",
@@ -299,6 +309,7 @@ function resolveHardwareFormValues(
   | "fluxBackend"
   | "fluxMode"
   | "allowUnsafeLowMemoryFlux"
+  | "ideogramQ4LowMemory"
   | "bubbleLayoutPaddingRatio"
 > {
   const inpainting = settings.inpainting ?? {};
@@ -317,6 +328,7 @@ function resolveHardwareFormValues(
         settings.runtimeHardware?.gpuMemoryMb,
       ),
     allowUnsafeLowMemoryFlux: inpainting.allowUnsafeLowMemoryFlux === true,
+    ideogramQ4LowMemory: inpainting.ideogramQ4LowMemory === true,
     bubbleLayoutPaddingRatio:
       inpainting.bubbleLayoutPaddingRatio ??
       DEFAULT_BUBBLE_LAYOUT_PADDING_RATIO,

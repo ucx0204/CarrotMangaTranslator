@@ -54,6 +54,7 @@ export async function getChapterStoryMemory(
 export async function resolveWorkContextForChapter(chapterId: string): Promise<{
   workId: string;
   workTitle: string;
+  readingDirection?: import("../../shared/blockReadingOrder").StoredReadingDirection;
   styleGuide: WorkStyleGuide;
   storyMemory: ChapterStoryMemory;
 }> {

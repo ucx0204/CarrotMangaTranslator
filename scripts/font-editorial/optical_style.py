@@ -1,6 +1,6 @@
 """Estimate Japanese print and scan characteristics to rank Korean type choices."""
 
-from functools import lru_cache
+from functools import cached_property, lru_cache
 import json
 import math
 
@@ -61,13 +61,45 @@ def scanned_templates(tiles, kernel):
     return np.stack(signatures, axis=2).transpose(1, 0, 2, 3).reshape(len(tiles), 6, 356)
 
 
+class PackedPrintTiles:
+    """Retain only the glyphs that scan_variants can select from the sealed R31 atlas."""
+
+    def __init__(self, stream, valid):
+        # The compressed tiles member is 400 MB when expanded. Stream complete
+        # rows in C order so the dense and packed arrays never coexist.
+        if np.lib.format.read_magic(stream) != (1, 0):
+            raise ValueError("Unexpected print atlas format.")
+        shape, fortran, dtype = np.lib.format.read_array_header_1_0(stream)
+        if fortran or dtype != np.uint8 or shape != (*valid.shape, 24, 24):
+            raise ValueError("Unexpected print tile dimensions.")
+        self.positions = valid.cumsum(dtype=np.int32).reshape(valid.shape)
+        self.positions[~valid] = 0
+        self.pixels = np.empty((np.count_nonzero(valid) + 1, 24, 24), np.uint8)
+        self.pixels[0] = 0
+        offset = 1
+        for start in range(0, len(valid), 256):
+            rows = valid[start:start + 256].ravel()
+            block = np.frombuffer(stream.read(len(rows) * 24 * 24), np.uint8).reshape(len(rows), 24, 24)
+            indices = np.flatnonzero(rows)
+            end = offset + len(indices)
+            # All indices come from this block. Avoid np.take's default temporary copy.
+            np.take(block, indices, axis=0, out=self.pixels[offset:end], mode="clip")
+            offset = end
+        if stream.read(1):
+            raise ValueError("Trailing bytes in print tiles.")
+
+    def __getitem__(self, key):
+        return self.pixels[self.positions[key]]
+
+
 class PrintAtlas:
     def __init__(self, path):
-        data = load_arrays(path)
-        self.index = {int(code): idx for idx, code in enumerate(data["codes"])}
-        self.tiles = data["tiles"]
-        self.aspects = data["aspects"]
-        self.face_count = self.tiles.shape[1]
+        with np.load(path, allow_pickle=False) as data:
+            self.index = {int(code): idx for idx, code in enumerate(data["codes"])}
+            self.aspects = data["aspects"]
+            self.face_count = self.aspects.shape[1]
+            with data.zip.open("tiles.npy") as stream:
+                self.tiles = PackedPrintTiles(stream, np.isfinite(self.aspects))
         self.templates = lru_cache(maxsize=192)(self.scan_variants)
 
     def scan_variants(self, code):
@@ -77,8 +109,11 @@ class PrintAtlas:
         shapes = np.zeros((self.face_count, 6, 356), np.float32)
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         indices = np.flatnonzero(valid)
-        for start in range(0, len(indices), 64):
-            group = indices[start : start + 64]
+        # Three stroke widths per face must fit OpenCV 5's 128-channel limit.
+        # The shipped 25-face atlas still fits in one call.
+        batch = 32
+        for start in range(0, len(indices), batch):
+            group = indices[start : start + batch]
             shapes[group] = scanned_templates(self.tiles[idx, group], kernel)
         return shapes, np.mean(shapes**2, axis=-1), ratios, valid
 
@@ -176,8 +211,17 @@ class OpticalStyle(PaletteStyle):
         self.optical_weight = manifest["blend"]
         if not 0 < self.optical_weight <= 1:
             raise ValueError("Invalid optical blend.")
-        self.optical_atlas = PrintAtlas(directory / "japanese-print-atlas.npz")
-        self.optical_forest = load_arrays(directory / "optical-forest.npz")
+        # A complete chapter cache hit never samples a glyph. Verify both
+        # models above, but only expand their arrays when a crop needs them.
+        self.optical_directory = directory
+
+    @cached_property
+    def optical_atlas(self):
+        return PrintAtlas(self.optical_directory / "japanese-print-atlas.npz")
+
+    @cached_property
+    def optical_forest(self):
+        return load_arrays(self.optical_directory / "optical-forest.npz")
 
     def sample_region(self, gray, text, aligned_views, page_size, direction):
         return self.sample(gray, text, aligned_views, page_size), self.optical_atlas.observe(

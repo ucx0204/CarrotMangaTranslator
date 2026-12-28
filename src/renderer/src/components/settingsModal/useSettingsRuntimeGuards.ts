@@ -1,4 +1,5 @@
 import React from "react";
+import { isIdeogramModel } from "../../../../shared/ideogramModels";
 import type {
   AppSettings,
   RuntimeGpuVendor,
@@ -21,6 +22,7 @@ import {
   isAppleLlamaRuntimeProfile,
   isNvidiaLlamaRuntimeProfile,
   resolveHardwareRuntimeLock,
+  supportsIdeogramQ4LowMemory,
 } from "../settingsModalHelpers";
 import type {
   SettingsFormRefs,
@@ -37,6 +39,7 @@ export type SettingsRuntimeGuards = {
   intel?: IntelGpuSupport;
   usesAmdHardware: boolean;
   usesNvidiaHardware: boolean;
+  supportsIdeogramQ4LowMemory: boolean;
   usesRtx50Hardware: boolean;
   usesSm75Hardware: boolean;
   supportsOcrRocm: boolean | undefined;
@@ -80,6 +83,10 @@ export function useSettingsRuntimeGuards({
   useFluxBackendGuard(values, setters, initialSettings, runtime);
 
   return {
+    supportsIdeogramQ4LowMemory: supportsIdeogramQ4LowMemory(
+      initialSettings,
+      values.fluxBackend,
+    ),
     gpuName: initialSettings.runtimeHardware?.gpuName ?? null,
     gpuMemoryMb: initialSettings.runtimeHardware?.gpuMemoryMb ?? null,
     computeCapability:
@@ -321,6 +328,7 @@ function useFluxBackendGuard(
   runtime: ReturnType<typeof resolveRuntimeContext>,
 ): void {
   React.useEffect(() => {
+    if (isIdeogramModel(values.inpaintingModel)) return;
     const corrected = resolveCompatibleFluxBackend(
       values.fluxBackend,
       initialSettings.inpainting?.fluxBackend,
@@ -342,6 +350,7 @@ function useFluxBackendGuard(
     runtime.usesSm75Hardware,
     setters,
     values.fluxBackend,
+    values.inpaintingModel,
   ]);
 }
 

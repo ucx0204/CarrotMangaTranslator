@@ -1,4 +1,84 @@
 {
+  "ideogram": {
+    "name": "Ideogram 4.6",
+    "description": "音效字与画面重叠，或文字下方有很多线条和网点时，建议先试这个模型。",
+    "version": "版本 (VRAM)",
+    "versions": {
+      "q4": "Q4(12GB)",
+      "lowMemory": "Q4(8GB)",
+      "q8": "Q8(16GB)"
+    },
+    "title": "Ideogram 生成文字",
+    "keywords": "韩文 对白 音效 字体 本地",
+    "backend": "Ideogram 运行方式",
+    "lowMemory": {
+      "warning": "会占用更多内存，处理速度可能会变慢。",
+      "unavailable": "当前设置下无法使用 Q4(8GB)。",
+      "unsupportedDevice": "此设备不支持 Q4(8GB)。"
+    },
+    "chooseBackend": "请选择 GPU 的使用方式。",
+    "unsupported": "需要 Windows NVIDIA CUDA、Radeon Vulkan 或 macOS 26 以上 Apple Silicon Metal。",
+    "compare": "对比图像",
+    "zoom": "预览范围",
+    "page": "整页",
+    "block": "放大文本块",
+    "views": {
+      "original": "原稿",
+      "current": "当前",
+      "guide": "参考字形",
+      "generated": "生成结果"
+    },
+    "imagePending": "正在等待页面图像…",
+    "previous": "上一文本块",
+    "next": "下一文本块",
+    "blocks": "待检查的文本块",
+    "source": "原文",
+    "target": "译文",
+    "noSource": "无原文",
+    "choice": "此文本块使用的文字",
+    "keep": "保持当前",
+    "held": "如需重新生成，请选择“保持当前”。",
+    "hollow": "笔画可能空心。请放大并对照参考字形。",
+    "method": "生成方式",
+    "guideOnly": "仅制作参考字形",
+    "style": "参考字体",
+    "currentStyle": "当前样式",
+    "myeongjo": "Nanum 明朝粗体",
+    "seed": "种子",
+    "regenerateRemaining": "保留选择并生成剩余 {{count}} 项",
+    "generateGuide": "制作参考字形",
+    "newSeed": "更换种子重新生成",
+    "generate": "生成文字",
+    "apply": "应用选定的 {{count}} 项",
+    "stop": "停止",
+    "rendering": "正在准备文字 {{done}} / {{total}}",
+    "downloading": "正在下载文件 {{percent}}",
+    "stage": {
+      "saving": "正在保存页面编辑…",
+      "approving": "正在检查选择…",
+      "preview": "正在准备预览…",
+      "applying": "正在应用选择…",
+      "stopping": "正在停止…"
+    },
+    "issue": {
+      "blocked": "此文本块已限制图像生成。",
+      "empty": "请先输入译文。",
+      "guide": "参考字形制作失败。请检查字体及文本块大小。",
+      "generation": "生成失败。请使用参考字形或重试。",
+      "matte": "无法分离背景，已排除生成结果。",
+      "edge": "文字可能被截断，已排除生成结果。",
+      "coverage": "文字面积与参考字形差异过大，已排除生成结果。",
+      "storage": "预览容量已满。请减少所选文本块。"
+    },
+    "error": {
+      "changed": "页面已更改。请关闭窗口并重新选择。",
+      "saving": "无法保存页面。请检查编辑状态后重试。",
+      "approving": "预览已过期或选择验证失败。请重新生成。",
+      "preview": "无法创建预览。请检查任务记录和图像设置后重试。",
+      "applying": "无法应用文字。请检查页面是否被锁定。",
+      "stopping": "无法确认是否已停止。请检查任务记录。"
+    }
+  },
   "common": {
     "add": "添加",
     "all": "全部",
@@ -17,7 +97,7 @@
     "collapseSection": "收起{{title}}",
     "expandSection": "展开{{title}}",
     "import": "导入",
-    "inpainting": "图像修复",
+    "inpainting": "擦除原文",
     "inProgress": "进行中",
     "loading": "加载中…",
     "original": "原图",
@@ -63,7 +143,7 @@
     }
   },
   "sidebar": {
-    "exitInpainting": "退出图像修复",
+    "exitInpainting": "退出原文擦除",
     "noCurrentChapter": "未打开章节",
     "translate": "添加新原稿",
     "batchTranslate": "添加多个章节",
@@ -92,9 +172,9 @@
       "ellipsisHelp": "把译文中的 ... 改为 …，并将连续空格合并为一个。",
       "unsaved": "未保存的新规则",
       "new": "新建规则",
-      "save": "保存到 YAML",
+      "save": "保存规则",
       "delete": "删除已保存规则",
-      "yamlHint": "规则保存在 batch-edit-schemes.yaml 中。",
+      "yamlHint": "下次编辑时也能使用已保存的规则。",
       "name": "规则名称",
       "descriptionOptional": "说明（可选）"
     },
@@ -114,7 +194,7 @@
       "all": "全部满足",
       "any": "任一满足",
       "allBlocks": "所有气泡",
-      "allBlocksHelp": "不检查条件，选择范围内的所有文本块。",
+      "allBlocksHelp": "应用到所选范围内的所有文本块。",
       "allBlocksWarning": "已选择所有气泡。",
       "allBlocksDetail": "应用前请仔细检查预览和结果数量。",
       "add": "添加条件",
@@ -134,7 +214,7 @@
     },
     "then": {
       "title": "替换",
-      "target": "替换的文本",
+      "target": "要更改的文本",
       "targets": {
         "translatedText": "译文",
         "sourceText": "原文",
@@ -197,9 +277,9 @@
       "import": "导入",
       "yamlLabel": "批量编辑 YAML",
       "yamlError": "YAML 错误",
-      "reflect": "应用到规则",
+      "reflect": "应用到编辑器",
       "importNew": "导入为新规则",
-      "overwrite": "覆盖相同 ID",
+      "overwrite": "覆盖 ID 相同的规则",
       "close": "关闭",
       "rules": "批量编辑规则",
       "scope": "范围",
@@ -232,7 +312,7 @@
       "original": "原图",
       "showControl": "打开原图不透明度调节",
       "hideControl": "关闭原图不透明度调节",
-      "unavailable": "可在已有修复结果的页面调节原图不透明度。"
+      "unavailable": "擦除原文后可调节原图的不透明度。"
     },
     "quickRail": {
       "hideTop": "隐藏上方工具",
@@ -242,7 +322,7 @@
     },
     "empty": {
       "title": "开始翻译漫画",
-      "description": "导入图片、文件夹或ZIP文件，按作品和章节保存，然后逐页进行翻译、图像修复和编辑。",
+      "description": "导入图片、文件夹或 ZIP 文件，逐页翻译和编辑。",
       "startTranslation": "添加新原稿",
       "importSharedCopy": "导入项目",
       "openSettings": "打开设置",
@@ -253,8 +333,8 @@
       },
       "steps": {
         "engine": {
-          "title": "设置翻译引擎",
-          "description": "请先检查模型、OCR和硬件。"
+          "title": "设置翻译方式",
+          "description": "选择原文识别和翻译方式。"
         },
         "import": {
           "title": "导入原稿",
@@ -321,7 +401,7 @@
     "fontSizeIncrease": "增大字号",
     "decreaseValue": "减小{{label}}",
     "increaseValue": "增大{{label}}",
-    "autoFitTitle": "自动适应文本框大小",
+    "autoFitTitle": "自动调整字号以适应文本框",
     "auto": "自动",
     "rotation": "旋转",
     "textOpacity": "文字不透明度",
@@ -388,14 +468,14 @@
       },
       "selectAll": "全选",
       "selectAllTitle": "选中整段译文，按字符应用格式",
-      "selectOutputLine": "选择输出行",
-      "selectOutputLineTitle": "选中画布上当前输出的整行",
+      "selectOutputLine": "选择当前行",
+      "selectOutputLineTitle": "按页面上的显示效果选中当前整行。",
       "finishEditing": "结束编辑",
       "finishEditingTitle": "结束文本编辑并将格式应用于整个文本块"
     },
     "blockSettings": {
       "title": "整个文本块设置",
-      "description": "无论选中哪些字符，始终应用于整个文本块。",
+      "description": "即使只选了部分文字，也会应用到整个文本块。",
       "descriptionMultiple": "应用于所选的全部 {{count}} 个文本块。"
     },
     "bubblePadding": {
@@ -523,7 +603,7 @@
       }
     },
     "warp": {
-      "disabledDescription": "使用平滑网格变形整段文字，同时保留字体、描边、局部强调和曲线。",
+      "disabledDescription": "拖动网格调整文字形状，保留字体、描边、强调和曲线。",
       "start": "开始网格变形",
       "remove": "取消网格变形",
       "gridSize": "网格",
@@ -540,7 +620,7 @@
         "archDown": "向下拱形",
         "archLeft": "向左拱形",
         "archRight": "向右拱形",
-        "bulge": "膨胀",
+        "bulge": "鼓起",
         "squeeze": "压缩",
         "flag": "旗帜",
         "wave": "波浪"
@@ -550,11 +630,11 @@
   "editor": {
     "text": "文本",
     "translatedText": "译文",
-    "sourceText": "原文 OCR",
+    "sourceText": "原文",
     "eraseOriginal": "擦除原文",
     "fitBubble": "气泡适配",
     "moreActions": "更多文本块操作",
-    "sourceEmpty": "无 OCR 文本",
+    "sourceEmpty": "未识别到原文。",
     "tabs": {
       "label": "文本块编辑区域",
       "text": "文本",
@@ -572,12 +652,12 @@
     "inpainting": {
       "title": "自动擦除",
       "exclude": "从自动擦除中排除",
-      "excludeHint": "自动修复不会擦除这个文本块内的文字。"
+      "excludeHint": "自动擦除时保留此文本块的原文。"
     },
     "bubbleLayout": {
       "active": "已应用气泡适配",
       "remove": "取消气泡适配",
-      "removeHint": "移除自动或手动设置的气泡区域，并恢复为原始OCR文本区域。"
+      "removeHint": "取消气泡适配，恢复到原文所在区域。"
     },
     "markupHint": {
       "emphasis": "局部强调：",
@@ -653,6 +733,15 @@
     "manageFonts": "管理字体"
   },
   "fontManager": {
+    "match": "自动匹配",
+    "matchNamedFont": "将 {{label}} 加入自动字体匹配候选",
+    "checking": "比较中…",
+    "matchHint": "将日语漫画翻译成韩语时，也可自动匹配此字体。",
+    "matchedFace": "用于与 {{label}} {{weight}} 相似的字形。",
+    "emphasisOnly": "仅强调和标题",
+    "emphasisNamedFont": "仅为强调和标题自动匹配 {{label}}",
+    "emphasisMatch": "笔画与 {{label}} {{weight}} 不同，仅自动用于强调的对白和标题。",
+    "matchUnavailable": "无法自动匹配此字体，请选择其他韩文字体。",
     "title": "管理字体",
     "favorites": "收藏",
     "otherFonts": "其他字体",
@@ -693,16 +782,16 @@
     "approximately": "约",
     "selectionSummary": "{{chapterCount}}话 · {{approximate}}{{pageCount}}页",
     "resumeTooltip": {
-      "translation": "复用翻译结果 · 从字体匹配继续",
-      "typography": "复用翻译和字体设置 · 从擦除原文继续",
-      "erasePartial": "复用已完成的擦除结果 · 从剩余部分继续"
+      "translation": "保留译文，从字体匹配继续。",
+      "typography": "保留译文和字体，从擦除原文继续。",
+      "erasePartial": "只擦除剩余原文。"
     },
     "resumeSummary": {
-      "contiguous": "复用第{{resumeStart}}–{{resumeEnd}}页翻译 · 从第{{restartStart}}页重新翻译",
-      "contiguousSingle": "复用第{{resumePage}}页翻译 · 从第{{restartStart}}页重新翻译",
-      "postprocess": "复用第{{resumeStart}}–{{resumeEnd}}页翻译和字体 · 从擦除原文继续",
-      "postprocessSingle": "复用第{{resumePage}}页翻译和字体 · 从擦除原文继续",
-      "mixed": "复用{{resumeCount}}页 · 重新翻译{{restartCount}}页",
+      "contiguous": "保留第 {{resumeStart}}–{{resumeEnd}} 页译文 · 从第 {{restartStart}} 页开始翻译",
+      "contiguousSingle": "保留第 {{resumePage}} 页译文 · 从第 {{restartStart}} 页开始翻译",
+      "postprocess": "保留第 {{resumeStart}}–{{resumeEnd}} 页译文和字体 · 继续擦除原文",
+      "postprocessSingle": "保留第 {{resumePage}} 页译文和字体 · 继续擦除原文",
+      "mixed": "继续处理 {{resumeCount}} 页 · 重新翻译 {{restartCount}} 页",
       "resumeOnly": "继续处理{{resumeCount}}页",
       "restartOnly": "重新翻译{{restartCount}}页"
     }
@@ -720,7 +809,7 @@
     "starting": "正在准备导出…",
     "omitText": "无文字导出",
     "omitTextHint": "不合成翻译文字，仅导出修复后的背景 PNG。",
-    "omitTextHintPsd": "不包含文本图层，仅导出原图和修复背景图层。",
+    "omitTextHintPsd": "仅将原图和擦除文字后的背景保存为 PSD 图层。",
     "outputFormat": "文件格式",
     "formats": {
       "source": "原始格式",
@@ -730,9 +819,9 @@
       "psd": "分层文档 (PSD)"
     },
     "quality": "质量",
-    "destination": "保存位置方式",
+    "destination": "保存位置",
     "destinations": {
-      "timestamped": "新建时间戳文件夹",
+      "timestamped": "新建以日期和时间命名的文件夹",
       "fixed": "直接保存到所选文件夹"
     },
     "collision": "同名文件",
@@ -750,7 +839,7 @@
       "title": "导出前检查",
       "nextStep": "确认后选择保存文件夹。",
       "checking": "正在检查所选页面…",
-      "failed": "预检查失败，请重新选择范围。",
+      "failed": "无法检查页面，请重新选择导出范围。",
       "ready": "可以导出",
       "warningCount": "{{count}}个警告",
       "chapterCount": "{{count}}章",
@@ -768,10 +857,10 @@
       "moreIssues": "另有{{count}}个问题",
       "issues": {
         "job-running": "此页面正在处理中。",
-        "translation-failed": "翻译或后处理失败。",
+        "translation-failed": "翻译或后续处理失败。",
         "translation-pending": "翻译尚未完成。",
-        "postprocess-pending": "翻译已完成，但擦除或后处理尚未完成。",
-        "inpainted-image-missing": "没有修复结果，无法创建无文字输出。",
+        "postprocess-pending": "翻译完成 · 等待擦除原文等后续处理",
+        "inpainted-image-missing": "要导出无字图片，请先擦除原文。",
         "empty-translation": "存在翻译内容为空的文本块。"
       }
     },
@@ -780,18 +869,18 @@
     "preferencesSaveFailed": "无法保存导出设置。"
   },
   "autoInpaintingOptions": {
-    "title": "选择要擦除的页面",
-    "prompt": "请选择要自动擦除的页面。",
+    "title": "选择要擦除原文的页面",
+    "prompt": "选择要自动擦除原文的页面。",
     "currentChapter": "当前章节",
     "chapterSummary": "{{count}}页",
     "noSelectedPages": "未选择页面。",
     "selectionSummary": "{{chapterCount}}话 · {{pageCount}}页",
     "start": "开始自动擦除",
     "workUnavailable": "无法加载作品信息。将只处理当前页面。",
-    "currentPageSummary": "仅擦除当前页面。",
-    "allPagesSummary": "擦除当前章节的全部{{count}}页。",
-    "bubbleLayout": "图像修复后进行气泡适配",
-    "bubbleLayoutHint": "从擦除后的图像中检测气泡区域，并自动调整译文排版。"
+    "currentPageSummary": "仅擦除本页的原文。",
+    "allPagesSummary": "擦除本章全部 {{count}} 页的原文。",
+    "bubbleLayout": "擦除原文后让译文适应气泡",
+    "bubbleLayoutHint": "擦除原文后，将译文排入气泡内。"
   },
   "translationOptions": {
     "codexErasure": "用 Codex 擦除",
@@ -823,27 +912,27 @@
     "workflowOptions": {
       "standard": {
         "label": "快速单次翻译",
-        "description": "每页只翻译一次，仅参考简短的近期上下文。这是最快的选项。"
+        "description": "只参考前面的一小段内容，快速逐页翻译。"
       },
       "cumulative": {
-        "label": "累积上下文（推荐）",
-        "description": "翻译时逐页累积场景摘要、术语和角色信息，并从下一页起用于参考。"
+        "label": "记住前文（推荐）",
+        "description": "参考前面页面的情节、人物和术语，继续翻译。"
       }
     },
     "cumulativeDetail": {
-      "label": "上下文记录范围",
+      "label": "记住哪些内容",
       "options": {
         "detailed": {
-          "label": "详细记录（原方式）",
-          "description": "保持当前方式，广泛记录场景、角色和术语信息。"
+          "label": "详细记录",
+          "description": "详细记录情节、人物和术语。"
         },
         "balanced": {
           "label": "均衡记录",
-          "description": "重点记录角色、地点以及可能跨页保持重要的术语。"
+          "description": "记录人物、地点和多页出现的重要术语。"
         },
         "essential": {
           "label": "仅必要术语",
-          "description": "仅记录角色名、别名、地点名和重复出现的作品专有术语。"
+          "description": "只记录人名、别名、地名和反复出现的作品专有词。"
         }
       }
     },
@@ -856,13 +945,13 @@
     "naturalTextLayoutOn": "开启",
     "naturalTextLayoutHint": "根据文本块大小直接在译文中加入换行。特别窄而高的新文本块只有在单列可容纳时才会切换为竖排，且不会更改文本块的自动换行方式。",
     "naturalTextLayoutSummaries": {
-      "off": "由文本块自行处理译文换行。",
+      "off": "沿用文本块的换行设置。",
       "on": "根据文本块大小整理译文换行。"
     },
     "autoFontMatching": "自动匹配字体",
-    "autoFontMatchingSummary": "为每个文本块自动应用符合原文氛围的韩文字体。",
+    "autoFontMatchingSummary": "为每个文本块选择符合原文风格的韩文字体。",
     "fontSizeAutoFit": "AI 字号匹配",
-    "fontSizeAutoFitSummary": "AI 根据原文字形估算字号。",
+    "fontSizeAutoFitSummary": "按原文字号调整译文字号。",
     "completionMode": "完成方式",
     "completionModeTranslate": "仅翻译",
     "completionModeErase": "擦除原文",
@@ -886,8 +975,8 @@
     "start": "重新翻译此页",
     "context": "页面：{{pageName}}（{{count}}个文本块）",
     "keepBlocksHint": "保留当前文本块的区域和格式，只重新填入各区域的文本。",
-    "autoBlocksHint": "删除所有现有文本块并自动检测新文本块。",
-    "overwriteTitle": "现有结果将保存为检查点"
+    "autoBlocksHint": "删除现有的所有文本块，重新从原图中查找。",
+    "overwriteTitle": "重新翻译前会另存当前结果"
   },
   "translateSource": {
     "title": "添加新原稿",
@@ -923,7 +1012,7 @@
     "clearAll": "全部取消",
     "selectedSummary": "已选择 {{selected}}/{{visible}} 张",
     "noMatchingImages": "没有符合此大小的图片",
-    "tryAnotherFilter": "请选择全部或中等以上以扩大范围。",
+    "tryAnotherFilter": "试试选择“全部”或“中等以上”。",
     "skippedResult": "已跳过 {{skipped}} 张不支持、重复或损坏的图片。",
     "partialResult": "达到限制，仅显示部分结果。已跳过 {{skipped}} 项。",
     "skipReasons": {
@@ -935,10 +1024,10 @@
     "imageSelectionLabel": "选择第 {{index}} 张图片，{{width}}×{{height}}",
     "progress": {
       "starting": "正在准备页面。",
-      "validating": "正在安全检查链接。",
+      "validating": "正在检查链接安全性…",
       "loading": "正在打开网页。",
       "scrolling": "正在查找页面下方的图片。",
-      "discovering": "正在确认图片位置。",
+      "discovering": "正在查找网页中的图片…",
       "downloading": "正在检查图片 {{completed}}/{{total}}"
     },
     "errors": {
@@ -950,7 +1039,7 @@
       "busy": "其他任务正在进行，请完成后重试。",
       "cancelled": "已取消加载图片。",
       "scanFailed": "无法加载网页图片。",
-      "prepareFailed": "无法将所选图片发送到导入窗口。"
+      "prepareFailed": "未能导入所选图片。"
     }
   },
   "libraryDrop": {
@@ -970,7 +1059,7 @@
     "selectWork": "选择作品",
     "chaptersToCreate": "要创建的章节",
     "chapterTitle": "章节标题",
-    "excludedImagesTitle": "导入预检已排除 {{count}} 个图像",
+    "excludedImagesTitle": "已跳过 {{count}} 张图片",
     "excludedImagesDetail": "这些文件已损坏，或实际格式不是 PNG、JPEG 或 WebP：{{files}}{{more}}",
     "excludedImagesMore": "，另有 {{count}} 个",
     "liveResults": {
@@ -998,7 +1087,7 @@
       "openTranslation": "导入后打开翻译设置",
       "openTranslationHint": "翻译不会自动开始。请确认设置后手动开始。",
       "skipDuplicates": "跳过标题已存在的章节",
-      "skipDuplicatesHint": "去除首尾空格后的标题与此作品现有章节完全相同（包括大小写）时不导入。所选章节之间标题相同时，只导入列表中靠前的章节。",
+      "skipDuplicatesHint": "跳过已有的同名章节。新增章节重名时只导入第一章。比较标题时忽略首尾空格，区分大小写。",
       "noDuplicates": "无重复",
       "allDuplicates": "跳过全部 {{count}} 项",
       "duplicateCounts": "跳过 {{skipped}} 项 · 导入 {{remaining}} 项"
@@ -1118,22 +1207,22 @@
       "grandTotal": "全部总耗时",
       "recordedPages": "已测量 {{count}} 页",
       "emptyTitle": "暂无耗时记录。",
-      "emptyDescription": "完成新的翻译后，逐页详细耗时会保存在这里。",
+      "emptyDescription": "翻译完成后会显示每页的耗时。",
       "page": "页面",
       "total": "页面合计",
-      "preparingHelp": "包含运行前保存、设置与输出准备、模型/API 端点启动、字体与图像修复运行时准备、阶段切换及结果保存等公共耗时。",
+      "preparingHelp": "包括准备任务、切换步骤和保存结果所用的时间。",
       "states": {
         "running": "进行中",
         "interrupted": "已中断",
         "completed": "已完成"
       },
       "stages": {
-        "preparing": "准备与模型加载",
-        "ocr": "OCR",
+        "preparing": "任务准备",
+        "ocr": "识别原文",
         "translation": "AI 翻译",
         "postprocessing": "结果整理",
         "typography": "文字与字体",
-        "inpainting": "图像修复",
+        "inpainting": "擦除原文",
         "bubbleLayout": "气泡布局"
       },
       "duration": {
@@ -1158,11 +1247,11 @@
         "notFinished": "尚未结束",
         "coverage": "运行范围",
         "coverageValue": "{{chapters}} 个章节 · {{pages}} 页",
-        "runningNote": "仍在运行。显示的是最后保存时的耗时，此窗口打开期间会自动刷新。",
-        "interruptedNote": "运行结束前应用已关闭。仅显示此前保存的耗时。",
+        "runningNote": "任务进行中，记录的耗时会自动更新。",
+        "interruptedNote": "应用在任务中途关闭，仅显示到上次保存时为止的耗时。",
         "multiChapterNote": "此次运行还包含其他章节。“整个运行”列包含所有章节，页面列显示本章节的页面。",
         "pageSelect": "本章节页面",
-        "noChapterPages": "此次运行中没有本章节的页面记录。",
+        "noChapterPages": "此任务没有本章的页面记录。",
         "stage": "阶段",
         "wholeRun": "整个运行",
         "selectedPage": "所选页面",
@@ -1179,8 +1268,8 @@
           "interrupted": "已中断"
         },
         "stages": {
-          "detect": "区块检测",
-          "ocr": "原文识别 · OCR",
+          "detect": "查找文本块",
+          "ocr": "识别原文",
           "source-rules": "原文批量编辑",
           "translate": "翻译",
           "translation-rules": "译文批量编辑",
@@ -1189,7 +1278,7 @@
           "erase": "原文去除",
           "layout": "气泡与换行布局",
           "review": "自动检查",
-          "preparing": "准备与模型加载"
+          "preparing": "任务准备"
         },
         "measuredTotal": "已记录阶段总计",
         "recorded": "记录时间",
@@ -1363,12 +1452,12 @@
     "styleGuide": "术语/记忆"
   },
   "overlay": {
-    "sexualImageBlocked": "被判定为 sexual",
+    "sexualImageBlocked": "判定为色情内容，未生成",
     "exclude": "排除",
     "excluded": "已排除",
     "resize": "调整大小",
-    "includeInInpainting": "重新纳入图像修复",
-    "excludeFromInpainting": "从图像修复中排除",
+    "includeInInpainting": "重新纳入自动擦除范围",
+    "excludeFromInpainting": "从自动擦除中排除",
     "excludedFromInpainting": "已从自动擦除中排除"
   },
   "imageStage": {
@@ -1378,7 +1467,7 @@
     "logLabel": "安装日志",
     "checkingLogs": "正在检查日志",
     "preparingModel": "正在准备Gemma 4模型",
-    "installingOcr": "正在安装OCR"
+    "installingOcr": "正在安装文字识别工具"
   },
   "toast": {
     "close": "关闭通知",
@@ -1386,7 +1475,7 @@
   },
   "errorBoundary": {
     "title": "出现问题",
-    "description": "渲染界面时发生错误。工作内容可能已保存在资料库中。重新启动通常可以恢复。",
+    "description": "无法显示画面。请重启应用，并在书库中确认工作是否已保存。",
     "report": "报告错误",
     "restart": "重新启动",
     "openLogs": "打开日志文件夹",
@@ -1413,7 +1502,7 @@
     "retry": "重试",
     "preparing": "正在准备诊断信息…",
     "copySuccess": "已复制诊断预览。",
-    "clipboardFallback": "为适应浏览器网址长度，正文已缩短。更详细的报告已复制到剪贴板，可按需粘贴。",
+    "clipboardFallback": "报告正文已缩短，请从剪贴板粘贴详细内容。",
     "githubOpened": "已打开GitHub议题创建页面。请检查内容后再提交。",
     "openLogs": "打开日志文件夹",
     "openingLogs": "正在打开日志文件夹…",
@@ -1445,7 +1534,7 @@
     "deviceReopen": "重新打开浏览器",
     "retrySubmit": "重试提交",
     "openSubmittedIssue": "打开已提交的议题",
-    "accountUnconfigured": "此版本未配置GitHub登录。请更新到最新版。",
+    "accountUnconfigured": "当前版本无法登录 GitHub，请更新应用。",
     "accountError": "GitHub 登录失败，请重新登录。",
     "submitted": "报告已提交。{{url}}",
     "submittedBrowserFailed": "议题已创建。请在浏览器中打开此地址：{{url}}"
@@ -1458,7 +1547,7 @@
       "chapterSelection": "在章节选择列表中移动已勾选的章节",
       "previousNextPage": "上一页 / 下一页",
       "previousNextPageCenter": "上一页 / 下一页（中央面板）",
-      "escape": "关闭对话框 · 取消拖动 / 区域选择",
+      "escape": "关闭对话框，或取消拖动或区域选择",
       "wheelPages": "在顶部或底部切换页面",
       "fitHeight": "使页面适合工作区高度",
       "toggleSelection": "添加或移除所选文本块",
@@ -1478,9 +1567,9 @@
     "entireChapter": "整章",
     "display": "显示",
     "fields": {
-      "both": "译文 + OCR",
+      "both": "译文＋原文",
       "translated": "仅译文",
-      "source": "仅OCR"
+      "source": "仅原文"
     },
     "reviewWarnings": "校对表警告 {{count}}条",
     "copySuccess": "文本已复制到剪贴板。",
@@ -1525,10 +1614,10 @@
     "toggleOff": "关闭",
     "importTxt": {
       "button": "导入译文 TXT",
-      "title": "新 TXT 使用保存的标识信息。旧文件请选择对应的文本格式。",
+      "title": "新版 TXT 会自动匹配文本块。旧版请选择仅含译文的文件。",
       "noChanges": "没有已更改的译文。",
       "noApplicableText": "没有可应用的文本，请检查警告。",
-      "confirm": "将 {{count}} 条译文替换为 TXT 内容？OCR 原文将保留。",
+      "confirm": "将 {{count}} 条译文替换为 TXT 中的内容吗？原文保持不变。",
       "updated": "已更新{{count}}个文本块的译文。",
       "warnings": "TXT导入有{{count}}条警告。",
       "failed": "无法导入TXT文件。",
@@ -1538,7 +1627,7 @@
       "title": "校对表",
       "saveSuccess": "校对表已保存。",
       "saveFailed": "无法保存校对表。",
-      "importConfirm": "导入校对表时只会更新译文、校对状态和备注。\nOCR原文不会改变，仅应用block_id匹配的行。",
+      "importConfirm": "只更新文本块编号相符的行中的译文、校对状态和备注。\n原文保持不变。",
       "updated": "已更新{{count}}个文本块。",
       "warnings": "校对表有{{count}}条警告。",
       "importFailed": "无法导入校对表。",
@@ -1602,32 +1691,32 @@
           "preparing": {
             "short": "准备资料",
             "title": "正在准备调查资料",
-            "description": "整理已保存的术语、角色和可用的OCR文本。"
+            "description": "正在整理已保存的术语、人物和已识别的原文。"
           },
           "planning": {
             "short": "搜索计划",
-            "title": "正在制定搜索顺序",
-            "description": "优先调查影响角色名和翻译一致性的项目。"
+            "title": "正在选择优先查询的内容",
+            "description": "先查找人名和需要统一译法的术语。"
           },
           "searching": {
             "short": "收集依据",
-            "title": "正在从网络收集依据",
-            "description": "查找与作品直接相关的来源，并排除无关结果。"
+            "title": "正在查找相关资料",
+            "description": "正在网上查找这部作品的资料。"
           },
           "synthesizing": {
             "short": "整理项目",
             "title": "正在整理术语和角色",
-            "description": "根据收集的依据生成新增和修正建议。"
+            "description": "正在根据资料筛选要新增或修改的条目。"
           },
           "auditing": {
-            "short": "交叉核验",
-            "title": "正在交叉核验建议",
-            "description": "过滤误判和重复项，并确认手动项目受到保护。"
+            "short": "核对内容",
+            "title": "正在核对修改建议",
+            "description": "正在排除错误和重复内容，保留手动输入的条目。"
           },
           "finalizing": {
             "short": "完成",
             "title": "正在完成待审核建议",
-            "description": "对照网络依据和本地出现信息，整理最终建议。"
+            "description": "正在对照搜索结果和作品原文。"
           }
         }
       },
@@ -1646,7 +1735,7 @@
         "high": "高可信度",
         "medium": "需要审核"
       },
-      "localEvidence": "本地出现 {{pages}} 页 · {{mentions}} 次",
+      "localEvidence": "作品中共 {{pages}} 页提及 {{mentions}} 次",
       "previewReady": "已创建 {{count}} 项未保存建议。",
       "failed": "互联网调查失败。",
       "cancelled": "已取消互联网调查。",
@@ -1701,7 +1790,7 @@
     },
     "budget": {
       "total": "术语/记忆 {{tokens}}",
-      "outputHeadroom": "输出余量 {{percent}}%",
+      "outputHeadroom": "译文可用空间 {{percent}}%",
       "breakdown": "剧情 {{story}} · 术语表 {{glossary}} · 角色 {{characters}}",
       "tokenCount": "{{count}}个令牌",
       "effectiveHeadroom": "{{tokens}} · {{percent}}%",
@@ -1710,12 +1799,12 @@
         "glossary": "术语表",
         "characters": "角色记忆"
       },
-      "warningInsufficient": "当输出余量低于{{minimum}}时，将依次省略剧情记忆、术语表和角色记忆。即使省略{{omitted}}，预计余量也只有{{effective}}，响应可能会被截断。",
-      "warningAdjusted": "当输出余量低于{{minimum}}时，将依次省略剧情记忆、术语表和角色记忆。省略{{omitted}}后，预计余量可提高到{{effective}}。"
+      "warningInsufficient": "即使不参考{{omitted}}，译文可用空间也只有 {{effective}}，低于所需的 {{minimum}}。翻译可能会中途截断。",
+      "warningAdjusted": "译文可用空间不足 {{minimum}}。本次翻译不参考{{omitted}}，预计可用空间为 {{effective}}。"
     },
     "glossary": {
       "empty": "尚未登记术语。请从“分析当前章节”“整个作品”或“添加行”开始。",
-      "omissionHint": "将启用项目的译文留空，可从翻译输入和输出中排除该原文及其别名。",
+      "omissionHint": "已启用的条目若译文留空，该术语及其别名将不参与翻译，也不会出现在译文中。",
       "source": "原文",
       "translation": "译文",
       "category": "分类",
@@ -1781,14 +1870,14 @@
       "groupLabel": "术语文件",
       "import": "导入",
       "export": "导出",
-      "importHint": "将 JSON 术语文件中的术语表和角色添加到当前草稿。不会删除现有条目。",
-      "exportHint": "将此处显示的术语表和角色保存为 JSON 文件，可用于备份或导入其他作品。",
+      "importHint": "保留现有条目，将文件中的术语和人物添加到草稿。",
+      "exportHint": "将术语表和人物资料保存为文件，供其他作品使用。",
       "fileName": "{{title}} 术语表",
       "exported": "已导出 {{glossary}} 个术语和 {{characters}} 个角色。",
       "exportFailed": "无法保存术语文件。",
       "openFailed": "无法打开术语文件。",
       "errors": {
-        "invalid-json": "此文件不是 JSON 格式。请选择通过导出创建的术语文件。",
+        "invalid-json": "文件格式不符，请选择本应用导出的术语文件。",
         "unrecognized": "未找到术语表或角色列表。请确认该文件由本应用导出。",
         "unsupported-version": "当前应用版本无法读取此术语文件。请更新应用后重试。",
         "empty": "文件中没有可导入的术语或角色。",
@@ -1835,12 +1924,12 @@
       "completed": "完成 {{count}}"
     },
     "guide": {
-      "title": "图像修复指南",
+      "title": "擦除原文指南",
       "hideNextTime": "不再显示",
-      "imageAlt": "图像修复指南：第一步自动擦除背景，第二步修整残留痕迹，最后导出结果。"
+      "imageAlt": "擦除原文指南。先自动擦除原文，修补残留痕迹，再导出。"
     },
     "steps": {
-      "label": "图像修复步骤",
+      "label": "擦除原文步骤",
       "auto": "自动",
       "retouch": "修整",
       "export": "导出",
@@ -1848,7 +1937,7 @@
       "toggleBorders": "切换背景/边框显示",
       "borders": "边框",
       "guide": "指南",
-      "guideTitle": "图像修复使用方法"
+      "guideTitle": "如何擦除原文"
     },
     "tools": {
       "brush": "画笔",
@@ -1863,23 +1952,23 @@
       "heal": "修复画笔"
     },
     "auto": {
-      "description": "先自动擦除原文文字。可以逐页处理，也可以一次处理所有剩余页面。",
+      "description": "可逐页擦除原文，也可一次处理所有剩余页面。",
       "currentPageAction": "清除当前页原文",
       "eraseShort": "擦除原文",
       "bubbleLayoutAction": "自动检测当前页气泡",
       "bubbleLayoutShort": "气泡适配",
-      "bubbleLayoutRequiresBlocks": "请先擦除当前页面。",
+      "bubbleLayoutRequiresBlocks": "请选择有文本块的页面，先擦除原文。",
       "nextRetouch": "下一步：修整 →",
       "noOpenChapter": "未打开章节。",
       "remainingSummary": "剩余 {{pendingPages}} / {{totalPages}}页 · {{blockCount}}个文本块",
       "remainingPages": "剩余页面",
       "showingOriginal": "正在显示原图（单击关闭）",
       "compareOriginal": "对比原图",
-      "excludeHint": "可使用文本块角落的“排除”按钮将该文本块从图像修复中排除或重新加入。",
-      "revert": "撤销图像修复"
+      "excludeHint": "点击文本块角落的“排除”可跳过自动擦除，再次点击即可恢复。",
+      "revert": "撤销原文擦除"
     },
     "retouch": {
-      "description": "用蒙版画笔涂抹并清除拟声词，再用画笔和恢复工具修整细小痕迹。",
+      "description": "涂抹要擦除的拟声词，再用画笔或还原工具修整小痕迹。",
       "undoLabel": "撤销（Ctrl+Z）",
       "redoLabel": "重做（Ctrl+Y）",
       "redoTitle": "重做（Ctrl+Y / Ctrl+Shift+Z）",
@@ -1905,7 +1994,7 @@
       "syncFailed": "自动保存失败",
       "syncDisabled": "结果自动保存已关闭",
       "synced": "最新结果已保存",
-      "description": "调整文本块的字体、颜色和位置，然后导出成品 PNG 或分层 PSD。",
+      "description": "调整字体、颜色和位置，再保存为图片或分层 PSD。",
       "result": "导出结果",
       "pagesSaved": "已保存{{count}}页",
       "allPages": "全部页面",
@@ -1913,16 +2002,16 @@
     },
     "progress": {
       "processingPages": "正在处理{{count}}页",
-      "inProgress": "图像修复进行中"
+      "inProgress": "正在擦除原文"
     },
     "stamp": {
       "source": "取样",
       "current": "当前结果",
       "original": "页面原图",
-      "currentTooltip": "从当前显示的修补结果复制。不包含文本图层。",
+      "currentTooltip": "复制当前修补后的图片，不含译文。",
       "originalTooltip": "从修补前的原始页面复制。",
       "aligned": "对齐",
-      "alignedTooltip": "开启：源点随画笔持续移动。关闭：每一笔都从最初指定的位置重新复制。",
+      "alignedTooltip": "开启后，取样点跟随画笔移动。关闭后，每一笔都从最初的取样点开始。",
       "opacity": "不透明度",
       "hardness": "硬度",
       "pick": "指定源点",
@@ -1940,6 +2029,107 @@
   },
   "settings": {
     "title": "设置",
+    "models": {
+      "summary": "模型文件 {{amount}} 个 · {{size}}",
+      "available": "可删除 {{size}}。当前选用的模型和共享文件受保护。",
+      "refresh": "刷新",
+      "search": "搜索名称、用途、路径",
+      "filter": "筛选模型",
+      "sort": "排序方式",
+      "filters": {
+        "all": "所有模型",
+        "removable": "可删除",
+        "legacy": "旧版本",
+        "selected": "当前选用",
+        "protected": "已保护",
+        "translation": "翻译",
+        "ocr": "文字识别",
+        "erase": "原文移除",
+        "font": "字体匹配"
+      },
+      "sorts": {
+        "largest": "从大到小",
+        "smallest": "从小到大",
+        "name": "按名称",
+        "role": "按用途"
+      },
+      "roles": {
+        "translation": "文本翻译",
+        "vision": "翻译图像分析",
+        "speed": "翻译加速",
+        "ocr": "文字识别",
+        "detection": "定位原文",
+        "layout": "页面布局分析",
+        "erase": "清除原文并还原背景",
+        "eraseText": "读取原文清除指令",
+        "eraseSharedInstructions": "读取 Qwen 和 Ideogram 共用指令",
+        "eraseLettering": "清除原文并生成韩文",
+        "eraseLetteringDecoder": "还原背景并生成韩文图像",
+        "eraseVision": "分析要清除原文的图片",
+        "eraseDecoder": "生成还原后的背景图",
+        "eraseDetection": "检查原文是否有残留",
+        "eraseControl": "调整原文清除范围",
+        "font": "自动匹配字体",
+        "glyph": "字形比对",
+        "unknown": "用途未知"
+      },
+      "selected": "当前选用",
+      "research": "用于网络调查",
+      "legacy": "旧版本",
+      "locks": {
+        "shared": "共享文件",
+        "custom": "自定义文件",
+        "unverified": "来源未验证",
+        "download": "下载中",
+        "required": "必需文件"
+      },
+      "explain": {
+        "shared": "其他应用或模型也可能使用此文件。",
+        "custom": "此处无法删除手动指定的文件。",
+        "unverified": "无法确认此文件是否由应用下载，因此不会删除。",
+        "download": "下载完成后请刷新列表。",
+        "required": "应用需要此文件。",
+        "selected": "选择其他模型并保存设置后即可删除此文件。"
+      },
+      "details": "{{name}} 详细信息",
+      "reveal": "在文件夹中显示",
+      "restore": "只要发布方仍提供此文件，就能在应用中重新下载。",
+      "retired": "删除后可能无法在应用中重新下载此文件。",
+      "shown": "显示 {{amount}} 个",
+      "checkAll": "选择全部 {{amount}} 个可删除文件",
+      "estimate": "已选 {{amount}} 个 · 预计释放 {{size}}",
+      "hidden": "含筛选隐藏的 {{amount}} 个文件",
+      "clear": "取消选择",
+      "remove": "删除所选项",
+      "review": "删除所选模型？",
+      "confirm": "永久删除",
+      "warning": "应用会先验证所选模型文件，然后立即永久删除。书库、原稿和导出文件均会保留。下次使用时可能需要重新下载。",
+      "verifying": "正在验证文件",
+      "stop": "停止验证",
+      "removing": "正在删除",
+      "removed": "已删除 {{amount}} 个文件 · {{size}}",
+      "notRemoved": "未删除任何文件。",
+      "cancelled": "删除已取消。",
+      "reasons": {
+        "busy": "任务完成后请重试。",
+        "changed": "文件或设置已更改。请重新检查列表。",
+        "verification": "与原始文件不符，已保留。",
+        "access": "请检查文件权限及占用情况。",
+        "metadata": "模型已删除，验证记录仍保留。",
+        "cancelled": "已停止检查，文件未删除。"
+      },
+      "revealFailed": "找不到文件。请刷新列表。",
+      "removeFailed": "无法确认删除结果。请刷新列表。",
+      "cancelFailed": "无法停止验证。请重试。",
+      "listFailed": "无法加载模型列表，请刷新。",
+      "incomplete": "无法检查的文件夹未列出，也未计入总大小。",
+      "busy": "模型正在使用中。任务完成后即可删除。",
+      "dirty": "选用状态以已保存的设置为准。即使不保存设置，文件也会立即删除。",
+      "loading": "正在检查模型文件",
+      "empty": "暂无下载的模型。",
+      "noMatches": "没有符合条件的模型。",
+      "reset": "清除搜索和筛选"
+    },
     "tabs": {
       "ariaLabel": "设置区域",
       "llmAriaLabel": "AI",
@@ -1949,6 +2139,7 @@
       "translation": "翻译",
       "research": "互联网调查",
       "hardware": "硬件",
+      "models": "已下载的模型",
       "format": "默认格式",
       "results": "结果自动保存",
       "shortcuts": "快捷键",
@@ -1966,7 +2157,7 @@
       "languageDescription": "更改整个应用使用的界面语言。",
       "wheelZoom": {
         "title": "滚轮缩放",
-        "description": "设置鼠标滚轮每一格的缩放幅度。数值越低，调节越精细。",
+        "description": "数值越小，滚动鼠标滚轮时缩放越精细。",
         "label": "滚轮缩放灵敏度"
       }
     },
@@ -2014,34 +2205,34 @@
       "limits": {
         "title": "生成限制",
         "recommendedFor": "{{model}} 推荐值",
-        "recommendedValuesGemma": "最大输出 {{maxTokens}} · 上下文长度 {{contextTokens}}",
-        "recommendedValuesRemote": "最大输出 {{maxTokens}} · 作品信息预算 {{contextTokens}}",
-        "publicLimits": "公开模型上限：输出 {{maxOutput}} · 上下文 {{contextWindow}}",
-        "publicContextOnly": "公开模型上下文：{{contextWindow}} · 最大输出未公开",
-        "unknownLimits": "没有公开的模型上限信息，因此使用安全的通用推荐值。",
+        "recommendedValuesGemma": "最大输出 {{maxTokens}} · 输入输出合计 {{contextTokens}}",
+        "recommendedValuesRemote": "最大输出 {{maxTokens}} · 作品信息上限 {{contextTokens}}",
+        "publicLimits": "模型上限 · 输出 {{maxOutput}} · 输入输出合计 {{contextWindow}}",
+        "publicContextOnly": "输入输出合计 {{contextWindow}} · 输出上限未公开",
+        "unknownLimits": "模型未公布上限，使用默认值。",
         "applyRecommended": "应用推荐值",
         "recommendedApplied": "正在使用推荐值"
       },
       "provider": {
-        "label": "翻译引擎"
+        "label": "翻译方式"
       },
       "maxTokens": {
         "label": "最大输出令牌数",
-        "remoteDescription": "限制包含可见文本和推理在内的完整响应。使用任务推荐值比直接使用模型上限更稳妥。",
-        "gemmaDescription": "限制本地模型单次生成量。数值越高，处理时间和内存占用可能越大。"
+        "remoteDescription": "限制单次回答和推理的总长度。建议使用推荐值，以便稳定运行。",
+        "gemmaDescription": "限制单次回答的长度。调高后可能耗时更长，占用更多内存。"
       },
       "contextTokens": {
-        "remoteLabel": "作品信息预算",
-        "remoteDescription": "用于作品记忆、术语表和角色信息的最大令牌数。",
+        "remoteLabel": "作品信息上限",
+        "remoteDescription": "作品笔记、术语表和角色信息合计可用的最大令牌数。",
         "gemmaLabel": "上下文长度",
-        "gemmaDescription": "本地 Gemma 的实际上下文长度。提高后可能占用更多显存。",
+        "gemmaDescription": "Gemma 一次能读写的令牌总数。调高后可能占用更多显存。",
         "modelLabel": "上下文长度",
-        "modelDescription": "用于互联网调查输入和输出的总上下文长度。"
+        "modelDescription": "限制一次调研中阅读的资料和回答的总长度。"
       }
     },
     "research": {
       "analyzer": {
-        "label": "Tavily 搜索结果分析 LLM",
+        "label": "分析 Tavily 搜索结果的 AI",
         "gemma": "Gemma",
         "api": "API"
       },
@@ -2061,11 +2252,11 @@
       },
       "codex": {
         "title": "Codex",
-        "description": "使用内置网页搜索查找资料并生成变更建议。"
+        "description": "Codex 会上网查找作品信息并提出修改建议。"
       },
       "tavily": {
         "title": "Tavily",
-        "description": "收集网页搜索结果，并由 Gemma 或 API 分析。",
+        "description": "Gemma 或 API 模型会分析 Tavily 的搜索结果。",
         "connection": "搜索 API",
         "apiKey": "Tavily API 密钥",
         "apiKeyPlaceholder": "输入 API 密钥",
@@ -2080,7 +2271,7 @@
         "checking": "检查中…",
         "checkFailed": "无法检查 Tavily 连接，请稍后重试。",
         "invalidKey": "Tavily API 密钥无效。",
-        "quotaReached": "Tavily 套餐内积分已用完。",
+        "quotaReached": "套餐内的 Tavily 额度已用完。",
         "rateLimited": "Tavily 请求过多，请稍后重试。",
         "invalidResponse": "无法读取 Tavily 使用量响应。",
         "networkFailed": "无法连接 Tavily，请检查网络。"
@@ -2097,51 +2288,51 @@
         },
         "minimum12b": {
           "label": "12B (8GB)",
-          "description": "适合8GB显存的旧版12B模型。需要与早期版本保持相同配置时可选择它。"
+          "description": "显存为 8GB 且希望继续使用旧版 12B 模型时，请选此项。"
         },
         "qat12b": {
           "label": "12B (8GB)",
-          "description": "适合8GB显存。速度最快、占用最少，适合大多数任务。"
+          "description": "适合 8GB 显存。速度最快，占用资源最少，推荐用于日常翻译。"
         },
         "economy26b": {
           "label": "26B (16GB)",
-          "description": "适合16GB显存的旧版26B模型。质量高于12B，但运行速度更慢。"
+          "description": "适合 16GB 显存的旧版模型。速度比 12B 慢，但翻译质量更好。"
         },
         "qat26b": {
           "label": "26B (16GB)",
-          "description": "适合16GB显存。翻译质量高于12B，并兼顾速度与显存占用。"
+          "description": "适合 16GB 显存。翻译质量比 12B 更好，同时兼顾速度和内存占用。"
         },
         "full31b": {
           "label": "31B (24GB)",
-          "description": "适合24GB显存的旧版31B模型。以最高质量为目标，但也是最重的选项。"
+          "description": "适合 24GB 显存的旧版模型。优先考虑翻译质量，占用内存最多。"
         },
         "qat31b": {
           "label": "31B (24GB)",
-          "description": "适合24GB显存。以最高翻译质量为目标，占用的显存多于12B和26B。"
+          "description": "适合 24GB 显存。优先考虑翻译质量，比 12B 和 26B 更占内存。"
         }
       },
       "modelSources": {
         "huggingface": {
           "label": "Hugging Face",
-          "description": "从Hugging Face仓库自动下载模型。"
+          "description": "自动从 Hugging Face 下载模型。"
         },
         "local": {
           "label": "本地文件",
-          "description": "使用自行准备的GGUF和mmproj文件。"
+          "description": "选择电脑上保存的 GGUF 和 mmproj 文件。"
         }
       },
       "providers": {
         "gemma": {
           "label": "本地Gemma",
-          "description": "直接在此电脑上运行Gemma模型。"
+          "description": "在本机使用 Gemma 翻译。"
         },
         "codex": {
           "label": "Codex",
-          "description": "使用应用内置的官方 Codex App Server 和 ChatGPT 账户进行翻译。"
+          "description": "登录 ChatGPT 账号后翻译。"
         },
         "api": {
           "label": "API",
-          "description": "使用兼容OpenAI的API端点。"
+          "description": "连接兼容 OpenAI 的 API 进行翻译。"
         },
         "claude": {
           "label": "Claude Code",
@@ -2155,7 +2346,7 @@
         },
         "low": {
           "label": "低",
-          "description": "快速、轻量的推理。"
+          "description": "适合快速翻译简单的句子。"
         },
         "medium": {
           "label": "中",
@@ -2163,11 +2354,11 @@
         },
         "high": {
           "label": "高",
-          "description": "使用更多推理以提高质量。"
+          "description": "更仔细地分析复杂台词，可能需要更长时间。"
         },
         "xhigh": {
           "label": "非常高",
-          "description": "为复杂翻译使用更多推理。"
+          "description": "适合上下文较难理解的台词，可能更耗时。"
         },
         "max": {
           "label": "最大",
@@ -2190,98 +2381,104 @@
       "ocrDevices": {
         "xpu": {
           "label": "Intel XPU",
-          "description": "在 Intel Arc 上运行 HayaiOCR。首次使用时 PyTorch 会检查设备。"
+          "description": "在 Intel Arc 上用 HayaiOCR 识别原文。首次运行时会检查兼容性。"
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "在NVIDIA GPU上运行 OCR。"
+          "description": "用 NVIDIA GPU 识别原文。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "使用面向AMD GPU的实验性OCR引擎。"
+          "description": "用 AMD GPU 识别原文是实验功能。遇到问题时请选择 CPU。"
         },
         "cpu": {
           "label": "CPU",
-          "description": "不使用GPU，在CPU上运行OCR。"
+          "description": "无需 GPU 也能识别原文，速度可能较慢。"
         }
       },
       "ocrQuality": {
         "economy": {
           "label": "经济",
-          "description": "平衡速度和准确度。"
+          "description": "用较小的模型节省内存。使用 CPU 识别原文时也会采用此模式。"
         },
         "full": {
           "label": "完整",
-          "description": "由Gemma 4根据坐标将高质量OCR片段合并为语义单元。"
+          "description": "使用比经济模式更大的模型识别原文。选择后会切换到 GPU。"
         }
       },
       "llamaRuntimes": {
         "cpu": {
-          "description": "使用系统内存，在 CPU 上运行本地模型。"
+          "description": "使用 CPU 和系统内存运行模型。"
         },
         "metal": {
           "label": "Apple Metal",
-          "description": "适用于 Apple Silicon 的 Metal llama.cpp 运行时。"
+          "description": "适用于搭载 Apple 芯片的 Mac。"
         },
         "cuda12": {
           "label": "CUDA 12",
-          "description": "适用于NVIDIA CUDA 12的llama.cpp运行时。"
+          "description": "适用于支持 CUDA 12 的 NVIDIA GPU。RTX 50 系列请选择 RTX 50。"
         },
         "rtx50": {
           "label": "RTX 50",
-          "description": "针对RTX 50系列优化的CUDA运行时。"
+          "description": "推荐 NVIDIA RTX 50 系列使用。"
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "Vulkan GPU运行时。"
+          "description": "适用于支持 Vulkan 的 GPU。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD ROCm/HIP llama.cpp运行时。"
+          "description": "适用于支持 ROCm 的 AMD GPU。"
         }
       },
       "fluxBackends": {
         "metal": {
           "label": "Apple Metal",
-          "description": "在 Apple Silicon 上运行 Flux Klein 所必需的原生 Metal 运行时。"
+          "description": "搭载 Apple 芯片的 Mac 需要通过 Metal 运行 Flux。"
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "RTX GPU上最快的Flux原生运行时。"
+          "description": "在 NVIDIA RTX 上运行 Flux 时速度最快。"
         },
         "sm75": {
           "label": "SM75 CUDA",
-          "description": "面向 RTX 20 系列（SM 7.5）的 FP16 CUDA 兼容路径。"
+          "description": "适用于 RTX 20 和 GTX 16 系列（SM 7.5）。"
         },
         "cpu": {
           "label": "CPU",
-          "description": "不使用 Python 或 Diffusers 的纯 CPU Flux 兼容模式。每页可能需要数分钟以上；实际 CPU 修复建议使用 LaMa 或 AOT。"
+          "description": "没有 GPU 时，每页可能需要几分钟甚至更久。用 CPU 清除原文时，建议选择 LaMa 或 AOT。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "在 AMD GPU 上运行 ROCm 10 原生引擎。应用会自动准备所需运行时。"
+          "description": "在 AMD GPU 上使用 ROCm 10。应用会自动下载所需文件。"
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "在 Intel 或 AMD GPU 上使用 Vulkan，需要最新的显卡驱动。"
+          "description": "适用于 Intel 和 AMD GPU。请将显卡驱动更新至最新版。"
         }
       },
       "inpaintingModels": {
+        "q8": {
+          "label": "Ideogram 4.6 Dev Q8"
+        },
+        "q4": {
+          "label": "Ideogram 4.6 Dev Q4"
+        },
         "qwen": {
           "label": "Qwen Image 2.1",
-          "description": "使用 NVIDIA CUDA、AMD ROCm、Intel 或 AMD Vulkan，以及 Apple Silicon Metal（macOS 26+）移除选区内的原文。"
+          "description": "适合在普通翻译时同时去除气泡内和画面上的文字。"
         },
         "aot": {
-          "label": "AOT 最低",
-          "description": "最轻量的Koharu AOT图像修复模型。"
+          "label": "AOT",
+          "description": "适合内存不足或没有独立显卡的电脑。复杂背景上可能会留下痕迹。"
         },
         "lama": {
-          "label": "LaMa 经济",
-          "description": "针对漫画的轻量快速LaMa模型。"
+          "label": "LaMa",
+          "description": "用较少的内存快速去除白色气泡或简单背景上的文字。"
         },
         "flux": {
-          "label": "Flux 完整",
-          "description": "默认的质量优先Flux图像修复模型。"
+          "label": "Flux",
+          "description": "重新绘制文字下方的画面。其他模型修复的背景不自然时，可以试试这个模型。"
         }
       }
     },
@@ -2318,32 +2515,32 @@
       "hfRepo": "Hugging Face仓库",
       "ggufFile": "GGUF文件",
       "runtime": {
-        "label": "llama.cpp运行时",
-        "appleNote": "Apple Silicon仅显示Metal运行时。",
-        "mismatchTitle": "运行时与检测到的GPU不匹配",
-        "rtx50UsingCuda12Warning": "{{gpu}}属于RTX 50系列。建议使用RTX 50运行时而不是CUDA 12。",
-        "nonRtx50UsingRtx50Warning": "{{gpu}}不属于RTX 50系列。RTX 50运行时可能无法启动，建议使用CUDA 12。"
+        "label": "Gemma 运行方式",
+        "appleNote": "搭载 Apple 芯片的 Mac 只能使用 Metal。",
+        "mismatchTitle": "所选运行方式与 GPU 不匹配",
+        "rtx50UsingCuda12Warning": "{{gpu}} 建议选择 RTX 50。",
+        "nonRtx50UsingRtx50Warning": "{{gpu}} 建议选择 CUDA 12。选择 RTX 50 可能无法启动。"
       },
       "vramTuning": {
         "reserveLabel": "空闲VRAM",
         "reserveOption": "{{value}} MiB",
         "reserveInputAria": "空闲VRAM（MiB）",
         "reserveAddAria": "为空闲VRAM增加{{value}} MiB",
-        "reserveDescription": "模型加载后保留的VRAM。调低可能更快，但过低会溢出到共享内存，使翻译和整台电脑极度卡顿。仅在同时使用其他GPU程序时调高。",
-        "mmprojLabel": "mmproj处理位置",
+        "reserveDescription": "为其他应用预留的显存。调低可能提速，但过低会让电脑变得很慢。仅在其他应用也要用 GPU 时调高。",
+        "mmprojLabel": "图像处理设备（mmproj）",
         "mmprojGpu": "GPU（速度优先）",
         "mmprojCpu": "CPU（节省VRAM）",
-        "mmprojGpuDescription": "将mmproj保留在GPU上，以优先保证图像输入速度。",
-        "mmprojCpuDescription": "在CPU上处理mmproj以节省VRAM。图像输入可能变慢，并会自动关闭MTP。"
+        "mmprojGpuDescription": "使用 GPU 加快图片读取速度。",
+        "mmprojCpuDescription": "节省显存，但读取图片可能变慢。翻译加速功能（MTP）会自动关闭。"
       },
       "memory": {
-        "summary": "统一内存{{available}} · 建议{{required}} · 首次下载约{{download}}",
-        "sufficient": "这是此内存档位的建议模型。",
-        "insufficient": "比建议容量少{{shortage}}。选择该模型后可确认并进行有风险的运行。",
-        "unsafeAllowed": "此配置已允许在少{{shortage}}的情况下进行风险运行。",
-        "unsafeConfirm": "此Mac的统一内存为{{available}}，所选模型建议{{required}}。首次下载约{{download}}，可能需要较长时间。应用可能退出或导致系统极其缓慢。是否允许此次风险运行？",
+        "summary": "统一内存 {{available}} · 建议 {{required}} · 全新下载约 {{download}}",
+        "sufficient": "内存已达到此模型的建议容量。",
+        "insufficient": "内存比建议容量少 {{shortage}}。运行前请确认风险。",
+        "unsafeAllowed": "已允许在内存不足 {{shortage}} 的情况下运行。",
+        "unsafeConfirm": "这台 Mac 的统一内存为 {{available}}，低于建议的 {{required}}。应用可能退出，Mac 也可能变得很慢。完整下载约需 {{download}}。仍要允许运行吗？",
         "vramInsufficientTitle": "显存不足以运行所选模型。",
-        "vramInsufficientDescription": "检测到的显存为{{available}}，而此模型面向{{required}}级GPU。部分模型可能转移到系统内存，导致速度极慢或加载失败。"
+        "vramInsufficientDescription": "当前显存为 {{available}}，此模型适合 {{required}} 级别的 GPU。改用系统内存可能导致运行极慢或模型加载失败。"
       },
       "local": {
         "modelFile": "本地模型文件",
@@ -2354,10 +2551,10 @@
       },
       "sampling": {
         "title": "翻译生成设置",
-        "description": "应用于译文生成。气泡分组保留原有固定设置。如果配置了环境变量，则优先使用环境变量。",
-        "temperature": "较低的值倾向于选择概率更高的表达。较高的值会增加表达变化，但不保证翻译更准确。",
-        "topP": "按累积概率限制下一个词元的候选范围。建议先使用默认值0.95。",
-        "topK": "将候选范围限制为概率最高的K个词元。建议先使用默认值64。",
+        "description": "仅影响译文的措辞，不会改变对话框的分组方式。",
+        "temperature": "调低后措辞更一致，调高后表达更多样。此设置不代表准确度。",
+        "topP": "数值越低，越倾向于选择可能性高的表达。推荐值为 0.95。",
+        "topK": "限制每次考虑的候选数量。推荐值为 64。",
         "reset": "恢复默认值"
       }
     },
@@ -2388,10 +2585,10 @@
       "reviewReasoning": "仅 Codex 审查的推理强度",
       "imageGenerationModel": "图像模型",
       "imageGenerationAuto": "Codex 默认",
-      "imageGenerationAutoHint": "使用 Codex 内置图像工具。",
+      "imageGenerationAutoHint": "使用 Codex 默认图像模型生成和编辑图片。",
       "imageGenerationFlareHint": "适合快速生成和编辑图像。",
       "imageGenerationSunburstHint": "适合精细编辑图像。",
-      "imageModelWarning": "此模型可能无法正确完成图像任务。强烈推荐使用 Astra。",
+      "imageModelWarning": "此模型可能无法完成图像任务。建议使用 Astra。",
       "modelUnavailable": "当前账户列表中没有所选模型。已保留您的选择。请重新登录或选择可用模型。"
     },
     "api": {
@@ -2411,8 +2608,8 @@
         "ollama": "Ollama（本地）",
         "openCodeGo": "OpenCode GO"
       },
-      "providerHintCustom": "直接输入 Base URL 和模型 ID。密钥、模型和生成上限会按供应商分别保存。",
-      "providerHintVerified": "仅加载已验证支持图像输入的模型。密钥、模型和生成上限会按供应商分别保存。",
+      "providerHintCustom": "请输入 Base URL 和模型 ID。API 密钥、模型和生成上限会按服务商分别保存。",
+      "providerHintVerified": "仅显示已确认支持图片输入的模型。API 密钥、模型和生成上限会按服务商分别保存。",
       "vertexProject": "Google Cloud项目ID",
       "vertexLocation": "Vertex区域",
       "vertexAuthMode": "Vertex身份验证方式",
@@ -2423,16 +2620,16 @@
       "vertexServiceAccountSelect": "选择JSON",
       "vertexServiceAccountChange": "更改",
       "vertexServiceAccountClear": "移除",
-      "vertexServiceAccountDescription": "JSON密钥内容不会复制到应用设置中，只会从此电脑上选择的文件读取。该服务账号需要目标项目的Vertex AI User角色。请勿共享密钥文件或将其提交到代码仓库。",
+      "vertexServiceAccountDescription": "应用从本机的 JSON 文件读取密钥，不会将密钥复制到设置中。请为服务账号授予该项目的“Vertex AI 用户”角色。切勿共享密钥文件或将其上传到代码仓库。",
       "availableModel": "可用模型",
       "modelListLoaded": "已加载 {{count}} 个模型。",
       "providerHintCatalog": "加载提供商的模型列表。",
-      "discoveredModel": "已验证的图像输入模型",
+      "discoveredModel": "支持图片输入的模型",
       "chooseModel": "选择模型…",
       "loadModels": "加载模型",
       "loadingModels": "正在验证…",
       "modelLoadError": "无法加载模型：{{message}}",
-      "modelLoadSuccess": "已检查{{checked}}个模型，找到{{count}}个已验证的图像输入模型。为安全起见，已排除{{excluded}}个无法验证的模型。",
+      "modelLoadSuccess": "已检查 {{checked}} 个 · 支持图片 {{count}} 个 · 未确认支持，已排除 {{excluded}} 个",
       "baseUrl": "API Base URL",
       "model": "API模型",
       "key": "API密钥",
@@ -2444,7 +2641,7 @@
       "openVertexAuth": "打开Vertex身份验证指南",
       "vertexGuide": {
         "title": "设置Vertex服务账号JSON",
-        "intro": "服务账号JSON连接一次后，应用会自动刷新所需的访问令牌，无需每小时重新粘贴令牌。",
+        "intro": "连接服务账号 JSON 文件后，访问令牌会自动更新，无需每小时重新输入。",
         "project": {
           "title": "创建Google Cloud项目",
           "description": "创建一个项目或使用现有项目，以关联<highlight>Vertex AI用量和赠送额度</highlight>。",
@@ -2489,11 +2686,11 @@
         "extraBody": "Extra body JSON",
         "customHeaders": "Custom headers JSON",
         "help": {
-          "temperature": "控制输出的随机性。数值越高，措辞越多样。",
-          "topP": "按累积概率限制候选词。",
-          "topK": "限制概率最高的候选词数量。",
-          "reasoningEffort": "设置推理强度。支持的值取决于服务商和模型。",
-          "extraBody": "添加到请求正文的JSON对象。请仅填写服务商支持的属性。",
+          "temperature": "调高后表达更多样，调低后措辞更一致。",
+          "topP": "数值越低，越倾向于选择可能性高的表达。",
+          "topK": "限制每次考虑的候选数量。数值越低，可选项越少。",
+          "reasoningEffort": "设置 AI 回答前的思考深度。可选级别因服务商而异。",
+          "extraBody": "请用 JSON 对象输入额外的请求设置，仅限服务商支持的字段。",
           "customHeaders": "以JSON对象填写附加的HTTP请求头。"
         }
       },
@@ -2501,51 +2698,51 @@
       "customProfiles": {
         "session": "发送会话标识请求头",
         "header": "会话请求头名称",
-        "invalidHeader": "请输入有效的非保留名称，且不能与自定义请求头重复。",
+        "invalidHeader": "请输入有效的请求头名称。不能使用认证或传输控制专用名称，也不能与已有自定义请求头重名。",
         "client": "客户端标识"
       }
     },
     "hardware": {
-      "summaryTitle": "自动检测GPU和当前路径",
-      "intelVulkan": "此 Intel GPU 可通过 Vulkan 运行 Gemma、HunyuanOCR、FLUX 和 Qwen。",
-      "intelCpu": "未检测到 Vulkan 设备。建议使用 CPU 进行 OCR 和原文擦除。",
-      "detectedTitle": "自动检测所依据的GPU",
+      "summaryTitle": "检测到的 GPU 和当前设置",
+      "intelVulkan": "此 Intel GPU 可通过 Vulkan 运行 Gemma、HunyuanOCR、Flux 和 Qwen。",
+      "intelCpu": "未找到支持 Vulkan 的 GPU。建议用 CPU 识别和清除原文。",
+      "detectedTitle": "检测到的 GPU",
       "detectedUnknown": "无法获取GPU信息",
-      "memoryValue": "检测到的内存 {{memory}}",
-      "computeRoute": "本地AI计算设备",
+      "memoryValue": "内存 {{memory}}",
+      "computeRoute": "本地 AI 设备",
       "computeRouteAuto": "自动选择",
       "computeRouteManual": "设备 {{index}}（手动）",
-      "ocrRoute": "当前OCR",
-      "inpaintingRoute": "当前图像修复",
-      "recommendedMatch": "正在使用此硬件的推荐设置。",
-      "recommendedDifferent": "部分高级设置与推荐值不同。",
+      "ocrRoute": "原文识别",
+      "inpaintingRoute": "清除原文",
+      "recommendedMatch": "正在使用此设备的推荐设置。",
+      "recommendedDifferent": "部分设置与此设备的推荐值不同。",
       "applyRecommended": "应用推荐值",
       "gpuAdvanced": "GPU分配高级设置",
       "ocrAdvanced": "OCR设备高级设置",
       "inpaintingBackendAdvanced": "图像修复后端高级设置",
-      "gpuSection": "GPU 分配",
-      "graphicsGpu": "应用图形 GPU",
+      "gpuSection": "选择 GPU",
+      "graphicsGpu": "显示用 GPU",
       "graphicsGpuAuto": "自动（使用系统设置）",
       "graphicsGpuHighPerformance": "优先使用高性能 GPU（RTX/独立显卡）",
-      "computeGpu": "本地 AI 计算 GPU",
+      "computeGpu": "本地 AI 用 GPU",
       "computeGpuAuto": "自动（推荐）",
-      "computeGpuOption": "计算设备 {{index}}（CUDA/HIP/Vulkan）",
-      "graphicsGpuRestartNote": "更改图形GPU后，请保存并重启应用。",
+      "computeGpuOption": "GPU {{index}}（CUDA/HIP/Vulkan）",
+      "graphicsGpuRestartNote": "更换显示用 GPU 后，请保存设置并重启应用。",
       "ocrSection": "OCR",
       "inpaintingSection": "图像修复",
-      "ocrPipeline": "文本区域检测方式",
+      "ocrPipeline": "原文识别方式",
       "ocrPipelines": {
         "hayai": {
           "label": "HayaiOCR",
-          "description": "文本检测器分离正文与拟声词区域，Hayai OCR只识别固定裁剪区域。拟声词不进入普通翻译，而是保存为待审核项。"
+          "description": "适合日语漫画。普通翻译会跳过拟声词，方便稍后单独检查。"
         },
         "paddle-legacy": {
           "label": "PaddleOCR（旧版）",
-          "description": "保留原有Paddle OCR碎片与Gemma合并行为。"
+          "description": "沿用旧版方式，由 Gemma 将 PaddleOCR 识别的文字按台词分组。"
         },
         "hunyuan": {
           "label": "HunyuanOCR 1.5",
-          "description": "逐个识别固定区域的多语言OCR。默认F16，Q4可选。"
+          "description": "适合识别多种语言。显存不足时可选 Q4。"
         }
       },
       "ocrQuality": "Paddle OCR质量",
@@ -2555,28 +2752,30 @@
         "rocm-transformers": "使用AMD ROCm运行HayaiOCR。",
         "cpu": "使用CPU运行HayaiOCR，速度可能比GPU慢。"
       },
-      "fluxMode": "FLUX 图像修复模式",
+      "fluxMode": "Flux 模式",
       "fluxModeNormal": "普通",
       "fluxModeLight": "轻量",
-      "qwenBackend": "Qwen 运行后端",
-      "fluxBackend": "Flux图像修复后端",
-      "inpaintingModel": "图像修复模型",
+      "qwenBackend": "Qwen 运行方式",
+      "qwenAutoGpu": "Qwen 会自动选择 GPU。要用 Ideogram 生成文字，请选择 GPU。",
+      "fluxBackend": "Flux 运行方式",
+      "inpaintingModel": "原文清除模型",
+      "inpaintingRecommendation": "推荐顺序 {{order}}",
       "amdOcrExperimental": "AMD GPU OCR为实验功能。如失败，可仅将OCR切换到CPU。",
-      "fluxAppleNote": "Apple Silicon仅使用原生Metal后端。Flux建议至少16GB统一内存。",
+      "fluxAppleNote": "Apple 芯片仅支持 Metal。建议使用至少 16GB 统一内存运行 Flux。",
       "fluxOnlyNote": "此后端设置仅适用于Flux Klein模型。",
-      "fluxLowMemoryConfirm": "统一内存{{available}}低于Flux建议的16GB。应用可能退出或导致系统极其缓慢。是否允许此次风险运行？",
+      "fluxLowMemoryConfirm": "这台 Mac 的统一内存为 {{available}}，低于 Flux 建议的 16GB。应用可能退出，Mac 也可能变得很慢。仍要允许运行吗？",
       "fluxLowMemoryOverride": "允许在{{available}}统一内存下风险运行Flux",
       "sm75FluxWarningTitle": "仅限 RTX 20 系列",
       "sm75FluxWarningDetail": "其行为或结果可能与标准 NVIDIA CUDA 略有不同。",
-      "fluxAmdUnsupportedTitle": "需要确认 AMD GPU 运行时兼容性",
-      "fluxAmdUnsupportedDetail": "未能确认 {{gpu}} 对应的 ROCm 运行时。启动时将再次检查 GPU 兼容性。",
-      "fluxAmdUseCpu": "切换到CPU后端",
+      "fluxAmdUnsupportedTitle": "请检查 AMD GPU 兼容性",
+      "fluxAmdUnsupportedDetail": "运行时会再次检查 {{gpu}} 是否支持 ROCm。若失败，请切换到 CPU。",
+      "fluxAmdUseCpu": "切换到 CPU",
       "downloadHipSdk": "下载AMD HIP SDK",
       "openLinkFailed": "无法打开链接。请检查默认浏览器。",
-      "resetGemmaHint": "同时重置翻译和研究的本地 Gemma 配置。",
+      "resetGemmaHint": "翻译和网络调研所用的 Gemma 设置也会恢复为推荐值。",
       "resetFailed": "无法加载推荐设置，请重试。",
       "fluxRequirements": {
-        "cuda-native": "需要 SM75 以外的 NVIDIA GPU",
+        "cuda-native": "需要 NVIDIA GPU。RTX 20 或 GTX 16 请选 SM75 CUDA。",
         "cuda-sm75-experimental": "仅限 RTX 20 / GTX 16 (SM75)",
         "cpu-native": "无需 GPU · 较慢",
         "metal-native": "需要 Apple Silicon",
@@ -2596,10 +2795,10 @@
         "apply": "应用推荐",
         "model": "Hunyuan模型",
         "autoModel": "自动 (F16)",
-        "modelHelp": "默认使用F16。Q4可节省显存，两者使用相同图像模型。",
+        "modelHelp": "默认使用 F16。要节省显存，请选 Q4。",
         "device": "运行设备",
         "autoDevice": "自动",
-        "deviceHelp": "GPU初始化失败或显存不足时，同一模型会在CPU上重试一次。"
+        "deviceHelp": "若 GPU 无法启动或内存不足，会改用 CPU 和同一模型重试一次。"
       }
     },
     "format": {
@@ -2633,7 +2832,7 @@
       },
       "bubbleLayout": {
         "title": "气泡适配",
-        "description": "在检测到的气泡边界内侧预留的间距",
+        "description": "文字与对话框边缘的距离。",
         "padding": "内边距"
       },
       "color": {
@@ -2661,7 +2860,7 @@
         "view": "显示 / 查看",
         "tool": "工具",
         "translate": "翻译",
-        "inpaint": "图像修复",
+        "inpaint": "清除原文",
         "edit": "文本块编辑",
         "global": "全局"
       },
@@ -2687,7 +2886,7 @@
         "retouch-redo": "重做修整",
         "delete-block": "删除所选文本块",
         "duplicate-block": "创建所选文本块的副本",
-        "toggle-block-excluded": "切换文本块修复排除状态",
+        "toggle-block-excluded": "切换所选文本块是否参与原文清除",
         "toggle-command-palette": "命令面板",
         "toggle-shortcut-help": "快捷键帮助",
         "open-settings": "打开设置"
@@ -2695,7 +2894,7 @@
     },
     "test": {
       "title": "安装/运行检查",
-      "run": "检查OCR/模型",
+      "run": "检查原文识别和翻译",
       "running": "检查中…",
       "description": "检查所选OCR和翻译引擎能否正确准备并启动。",
       "logAria": "安装/运行检查日志",
@@ -2705,7 +2904,7 @@
         "endpoint": "端点：{{endpoint}}"
       },
       "status": {
-        "running": "正在依次检查OCR、模型运行时和简单文本响应…",
+        "running": "正在检查原文识别和翻译…",
         "gemmaDetail": "显示所选OCR和Gemma运行时的准备日志。",
         "codexDetail": "同时检查所选OCR和Codex端点。",
         "apiDetail": "同时检查所选OCR和API端点响应。"
@@ -2755,17 +2954,17 @@
       "preferenceError": "无法保存设置。"
     },
     "validation": {
-      "languageCode": "翻译语言代码必须使用en、ja、zh-Hans、pt-BR等格式。",
-      "apiBaseUrl": "API Base URL必须是http或https网址。",
+      "languageCode": "请输入 en、ja、zh-Hans 或 pt-BR 等格式的语言代码。",
+      "apiBaseUrl": "API Base URL 必须以 http:// 或 https:// 开头。",
       "apiAdvanced": "请检查高级API设置。",
-      "maxTokens": "最大输出令牌数必须是{{min}}到{{max}}之间的整数。",
-      "contextTokens": "上下文长度必须是至少{{min}}的整数。",
-      "apiNumberRange": "API数值设置必须在{{min}}到{{max}}之间。",
-      "apiIntegerRange": "API整数设置必须是{{min}}到{{max}}之间的整数。",
-      "apiJsonInvalid": "API JSON设置必须是有效的JSON对象。",
-      "apiJsonObject": "API JSON设置必须是对象。",
+      "maxTokens": "最大输出令牌数请输入 {{min}} 到 {{max}} 之间的整数。",
+      "contextTokens": "上下文长度请输入不小于 {{min}} 的整数。",
+      "apiNumberRange": "API 设置请输入 {{min}} 到 {{max}} 之间的数值。",
+      "apiIntegerRange": "API 设置请输入 {{min}} 到 {{max}} 之间的整数。",
+      "apiJsonInvalid": "请检查 API 设置中的 JSON 格式。",
+      "apiJsonObject": "请在 API 设置中输入 JSON 对象。",
       "customHeaderBlocked": "{{name}}标头不能在Custom headers中覆盖。",
-      "customHeaderValue": "Custom header值只能是字符串、数字或布尔值。",
+      "customHeaderValue": "自定义请求头的值只能是字符串、数字、true 或 false。",
       "apiKeyCount": "最多可输入{{max}}个API密钥。",
       "reviewField": "请检查 {{field}} 的输入值。",
       "modelLocation": "模型文件 / 仓库",
@@ -2794,27 +2993,27 @@
       "includes": "包含资料库原图与编辑数据、设置、自定义字体、预设和遮盖草稿。",
       "excludes": "不包括凭据、模型、运行工具及外部文件夹中的文件。",
       "counts": "{{works}} 部作品 · {{pages}} 页",
-      "dirty": "请先保存或取消设置更改，再开始迁移。",
+      "dirty": "请先保存或放弃对设置的更改，再继续操作。",
       "export": "导出备份",
       "import": "导入备份",
       "recover": "打开之前的环境",
       "confirmTitle": "确认恢复环境",
-      "confirmDescription": "用备份替换当前资料库和设置，并另存当前环境。",
+      "confirmDescription": "将用备份替换当前书库和设置，并另存一份替换前的书库和设置。",
       "details": "详情",
       "previousLocation": "当前环境的保存位置",
       "restoreFrom": "备份来源",
       "reconnectFolders": "需要重新连接的文件夹",
       "apply": "恢复并重启应用",
       "close": "关闭",
-      "progress": "正在处理工作环境。完成前将暂停编辑。",
+      "progress": "备份操作完成后即可继续编辑。",
       "cancel": "取消操作",
       "saved": "备份已保存：{{path}}",
-      "restored": "环境已恢复。请检查 API 密钥、登录、外部文件夹、自定义模型路径，并重新设置 API 自定义请求头和附加请求正文。",
+      "restored": "已恢复。请检查登录状态、API 密钥、外部文件夹连接和自定义模型路径。请重新设置 API 自定义请求头和额外请求体。",
       "excludesHelp": "不包含凭据、模型、运行工具及外部文件夹。请在新电脑登录并重新下载所需模型。",
       "mode": "恢复方式",
       "addMode": "添加到当前资料库",
       "replaceMode": "全部替换",
-      "addDescription": "保留当前设置，同名作品将作为独立副本添加。",
+      "addDescription": "保留当前设置。同名作品会作为副本添加，不会覆盖现有作品。",
       "empty": "没有可添加的作品。",
       "selectedWorks": "要添加的作品 {{selected}} / {{total}}",
       "selectAll": "全选",
@@ -2832,7 +3031,7 @@
       "testing": "检查 Claude Code 连接和模型响应。"
     },
     "accountRuntime": {
-      "missingTitle": "尚未安装 {{name}} 运行时",
+      "missingTitle": "首次使用 {{name}} 前，请下载所需文件",
       "missingDetail": "首次连接时会下载一次官方 {{name}} 运行时并保存在这台电脑上，之后的连接和任务会直接复用已保存的文件。",
       "downloading": "正在下载…",
       "downloadFailed": "无法下载 {{name}} 运行时",
@@ -2867,14 +3066,14 @@
       "logs": "打开日志文件夹",
       "retry": "重新加载设置",
       "credentialsTitle": "无法读取已保存的凭据",
-      "credentialsDetail": "当前应用的加密密钥无法解密已保存的 API 凭据。如果这是临时问题，请尝试重新加载。",
+      "credentialsDetail": "无法读取已保存的 API 凭据。请先尝试重新加载。",
       "loadTitle": "无法加载设置",
-      "loadDetail": "请尝试重新加载设置。如果问题仍然存在，可打开日志文件夹查看详情。",
+      "loadDetail": "请重新加载。若仍失败，请在日志文件夹中查看错误详情。",
       "preserve": "恢复操作会先备份加密设置，再清除 API 密钥和身份验证请求头。翻译、字体、显示设置及作品数据均会保留。",
       "confirm": "我了解恢复后需要重新输入 API 凭据",
       "recover": "备份并重置凭据",
       "busy": "正在处理设置…",
-      "waitForJob": "请等待当前任务完成后再恢复凭据。"
+      "waitForJob": "请等当前任务完成后再重置凭据。"
     }
   },
   "pageBlocks": {
@@ -2946,7 +3145,7 @@
         "gemma-analysis": "翻译",
         "mcp-edit": "MCP 编辑",
         "internet-research": "互联网研究",
-        "inpainting": "擦除和修复",
+        "inpainting": "擦除与修补",
         "page-export": "导出",
         "library-import": "添加到资料库",
         "library-import-preview": "准备导入",
@@ -2956,6 +3155,8 @@
         "environment-backup": "环境备份",
         "environment-backup-preview": "校验备份 ZIP",
         "environment-restore": "安排恢复备份",
+        "model-removal": "删除模型",
+        "ideogram-lettering": "本地文字预览",
         "model-test": "模型检查",
         "codex-auth": "ChatGPT 账户",
         "grok-auth": "Grok Build",
@@ -2977,7 +3178,7 @@
       "summary": "{{kind}} · {{state}}",
       "replacePrefix": "{{kind}}",
       "cancelFailed": "无法请求取消任务。",
-      "waitingForUser": "正在等待您在浏览器中操作",
+      "waitingForUser": "请在浏览器中继续操作",
       "progressLabel": "任务进度",
       "percent": "{{value}}%",
       "kind": {
@@ -3052,6 +3253,21 @@
     "deleteFailed": "无法删除文本块。"
   },
   "soundEffectReview": {
+    "letteringEngine": "文字生成",
+    "resumeImages": "继续生成图像 · {{engine}} · {{pages}} 页",
+    "resumeImagesHint": "按已保存的区域继续。刚才的更改只对新任务生效。",
+    "resumeReadFailed": "无法加载上次的图像任务。{{error}}",
+    "nudge": "用方向键移动选区或控制点，每次移动原图的一个像素。",
+    "zoomSelection": "放大所选区域",
+    "textEntry": "手动输入",
+    "textHint": "请选择一个要输入文字的区域。",
+    "textTranslation": "译文",
+    "textOnly": "仅保存第 {{page}} 页第 {{number}} 个区域的文字，图片保持不变。",
+    "textSave": "保存文字",
+    "textSaved": "已保存所选音效的文字。",
+    "textDirty": "请先保存正在编辑的页面。",
+    "textStale": "章节已更改。请重新打开审核窗口。",
+    "textError": "无法保存文字，请重试。",
     "reset": "重置",
     "resetting": "正在重置…",
     "resetHint": "恢复本话中删除或排除的音效候选区域。保留区域调整和翻译结果。",
@@ -3064,7 +3280,7 @@
     "unreadable": "识别不确定",
     "boxTag": "拟声词？",
     "reviewTitle": "待复核拟声词",
-    "inpaintHint": "单区域翻译会保留原文。可在拟声词批量翻译窗口中启用原文擦除。",
+    "inpaintHint": "仅翻译此区域会保留原文。要同时清除原文，请打开“翻译全部拟声词”。",
     "runAll": "翻译全部拟声词",
     "translateOne": "仅翻译此区域",
     "modalTitle": "执行拟声词翻译",
@@ -3078,11 +3294,13 @@
     "included": "包含",
     "excluded": "排除",
     "candidateToggleLabel": "拟声词候选 {{index}}，{{state}}：{{text}}",
-    "inpaintAfterTranslation": "翻译后擦除原文（修复）",
+    "inpaintAfterTranslation": "翻译后清除原文",
     "startSelected": "翻译选中的 {{count}} 个拟声词",
     "allComplete": "没有待处理的拟声词候选。",
-    "allCompleteHint": "检测和翻译历史会保留；出现新候选时会显示在这里。",
+    "allCompleteHint": "新找到的拟声词会显示在这里。",
     "dismiss": "从复核中移除",
+    "drawingHints": "额外建议 ({{count}})",
+    "addDrawingHint": "将建议 {{number}} 添加为手动区域",
     "showAllPages": "显示所有页面",
     "showTranslations": "显示译文",
     "saveAsDefault": "保存为下次翻译的默认值",
@@ -3120,7 +3338,7 @@
     "editorTitle": "预设 · {{name}}",
     "includedGroups": "预设应用项",
     "includedGroupsHint": "当前应用 {{count}} 项",
-    "disabledGroupTooltip": "此项未包含在预设中。请向下滚动，在“预设应用项”中启用。",
+    "disabledGroupTooltip": "请在下方的“预设应用项”中开启此项。",
     "minimumGroupRequired": "预设必须至少应用一个格式项。",
     "createQuick": "添加预设",
     "backToEditor": "返回编辑",
@@ -3133,28 +3351,28 @@
     "emptyGroup": "此分组中没有预设。"
   },
   "codexTypesetting": {
-    "title": "Astra translation & lettering",
-    "description": "Use Astra with your ChatGPT account to read, translate and choose fonts, sizes and line breaks.",
-    "process": "Compare source crops → group font families → translate and typeset → inspect the rendered page. Preserve weight and effects within each family.",
-    "engine": "Translation method",
-    "preset": "Font preset",
-    "copyPreset": "Duplicate preset",
-    "presetName": "Preset name",
-    "fontCount": "Selected fonts: {{count}} / 10",
-    "font": "Font {{index}}",
-    "removeFont": "Remove font {{index}}",
-    "remove": "Remove",
-    "purpose": "Intended use",
-    "purposeHint": "For example: calm dialogue; keep the same family for bold emphasis.",
-    "addFont": "Add font",
-    "imageActive": "图片音效。修改文字后将切换为可编辑文本。",
-    "imageEdited": "可编辑文本。已清除原文的背景保持不变。",
+    "title": "Astra 翻译与排版",
+    "description": "Astra 使用你的 ChatGPT 账户识别并翻译原文，再调整字体、字号和换行。",
+    "process": "统一每话中的字体和粗细，并检查完成的页面。",
+    "engine": "翻译方式",
+    "preset": "字体预设",
+    "copyPreset": "复制预设",
+    "presetName": "预设名称",
+    "fontCount": "已选字体 {{count}} / 10",
+    "font": "字体 {{index}}",
+    "removeFont": "移除字体 {{index}}",
+    "remove": "移除",
+    "purpose": "字体用途",
+    "purposeHint": "用于平静的对白，需要强调时用同一字体加粗。",
+    "addFont": "添加字体",
+    "imageActive": "修改文字后，拟声词图片会变为可编辑的文本。",
+    "imageEdited": "编辑文字不会改变已清除原文的背景。",
     "editableText": "切换为可编辑文本",
     "restoreImage": "使用图片音效",
     "sfxRendering": "音效呈现方式",
     "sfxImage": "生成图像",
     "sfxFont": "字体",
-    "sfxImageDescription": "将保留音效笔画和质感的图像放在独立图层中。修改文字后会切换为可编辑文本。",
+    "sfxImageDescription": "生成保留原有笔画和质感的拟声词图片。修改文字后会变为可编辑的文本。",
     "sfxFontDescription": "使用所选字体排布音效，可直接修改文字、字号和字重。"
   },
   "codexDelegation": {
@@ -3173,7 +3391,7 @@
     "image": "音效图片",
     "erase": "擦除原文",
     "invertColors": "反色处理",
-    "invertColorsHint": "将原文效果字反色后发送进行图像生成，再将生成结果反色还原后合成。",
+    "invertColorsHint": "反转拟声词的颜色后发送，再将生成结果反转回来显示。",
     "cancel": "取消",
     "run": "运行",
     "unavailable": "请检查Codex连接。",
@@ -3273,7 +3491,7 @@
   },
   "imageOptions": {
     "default": "默认",
-    "connect": "连接 Codex：设置 → AI → 图像"
+    "connect": "要连接 Codex，请在设置 → 图像中选择“使用 ChatGPT 登录”。"
   },
   "imageRedaction": {
     "enabled": "遮挡发送的图像",
@@ -3349,10 +3567,10 @@
     "replaceExisting": "替换现有遮挡",
     "copyReviewHint": "应用后请检查位置。批量操作可一起撤销。",
     "examplePreview": "应用预览 · {{name}}",
-    "chooseScaling": "选择尺寸处理方式以显示预览。",
+    "chooseScaling": "选择缩放方式后即可预览效果。",
     "close": "关闭",
     "usePreset": "使用预设",
-    "presetHint": "保存所选遮挡；未选择时保存本页全部遮挡。最多30个预设。",
+    "presetHint": "保存选中的遮挡。未选择时保存本页的全部遮挡。最多可保存 30 个预设。",
     "presetName": "预设名称",
     "presetNameHint": "例如：顶部水印",
     "savePreset": "保存为预设",
@@ -3402,7 +3620,7 @@
   },
   "soundEffectTextReview": {
     "title": "确认音效译文",
-    "hint": "确认所有页面后开始移除原文并生成图像。",
+    "hint": "请检查所有页面的文字。确认后将按所选设置生成拟声词图片。",
     "generate": "全部确认并生成",
     "pages": "已翻译页面",
     "count": "{{count}} 个音效",
@@ -3583,7 +3801,7 @@
       "pages": "{{count}} 页"
     },
     "redo": "检查能否重新应用",
-    "redoRequest": "请检查 {{tool}} 的恢复记录和当前修订，只在不会覆盖后续手动编辑且仍可恢复时重新应用。结果：{{result}}",
+    "redoRequest": "请将 {{tool}} 的恢复记录与当前状态进行对比，仅在仍可安全重新应用时执行。不要覆盖之后的手动编辑。上次的结果为 {{result}}",
     "runtime": "AI",
     "claudeLoginHint": "请登录 Claude 账户。",
     "claudeLogin": "登录 Claude",
@@ -3618,7 +3836,7 @@
   },
   "mcp": {
     "title": "AI 连接",
-    "description": "通过 MCP 应用浏览、翻译和编辑。",
+    "description": "在已连接的 AI 应用中打开书库，翻译和编辑漫画。",
     "checking": "正在检查状态…",
     "copy": "复制地址",
     "connectedApps": "已连接的应用",
@@ -3633,15 +3851,15 @@
     "permissionLabel": "MCP 权限",
     "images": "发送图像和输出文件",
     "editing": "编辑文本、格式和上下文",
-    "processing": "管理文本块与书库，运行 OCR 和翻译",
+    "processing": "管理文本块和书库、识别原文和翻译",
     "cost": "使用外部 AI 会发送文本和图像，并可能产生费用。",
     "help": "连接帮助",
     "diagnose": "检查连接",
     "lifecycle": "关闭本应用会停止连接，断开连接会撤销对方的访问权限。",
-    "processingHelp": "含图像的文件也受图像权限控制。处理使用已配置的引擎，仅批准连接不会启动任务。",
+    "processingHelp": "含图片的文件也受图片发送权限限制。只有在已连接的 AI 应用提出请求时，才会按你的设置开始任务。",
     "passed": "连接检查通过",
     "needsAttention": "请检查连接",
-    "diagnosticNote": "仅检查公开连接设置，不检查 AI 登录和工具执行。",
+    "diagnosticNote": "只检查公开连接设置。请另行确认 AI 应用能否登录和运行工具。",
     "pass": "通过",
     "fail": "失败",
     "off": "已关闭",
@@ -3706,7 +3924,7 @@
     "addConditionGroup": "添加条件组",
     "speakerConditionValue": "说话人条件值",
     "fontConditionValue": "字体条件值",
-    "comparesSavedRuleIdsAsTextToSelectBy": "按文本比较已保存规则的 ID。要按名称选择，请将比较方式改为“等于”或“不等于”。",
+    "comparesSavedRuleIdsAsTextToSelectBy": "此处比较说话人 ID。要按姓名选择，请选择“等于”或“不等于”。",
     "valueToCompare": "要比较的值",
     "conditionValue": "条件值",
     "minimum": "最小值",
@@ -3783,7 +4001,7 @@
     "on": "开启",
     "off": "关闭",
     "useNewValue": "使用新值",
-    "clearsThisPropertySSavedValueInTheSelected": "清除所选气泡中此属性的保存值。",
+    "clearsThisPropertySSavedValueInTheSelected": "清除所选气泡中的这项设置。",
     "speakerToApply": "要应用的说话人",
     "fontToApply": "要应用的字体",
     "valueToApply": "要应用的值",
@@ -3828,7 +4046,7 @@
     "sourceDirection": "原文方向",
     "outputDirection": "输出方向",
     "reviewStatus": "校对状态",
-    "ocrConfidence": "OCR 置信度",
+    "ocrConfidence": "原文识别可信度",
     "fontConfidence": "字体置信度",
     "outlineScale": "描边倍率",
     "pageIndex": "页面序号",
@@ -3840,7 +4058,7 @@
     "balloonHeight": "气泡高度",
     "balloonAspectRatio": "气泡宽高比",
     "textAreaBackgroundColor": "文字区域背景色",
-    "excludedFromInpainting": "排除修复",
+    "excludedFromInpainting": "排除在自动擦除范围外",
     "hasInlineFormatting": "包含局部格式",
     "hasSpeaker": "包含说话人",
     "hasGlossaryLink": "包含术语关联",
@@ -3901,38 +4119,38 @@
     "workflowConfiguration": "工作流配置",
     "resumePreviousPageWorkflow": "继续上次页面工作流",
     "resumePreviousRun": "继续上次执行",
-    "resumeSavedRunChangedSettingsStartANewRun": "继续已保存的执行 · 修改设置将开始新执行",
-    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "此前工作流未关联当前页面。请为当前选择开始新执行。",
+    "resumeSavedRunChangedSettingsStartANewRun": "继续上次的任务。更改设置会开始新任务。",
+    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "无法在当前页面继续上次的任务。请开始新任务。",
     "saveChanges": "保存更改",
     "saveAsNew": "另存为新项",
     "customPresetName": "自定义预设名称",
     "workflowPreset": "工作流预设",
     "customConfiguration": "自定义配置",
-    "findTextBlocksAndReadingOrderInTheSource": "在原图中查找文字块和阅读顺序。",
-    "fillEmptySourceTextInExistingBlocksWithOcr": "使用 OCR 填充现有文字块的空原文。",
+    "findTextBlocksAndReadingOrderInTheSource": "找出原图中的文字位置和阅读顺序。",
+    "fillEmptySourceTextInExistingBlocksWithOcr": "只识别原文为空的文本块。",
     "correctSourceTextWithSelectedRulesBeforeTranslation": "使用所选规则校正翻译前的原文。",
-    "fillEmptyTranslationsUsingSavedSourceText": "根据已保存的原文填充空译文。",
+    "fillEmptyTranslationsUsingSavedSourceText": "只翻译译文为空的文本块，使用已保存的原文。",
     "cleanUpTranslationsWithSelectedRules": "使用所选规则整理译文。",
     "matchTranslatedTextFontsAndSizesToTheSource": "使译文字体和字号匹配原文。",
     "applyFontSizeAndEmphasisRulesAfterAutomaticFormatting": "自动格式设置后应用字体、字号和强调规则。",
     "eraseSourceTextWithinBlockAreas": "擦除文字块区域内的原文。",
     "fitTranslationsIntoBalloonsAndAdjustLineBreaks": "将译文适配到气泡中并调整换行。",
-    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "检查空译文、数字、括号、空白和术语表不一致。",
+    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "检查漏译、数字、括号和空格错误，以及与术语表不一致的用词。",
     "automaticallyChooseAFontThatMatchesTheSource": "自动选择匹配原文的字体。",
     "matchTranslationTextSizeToTheSourceTextSize": "使译文字号匹配原文字号。",
     "fitTranslationsInsideTheirBalloons": "将译文适配至气泡内部。",
     "breakTranslatedTextAtNaturalReadingBoundaries": "按自然阅读边界为译文换行。",
-    "carryTranslationContextFromPreviousPagesToTheNext": "将前页翻译上下文延续到下一页。",
+    "carryTranslationContextFromPreviousPagesToTheNext": "参考之前的译文继续翻译。",
     "showIssuesOnly": "仅显示问题",
-    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "用新检测结果替换现有文字块、原文、译文和手动格式。",
-    "reapplyToCompletedItemsAndManualSettingsToo": "也重新应用于已完成项目和手动设置。",
+    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "删除现有的全部文本块、原文、译文和手动设置的格式，再重新查找文本块。",
+    "reapplyToCompletedItemsAndManualSettingsToo": "也会覆盖已完成的项目和手动更改的设置。",
     "replaceExistingBlocksDeletesSourceTranslationAndManualFormatting": "替换现有文字块（删除原文、译文和手动格式）",
     "reapplyToExistingValues": "重新应用于现有值",
     "ruleSelected": "已选规则",
     "selectRule": "选择规则",
     "overwrite": "覆盖",
     "cumulativeTranslation": "累积翻译",
-    "localEngine": "本地引擎",
+    "localEngine": "本机",
     "preserveExistingBlocks": "保留现有文字块",
     "emptySourceTextOnly": "仅空原文",
     "configurationRequired": "需要配置",
@@ -3940,11 +4158,11 @@
     "matchFont": "匹配字体",
     "matchSourceTextSize": "匹配原文字号",
     "naturalLineBreaks": "自然换行",
-    "chooseTheEngineUsedToEraseSourceText": "选择用于擦除原文的引擎。",
-    "sourceErasureEngine": "原文擦除引擎",
-    "configuredLocalErasureEngine": "已配置的本地擦除引擎",
-    "setHowMuchTranslationMemoryToCarryToThe": "设置传递到下一页的翻译记忆量。",
-    "cumulativeMemoryDetail": "累积记忆详细程度",
+    "chooseTheEngineUsedToEraseSourceText": "选择在本机擦除原文，或使用 Codex 擦除。",
+    "sourceErasureEngine": "原文擦除方式",
+    "configuredLocalErasureEngine": "本机默认擦除工具",
+    "setHowMuchTranslationMemoryToCarryToThe": "选择要记住前文的哪些细节。",
+    "cumulativeMemoryDetail": "记住哪些内容",
     "detailed": "详细",
     "balanced": "均衡",
     "essential": "要点",
@@ -3952,7 +4170,7 @@
     "preserveExistingResultsProcessEmptyItemsOnly": "保留现有结果 · 仅处理空项目",
     "hideDetails": "收起详情",
     "processingDetails": "处理详情",
-    "ocrRequiredForFontAnalysis": "字体分析需要 OCR",
+    "ocrRequiredForFontAnalysis": "要自动匹配字体，请开启“识别原文”。",
     "workflowOrder": "工作流顺序",
     "process": "处理",
     "preserve": "保留",
@@ -3998,7 +4216,7 @@
     "applyPreset": "应用预设 {{p0}}",
     "applyPartialFormattingTo": "对 {{p0}} 应用局部格式",
     "clearOverride": "清除 {{p0}} 设置",
-    "savedSnapshot": "{{p0}}（已保存的快照）",
+    "savedSnapshot": "{{p0}}（保存时的格式）",
     "matches": "匹配 {{p0}}",
     "applyTo": "应用目标 {{p0}}/{{p1}}",
     "itemsMatchedButNoValuesWouldChange": "有 {{p0}} 项匹配，但没有需要更改的值。",
@@ -4019,7 +4237,7 @@
     "resultFor": "{{p0}} 的应用结果",
     "enableForAllSelectedBalloons": "为所有选中气泡启用 {{p0}}。",
     "disableForAllSelectedBalloons": "为所有选中气泡禁用 {{p0}}。",
-    "clearTheSavedValueAndUseTheApp": "清除已保存的 {{p0}} 值并使用应用默认行为。",
+    "clearTheSavedValueAndUseTheApp": "清除 {{p0}} 的设置并恢复应用默认值。",
     "setToTheValueBelow": "将 {{p0}} 设为以下值。",
     "valueFor": "{{p0}} 的值",
     "colorFor": "{{p0}} 的颜色",

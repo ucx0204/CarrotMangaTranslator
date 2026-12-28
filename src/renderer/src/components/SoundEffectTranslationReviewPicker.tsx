@@ -1,4 +1,5 @@
 import React from "react";
+import { IconPlus } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { PagePickerModalCheckbox } from "./PagePickerModalShell";
 import { SoundEffectPageList } from "./SoundEffectPageList";
@@ -18,7 +19,24 @@ import type { useSoundEffectReviewReset } from "./useSoundEffectReviewReset";
 
 type ReviewReset = ReturnType<typeof useSoundEffectReviewReset>;
 
+type PickerProps = {
+  chapterTitle: string;
+  settings?: React.ComponentProps<typeof SoundEffectPagePreview>["settings"];
+  currentPageId?: string;
+  disabled?: boolean;
+  resetReview?: ReviewReset;
+  draftPages: SoundEffectDraftPage[];
+  selectedRegion: SelectedSoundEffectDraftRegion;
+  showAllPages: boolean;
+  showTranslations: boolean;
+  onDraftChange: React.Dispatch<React.SetStateAction<SoundEffectDraftPage[]>>;
+  onSelectedRegionChange: (selection: SelectedSoundEffectDraftRegion) => void;
+  onShowAllPagesChange: (checked: boolean) => void;
+  onShowTranslationsChange: (checked: boolean) => void;
+};
+
 export function SoundEffectTranslationReviewPicker({
+  settings,
   chapterTitle,
   currentPageId,
   disabled = false,
@@ -31,20 +49,7 @@ export function SoundEffectTranslationReviewPicker({
   onSelectedRegionChange,
   onShowAllPagesChange,
   onShowTranslationsChange,
-}: {
-  chapterTitle: string;
-  currentPageId?: string;
-  disabled?: boolean;
-  resetReview?: ReviewReset;
-  draftPages: SoundEffectDraftPage[];
-  selectedRegion: SelectedSoundEffectDraftRegion;
-  showAllPages: boolean;
-  showTranslations: boolean;
-  onDraftChange: React.Dispatch<React.SetStateAction<SoundEffectDraftPage[]>>;
-  onSelectedRegionChange: (selection: SelectedSoundEffectDraftRegion) => void;
-  onShowAllPagesChange: (checked: boolean) => void;
-  onShowTranslationsChange: (checked: boolean) => void;
-}): React.JSX.Element {
+}: PickerProps): React.JSX.Element {
   const view = useSoundEffectPickerView(
     draftPages,
     showAllPages,
@@ -52,6 +57,7 @@ export function SoundEffectTranslationReviewPicker({
   );
   const actions = useSoundEffectPickerActions({
     activePageId: view.activePage?.page.id,
+    drawingHints: view.activePage?.drawingHints,
     onDraftChange,
     onRequestedPageChange: view.setRequestedPageId,
     onSelectedRegionChange,
@@ -61,6 +67,7 @@ export function SoundEffectTranslationReviewPicker({
       <SoundEffectPickerToolbar
         disabled={disabled}
         resetReview={resetReview}
+        hints={view}
         pageCount={view.visiblePages.length}
         candidateCount={view.candidateCount}
         selectedCount={view.selectedCount}
@@ -80,6 +87,8 @@ export function SoundEffectTranslationReviewPicker({
             onSelectPage={actions.selectPage}
           />
           <SoundEffectPagePreview
+            key={view.activePage.page.id}
+            settings={settings}
             item={view.activePage}
             selectedRegion={selectedRegion}
             showTranslations={showTranslations}
@@ -96,7 +105,62 @@ export function SoundEffectTranslationReviewPicker({
   );
 }
 
+type HintView = Pick<
+  ReturnType<typeof useSoundEffectPickerView>,
+  "showHints" | "setShowHints" | "hintCount"
+>;
+function DisplayToggles({
+  disabled,
+  hints,
+  showAllPages,
+  showTranslations,
+  onShowAllPagesChange,
+  onShowTranslationsChange,
+}: Pick<
+  PickerProps,
+  | "disabled"
+  | "showAllPages"
+  | "showTranslations"
+  | "onShowAllPagesChange"
+  | "onShowTranslationsChange"
+> & { hints: HintView }) {
+  const { t } = useTranslation("components");
+  return (
+    <div className={styles.displayToggles} inert={disabled}>
+      <PagePickerModalCheckbox
+        checked={showAllPages}
+        label={t("soundEffectReview.showAllPages")}
+        onCheckedChange={onShowAllPagesChange}
+        variant="switch"
+      />
+      <PagePickerModalCheckbox
+        checked={showTranslations}
+        label={t("soundEffectReview.showTranslations")}
+        onCheckedChange={onShowTranslationsChange}
+        variant="switch"
+      />
+      {hints.hintCount > 0 && (
+        <PagePickerModalCheckbox
+          checked={hints.showHints}
+          label={t("soundEffectReview.drawingHints", {
+            count: hints.hintCount,
+          })}
+          onCheckedChange={hints.setShowHints}
+          variant="switch"
+        >
+          <IconPlus
+            className={styles.guideMark}
+            size={16}
+            stroke={3}
+            aria-hidden="true"
+          />
+        </PagePickerModalCheckbox>
+      )}
+    </div>
+  );
+}
 function SoundEffectPickerToolbar({
+  hints,
   disabled,
   resetReview,
   pageCount,
@@ -112,6 +176,7 @@ function SoundEffectPickerToolbar({
   disabled: boolean;
   resetReview?: ReviewReset;
   pageCount: number;
+  hints: HintView;
   candidateCount: number;
   selectedCount: number;
   showAllPages: boolean;
@@ -124,20 +189,14 @@ function SoundEffectPickerToolbar({
   const { t } = useTranslation("components");
   return (
     <header className={styles.toolbar}>
-      <div className={styles.displayToggles} inert={disabled}>
-        <PagePickerModalCheckbox
-          checked={showAllPages}
-          label={t("soundEffectReview.showAllPages")}
-          onCheckedChange={onShowAllPagesChange}
-          variant="switch"
-        />
-        <PagePickerModalCheckbox
-          checked={showTranslations}
-          label={t("soundEffectReview.showTranslations")}
-          onCheckedChange={onShowTranslationsChange}
-          variant="switch"
-        />
-      </div>
+      <DisplayToggles
+        disabled={disabled}
+        hints={hints}
+        showAllPages={showAllPages}
+        showTranslations={showTranslations}
+        onShowAllPagesChange={onShowAllPagesChange}
+        onShowTranslationsChange={onShowTranslationsChange}
+      />
       <span className={styles.summary}>
         {t("soundEffectReview.pageSummary", {
           pages: pageCount,

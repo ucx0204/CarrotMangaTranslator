@@ -153,7 +153,7 @@ describe("Claude account first use", () => {
     render(<ClaudeSettingsFields model="default" effort="high" accountOnly />);
 
     expect(
-      screen.getByText("Claude Code 실행 파일이 아직 없습니다"),
+      screen.getByText("Claude Code 첫 연결에 필요한 파일을 다운로드하세요"),
     ).toBeTruthy();
     expect(screen.queryByText(/한 번만 내려받아 이 PC에 보관/)).toBeNull();
     expect(
@@ -197,7 +197,9 @@ describe("Claude account first use", () => {
     );
     await screen.findByText("reader@example.com · max");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText(/실행 파일이 아직 없습니다/)).toBeNull();
+    expect(
+      screen.queryByText(/첫 연결에 필요한 파일을 다운로드하세요/),
+    ).toBeNull();
     expect(screen.getByRole("button", { name: "로그아웃" })).toBeTruthy();
   });
 
@@ -235,7 +237,9 @@ describe("Claude account first use", () => {
     render(<ClaudeSettingsFields model="default" effort="high" accountOnly />);
     expect(screen.getByRole("button", { name: "로그인" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "API 계정 연결" })).toBeTruthy();
-    expect(screen.queryByText(/실행 파일이 아직 없습니다/)).toBeNull();
+    expect(
+      screen.queryByText(/첫 연결에 필요한 파일을 다운로드하세요/),
+    ).toBeNull();
   });
 });
 
@@ -250,7 +254,9 @@ describe("Codex account first use", () => {
     const start = await screen.findByRole("button", {
       name: "내려받고 ChatGPT로 로그인",
     });
-    expect(screen.getByText("Codex 실행 파일이 아직 없습니다")).toBeTruthy();
+    expect(
+      screen.getByText("Codex 첫 연결에 필요한 파일을 다운로드하세요"),
+    ).toBeTruthy();
     fireEvent.click(start);
     emitOperation({ kind: "codex-auth" });
     expect(screen.getByRole("button", { name: "내려받는 중…" })).toBeTruthy();
@@ -278,7 +284,9 @@ describe("Codex account first use", () => {
     );
     expect(await screen.findByText("reader@example.com")).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
-    expect(screen.queryByText(/실행 파일이 아직 없습니다/)).toBeNull();
+    expect(
+      screen.queryByText(/첫 연결에 필요한 파일을 다운로드하세요/),
+    ).toBeNull();
     expect(screen.getByRole("button", { name: "로그아웃" })).toBeTruthy();
   });
 

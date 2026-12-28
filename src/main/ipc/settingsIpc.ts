@@ -69,7 +69,9 @@ export function registerSettingsIpc(
     async () => getMainLocale(),
   );
   registerSettingsReadWriteIpc(context);
-  registerSettingsFilePickers(context);
+  registerSettingsFilePickers(context, () =>
+    (dependencies.getSettings ?? getAppSettings)(context.appPaths),
+  );
   registerSettingsModelOperations(context, dependencies);
 }
 

@@ -1,0 +1,241 @@
+import { nativeImage, type NativeImage } from "electron";
+import { resolveFluxProcessSize } from "./maskGeometry";
+import type { readNativeCropInputs } from "./fluxCropIO";
+
+type Crop = Awaited<ReturnType<typeof readNativeCropInputs>>;
+type Size = { width: number; height: number };
+
+const minSide = 256;
+const grid = 32;
+const maxSide = 6 * minSide;
+const align = (n: number) => Math.max(minSide, Math.ceil(n / grid) * grid);
+
+// Keep the native pixel grid when possible. Pad short or unaligned edges after
+// fitting the content. Independent rounding of the source axes moves thin ink.
+export function fitIdeogramFrame(w: number, h: number, budget: number) {
+  const cap = Math.min(1024 * 768, Math.floor(budget));
+  if (
+    !Number.isSafeInteger(cap) ||
+    cap < minSide ** 2 ||
+    w < 32 ||
+    h < 32 ||
+    w * h > 32 * 1024 ** 2
+  )
+    throw new Error("Ideogram에서 처리할 수 없는 이미지 크기입니다.");
+  const { width, height } = resolveFluxProcessSize(
+    align(w),
+    align(h),
+    cap,
+    grid,
+  );
+  const scale = Math.min(
+    1,
+    width / w,
+    height / h,
+    maxSide / Math.max(w, h),
+    (Math.floor(cap / minSide / grid) * grid) / Math.max(w, h),
+  );
+  const content = {
+    width: Math.floor(w * scale),
+    height: Math.floor(h * scale),
+  };
+  const frame = { width: align(content.width), height: align(content.height) };
+  if (
+    Math.min(content.width, content.height) < 16 ||
+    frame.width * frame.height > cap
+  )
+    throw new Error(
+      "Ideogram에서 주변 그림을 판별하기에 선택 영역이 너무 좁습니다.",
+    );
+  const crop = {
+    ...content,
+    x: Math.floor((frame.width - content.width) / 2),
+    y: Math.floor((frame.height - content.height) / 2),
+  };
+  return { frame, crop };
+}
+
+function opaqueSource(
+  { original, stencil, source, width, height }: Crop,
+  mark: boolean,
+) {
+  let known = 0;
+  let copy: Buffer | undefined;
+  for (let i = 0; i < stencil.length; i++) {
+    const p = i * 4;
+    const alpha = original[p + 3];
+    if (stencil[i]) {
+      if (alpha !== 255)
+        throw new Error(
+          "투명한 영역이 포함되어 원문을 안전하게 지울 수 없습니다.",
+        );
+      if (mark) {
+        copy ??= Buffer.from(original);
+        copy.writeUInt32LE(0xff00ff00, p);
+      }
+    } else if (alpha !== 255) {
+      copy ??= Buffer.from(original);
+      flattenReference(copy, p, alpha);
+    } else known++;
+  }
+  if (known < 128 || !stencil.some(Boolean))
+    throw new Error("원문 주변에 복원할 그림을 확인할 수 없습니다.");
+  return copy ? nativeImage.createFromBitmap(copy, { width, height }) : source;
+}
+
+// Chromium stores premultiplied BGRA. Flatten only the model reference.
+function flattenReference(copy: Buffer, p: number, alpha: number) {
+  for (let c = 0; c < 3; c++)
+    copy[p + c] = Math.min(255, copy[p + c] + 255 - alpha);
+  copy[p + 3] = 255;
+}
+
+function resize(image: NativeImage, { width, height }: Size) {
+  const size = image.getSize();
+  return size.width === width && size.height === height
+    ? image
+    : image.resize({ width, height, quality: "best" });
+}
+
+function pad(
+  image: NativeImage,
+  { frame, crop }: ReturnType<typeof fitIdeogramFrame>,
+) {
+  const inner = resize(image, crop);
+  if (frame.width === crop.width && frame.height === crop.height) return inner;
+  const pixels = inner.toBitmap(),
+    output = Buffer.alloc(frame.width * frame.height * 4);
+  for (let y = 0; y < frame.height; y++) {
+    const row = Math.max(0, Math.min(crop.height - 1, y - crop.y)) * crop.width;
+    for (let x = 0; x < frame.width; x++) {
+      const col = Math.max(0, Math.min(crop.width - 1, x - crop.x));
+      output.writeUInt32LE(
+        pixels.readUInt32LE(4 * (row + col)),
+        4 * (y * frame.width + x),
+      );
+    }
+  }
+  return nativeImage.createFromBitmap(output, frame);
+}
+
+export function prepareIdeogramFrame(
+  inputs: Crop,
+  budget: number,
+  guide: boolean,
+) {
+  const geometry = fitIdeogramFrame(inputs.width, inputs.height, budget);
+  const { frame, crop } = geometry;
+  const refs = [pad(opaqueSource(inputs, false), geometry).toPNG()];
+  if (guide) refs.push(pad(opaqueSource(inputs, true), geometry).toPNG());
+  return {
+    ...frame,
+    refs,
+    decode(png: Buffer) {
+      const result = nativeImage.createFromBuffer(png);
+      const size = result.getSize();
+      if (
+        result.isEmpty() ||
+        size.width !== frame.width ||
+        size.height !== frame.height
+      )
+        throw new Error("Ideogram에서 반환한 그림의 크기가 올바르지 않습니다.");
+      const bitmap = resize(result.crop(crop), inputs).toBitmap();
+      if (bitmap.length !== inputs.original.length)
+        throw new Error("Ideogram 출력 크기가 원본과 일치하지 않습니다.");
+      return bitmap;
+    },
+  };
+}
+
+// The bright type and its solid colour panel can occupy very different
+// widths. Give both equal weight when locating the centre of the printed row.
+function glowCentre(
+  { width, height, original, stencil }: Crop,
+  inkHeight: number,
+) {
+  let pale = 0,
+    colour = 0,
+    area = 0;
+  let top = height,
+    end = -1,
+    panelTop = height,
+    panelEnd = -1;
+  for (let i = 0; i < stencil.length; i++) {
+    if (!stencil[i]) continue;
+    area++;
+    const p = 4 * i,
+      y = Math.floor(i / width);
+    const low = Math.min(original[p], original[p + 1], original[p + 2]);
+    const high = Math.max(original[p], original[p + 1], original[p + 2]);
+    if (low >= 160) {
+      pale++;
+      top = Math.min(top, y);
+      end = y;
+    }
+    if (low < 92 && high > 210) {
+      colour++;
+      panelTop = Math.min(panelTop, y);
+      panelEnd = y;
+    }
+  }
+  if (pale < 0.04 * area || colour < 0.1 * area) return;
+  if (Math.min(end - top, panelEnd - panelTop) < 0.55 * inkHeight) return;
+  return (top + end + panelTop + panelEnd + 2) / 4;
+}
+
+function glowWindow(inputs: Crop, budget: number) {
+  const { inkBounds: b, width, height } = inputs;
+  const rows = height - grid / 2;
+  if (
+    !b ||
+    rows % grid ||
+    width % grid ||
+    rows < minSide ||
+    width < rows ||
+    width > maxSide ||
+    width * rows > budget
+  )
+    return;
+  const centre = glowCentre(inputs, b.h);
+  if (centre === undefined) return;
+  const preferred = Math.round(centre - rows / 2);
+  const top = Math.max(0, Math.min(height - rows, preferred));
+  if (
+    Math.abs(preferred - top) > 0.02 * b.h ||
+    Math.min(b.y - top, top + rows - b.y - b.h) < 3 * grid
+  )
+    return;
+  return { top, rows, inkBounds: { ...b, y: b.y - top } };
+}
+
+/** For a measured glow on dark stock, avoid padding a half-grid margin.
+ * Only unused context may be trimmed. Put the response back on the original
+ * pixel grid before colour calibration and verification. */
+export function prepareIdeogramGlowFrame(inputs: Crop, budget: number) {
+  const window = glowWindow(inputs, budget);
+  if (!window) return prepareIdeogramFrame(inputs, budget, false);
+  const { top, rows, inkBounds } = window;
+  const { width, original, stencil, source } = inputs;
+  const first = top * width,
+    last = first + rows * width;
+  const frame = prepareIdeogramFrame(
+    {
+      width,
+      height: rows,
+      inkBounds,
+      source: source.crop({ x: 0, y: top, width, height: rows }),
+      original: original.subarray(first * 4, last * 4),
+      stencil: stencil.subarray(first, last),
+    },
+    budget,
+    false,
+  );
+  return {
+    ...frame,
+    decode(png: Buffer) {
+      const pixels = Buffer.from(original);
+      frame.decode(png).copy(pixels, first * 4);
+      return pixels;
+    },
+  };
+}

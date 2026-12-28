@@ -162,7 +162,7 @@ describe("dedicated sound-effect translation contract", () => {
         ],
         inpaintAfterTranslation: false,
       }),
-    ).toThrow(/pending/u);
+    ).toThrow("대상을 다시 선택해 주세요");
     expect(() =>
       resolveStoredSoundEffectTargets(chapter, {
         chapterId: chapter.id,

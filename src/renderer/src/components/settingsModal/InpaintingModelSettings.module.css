@@ -1,0 +1,13 @@
+.field .recommendation {
+  text-wrap: balance;
+  color: var(--text-dim);
+}
+
+.field .models {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.field .models > [data-control-tooltip] {
+  flex: 1 1 max-content;
+}

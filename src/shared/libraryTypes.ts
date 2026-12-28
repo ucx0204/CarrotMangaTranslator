@@ -1,5 +1,5 @@
 import type { ImportSourceIdentity } from "./importSourceIdentity";
-import type { TranslationBlock } from "./textTypes";
+import type { BBox, TranslationBlock } from "./textTypes";
 import type { PageProcessingTiming } from "./pageProcessingTiming";
 import type {
   FontContinuityMetadata,
@@ -37,6 +37,7 @@ export type CustomFont = {
 };
 
 export type FontPreferences = {
+  autoMatches?: import("./automaticFontChoices").AutomaticFontChoice[];
   favoriteIds: string[];
   orderedIds: string[];
   hiddenIds: string[];
@@ -108,6 +109,8 @@ export type LibraryChapter = {
 };
 
 export type ChapterSnapshot = Omit<LibraryChapter, "pages"> & {
+  /** Opt-in drawing guides for this application session. Never part of a stored chapter. */
+  drawingGuides?: Array<{ pageId: string; runId: string; boxes: BBox[] }>;
   pages: MangaPage[];
 };
 

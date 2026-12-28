@@ -1,32 +1,30 @@
-import { expandRect, type PixelRect } from "./maskGeometry";
+import { measureRuledDisplay } from "./ruledDisplayPaper";
+import type { PixelRect, bboxToPixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import type { MangaPage } from "../../shared/libraryTypes";
-import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
+import { ideogramRinging } from "./ideogramPaperRinging";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
-
-type PaperSelection = Parameters<typeof protectUnselectedFluxPlan>[1] & {
-  bitmap: Buffer;
-  width: number;
-  height: number;
-  mode?: string;
-  typographySegmentation?: KoharuTypographySegmentation;
-  sourceEraseConstraintsByBlock?: Readonly<
-    Record<string, InpaintingWindowMask>
-  >;
-};
+import { measureRepeatingDialoguePaper } from "./repeatingDialoguePaper";
+import { retryDialoguePaper } from "./qwenDialoguePaperRetry";
+import type { PaperSelection, InkSample } from "./qwenAutomaticDialogue";
+import {
+  includePaperRinging,
+  measureFlatDialoguePaper,
+  preservePaperMarks,
+  repeatedPaperMarks,
+} from "./flatDialoguePaper";
 
 export type MeasuredPaperPatch = {
   bounds: PixelRect;
   data: Uint8Array;
+  /** BGR triplets for a solid, an exact repeat, or the full gradient. */
   pixels: Uint8Array;
+  repeat?: "rows" | "columns";
 };
-type PaperField = {
-  bounds: PixelRect;
+type PaperField = Parameters<typeof preservePaperMarks>[1] & {
   word: PixelRect;
-  original: Buffer;
-  stride: number;
 };
 
 /** Sample both banks of each scan line. A cross-check on multiple samples in
@@ -191,18 +189,23 @@ function inside(rect: PixelRect, x: number, y: number) {
 function measureInk(
   field: PaperField,
   fit: NonNullable<ReturnType<typeof measureFit>>,
+  selection: PixelRect | undefined,
+  complete: (sample: InkSample) => void,
 ) {
   const { bounds, word } = field;
   const { w, h } = bounds;
   const ink = new Uint8Array(w * h);
   let captured = 0,
     rejected = 0;
-  for (const part of maskComponents(
+  const parts = maskComponents(
     fit.residual.map((v) => Number(v > 14)),
     w,
     h,
     1,
-  )) {
+  );
+  const protectedMarks = repeatedPaperMarks(parts);
+  for (const part of parts) {
+    if (protectedMarks?.has(part)) continue;
     const r = part.rect;
     let inWord = 0,
       dark = 0,
@@ -232,11 +235,12 @@ function measureInk(
     });
   }
   if (captured < 12 || rejected > Math.max(8, 0.045 * captured)) return;
-  return {
-    bounds,
-    pixels: fit.pixels,
-    data: dilateBinaryMaskDisk(ink, w, h, 3),
-  };
+  const data = dilateBinaryMaskDisk(ink, w, h, 3);
+  complete({ bounds, ink, data, ...fit });
+  if (protectedMarks) preservePaperMarks(protectedMarks, field, data);
+  else if (selection)
+    includePaperRinging({ ...field, data, pixels: fit.pixels, ink }, selection);
+  return { bounds, pixels: fit.pixels, data };
 }
 
 /** The OCR rectangle is a reading hint. Only disconnected printed components
@@ -247,6 +251,8 @@ export function measureQwenPaperGradient(
   stride: number,
   bounds: PixelRect,
   selection: PixelRect,
+  cleanRinging = false,
+  complete: (sample: InkSample) => void = () => undefined,
 ) {
   if (bounds.w * bounds.h > 260_000 || Math.min(selection.w, selection.h) < 8)
     return;
@@ -262,7 +268,34 @@ export function measureQwenPaperGradient(
     return fit ? [fit] : [];
   });
   const best = fits.sort((a, b) => b.score - a.score)[0];
-  if (best) return measureInk(field, best);
+  // Compression noise is never evidence to enlarge a detected balloon.
+  const patch =
+    best &&
+    measureInk(field, best, cleanRinging ? selection : undefined, complete);
+  // A measured BGR colour would exceed the premultiplied limit here.
+  if (
+    patch?.data.some(
+      (on, i) => on && original[pageOffset(bounds, stride, i) + 3] !== 255,
+    )
+  )
+    return;
+  return patch;
+}
+
+function pageOffset({ x, y, w }: PixelRect, width: number, i: number) {
+  return ((y + Math.floor(i / w)) * width + x + (i % w)) * 4;
+}
+
+function paperOffset(
+  { bounds, pixels, repeat }: MeasuredPaperPatch,
+  i: number,
+) {
+  if (!repeat) return pixels.length === 3 ? 0 : i * 3;
+  const index =
+    repeat === "rows"
+      ? i
+      : (i % bounds.w) * bounds.h + Math.floor(i / bounds.w);
+  return (index * 3) % pixels.length;
 }
 
 export function pasteQwenPaperGradient(
@@ -271,15 +304,14 @@ export function pasteQwenPaperGradient(
   stride: number,
 ) {
   const { bounds, data, pixels } = patch;
-  data.forEach((on, i) => {
-    if (!on) return;
-    const at =
-      ((bounds.y + Math.floor(i / bounds.w)) * stride +
-        bounds.x +
-        (i % bounds.w)) *
-      4;
-    for (let c = 0; c < 3; c++) bitmap[at + c] = pixels[i * 3 + c];
-  });
+  for (let y = 0, i = 0; y < bounds.h; y++) {
+    let at = ((bounds.y + y) * stride + bounds.x) * 4;
+    for (let x = 0; x < bounds.w; x++, i++, at += 4) {
+      if (!data[i]) continue;
+      const offset = paperOffset(patch, i);
+      for (let c = 0; c < 3; c++) bitmap[at + c] = pixels[offset + c];
+    }
+  }
 }
 
 export function selectedPaperGradient(
@@ -287,14 +319,32 @@ export function selectedPaperGradient(
   block: MangaPage["blocks"][number],
   selection: PixelRect,
   bounds: PixelRect,
+  project?: typeof bboxToPixelRect,
 ) {
-  if (!canMeasurePaper(options, block)) return;
+  const display = measureRuledDisplay(options, block, project, {
+    parts: maskComponents,
+    dilate: dilateBinaryMaskDisk,
+  });
+  if (!display && !canMeasurePaper(options, block)) return;
+  const { bitmap, width, height } = options;
+  const finish = ideogramRinging(options, block, selection, bounds);
+  let remeasure: ReturnType<NonNullable<typeof finish>>;
+  const complete = (sample: InkSample) => {
+    remeasure ??= finish?.(sample);
+  };
   const probe = (frame: PixelRect) =>
-    measureQwenPaperGradient(options.bitmap, options.width, frame, selection);
+    measureQwenPaperGradient(bitmap, width, frame, selection, true, complete);
+  const repeat = () =>
+    options.sharedInpaintGroupIdsByBlock?.[block.id]?.length
+      ? undefined
+      : measureRepeatingDialoguePaper(bitmap, width, height, selection);
   const patch =
-    probe(bounds) ??
-    probe(expandRect(selection, options.width, options.height, 8)) ??
-    probe(expandRect(selection, options.width, options.height, 10));
+    display ??
+    measureFlatDialoguePaper(bitmap, width, bounds, selection) ??
+    repeat() ??
+    (options.conditionOnTypography
+      ? retryDialoguePaper(probe(bounds), options, block, selection, probe)
+      : undefined);
   if (!patch) return;
   const plan = {
     modelMask: patch,
@@ -302,21 +352,20 @@ export function selectedPaperGradient(
     constraint: patch,
     featherPx: 0,
   };
-  protectUnselectedFluxPlan(plan, options, options.bitmap);
+  protectUnselectedFluxPlan(plan, options, bitmap);
+  const data = plan.compositeMask.data;
   const boundary = options.sourceEraseConstraintsByBlock?.[block.id];
-  if (!clipPaperOwnership(patch, plan.compositeMask.data, boundary, options))
-    return;
+  if (!clipPaperOwnership(patch, data, boundary, options)) return;
   // Do not finish a word when peer protection would leave a selected stroke intact.
   if (
     patch.data.some(
-      (on, i) =>
-        on &&
-        !plan.compositeMask.data[i] &&
-        isBoldChange(patch, options.bitmap, options.width, i),
+      (on, i) => on && !data[i] && isBoldChange(patch, bitmap, width, i),
     )
   )
     return;
-  return { ...patch, data: plan.compositeMask.data };
+  const clipped = { ...patch, data };
+  remeasure?.(clipped);
+  return clipped;
 }
 
 function canMeasurePaper(
@@ -324,9 +373,10 @@ function canMeasurePaper(
   block: Parameters<typeof selectedPaperGradient>[1],
 ) {
   return (
-    options.conditionOnTypography &&
-    options.typographySegmentation &&
-    options.mode === "flux-region" &&
+    (options.mode === "glyph" ||
+      (options.mode === "flux-region" && options.typographySegmentation)) &&
+    (!options.bubbleLayoutConstraintBlockIds?.includes(block.id) ||
+      options.sourceEraseConstraintsByBlock?.[block.id]) &&
     block.textRole === "ordinary" &&
     block.bubbleLayout?.origin !== "manual" &&
     Boolean(block.sourceText?.trim())
@@ -340,14 +390,13 @@ function isBoldChange(
   i: number,
 ) {
   const { bounds, pixels } = patch;
-  const at =
-    ((bounds.y + Math.floor(i / bounds.w)) * width +
-      bounds.x +
-      (i % bounds.w)) *
-    4;
+  // A repeat stores only confirmed ink, including low-contrast lettering.
+  if (patch.repeat) return true;
+  const offset = paperOffset(patch, i);
+  const at = pageOffset(bounds, width, i);
   return (
     Math.max(
-      ...[0, 1, 2].map((c) => Math.abs(pixels[i * 3 + c] - bitmap[at + c])),
+      ...[0, 1, 2].map((c) => Math.abs(pixels[offset + c] - bitmap[at + c])),
     ) > 36
   );
 }

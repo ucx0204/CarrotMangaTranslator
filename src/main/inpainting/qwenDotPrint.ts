@@ -28,7 +28,7 @@ function paperTone(scan: ScreenScan, i: number) {
 }
 
 type DotField = { width: number; levels: ArrayLike<number> };
-function repeatScore(
+export function repeatScore(
   scan: DotField,
   bank: Uint8Array,
   points: number[],

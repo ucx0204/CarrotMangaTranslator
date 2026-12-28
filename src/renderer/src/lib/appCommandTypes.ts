@@ -6,6 +6,7 @@ export const APP_COMMAND_IDS = [
   "open-translate-options",
   "open-chat",
   "edit-block-text",
+  "generate-ideogram-lettering",
   "translate-region",
   "translate-pending",
   "translate-all",

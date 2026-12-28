@@ -19,7 +19,12 @@ import {
   type ChapterFile,
 } from "./libraryFiles";
 import { runLibraryTransaction } from "./libraryTransaction";
-import { stageChapterFile, stageWorkFile } from "./libraryTransactionFiles";
+import {
+  stageChapterFile,
+  stageWorkFile,
+  stageSoundEffectRecovery,
+  type SoundEffectRecoveryBuilder,
+} from "./libraryTransactionFiles";
 import { applySoundEffectReviewDraft } from "./librarySoundEffectReviewDraft";
 import { createRestoreSoundEffectReviewMutation } from "./librarySoundEffectRestore";
 import { resolveCompletionAfterBlockMutation } from "./translationCompletionInvalidation";
@@ -37,11 +42,11 @@ export type PrepareSoundEffectTranslationRuntime = {
   commitChapterAndWork: (
     chapter: ChapterFile,
     updatedAt: string,
-    operation?: "restore-sound-effect-review",
+    operation?: "restore-sound-effect-review" | "save-sound-effect-text",
   ) => Promise<void>;
 };
 
-const prepareProductionRuntime: PrepareSoundEffectTranslationRuntime = {
+export const soundEffectReviewRuntime: PrepareSoundEffectTranslationRuntime = {
   findChapterLocation,
   readChapterFile,
   now: () => new Date().toISOString(),
@@ -110,10 +115,10 @@ export function createPrepareSoundEffectTranslationMutation(
 }
 
 export const prepareSoundEffectTranslationUnlocked =
-  createPrepareSoundEffectTranslationMutation(prepareProductionRuntime);
+  createPrepareSoundEffectTranslationMutation(soundEffectReviewRuntime);
 
 export const restoreSoundEffectReviewUnlocked =
-  createRestoreSoundEffectReviewMutation(prepareProductionRuntime);
+  createRestoreSoundEffectReviewMutation(soundEffectReviewRuntime);
 
 function buildPreparedSoundEffectResult(
   chapter: ChapterFile,
@@ -149,57 +154,84 @@ function buildPreparedSoundEffectResult(
  * same library transaction. The persisted page is re-read and validated; no
  * renderer-supplied geometry or source text reaches this mutation.
  */
-export async function appendResolvedSoundEffectBlocksUnlocked(
+export function appendResolvedSoundEffectBlocksUnlocked(
   chapterId: string,
   pageId: string,
   expectedRevision: PageRevision,
   entries: readonly ResolvedSoundEffectBlock[],
   image?: { inpaintedImagePath: string; inpaintMaskPath?: string },
 ): Promise<ChapterSnapshot> {
-  if (entries.length === 0) {
+  const page = { pageId, expectedRevision, entries };
+  return appendResolvedPages(chapterId, [page], undefined, image);
+}
+
+type ResolvedPage = {
+  pageId: string;
+  expectedRevision: PageRevision;
+  entries: readonly ResolvedSoundEffectBlock[];
+};
+
+export function appendResolvedSoundEffectPagesUnlocked(
+  chapterId: string,
+  pages: readonly ResolvedPage[],
+  recovery: SoundEffectRecoveryBuilder,
+) {
+  return appendResolvedPages(chapterId, pages, recovery);
+}
+
+async function appendResolvedPages(
+  chapterId: string,
+  updates: readonly ResolvedPage[],
+  recovery?: SoundEffectRecoveryBuilder,
+  image?: { inpaintedImagePath: string; inpaintMaskPath?: string },
+) {
+  if (!updates.length || updates.some(({ entries }) => !entries.length))
     throw new Error("저장할 효과음 번역 결과가 없습니다.");
+  const pending = new Map<string, ResolvedPage>();
+  for (const update of updates) {
+    if (pending.has(update.pageId))
+      throw new Error("중복된 효과음 검토 페이지입니다.");
+    assertUniqueEntries(update.entries);
+    pending.set(update.pageId, update);
   }
-  assertUniqueEntries(entries);
   const locator = await findChapterLocation(chapterId);
   if (!locator) throw new Error("저장할 화를 찾지 못했습니다.");
   const chapter = await readChapterFile(locator.workId, locator.chapterId);
   if (!chapter) throw new Error("저장할 화를 찾지 못했습니다.");
-  const page = chapter.pages.find((candidate) => candidate.id === pageId);
-  if (!page?.soundEffectReview) {
+  const updatedAt = nextChapterUpdatedAt(chapter);
+  const pages = chapter.pages.map((page) => {
+    const update = pending.get(page.id);
+    if (!update) return page;
+    pending.delete(page.id);
+    if (!page.soundEffectReview)
+      throw new Error("저장된 효과음 검토 후보를 찾지 못했습니다.");
+    if (createSoundEffectReviewPageRevision(page) !== update.expectedRevision)
+      throw new Error(
+        "효과음 검토 페이지가 작업 중 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
+      );
+    assertEntriesStillPending(page, update.entries);
+    return {
+      ...applyResolvedSoundEffectEntries(page, update.entries, updatedAt),
+      ...(image ? { ...image, maskProvenance: undefined } : {}),
+    };
+  });
+  if (pending.size)
     throw new Error("저장된 효과음 검토 후보를 찾지 못했습니다.");
-  }
-  if (createSoundEffectReviewPageRevision(page) !== expectedRevision) {
-    throw new Error(
-      "효과음 검토 페이지가 작업 중 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
-    );
-  }
-  assertEntriesStillPending(page, entries);
-
-  const now = nextChapterUpdatedAt(chapter);
-  const pages = chapter.pages.map((candidate) =>
-    candidate.id === pageId
-      ? {
-          ...applyResolvedSoundEffectEntries(candidate, entries, now),
-          ...(image ? { ...image, maskProvenance: undefined } : {}),
-        }
-      : candidate,
-  );
-  const nextChapter: ChapterFile = {
-    ...chapter,
-    pages,
-    status: resolveChapterStatus(pages),
-    updatedAt: now,
-  };
+  const status = resolveChapterStatus(pages);
+  const nextChapter = { ...chapter, pages, status, updatedAt };
   const work = await readWorkFile(locator.workId);
   if (!work) throw new Error("작품을 찾지 못했습니다.");
+  const saved = hydrateChapter(nextChapter);
   await runLibraryTransaction(
     "append-resolved-sound-effect-blocks",
     async (transaction) => {
       await stageChapterFile(transaction, nextChapter);
-      await stageWorkFile(transaction, { ...work, updatedAt: now });
+      await stageWorkFile(transaction, { ...work, updatedAt });
+      if (recovery)
+        await stageSoundEffectRecovery(transaction, saved, recovery);
     },
   );
-  return hydrateChapter(nextChapter);
+  return saved;
 }
 
 /**
@@ -372,4 +404,28 @@ function assertUniqueEntries(
   ) {
     throw new Error("중복된 효과음 번역 결과는 저장할 수 없습니다.");
   }
+}
+
+export function updateReviewedSoundEffectPage(
+  chapter: ChapterFile,
+  request: { pageId: string; pageRevision: string },
+  timestamp: string,
+  update: (
+    page: ChapterFile["pages"][number],
+    now: string,
+  ) => ChapterFile["pages"][number],
+): ChapterFile {
+  const page = chapter.pages.find((v) => v.id === request.pageId);
+  if (!page) throw new Error("효과음 검토 페이지를 찾지 못했습니다.");
+  if (createSoundEffectReviewPageRevision(page) !== request.pageRevision)
+    throw new Error("효과음 후보가 변경되었습니다. 검토창을 다시 열어 주세요.");
+  const now = nextChapterUpdatedAt(chapter, timestamp);
+  const replacement = update(page, now);
+  const pages = chapter.pages.map((v) => (v === page ? replacement : v));
+  return {
+    ...chapter,
+    pages,
+    status: resolveChapterStatus(pages),
+    updatedAt: now,
+  };
 }

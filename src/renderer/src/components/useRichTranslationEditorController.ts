@@ -10,6 +10,7 @@ import {
   type RichTextEditorRenderOptions,
 } from "../lib/richTextEditorDom";
 import { resolveBlockFontFamily, type BlockFontCatalog } from "../lib/fonts";
+import { prepareRegisteredPreview } from "../lib/registeredFontInk";
 import type { RichTranslationEditorMode } from "./richTranslationEditorTypes";
 import {
   normalizeRichTextOpacity,
@@ -70,10 +71,10 @@ export function useRichTranslationEditorController({
   const [editingText, setEditingText] = React.useState(false);
   const { onChange, pendingPatch } = usePatchedChange(publishChange);
   const parsed = React.useMemo(() => parseRichText(value), [value]);
-  const renderOptions = useRichTextRenderOptions(block, catalog);
   const state = useRichTranslationEditorState(block.id);
   const [mode, setModeState] =
     React.useState<RichTranslationEditorMode>(readStoredMode);
+  const renderOptions = useRichTextRenderOptions(block, catalog, parsed, mode);
   const specialCharacters = useRichTranslationSpecialCharacters(
     block.id,
     editorRootRef,
@@ -249,8 +250,10 @@ function focusVisualRange(
 function useRichTextRenderOptions(
   block: TranslationBlock,
   catalog: BlockFontCatalog,
+  parsed: ReturnType<typeof parseRichText>,
+  mode: RichTranslationEditorMode,
 ): RichTextEditorRenderOptions {
-  return React.useMemo(
+  const options = React.useMemo(
     () => ({
       block,
       baseBold: Boolean(block.bold),
@@ -263,6 +266,15 @@ function useRichTextRenderOptions(
     }),
     [block, catalog],
   );
+  React.useEffect(() => {
+    if (mode !== "visual" || !catalog.customFonts.length) return;
+    for (const run of parsed.runs)
+      void prepareRegisteredPreview(
+        options.resolveFontFamily(run.fontFamily),
+        run.text,
+      );
+  }, [catalog, mode, parsed, options]);
+  return options;
 }
 
 function useSetEditorMode(

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PNG } from "pngjs";
 import { expect, it, vi } from "vitest";
 import { readingEditProtection } from "../src/main/regionEditProtection";
+import { decodeOriginalThroughRuntime } from "../src/main/simplePageRuntime";
 import { sourceRegionCrops } from "../src/main/pipeline/codexTypesettingRaster";
 import { flattenImageRedaction } from "../src/main/imageRedactionPixels";
 import { normalizedRegionToPixelRect } from "../src/shared/region";
@@ -15,11 +16,21 @@ vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
 }));
 
-it.each([false, true])(
-  "preserves every protected crop pixel (context=%s)",
-  async (context) => {
+vi.mock("../src/main/simplePageRuntime", () => ({
+  decodeOriginalThroughRuntime: vi.fn(),
+}));
+
+it.each([
+  [false, "png"],
+  [true, "png"],
+  [false, "WEBP"],
+  [true, "webp"],
+] as const)(
+  "preserves every protected crop pixel (context=%s, format=%s)",
+  async (context, format) => {
     const root = await mkdtemp(join(tmpdir(), "crop-efficiency-"));
     try {
+      vi.stubEnv("MANGA_TRANSLATOR_LOG_PATH", join(root, "runtime.log"));
       const width = 120,
         height = 160;
       const image = new PNG({ width, height });
@@ -29,8 +40,12 @@ it.each([false, true])(
         image.data.set([i % 251, i % 167, i % 113, 255], i * 4);
         if (i % 7 === 0) protection.data[i * 4 + 3] = 254;
       }
-      const imagePath = join(root, "source.png");
-      await writeFile(imagePath, PNG.sync.write(image));
+      const imagePath = join(root, "source." + format);
+      const bytes = PNG.sync.write(image);
+      vi.mocked(decodeOriginalThroughRuntime)
+        .mockReset()
+        .mockResolvedValue(bytes);
+      if (format === "png") await writeFile(imagePath, bytes);
       const page: MangaPage = {
         id: "p",
         name: "p",
@@ -95,6 +110,13 @@ it.each([false, true])(
         context,
       );
       expect(result).toHaveLength(1);
+      if (format === "png")
+        expect(decodeOriginalThroughRuntime).not.toHaveBeenCalled();
+      else
+        expect(decodeOriginalThroughRuntime).toHaveBeenCalledWith(
+          imagePath,
+          undefined,
+        );
       const actual = PNG.sync.read(
         Buffer.from(result[0].dataUrl.split(",")[1], "base64"),
       );
@@ -108,6 +130,7 @@ it.each([false, true])(
         ),
       ).toHaveLength(1);
     } finally {
+      vi.unstubAllEnvs();
       await rm(root, { recursive: true, force: true });
     }
   },

@@ -341,7 +341,7 @@ it("renders human-readable permissions and preserves unrecognized scope text saf
   ).toBeTruthy();
   expect(
     screen.getByRole("checkbox", {
-      name: "블록·보관함 관리 및 OCR·번역 실행",
+      name: "블록·보관함 관리와 원문 읽기·번역",
     }),
   ).toBeTruthy();
 });

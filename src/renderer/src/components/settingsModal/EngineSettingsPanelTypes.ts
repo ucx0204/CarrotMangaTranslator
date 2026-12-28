@@ -1,6 +1,7 @@
 import type { IntelGpuSupport } from "../../../../shared/intelHardware";
 import type { GemmaSamplingSettings } from "../../../../shared/gemmaSamplingSettings";
 import type { AppSettings } from "../../../../shared/settingsTypes";
+import type { IdeogramLetteringSettings } from "../../../../shared/ideogramModels";
 import type { CodexImageGenerationModel } from "../../../../shared/codexSettings";
 import type React from "react";
 import type {
@@ -37,6 +38,10 @@ export type EngineSettingsPanelProps = {
   apiExtraBodyJson: string;
   apiCustomHeadersJson: string;
   clearTestState: () => void;
+  ideogramLettering?: IdeogramLetteringSettings;
+  setIdeogramLettering?: React.Dispatch<
+    React.SetStateAction<IdeogramLetteringSettings>
+  >;
   imageReview?: AppSettings["imageReview"];
   setImageReview?: React.Dispatch<
     React.SetStateAction<NonNullable<AppSettings["imageReview"]>>

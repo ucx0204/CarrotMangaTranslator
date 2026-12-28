@@ -1,4 +1,5 @@
 import { jobPersistenceFixture } from "./mcpJobPersistence.fixture";
+import type { McpOperationExecutor } from "../src/main/application/mcpOperationService";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { vi } from "vitest";
@@ -12,7 +13,7 @@ import {
 
 /** Native jobs, tools, page saves, context, retention, encryption and ZIP are real.
  * Only external text-model/renderer/Electron boundaries are deterministic fixtures. */
-export async function workflowFixture() {
+export async function workflowFixture(erase?: McpOperationExecutor) {
   const f = await selectionAppFixture(true);
   const { McpSecureStore } = await import("../src/main/mcp/mcpSecureStore");
   const { McpRetentionStorage } =
@@ -93,6 +94,7 @@ export async function workflowFixture() {
     const native = [
       ...selection.tools,
       ...createMcpOperationTools(operations, {
+        erase,
         exportPng: (target, context) =>
           runMcpAppJob(
             f.app,

@@ -22,10 +22,13 @@ export type IllustratedTitleHint =
   | `jacket-strap:${string}`
   | `cover-title:${string}`;
 
+export type IdeogramPrint = "keyline" | "glow" | "framed-title";
+
 export type FluxWorkerRequest = {
   input: string;
   mask: string;
   compositeOwnership?: Uint8Array;
+  ideogramPrint?: IdeogramPrint;
   output: string;
   steps: number;
   strength: number;

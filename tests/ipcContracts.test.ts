@@ -1,5 +1,4 @@
-import { mkdtemp, rm, stat, writeFile, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath, stat, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   BrowserWindow,
@@ -29,6 +28,8 @@ import {
   type IpcContract,
 } from "../src/shared/ipcContracts";
 import { defineIpcContract } from "../src/shared/ipcContractCore";
+import { inventory } from "../src/shared/downloadedModelContracts";
+import { packagedModelPaths, put, temp } from "./fixtures/environmentBackup";
 
 type InvokeHandler = (
   event: IpcMainInvokeEvent,
@@ -303,6 +304,10 @@ it("registers and removes every preload event listener on its contract channel",
     ["onJobEvent", ipcEventContracts.jobEvent],
     ["onPageTimingUpdated", ipcEventContracts.pageTimingUpdated],
     ["onModelTestEvent", ipcEventContracts.modelTestProgress],
+    [
+      "onIdeogramLetteringProgress",
+      ipcEventContracts.ideogramLetteringProgress,
+    ],
     ["onWebImportProgress", ipcEventContracts.webImportProgress],
     ["onPanelState", ipcEventContracts.panelState],
     ["onPanelCommand", ipcEventContracts.panelCommand],
@@ -1177,8 +1182,48 @@ async function createMcpControlBoundary(url: string | null = null) {
   return { service, savePreferences, local, call };
 }
 
+it("reveals only current model IDs and protects a file replaced after the inventory was shown", async () => {
+  const root = await realpath(await temp());
+  const harness = await createConcurrentActivityIpcHarness();
+  try {
+    harness.context.appPaths = packagedModelPaths(root);
+    const { registerSettingsFilePickers } =
+      await import("../src/main/ipc/settingsFilePickerIpc");
+    const { resolveDefaultAppSettings } =
+      await import("../src/main/appSettings");
+    registerSettingsFilePickers(harness.context, async () =>
+      resolveDefaultAppSettings({}, 24000),
+    );
+    const file = "models/font-glyph-ppocr-v02-r1/manga_rec_v0.2.onnx";
+    await put(root, file, "sample");
+    const { items } = inventory.parse(
+      await harness.call("listDownloadedModels"),
+    );
+    expect(items).toHaveLength(1);
+    const { id } = items[0];
+    const path = join(root, file);
+    expect(items[0]).toMatchObject({ path, role: "glyph", legacy: true });
+    vi.mocked(shell.showItemInFolder).mockClear();
+    await expect(harness.call("revealDownloadedModel", path)).rejects.toThrow();
+    await expect(harness.call("revealDownloadedModel", id)).resolves.toBe(true);
+    expect(shell.showItemInFolder).toHaveBeenCalledWith(path);
+
+    await put(root, file, "replacement");
+    await expect(harness.call("revealDownloadedModel", id)).resolves.toBe(
+      false,
+    );
+    expect(shell.showItemInFolder).toHaveBeenCalledOnce();
+    await expect(
+      harness.call("removeDownloadedModels", { ids: [id], confirmed: true }),
+    ).resolves.toEqual({ removed: [], failures: [{ id, reason: "changed" }] });
+    expect(await readFile(path, "utf8")).toBe("replacement");
+  } finally {
+    harness.libraryMutationCoordinator.configureActivityGate(null);
+  }
+});
+
 it("opens the managed model directory, preserves existing files and reports shell failures", async () => {
-  const root = await mkdtemp(join(tmpdir(), "model-folder-ipc-"));
+  const root = await temp();
   const harness = await createConcurrentActivityIpcHarness();
   try {
     harness.context.appPaths = { ...harness.context.appPaths, dataRoot: root };
@@ -1205,6 +1250,5 @@ it("opens the managed model directory, preserves existing files and reports shel
     );
   } finally {
     harness.libraryMutationCoordinator.configureActivityGate(null);
-    await rm(root, { recursive: true, force: true });
   }
 });

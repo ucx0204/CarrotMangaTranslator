@@ -155,19 +155,19 @@ export function formatJobFailureGuidance(
       return translate(
         t,
         "job.failureGuidance.maxOutputTokens",
-        "최대 출력 토큰이 부족합니다. 설정 > LLM > 최대 출력 토큰을 늘려 주세요.",
+        "출력 한도에 도달해 모델 응답이 중간에 끊겼습니다. 설정 > 번역에서 ‘최대 출력 토큰’을 늘려 주세요.",
       );
     case "increase-work-context-budget":
       return translate(
         t,
         "job.failureGuidance.workContextBudget",
-        "작품 정보 예산이 부족합니다. 설정 > LLM > 작품 정보 예산을 늘려 주세요.",
+        "작품 정보가 많아 번역이 중간에 끊겼습니다. 설정 > 번역에서 ‘작품 정보 한도’를 늘려 주세요.",
       );
     case "increase-context-length":
       return translate(
         t,
         "job.failureGuidance.contextLength",
-        "컨텍스트 길이가 부족합니다. 설정 > LLM > 컨텍스트 길이를 늘려 주세요. VRAM 사용량이 늘 수 있습니다.",
+        "모델이 한 번에 처리할 수 있는 분량을 초과해 응답이 중간에 끊겼습니다. 설정 > 번역에서 ‘컨텍스트 길이’를 늘려 주세요. VRAM 사용량이 늘 수 있습니다.",
       );
     default:
       return null;
@@ -297,6 +297,8 @@ function resolveLegacyStatusLineReplacement(
     return (line) =>
       /^(?:원문|그린 영역) 지우기 (?:준비 중|완료|부분 완료)$/.test(line) ||
       /^\d+ \/ \d+ 페이지 (?:원문|그린 영역) (?:지우는 중|완료)$/.test(line) ||
+      line === "원문 지우기를 취소했습니다." ||
+      line === "원문 지우기 실패" ||
       line === "인페인팅 작업이 취소되었습니다." ||
       line === "인페인팅 작업 실패";
   }
@@ -312,6 +314,9 @@ function resolveLegacyStatusLineReplacement(
     return (line) =>
       line === "모델 준비 중" ||
       line === "모델 준비 완료" ||
+      /^(?:번역 준비|(?:번역 )?모델 다운로드|(?:선택한 모델|Gemma) 불러오는|Codex 연결|API 연결 확인) 중$/.test(
+        line,
+      ) ||
       line === "모델 다운로드/서버 준비 중" ||
       line === "Gemma 4 서버 시작 중" ||
       line === "Gemma 서버 시작 중" ||

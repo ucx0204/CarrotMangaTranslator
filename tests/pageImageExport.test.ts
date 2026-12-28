@@ -171,7 +171,7 @@ describe("page image export behavior", () => {
         emit: vi.fn(),
         dependencies: harness.dependencies,
       }),
-    ).rejects.toThrow(/인페인팅|inpaint/i);
+    ).rejects.toThrow(/원문을 지우세요|remove the text/i);
 
     expect(await readdir(outputParentDir)).toEqual([]);
     expect(harness.createSession).not.toHaveBeenCalled();

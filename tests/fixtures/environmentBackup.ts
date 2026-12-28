@@ -40,6 +40,16 @@ export function paths(root: string): AppPaths {
     llamaServerPath: "",
   };
 }
+export function packagedModelPaths(root: string) {
+  return {
+    ...paths(root),
+    isPackaged: true,
+    ocrRuntimeDir: join(root, "ocr-runtime"),
+    hfHomeDir: join(root, "hf-cache"),
+    hfHubCacheDir: join(root, "hf-cache", "hub"),
+    llamaCacheDir: join(root, "llama.cpp"),
+  } satisfies AppPaths;
+}
 export async function put(root: string, path: string, value: unknown) {
   const target = join(root, path);
   await mkdir(join(target, ".."), { recursive: true });

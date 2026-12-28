@@ -8,6 +8,7 @@ import type { ChapterSnapshot } from "../../shared/libraryTypes";
 import type { PageRevision } from "../../shared/pageRevisionTypes";
 import {
   appendResolvedSoundEffectBlocksUnlocked,
+  appendResolvedSoundEffectPagesUnlocked,
   dismissSoundEffectReviewRegionUnlocked,
   prepareSoundEffectTranslationUnlocked,
   restoreSoundEffectReviewUnlocked,
@@ -56,6 +57,21 @@ export async function appendResolvedSoundEffectBlocks(
   return chapter;
 }
 
+export async function appendResolvedSoundEffectPages(
+  ...args: Parameters<typeof appendResolvedSoundEffectPagesUnlocked>
+): Promise<ChapterSnapshot> {
+  const [chapterId, pages] = args;
+  const pageIds = pages.map(({ pageId }) => pageId);
+  const chapter = await withLibraryMutation(() => {
+    assertLibraryActivityAccess(
+      pageIds.map((pageId) => pageContentResource(chapterId, pageId)),
+    );
+    return appendResolvedSoundEffectPagesUnlocked(...args);
+  });
+  notifyLinkedWorkspacePagesSaved(chapterId, pageIds);
+  return chapter;
+}
+
 export async function dismissSoundEffectReviewRegion(
   chapterId: string,
   pageId: string,
@@ -99,5 +115,19 @@ export async function commitSoundEffectSnapshot(
     return commitSoundEffectSnapshotUnlocked(...args);
   });
   notifyLinkedWorkspacePagesSaved(target.chapterId, [target.pageId]);
+  return chapter;
+}
+
+export async function withSoundEffectPageMutation(
+  request: { chapterId: string; pageId: string },
+  update: () => Promise<ChapterSnapshot>,
+): Promise<ChapterSnapshot> {
+  const chapter = await withLibraryMutation(() => {
+    assertLibraryActivityAccess([
+      pageContentResource(request.chapterId, request.pageId),
+    ]);
+    return update();
+  });
+  notifyLinkedWorkspacePagesSaved(request.chapterId, [request.pageId]);
   return chapter;
 }

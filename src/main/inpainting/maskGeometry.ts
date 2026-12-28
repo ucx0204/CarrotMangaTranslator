@@ -2,6 +2,7 @@ import {
   bboxToPixels,
   clamp,
   resolveBlockRenderBbox,
+  normalizeBboxTo1000,
 } from "../../shared/geometry";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
@@ -91,18 +92,40 @@ export function hasUsableBbox(bbox: BBox): boolean {
   );
 }
 
-export function bboxToPixelRect(bbox: BBox, page: MangaPage): PixelRect {
+function centerEdge(edge: number) {
+  return Math.ceil(edge - 0.5);
+}
+export function bboxToPixelRect(
+  bbox: BBox,
+  page: MangaPage,
+  coverage: "touch" | "center" = "touch",
+): PixelRect {
   const pixelBbox = bboxToPixels(bbox, page.width, page.height);
-  const x1 = clamp(Math.floor(pixelBbox.x), 0, Math.max(0, page.width - 1));
-  const y1 = clamp(Math.floor(pixelBbox.y), 0, Math.max(0, page.height - 1));
-  const x2 = clamp(Math.ceil(pixelBbox.x + pixelBbox.w), x1 + 1, page.width);
-  const y2 = clamp(Math.ceil(pixelBbox.y + pixelBbox.h), y1 + 1, page.height);
+  // The detected search area includes partial pixels. A hard write scope
+  // includes only pixels whose centres are inside the half-open selection.
+  const start = coverage === "center" ? centerEdge : Math.floor;
+  const end = coverage === "center" ? centerEdge : Math.ceil;
+  const x1 = clamp(start(pixelBbox.x), 0, Math.max(0, page.width - 1));
+  const y1 = clamp(start(pixelBbox.y), 0, Math.max(0, page.height - 1));
+  const x2 = clamp(end(pixelBbox.x + pixelBbox.w), x1 + 1, page.width);
+  const y2 = clamp(end(pixelBbox.y + pixelBbox.h), y1 + 1, page.height);
   return {
     x: x1,
     y: y1,
     w: Math.max(1, x2 - x1),
     h: Math.max(1, y2 - y1),
   };
+}
+
+/** Project a source block in either supported coordinate space onto the scan. */
+export function resolveBlockSourceBboxInPixels(
+  block: TranslationBlock,
+  page: MangaPage,
+): PixelRect {
+  return bboxToPixelRect(
+    normalizeBboxTo1000(block.bbox, page, block.bboxSpace),
+    page,
+  );
 }
 
 export function resolveBlockRenderBboxInPixels(

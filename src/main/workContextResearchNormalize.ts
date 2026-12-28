@@ -103,7 +103,7 @@ export function normalizeWorkContextResearchChanges({
           operation,
         );
       }
-      warnings.push("같은 항목을 여러 번 바꾸는 중복 제안을 제외했습니다.");
+      warnings.push("같은 항목의 중복 제안을 제외했습니다.");
       continue;
     }
     operations.push(operation);

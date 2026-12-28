@@ -1,4 +1,5 @@
 import React from "react";
+import { isIdeogramModel } from "../../../../shared/ideogramModels";
 import { ControlTooltip } from "../ui/ControlTooltip";
 import { useTranslation } from "react-i18next";
 import { OCR_DEVICE_OPTIONS, OCR_QUALITY_OPTIONS } from "../settingsOptions";
@@ -6,6 +7,7 @@ import { SettingsSection } from "./SettingsSection";
 import { GpuAssignmentSettings } from "./GpuAssignmentSettings";
 import {
   FluxBackendSettings,
+  IdeogramBackendSettings,
   QwenBackendSettings,
 } from "./FluxBackendSettings";
 import { HardwareStatusSummary } from "./HardwareStatusSummary";
@@ -146,6 +148,8 @@ export function InpaintingSettingsSection(
     supportsFluxZluda,
   } = props;
   const { t } = useTranslation("components");
+  if (isIdeogramModel(inpaintingModel))
+    return <IdeogramBackendSettings {...props} />;
   if (inpaintingModel === "qwen-image-2.1")
     return <QwenBackendSettings {...props} />;
   if (inpaintingModel !== "flux-klein") return <></>;

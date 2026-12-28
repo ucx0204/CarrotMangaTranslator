@@ -1,13 +1,16 @@
 import { measuredRuledShadow } from "./qwenRuledShadow";
+import { completeMastheadRows } from "./qwenSpotColour";
 import { measureDuotoneOverprint } from "./qwenOverprint";
 import { inlineCreatorCredit } from "./qwenCreatorCaption";
 import { completeKeylinedKana } from "./qwenSelectedPrint";
+import { terminalKanaInk } from "./qwenTerminalKana";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import type { PixelRect } from "./maskGeometry";
 import type { QwenRepeatedGlyphs } from "./qwenRepeatedGlyphs";
+import type { VocalSurface } from "./qwenVocalContour";
 import type { QwenRuledTitleBand } from "./qwenRuledTitle";
 import { unionWindowMasks, type MeasuredBrush } from "./koharuTypographyMask";
 import { washedDisplayTitle } from "./qwenTextArtwork";
@@ -24,6 +27,7 @@ import {
 
 export type FluxPlanOptions = {
   block: TranslationBlock;
+  vocalReview?: VocalSurface["vocalReview"];
   selectedDialogue?: ReadonlySet<string>;
   fallbackConstraint: InpaintingWindowMask | null;
   outlinedReading?: InpaintingWindowMask;
@@ -50,6 +54,7 @@ export type PrintSelection = {
   soundReading?: string;
   measuredSoundOutline?: boolean;
   masthead?: boolean;
+  mastheadReading?: string;
   titleBand?: QwenRuledTitleBand;
 };
 export type FluxPlan = PrintSelection & {
@@ -158,6 +163,19 @@ function selectedOverlay(
         ...selectedInkPlan(shadow),
         isolatedTitleStock: "ruled-sound-shadow" as const,
       };
+    if (plan.masthead) {
+      const rows = completeMastheadRows(
+        options.bitmap,
+        options.page,
+        options.block,
+        plan.modelMask,
+      );
+      if (rows)
+        return {
+          ...selectedInkPlan({ ...rows, masthead: true }),
+          mastheadReading: reading,
+        };
+    }
   }
   if (
     canMeasureSelectedInk(options) &&
@@ -292,14 +310,17 @@ function addDetachedPrint(
       )
     : !plan.speechBubble &&
       options.block.textRole === "sound" &&
-      completeKeylinedKana(
+      (completeKeylinedKana(
         bitmap,
         options,
         options.sourceRect,
         plan.modelMask,
         reading,
         plan.constraint,
-      );
+      ) ??
+        (plan.usesTypographySegmentation &&
+          !options.fallbackConstraint &&
+          terminalKanaInk(options, bitmap, plan.modelMask)));
   if (stops) {
     plan.modelMask = unionWindowMasks(plan.modelMask, stops);
     plan.compositeMask = unionWindowMasks(plan.compositeMask, stops);

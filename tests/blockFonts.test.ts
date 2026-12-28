@@ -176,6 +176,36 @@ describe("built-in block font catalog", () => {
     expect(options).toHaveLength(BUILT_IN_BLOCK_FONTS.length + 2);
   });
 
+  it("snapshots only visible registered matches and drops them when the font disappears", () => {
+    const active = "7432f752-8615-4708-a3d6-57bbcb05bdda";
+    const hidden = "55adf67a-af77-4321-9bee-87ecbda3ffe4";
+    const fonts = [active, hidden].map((id) => ({
+      id,
+      label: id,
+      family: `MGTUser-${id}`,
+      fileName: `${id}.ttf`,
+    }));
+    const choice = {
+      id: active,
+      reference: "nanum-gothic",
+      weight: 700,
+      distance: 0.02,
+    };
+    const catalog = createBlockFontCatalog(fonts, {
+      ...DEFAULT_BLOCK_FONT_CATALOG.preferences,
+      hiddenIds: [hidden],
+      autoMatches: [choice, { ...choice, id: hidden }],
+    });
+    const matches = catalog.preferences.autoMatches;
+    expect(matches).toEqual([choice]);
+    choice.weight = 400;
+    expect(matches?.[0].weight).toBe(700);
+    expect(Object.isFrozen(matches)).toBe(true);
+    expect(Object.isFrozen(matches?.[0])).toBe(true);
+    const removed = createBlockFontCatalog([], catalog.preferences);
+    expect(removed.preferences.autoMatches).toBeUndefined();
+  });
+
   it("inserts newly bundled Korean fonts into a saved pre-addition full order", () => {
     const customId = "7432f752-8615-4708-a3d6-57bbcb05bdda";
     const catalog = createBlockFontCatalog(

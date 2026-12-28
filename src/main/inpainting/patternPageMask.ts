@@ -3,7 +3,9 @@ import { createAbortError } from "../abortSignal";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import {
   bboxToPixelRect,
+  rectsTouchOrOverlap,
   expandRect,
+  pointInRect,
   mergeMaskIntoPage,
   resolvePatternBlockMarginPx,
   resolvePatternDilationRadius,
@@ -13,12 +15,13 @@ import {
   type PixelRect,
 } from "./maskGeometry";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
-import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import {
   resolveEligiblePatternBlocks,
   resolveFluxBubbleConstraint,
   sharedTypographyOwnership,
+  protectGlyphWindow,
   protectUnselectedFluxPlan,
+  verifiedSoundPeer,
 } from "./patternBlockEligibility";
 import { buildPatternTextMask } from "./patternTextMask";
 import { extendSharedBubbleMaskWithDetectedText } from "./sharedBubbleTextBridge";
@@ -28,7 +31,8 @@ import {
   type SourceGlyphEvidence,
 } from "./sourceGlyphResidual";
 import { FLUX_INPAINT_FEATHER_PX } from "./fluxEngineConstants";
-import { resolvePatternFluxCompositePlan } from "./patternFluxCompositePlan";
+import { completeIdeogramBrush } from "./ideogramBrushMarks";
+import { resolvePrintSelection } from "./ideogramOutline";
 import {
   pairQwenTitleWindows,
   type QwenRuledTitleBand,
@@ -38,6 +42,8 @@ import { QwenRepeatedGlyphs } from "./qwenRepeatedGlyphs";
 import {
   appendPatternValidationBinding,
   collectPaperGradient,
+  collectScreenedDialogue,
+  collectWhiteDialogue,
   finalizeMeasuredPaper,
   createEmptyPatternMaskContext,
   type PatternMaskContext,
@@ -50,6 +56,7 @@ export type PatternPageMaskMode = "glyph" | "flux-region" | "codex-region";
 export function buildPatternPageMask(options: {
   blockId?: string;
   blockIds?: readonly string[];
+  workflowDialogueRunId?: string;
   page: MangaPage;
   bitmap: Buffer;
   /** Immutable decoded original used only for diagnostic source evidence. */
@@ -60,6 +67,9 @@ export function buildPatternPageMask(options: {
   height: number;
   mode?: PatternPageMaskMode;
   conditionOnTypography?: boolean;
+  hasProtectedMask?: boolean;
+  measureIdeogramOutline?: boolean;
+  measureQwenBrush?: boolean;
   /**
    * Only a job-local, zero-padding bubble prepass may enable this. Persisted
    * layout geometry can include user-configured text padding and is not an
@@ -116,7 +126,7 @@ function mergePatternBlock(
   block: MangaPage["blocks"][number],
 ): void {
   const sourceRect = bboxToPixelRect(block.bbox, options.page);
-  const sourceGlyphEvidence =
+  const evidence =
     options.collectSourceGlyphEvidence === true
       ? buildSourceGlyphEvidence({
           ...options,
@@ -135,37 +145,18 @@ function mergePatternBlock(
         )
       : resolvePatternRegionPaddingPx(block, options.page),
   );
+  if (collectPaperGradient(options, block, sourceRect, context, evidence))
+    return;
+  if (options.mode === "flux-region" || options.mode === "codex-region")
+    return mergeFluxRegionMask(options, context, block, supportRect, evidence);
+  const input = { ...options, block, sourceRect };
+  const detection = mergePatternDetectionMask(input);
+  const glyph = protectGlyphWindow(detection.windowMask, options, block);
   if (
-    collectPaperGradient(
-      options,
-      block,
-      sourceRect,
-      context,
-      sourceGlyphEvidence,
-    )
+    collectWhiteDialogue(options, block, sourceRect, glyph, context, evidence)
   )
     return;
-  if (options.mode === "flux-region" || options.mode === "codex-region") {
-    mergeFluxRegionMask(
-      options,
-      context,
-      block,
-      supportRect,
-      sourceGlyphEvidence,
-    );
-    return;
-  }
-  const detection = mergePatternDetectionMask({
-    ...options,
-    block,
-    sourceRect,
-  });
-  mergeMaskIntoPage(
-    context.pageMask,
-    options.width,
-    detection.windowMask.bounds,
-    detection.windowMask.data,
-  );
+  mergeMaskIntoPage(context.pageMask, options.width, glyph.bounds, glyph.data);
   context.inpaintWindows.push(
     expandRect(
       supportRect,
@@ -174,15 +165,10 @@ function mergePatternBlock(
       resolvePatternWindowMarginPx(block, options.page),
     ),
   );
-  context.inpaintWindowMasks.push(detection.windowMask);
-  context.inpaintCompositeMasks.push(detection.windowMask);
+  context.inpaintWindowMasks.push(glyph);
+  context.inpaintCompositeMasks.push(glyph);
   context.inpaintCompositeFeatherPx.push(FLUX_INPAINT_FEATHER_PX);
-  appendPatternValidationBinding(
-    context,
-    block.id,
-    detection.windowMask,
-    sourceGlyphEvidence,
-  );
+  appendPatternValidationBinding(context, block.id, glyph, evidence);
   context.inpaintWindowConstraints.push(null);
   context.inpaintWindowGroupIds.push([]);
   context.inpaintSpeechBubbleWindows.push(false);
@@ -190,16 +176,48 @@ function mergePatternBlock(
   context.blocksErased += 1;
 }
 
+type Selection = Parameters<typeof resolvePrintSelection>[0];
+const penGeometry = { expandRect, pointInRect };
+function separateBrush(
+  o: PatternMaskOptions,
+  { block, sourceRect: r }: Selection,
+) {
+  return (
+    o.measureQwenBrush &&
+    block.textRole === "sound" &&
+    !o.page.blocks.some(
+      (b) =>
+        b.id !== block.id &&
+        rectsTouchOrOverlap(r, bboxToPixelRect(b.bbox, o.page)),
+    )
+  );
+}
+function resolvePageSelection(o: PatternMaskOptions, input: Selection) {
+  const { page, measureIdeogramOutline: ig } = o;
+  const { block } = input;
+  const owner = o.sourceEraseConstraintsByBlock?.[block.id];
+  const measure = ig && !owner;
+  input.vocalReview = { source: o, block };
+  input.outlinedReading = owner?.outlinedReading;
+  const bounds = ig ? bboxToPixelRect(block.bbox, page, "center") : undefined;
+  if (measure && !o.sharedInpaintGroupIdsByBlock?.[block.id]?.length)
+    input.displayBounds = bounds;
+  const brush = separateBrush(o, input) ? o : undefined;
+  const plan = resolvePrintSelection(input, measure, brush, o);
+  const pen =
+    bounds && completeIdeogramBrush(o, block, bounds, plan, penGeometry);
+  return { plan, pen };
+}
+
 function mergeFluxRegionMask(
   options: PatternMaskOptions,
   context: PatternMaskContext,
   block: MangaPage["blocks"][number],
   supportRect: PixelRect,
-  sourceGlyphEvidence: SourceGlyphEvidence | undefined,
+  evidence: SourceGlyphEvidence | undefined,
 ): void {
-  const sharedGroupIds = [
-    ...(options.sharedInpaintGroupIdsByBlock?.[block.id] ?? []),
-  ];
+  const groups = options.sharedInpaintGroupIdsByBlock?.[block.id];
+  const sharedGroupIds = groups ? [...groups] : [];
   const bubbleMask = resolveFluxBubbleConstraint(options, block);
   // A usable green region is authoritative. Do not union the OCR rectangle:
   // on connected balloons an oversized OCR box can cross into its neighbor.
@@ -210,60 +228,48 @@ function mergeFluxRegionMask(
     bubbleMask,
     shared: sharedGroupIds.length > 0,
   });
-  const plan = resolvePatternFluxCompositePlan({
+  const { width, height, page, bitmap } = options;
+  const { plan, pen } = resolvePageSelection(options, {
     selectedDialogue: options.selectedDialogue,
     regionOnly: options.mode === "codex-region",
     conditionOnTypography: options.conditionOnTypography,
-    bitmap: options.bitmap,
+    bitmap,
     repeatedGlyphs: options.repeatedGlyphs,
     block,
     fallbackConstraint: bubbleMask ? regionMask : null,
-    outlinedReading:
-      options.sourceEraseConstraintsByBlock?.[block.id]?.outlinedReading,
     selectedBalloonConstraint: bubbleMask
       ? sharedTypographyOwnership(options, block, sharedGroupIds, regionMask)
       : undefined,
-    height: options.height,
-    page: options.page,
+    height,
+    page,
     regionMask,
     segmentation: options.typographySegmentation,
     sourceRect: bboxToPixelRect(block.bbox, options.page),
-    width: options.width,
+    width,
   });
-  protectSelectedRegion(options, block, plan);
-  const { compositeMask, featherPx: compositeFeatherPx, modelMask } = plan;
+  if (pen) context.penGaps = pen.gaps;
+  const check = protectSelectedRegion(options, block, { plan, pen }, context);
+  if (!pen && collectScreenedDialogue(options, block, plan, context, evidence))
+    return;
+  const { compositeMask, featherPx, modelMask } = plan;
   context.usesKoharuTypographyComposite ||= plan.usesTypographySegmentation;
   const bounds = modelMask.bounds;
   mergeMaskIntoPage(context.pageMask, options.width, bounds, modelMask.data);
+  const margin = () => resolvePatternWindowMarginPx(block, page);
   context.inpaintWindows.push(
     options.mode === "codex-region"
       ? bounds
-      : expandRect(
-          bounds,
-          options.width,
-          options.height,
-          resolvePatternWindowMarginPx(block, options.page),
-        ),
+      : expandRect(bounds, width, height, margin()),
   );
   context.inpaintWindowMasks.push(modelMask);
   context.inpaintCompositeMasks.push(compositeMask);
-  context.inpaintCompositeFeatherPx.push(compositeFeatherPx);
-  appendPatternValidationBinding(
-    context,
-    block.id,
-    compositeMask,
-    sourceGlyphEvidence,
-  );
+  context.inpaintCompositeFeatherPx.push(featherPx);
+  appendPatternValidationBinding(context, block.id, check, evidence);
   // Only a detected green region is a hard final-composite boundary. The
   // no-green fallback intentionally preserves the legacy OCR-region feather.
   context.inpaintWindowConstraints.push(plan.constraint);
-  context.inpaintWindowGroupIds.push(
-    selectedPrintGroups(
-      block.id,
-      plan,
-      plan.sharedDialogueIds ?? sharedGroupIds,
-    ),
-  );
+  const ids = plan.sharedDialogueIds ?? sharedGroupIds;
+  context.inpaintWindowGroupIds.push(selectedPrintGroups(block.id, plan, ids));
   pairQwenTitleWindows(
     options.unpairedTitleBands,
     context.inpaintWindowGroupIds,
@@ -279,7 +285,8 @@ function mergeFluxRegionMask(
 function protectSelectedRegion(
   options: PatternMaskOptions,
   block: MangaPage["blocks"][number],
-  plan: ReturnType<typeof resolvePatternFluxCompositePlan>,
+  { plan, pen }: ReturnType<typeof resolvePageSelection>,
+  context: PatternMaskContext,
 ) {
   const dialogueStrokes =
     options.bitmap &&
@@ -290,7 +297,17 @@ function protectSelectedRegion(
     block.bubbleLayout?.origin === "detected"
       ? { bitmap: options.bitmap, model: plan.modelMask }
       : undefined;
-  protectUnselectedFluxPlan(plan, { ...options, dialogueStrokes });
+  if (plan.foil) context.foil = plan.foil;
+  const soundPeer = options.measureIdeogramOutline
+    ? verifiedSoundPeer(options, block, plan, context)
+    : undefined;
+  const protection = { ...options, dialogueStrokes, soundPeer };
+  protectUnselectedFluxPlan(plan, protection);
+  // A change confined to added pen margins cannot satisfy text removal.
+  // Keep the same peer protection on the original validation area.
+  if (!pen) return plan.compositeMask;
+  protectUnselectedFluxPlan(pen.original, protection);
+  return pen.original.compositeMask;
 }
 function resolveFluxRegionMask({
   options,
@@ -346,30 +363,24 @@ function mergePatternDetectionMask(
 ): PatternMaskDetectionResult {
   const detected = detectPatternTextWindowMask(options);
   if (detected) return detected;
-  return {
-    usedOtsu: false,
-    windowMask: createFilledWindowMask(
-      expandRect(options.sourceRect, options.width, options.height, 2),
-    ),
-  };
+  const { sourceRect, width, height } = options;
+  const bounds = expandRect(sourceRect, width, height, 2);
+  return { usedOtsu: false, windowMask: createFilledWindowMask(bounds) };
 }
 
 function detectPatternTextWindowMask(
   options: DetectionInput,
 ): PatternMaskDetectionResult | null {
-  const detectRect = expandRect(
-    options.sourceRect,
-    options.width,
-    options.height,
-    resolvePatternBlockMarginPx(options.block, options.page),
-  );
+  const { sourceRect, width, height, block, page } = options;
+  const margin = resolvePatternBlockMarginPx(block, page);
+  const detectRect = expandRect(sourceRect, width, height, margin);
   const detected = buildPatternTextMask(
     options.bitmap,
-    options.width,
-    options.height,
+    width,
+    height,
     detectRect,
-    resolvePatternDilationRadius(options.block),
-    { focusRect: options.sourceRect },
+    resolvePatternDilationRadius(block),
+    { focusRect: sourceRect },
   );
   if (detected.count > 0) {
     return {
@@ -386,10 +397,8 @@ type PatternMaskDetectionResult = {
 };
 
 function createFilledWindowMask(bounds: PixelRect): InpaintingWindowMask {
-  return {
-    bounds,
-    data: new Uint8Array(bounds.w * bounds.h).fill(1),
-  };
+  const data = new Uint8Array(bounds.w * bounds.h).fill(1);
+  return { bounds, data };
 }
 
 function mergeLegacyFluxRegionMask(
@@ -398,13 +407,15 @@ function mergeLegacyFluxRegionMask(
 ): InpaintingWindowMask {
   if (!detectedMask) return createFilledWindowMask(supportRect);
   const bounds = unionRects(supportRect, detectedMask.bounds);
-  const data = projectWindowMask(createFilledWindowMask(supportRect), bounds);
-  const relative = {
-    ...detectedMask.bounds,
-    x: detectedMask.bounds.x - bounds.x,
-    y: detectedMask.bounds.y - bounds.y,
-  };
-  mergeMaskIntoPage(data, bounds.w, relative, detectedMask.data);
+  const data = new Uint8Array(bounds.w * bounds.h);
+  for (const mask of [createFilledWindowMask(supportRect), detectedMask]) {
+    const relative = {
+      ...mask.bounds,
+      x: mask.bounds.x - bounds.x,
+      y: mask.bounds.y - bounds.y,
+    };
+    mergeMaskIntoPage(data, bounds.w, relative, mask.data);
+  }
   return { bounds, data };
 }
 

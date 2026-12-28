@@ -231,4 +231,15 @@ function resolvePinnedGemmaAsset(repo, file) {
   return PINNED_BUILT_IN_GEMMA_ASSETS.get(assetKey(repo, file)) || null;
 }
 
-module.exports = { collectRequiredHfDownloads, resolvePinnedGemmaAsset };
+function listPinnedGemmaAssets() {
+  return Array.from(PINNED_BUILT_IN_GEMMA_ASSETS, ([key, pin]) => {
+    const [repo, file] = key.split("\n");
+    return { repo, file, ...pin };
+  });
+}
+
+module.exports = {
+  collectRequiredHfDownloads,
+  resolvePinnedGemmaAsset,
+  listPinnedGemmaAssets,
+};

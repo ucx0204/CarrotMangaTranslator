@@ -205,6 +205,9 @@ async function runDrawnPatternInpainting(
         ? undefined
         : new Uint8Array(input.width * input.height),
       windowMasks: resolveOwnedWindowMasks(engine, input.components),
+      // A reviewed binary mask remains exact, including its protected holes.
+      recordCompositeChanges:
+        !options.preparedMask && usesRegionInpainting(engine.model),
       requirePixelChange: true,
     },
   );

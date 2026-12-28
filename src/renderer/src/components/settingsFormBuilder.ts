@@ -61,6 +61,7 @@ type BuildSettingsFromFormInput = {
   llamaRuntimeProfile: LlamaRuntimeProfile;
   allowUnsafeUnifiedMemory: boolean;
   imageReview: NonNullable<AppSettings["imageReview"]>;
+  ideogramLettering: NonNullable<AppSettings["ideogramLettering"]>;
   claude: NonNullable<AppSettings["claude"]>;
   codexModel: string;
   codexReasoningEffort: CodexReasoningEffort;
@@ -112,6 +113,7 @@ type BuildSettingsFromFormInput = {
   fluxBackend: FluxBackend;
   fluxMode: FluxMode;
   allowUnsafeLowMemoryFlux: boolean;
+  ideogramQ4LowMemory: boolean;
   bubbleLayoutPaddingRatio: number;
   keybindings: KeybindingOverrides;
   blockFormatDefaults: BlockFormatDefaults;
@@ -142,14 +144,8 @@ export function buildSettingsFromForm(
     gemma: buildGemmaSettings(input),
     claude: input.claude,
     imageReview: input.imageReview,
-    codex: {
-      model: input.codexModel || input.initialSettings.codex.model,
-      reasoningEffort: input.codexReasoningEffort,
-      imageReasoningEffort: input.codexImageReasoningEffort,
-      imageModel: input.codexImageModel ?? "gpt-6-astra",
-      imageGenerationModel:
-        input.codexImageGenerationModel ?? "gpt-image-2.6-flare",
-    },
+    ideogramLettering: input.ideogramLettering,
+    codex: buildCodexSettings(input),
     internetResearch: {
       claude: input.researchClaude,
       tavilyAnalysisProvider: input.researchTavilyAnalysisProvider,
@@ -185,6 +181,7 @@ export function buildSettingsFromForm(
       fluxBackend: input.fluxBackend,
       fluxMode: input.fluxMode,
       allowUnsafeLowMemoryFlux: input.allowUnsafeLowMemoryFlux,
+      ideogramQ4LowMemory: input.ideogramQ4LowMemory,
       bubbleLayoutPaddingRatio: input.bubbleLayoutPaddingRatio,
       koharuBackend: input.initialSettings.inpainting?.koharuBackend ?? "auto",
     },
@@ -198,6 +195,19 @@ export function buildSettingsFromForm(
     generationLimits: input.generationLimits,
     maxTokens: input.maxTokens,
     ctx: input.ctx,
+  };
+}
+
+function buildCodexSettings(
+  input: BuildSettingsFromFormInput,
+): AppSettings["codex"] {
+  return {
+    model: input.codexModel || input.initialSettings.codex.model,
+    reasoningEffort: input.codexReasoningEffort,
+    imageReasoningEffort: input.codexImageReasoningEffort,
+    imageModel: input.codexImageModel ?? "gpt-6-astra",
+    imageGenerationModel:
+      input.codexImageGenerationModel ?? "gpt-image-2.6-flare",
   };
 }
 

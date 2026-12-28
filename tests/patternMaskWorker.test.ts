@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { makePage } from "./koharuTypographyMask.fixture";
+import { pixelsToBbox } from "../src/shared/geometry";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 
 const originalType = Object.getOwnPropertyDescriptor(process, "type");
@@ -46,6 +47,53 @@ it("transfers the normal page mask and shared bindings from the worker exactly o
   expect(buffers).toEqual([...new Set(buffers)]);
   expect(buffers).toContain(ctx.pageMask.buffer);
   expect(await preparePatternPageMask(opts)).toEqual(native);
+});
+it("transfers the colour planes and keeps shared validation masks bound to their paper", async () => {
+  const width = 96,
+    height = 96,
+    page = { ...makePage(), width, height };
+  const [block] = page.blocks;
+  block.bbox = pixelsToBbox({ x: 36, y: 13, w: 15, h: 54 }, width, height);
+  block.textRole = "ordinary";
+  const bitmap = Buffer.alloc(4 * width * height, 255);
+  for (let i = 0; i < width * height; i++) bitmap.fill(246, i * 4, i * 4 + 3);
+  for (const top of [16, 30, 45, 58])
+    for (let y = top; y < top + 7; y++)
+      for (let x = 39; x < 44; x++)
+        bitmap.set([62, 60, 240, 255], 4 * (y * width + x));
+  const options = {
+    ...input(),
+    page,
+    width,
+    height,
+    bitmap,
+    typographySegmentation: {
+      imageWidth: width,
+      imageHeight: height,
+      detections: [],
+    },
+  };
+  const expected = buildPatternPageMask(options);
+  const send = vi.fn();
+  vi.doMock("node:worker_threads", () => ({
+    isMainThread: false,
+    workerData: { kind: "pattern-page-mask", options },
+    parentPort: { postMessage: send },
+    Worker: class {},
+  }));
+  await import("../src/main/inpainting/patternMaskWorker");
+  const [ctx, buffers] = send.mock.calls[0];
+  expect(ctx.measuredPaper).toHaveLength(1);
+  expect(ctx.supplementalPaper).toHaveLength(1);
+  for (const patch of [ctx.measuredPaper[0].patch, ctx.supplementalPaper[0]]) {
+    expect(buffers).toContain(patch.data.buffer);
+    expect(buffers).toContain(patch.pixels.buffer);
+  }
+  const transferred = structuredClone(ctx, { transfer: buffers });
+  expect(transferred).toEqual(expected);
+  expect(transferred.validationWindowMasks[0]).toBe(
+    transferred.measuredPaper[0].patch,
+  );
 });
 it("isolates a large Qwen raster scan and settles cancellation, exit, and errors", async () => {
   Object.defineProperty(process, "type", {

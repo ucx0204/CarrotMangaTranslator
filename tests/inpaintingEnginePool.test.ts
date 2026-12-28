@@ -70,6 +70,111 @@ describe("selected inpainting model routing", () => {
     },
   );
 
+  it.each(["ideogram-4.6-q4", "ideogram-4.6-q8"] as const)(
+    "reuses %s only for the selected pages and releases it on a failed job",
+    async (model) => {
+      const native = makeLease(model);
+      const qwen = { acquire: vi.fn(), dispose: vi.fn(async () => true) };
+      const acquireIdeogram = vi.fn(async () => {
+        expect(qwen.dispose).toHaveBeenCalledWith("switch-from-qwen");
+        expect(disposeFlux).toHaveBeenCalledWith("switch-to-ideogram");
+        expect(disposeKoharu).toHaveBeenCalledWith("switch-to-ideogram");
+        return {
+          engine: native.engine,
+          release: async () => {
+            await native.release();
+          },
+        };
+      });
+      const deps = { ...dependencies, acquireIdeogram, qwen };
+      const options = {
+        model,
+        appPaths,
+        fluxBackend: "cuda-native" as const,
+        computeGpuIndex: 2,
+      };
+      await expect(
+        withModelWorkload(
+          "inpainting",
+          new AbortController().signal,
+          async () => {
+            for (let i = 0; i < 2; i++) {
+              const page = await acquireInpaintingEngine(options, deps);
+              expect(page.engine).toBe(native.engine);
+              await page.release();
+              expect(native.release).not.toHaveBeenCalled();
+            }
+            await expect(
+              acquireInpaintingEngine(
+                { ...options, model: "qwen-image-2.1" },
+                deps,
+              ),
+            ).rejects.toThrow(/switch resource/);
+            throw new Error("page failed");
+          },
+        ),
+      ).rejects.toThrow("page failed");
+      expect(acquireIdeogram).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining(options),
+      );
+      expect(qwen.acquire).not.toHaveBeenCalled();
+      expect(acquireKoharu).not.toHaveBeenCalled();
+      expect(acquireFlux).not.toHaveBeenCalled();
+      expect(native.release).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ["ideogram-4.6-q4", "cuda-native", true],
+    ["ideogram-4.6-q4", "cuda-sm75-experimental", true],
+    ["ideogram-4.6-q4", "metal-native", false],
+    ["ideogram-4.6-q4", "vulkan-native", false],
+    ["ideogram-4.6-q8", "cuda-native", false],
+  ] as const)(
+    "keys %s workloads on %s by effective native memory settings",
+    async (model, fluxBackend, active) => {
+      const native = makeLease(model);
+      const acquireIdeogram = vi.fn<
+        NonNullable<InpaintingEnginePoolDependencies["acquireIdeogram"]>
+      >(async () => ({
+        engine: native.engine,
+        release: async () => {
+          await native.release();
+        },
+      }));
+      const deps = { ...dependencies, acquireIdeogram };
+      const options = { model, appPaths, fluxBackend };
+      await withModelWorkload(
+        "inpainting",
+        new AbortController().signal,
+        async () => {
+          const first = await acquireInpaintingEngine(
+            { ...options, ideogramQ4LowMemory: true },
+            deps,
+          );
+          await first.release();
+          const second = acquireInpaintingEngine(
+            { ...options, ideogramQ4LowMemory: false },
+            deps,
+          );
+          if (active) await expect(second).rejects.toThrow(/switch resource/);
+          else await (await second).release();
+        },
+      );
+      expect(acquireIdeogram).toHaveBeenCalledOnce();
+      expect(acquireIdeogram.mock.calls[0][0].ideogramQ4LowMemory).toBe(
+        active ? true : undefined,
+      );
+      expect(native.release).toHaveBeenCalledOnce();
+      const next = await acquireInpaintingEngine(options, deps);
+      await next.release();
+      expect(
+        acquireIdeogram.mock.calls[1][0].ideogramQ4LowMemory,
+      ).toBeUndefined();
+      expect(native.release).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("releases both idle models before acquiring the selected Qwen adapter", async () => {
     const native = makeLease("qwen-image-2.1");
     const qwen = {

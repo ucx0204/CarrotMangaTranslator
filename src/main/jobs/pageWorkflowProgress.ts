@@ -1,5 +1,6 @@
 import type { PageWorkflowResult } from "../../shared/pageWorkflowTypes";
 import type { JobEvent } from "../../shared/jobTypes";
+import { isDownloadPhase } from "../../shared/jobContracts";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import {
   PAGE_WORKFLOW_STAGE_LABELS,
@@ -11,6 +12,31 @@ const INNER_CHECKPOINT_PHASES = new Set([
   "page_skipped",
   "inpainting_done",
 ]);
+
+function nestedProgress(
+  event: JobEvent,
+  stageLabel: string,
+  pageName: string,
+): JobEvent {
+  // File transfers temporarily own the bar. Only settled pages advance the workflow.
+  if (isDownloadPhase(event.phase)) return event;
+  return {
+    ...event,
+    phase: INNER_CHECKPOINT_PHASES.has(event.phase ?? "")
+      ? "page_running"
+      : event.phase,
+    progressText: [
+      stageLabel,
+      pageName && !event.progressText.includes(pageName) ? pageName : "",
+      event.progressText,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    progressMode:
+      event.progressMode === "log-only" ? event.progressMode : undefined,
+    progressPercent: undefined,
+  };
+}
 
 // Nested single-page pipelines report their own 1/1 counters. Only the outer
 // workflow owns the aggregate counters and terminal job lifecycle.
@@ -24,30 +50,19 @@ export function createPageWorkflowProgress(
   let pageName = "";
   let chapterId: string | undefined;
   const total = scope.pageCount * scope.stageCount;
-  const report = (event: JobEvent) =>
+  const report = (event: JobEvent) => {
     emit({
-      ...event,
+      ...nestedProgress(event, stageLabel, pageName),
       id,
       kind: "gemma-analysis",
       status: "running",
-      phase: INNER_CHECKPOINT_PHASES.has(event.phase ?? "")
-        ? "page_running"
-        : event.phase,
-      progressText: [
-        stageLabel,
-        pageName && !event.progressText.includes(pageName) ? pageName : "",
-        event.progressText,
-      ]
-        .filter(Boolean)
-        .join(" · "),
       workflowProgress: { ...scope, chapterId },
       progressCurrent: current,
       progressTotal: total,
-      progressMode: undefined,
-      progressPercent: undefined,
       pageIndex: undefined,
       pageTotal: undefined,
     });
+  };
   const select = (
     stage: PageWorkflowStage,
     chapter: ChapterSnapshot,

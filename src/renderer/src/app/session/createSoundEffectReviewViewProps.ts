@@ -4,7 +4,10 @@ import type { SoundEffectTranslationModalProps } from "../../components/SoundEff
 import { summarizeSoundEffectReviewChapter } from "../../lib/soundEffectReviewRegions";
 import type { AppSessionViewProps } from "./AppSessionView";
 import type { AppSessionViewModel } from "./appSessionViewModel";
-import { createPersistUiDefaults } from "./createTranslationModalProps";
+import {
+  createPersistUiDefaults,
+  ideogramMemoryPreference,
+} from "./createTranslationModalProps";
 
 export function createSoundEffectTranslationLauncherProps({
   core,
@@ -119,7 +122,9 @@ export function createSoundEffectTranslationModalProps({
     chapter,
     currentPageId: derivedState.selectedPage?.id,
     onRestore: libraryActions.restoreSoundEffectReview,
+    onSaveText: libraryActions.saveSoundEffectText,
     settings: settingsDialog.settings,
+    q4LowMemory: ideogramMemoryPreference(settingsDialog.settings),
     ...soundEffectExecutionSettings(settingsDialog),
     jobActive: derivedState.translationModelBusy,
     modelResourceBusy: derivedState.modelResourceBusy,
@@ -132,7 +137,8 @@ export function createSoundEffectTranslationModalProps({
         recovery.eraseOriginal,
         false,
         undefined,
-        recovery.output === "image" ? "image" : "font",
+        recovery.ideogramLettering ??
+          (recovery.output === "image" ? "image" : "font"),
         recovery.runId,
       );
     },

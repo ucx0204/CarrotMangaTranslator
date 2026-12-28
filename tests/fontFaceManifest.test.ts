@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { inspectCustomFontBuffer } from "../src/main/customFontInspection";
 import { BUILT_IN_BLOCK_FONTS } from "../src/shared/blockFontCatalog";
+import { resolveBlockFontPunctuationFallback } from "../src/shared/blockFontPunctuationFallback";
 
 type CoverageBlock = {
   id: string;
@@ -22,6 +23,7 @@ type FontFaceManifest = {
   face_count: number;
   families: Array<{
     font_id: string;
+    css_family: string;
     vertical_eligibility: {
       allowed_writing_modes: string[];
       dedicated_vertical_face: boolean;
@@ -99,6 +101,15 @@ describe("font-face-manifest-v1", () => {
     expect(manifest.families.map((family) => family.font_id)).toEqual(
       koreanCatalogIds,
     );
+    for (const { font_id, css_family } of manifest.families) {
+      const font = BUILT_IN_BLOCK_FONTS.find(({ id }) => id === font_id);
+      const companion = resolveBlockFontPunctuationFallback(font_id);
+      const stack = font?.cssFamily.split(", ");
+      expect(stack?.[0], font_id).toBe(`"${css_family}"`);
+      expect(stack?.[1], font_id).toBe(
+        companion?.cssFamily ?? '"Malgun Gothic"',
+      );
+    }
     expect(report.schema_version).toBe("font-face-audit-report-v1");
     expect(report.manifest_sha256).toBe(sha256(manifestBytes));
     expect(report.summary).toMatchObject({

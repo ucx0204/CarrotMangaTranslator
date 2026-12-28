@@ -1,7 +1,9 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import type { JobState } from "../../../shared/jobTypes";
+import { isDownloadPhase } from "../../../shared/jobContracts";
 import type { ProgressSnapshot } from "../lib/jobProgress";
+import { formatModelBytes } from "../lib/jobProgressFormatting";
 import { useEtaText } from "../hooks/useEtaText";
 import { ProgressBar } from "./ui/ProgressBar";
 import { CodexJobPreview } from "./CodexJobPreview";
@@ -39,32 +41,34 @@ export function JobProgressReadout({
   showDetail = true,
   showEta = true,
 }: JobProgressReadoutProps): React.JSX.Element {
-  const { t } = useTranslation("components");
+  const { t, i18n } = useTranslation("components");
   const { t: rendererT } = useTranslation("renderer");
   const counts = resolveProgressCounts(jobState, progressSnapshot);
-  const etaText = useEtaText(jobState.codexProgress ? null : progressSnapshot);
+  const bar = counts
+    ? { mode: "determinate" as const, value: counts.current, max: counts.total }
+    : { mode: "indeterminate" as const };
+  const etaText = useEtaText(
+    jobState.codexProgress || isDownloadPhase(jobState.phase)
+      ? null
+      : progressSnapshot,
+  );
   const headline = resolveProgressHeadline(jobState.progressText, counts);
   const { valueText, detail } = resolveReadoutText(jobState, counts, {
     indeterminateLabel: indeterminateLabel ?? t("common.inProgress"),
     showDetail,
     valueTextOverride,
     rendererT,
+    locale: i18n.language,
   });
 
   return (
     <>
       <div className="progress-meta">
         <span>{headline}</span>
-        <strong>{valueText}</strong>
+        {valueText && <strong>{valueText}</strong>}
       </div>
       <ProgressNotes detail={detail} etaText={showEta ? etaText : null} />
-      <ProgressBar
-        label={headline}
-        mode={counts ? "determinate" : "indeterminate"}
-        value={counts?.current}
-        max={counts?.total}
-        valueText={valueText}
-      />
+      <ProgressBar {...bar} label={headline} valueText={valueText ?? detail} />
       {stats ? <div className="progress-stats">{stats}</div> : null}
       <CodexJobPreview
         key={jobState.id}
@@ -84,8 +88,24 @@ function resolveReadoutText(
     showDetail: boolean;
     valueTextOverride: string | undefined;
     rendererT: ReturnType<typeof useTranslation<"renderer">>["t"];
+    locale: string;
   },
-): { valueText: string; detail: string | undefined } {
+): { valueText: string | undefined; detail: string | undefined } {
+  if (isDownloadPhase(jobState.phase)) {
+    const detail = options.showDetail
+      ? formatJobByteStats(jobState, options.locale)
+      : undefined;
+    // With no known total the headline already says the transfer is active.
+    const value = counts
+      ? `${Math.round((counts.current / counts.total) * 100)}%`
+      : detail
+        ? undefined
+        : options.indeterminateLabel;
+    return {
+      valueText: options.valueTextOverride ?? value,
+      detail,
+    };
+  }
   const workflow = formatWorkflowProgress(jobState, counts, options.rendererT);
   const detail = options.showDetail
     ? progressDetail(jobState, options.rendererT)
@@ -100,6 +120,16 @@ function resolveReadoutText(
       ? [workflow.scope, detail?.trim()].filter(Boolean).join(" · ")
       : detail,
   };
+}
+
+function formatJobByteStats(
+  jobState: JobState,
+  locale: string,
+): string | undefined {
+  const current = formatModelBytes(jobState.progressBytes, locale);
+  const total = formatModelBytes(jobState.progressTotalBytes, locale);
+  if (current && total) return `${current} / ${total}`;
+  return current ?? undefined;
 }
 
 function resolveProgressHeadline(
@@ -160,7 +190,7 @@ function resolveProgressCounts(
       total: progressSnapshot.total,
     };
   }
-  if (progressSnapshot) return null;
+  if (progressSnapshot || isDownloadPhase(jobState.phase)) return null;
   return resolveJobStateCounts(jobState);
 }
 

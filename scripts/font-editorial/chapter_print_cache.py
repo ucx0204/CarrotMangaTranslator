@@ -48,6 +48,11 @@ def chapter_record_path(cache, scope):
     return cache / "chapter-print" / (cache_key(scope) + ".json")
 
 
+def chapter_record_digest(record):
+    fields = ("source", "choices", "printSeries", "candidateSeries", "proof", "alternatives")
+    return cache_key([record[name] for name in fields])
+
+
 class ChapterPrintCache:
     def __init__(self, cache, model, matcher, command, archive_digest=None):
         self.scope = (command["workId"], command["chapterId"])
@@ -56,6 +61,7 @@ class ChapterPrintCache:
         self.blocks = [(p["id"], b) for p in self.pages for b in p["blocks"]]
         self.choices = matcher.policy["choices"]
         self.observed = 0
+        self.alternatives = {}
         self.print_series = None
         self.candidate_series = None
         # The installed matcher has already verified the model chain. Also bind both independent glyph
@@ -89,14 +95,19 @@ class ChapterPrintCache:
                 return None
             record = json.loads(self.path.read_text("utf8"))
             indexes = record["choices"]
+            alternatives = record["alternatives"]
             series = record["printSeries"]
             candidate = record["candidateSeries"]
             if (record["source"] != self.identity or not isinstance(indexes, list)
                     or len(indexes) != len(self.blocks)
                     or any(s is not None and (type(s) is not int or s < 0) for s in (series, candidate))
-                    or record["digest"] != cache_key([self.identity, indexes, series, candidate, record["proof"]])
+                    or record["digest"] != chapter_record_digest(record)
+                    or not isinstance(alternatives, list)
+                    or any(not isinstance(pair, list) or len(pair) != 2 for pair in alternatives)
+                    or any(type(i) is not int or not 0 <= i < len(self.choices) for pair in alternatives for i in pair)
                     or any(type(i) is not int or not 0 <= i < len(self.choices) for i in indexes)):
                 return None
+            self.alternatives = dict(alternatives)
             self.print_series = series
             self.candidate_series = candidate
             return [(p, b, self.choices[i]) for (p, b), i in zip(self.blocks, indexes, strict=True)]
@@ -123,11 +134,21 @@ class ChapterPrintCache:
                 page_ids = [p["id"] for p in self.pages]
                 proof = dict(pages=page_ids, digest=cache_key([self.runtime, self.scope, self.identity,
                              self.print_series, page_ids, self.image_hashes]))
-            fields = [self.identity, indexes, self.print_series, self.candidate_series, proof]
-            write_cache_json(self.path, dict(source=self.identity, choices=indexes, printSeries=self.print_series,
-                                             candidateSeries=self.candidate_series, proof=proof, digest=cache_key(fields)))
+            record = dict(source=self.identity, choices=indexes, printSeries=self.print_series,
+                          candidateSeries=self.candidate_series, proof=proof,
+                          alternatives=list(self.alternatives.items()))
+            record["digest"] = chapter_record_digest(record)
+            write_cache_json(self.path, record)
         except (OSError, KeyError, ValueError):
             return
+
+    def unreviewed_choices(self, rows):
+        """Only use uncertain print alternatives without a review or matching archived series."""
+        if not self.alternatives:
+            return rows
+        replacements = {(self.choices[i]["id"], self.choices[i]["weight"]): self.choices[j]
+                        for i, j in self.alternatives.items()}
+        return [(p, b, replacements.get((s["id"], s["weight"]), s)) for p, b, s in rows]
 
     def series_for(self, preceding):
         """Only an independent identification on distinct, still-present original pages may confirm a candidate."""
@@ -145,8 +166,7 @@ class ChapterPrintCache:
             if type(record["printSeries"]) is not int or record["printSeries"] != self.candidate_series:
                 return None
             proof = record["proof"]
-            fields = [record["source"], record["choices"], record["printSeries"], record["candidateSeries"], proof]
-            if (record["candidateSeries"] is not None or cache_key(fields) != record["digest"]
+            if (record["candidateSeries"] is not None or chapter_record_digest(record) != record["digest"]
                     or not isinstance(proof, dict)):
                 return None
             paths = {p["id"]: Path(p["imagePath"]) for p in pages}

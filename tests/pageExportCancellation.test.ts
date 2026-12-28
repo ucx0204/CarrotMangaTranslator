@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
 import { PNG } from "pngjs";
 import type { MangaPage } from "../src/shared/libraryTypes";
 import type { PageExportRenderSession } from "../src/main/pageExport";
@@ -33,6 +34,10 @@ class ExportWindow {
     );
   }
   loadedPath = "";
+  loads = 0;
+  canReplacePage = false;
+  rejectUpdate = false;
+  updates: string[] = [];
   backgroundCalls = 0;
   destroy = vi.fn();
   setContentSize = vi.fn();
@@ -41,7 +46,24 @@ class ExportWindow {
     on: vi.fn((event: string, listener: (...args: unknown[]) => void) =>
       this.listeners.set(event, listener),
     ),
-    executeJavaScript: vi.fn(() => reply("render-readiness", size)),
+    getURL: vi.fn(() => pathToFileURL(this.loadedPath).href),
+    executeJavaScript: vi.fn((script: string): Promise<unknown> => {
+      if (script.startsWith("window.replaceExportPage(")) {
+        const accepted = runInNewContext(script, {
+          window: {
+            replaceExportPage: (payload: string) => {
+              this.updates.push(payload);
+              return !this.rejectUpdate;
+            },
+          },
+        });
+        return reply("page-update", accepted);
+      }
+      return reply("render-readiness", {
+        ...size,
+        canReplacePage: this.canReplacePage,
+      });
+    }),
     debugger: {
       isAttached: () => false,
       attach: vi.fn(),
@@ -61,6 +83,7 @@ class ExportWindow {
     windows.push(this);
   }
   loadFile(path: string): Promise<void> {
+    this.loads++;
     this.loadedPath = path;
     return reply("page-load", undefined);
   }
@@ -93,7 +116,7 @@ afterEach(async () => {
   await rm(rootDir, { recursive: true, force: true });
 });
 
-async function makeSession(sourceSize = size) {
+async function makeSession(sourceSize = size, fontPath?: string) {
   const { createPageExportRenderSession } =
     await import("../src/main/pageExport");
   const { createPageExportHtmlSource } =
@@ -117,14 +140,17 @@ async function makeSession(sourceSize = size) {
       rendererStylesheet: () =>
         pathToFileURL(join(rootDir, "assets", "styles.css")).href,
       fonts: {
-        list: () => [],
+        list: () =>
+          fontPath
+            ? [{ id: "k", family: "k", label: "K", fileName: "k.ttf" }]
+            : [],
         readPreferences: () => ({
           hiddenIds: [],
           favoriteIds: [],
           orderedIds: [],
           defaultFontId: "default",
         }),
-        resolveFilePath: () => null,
+        resolveFilePath: () => fontPath ?? null,
       },
     }),
   });
@@ -145,6 +171,83 @@ function makePage(): MangaPage {
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
 }
+
+it("reuses a ready renderer only under the same page directory and document URL", async () => {
+  const session = await makeSession();
+  const win = windows[0];
+  win.canReplacePage = true;
+  await session.renderPage(makePage());
+  const name = '"); throw Error("bad"); //</script>\u2028&';
+  await session.renderTransparentPage?.(
+    { ...makePage(), name },
+    {
+      format: "png",
+      resolutionMode: "original",
+      visibleBlockIds: ["second"],
+    },
+  );
+  expect(win.loads).toBe(1);
+  expect(JSON.parse(win.updates[0])).toMatchObject({
+    page: { name },
+    resolutionMode: "original",
+    transparentBackground: true,
+    visibleBlockIds: ["second"],
+  });
+  win.webContents.getURL.mockReturnValueOnce("file:///elsewhere");
+  await session.renderPage(makePage());
+  await session.renderPage({
+    ...makePage(),
+    imagePath: join(rootDir, "other", "page.png"),
+  });
+  expect(win.loads).toBe(3);
+  expect(win.updates).toHaveLength(1);
+});
+
+it("reloads changed or missing font files and runtime assets", async () => {
+  const font = join(rootDir, "k.ttf");
+  await writeFile(font, "first");
+  const session = await makeSession(size, font);
+  const win = windows[0];
+  win.canReplacePage = true;
+  await session.renderPage(makePage());
+  await session.renderPage(makePage());
+  expect(win.updates).toHaveLength(1);
+  await writeFile(font, "changed");
+  await session.renderPage(makePage());
+  await writeFile(join(rootDir, "assets", "styles.css"), "/* changed */");
+  await session.renderPage(makePage());
+  await rm(font);
+  await session.renderPage(makePage());
+  await session.renderPage(makePage());
+  expect(win.loads).toBe(5);
+  expect(win.updates).toHaveLength(1);
+});
+
+it("discards a rejected update before rendering the next page", async () => {
+  const session = await makeSession();
+  const win = windows[0];
+  win.canReplacePage = true;
+  await session.renderPage(makePage());
+  win.rejectUpdate = true;
+  await expect(session.renderPage(makePage())).rejects.toThrow("rejected");
+  await session.renderPage(makePage());
+  expect(win.loads).toBe(2);
+  expect(win.updates).toHaveLength(1);
+});
+
+it("reloads after one safe raster of decoded source pixels", async () => {
+  const dimensions = { width: 4096, height: 4096 };
+  const session = await makeSession(dimensions);
+  const win = windows[0];
+  win.webContents.executeJavaScript.mockResolvedValue({
+    ...dimensions,
+    canReplacePage: true,
+  });
+  await session.preparePage?.({ ...makePage(), ...dimensions });
+  await session.preparePage?.({ ...makePage(), ...dimensions });
+  expect(win.loads).toBe(2);
+  expect(win.setContentSize).toHaveBeenLastCalledWith(256, 256);
+});
 
 it("cancels rule measurement and releases its renderer directory", async () => {
   const session = await makeSession();
@@ -289,6 +392,7 @@ it.each([
   "image-probe",
   "image-decode",
   "page-load",
+  "page-update",
   "render-readiness",
   "Page.enable",
   "Page.captureScreenshot",
@@ -298,6 +402,10 @@ it.each([
   stalled = stage;
   const session = await makeSession();
   const win = windows[0];
+  if (stage === "page-update") {
+    win.canReplacePage = true;
+    await session.renderPage(makePage());
+  }
   let result: unknown;
   const render = stage.startsWith("background")
     ? session.renderTransparentPage

@@ -1,4 +1,5 @@
 import React from "react";
+import { soundEffectDrawingHints } from "../../../shared/soundEffectReview";
 import type { BBox } from "../../../shared/textTypes";
 import {
   updateAllDraftRegions,
@@ -13,14 +14,25 @@ export function useSoundEffectPickerView(
   showAllPages: boolean,
   currentPageId?: string,
 ) {
-  const visiblePages = React.useMemo(
-    () =>
-      draftPages.filter(
-        (item) =>
-          showAllPages || item.regions.some((region) => !region.deleted),
-      ),
-    [draftPages, showAllPages],
-  );
+  const [showHints, setShowHints] = React.useState(false);
+  const { visiblePages, hintCount } = React.useMemo(() => {
+    let hintCount = 0;
+    const visiblePages: SoundEffectDraftPage[] = [];
+    for (const item of draftPages) {
+      const drawingHints = soundEffectDrawingHints(
+        item.page.soundEffectReview,
+        item.page.blocks,
+        item.regions,
+        item.guides,
+      );
+      hintCount += drawingHints.length;
+      if (showHints && drawingHints.length)
+        visiblePages.push({ ...item, drawingHints });
+      else if (showAllPages || item.regions.some((r) => !r.deleted))
+        visiblePages.push(item);
+    }
+    return { visiblePages, hintCount };
+  }, [draftPages, showAllPages, showHints]);
   const [requestedPageId, setRequestedPageId] = React.useState(
     currentPageId ?? visiblePages[0]?.page.id ?? "",
   );
@@ -38,6 +50,9 @@ export function useSoundEffectPickerView(
   return {
     activePage,
     candidateCount: candidates.length,
+    hintCount,
+    showHints,
+    setShowHints,
     selectedCount: candidates.filter((region) => region.included).length,
     setRequestedPageId,
     visiblePages,
@@ -46,11 +61,13 @@ export function useSoundEffectPickerView(
 
 export function useSoundEffectPickerActions({
   activePageId,
+  drawingHints,
   onDraftChange,
   onRequestedPageChange,
   onSelectedRegionChange,
 }: {
   activePageId?: string;
+  drawingHints?: BBox[];
   onDraftChange: React.Dispatch<React.SetStateAction<SoundEffectDraftPage[]>>;
   onRequestedPageChange: (pageId: string) => void;
   onSelectedRegionChange: (selection: SelectedSoundEffectDraftRegion) => void;
@@ -82,6 +99,9 @@ export function useSoundEffectPickerActions({
           {
             id,
             bbox,
+            ...(drawingHints?.includes(bbox)
+              ? { originalBbox: { ...bbox } }
+              : {}),
             detectorConfidence: 1,
             manual: true,
             newlyAdded: true,

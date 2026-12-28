@@ -166,7 +166,12 @@ export function restoreTranslationCheckpointForRun({
     collectPageContext,
     cumulativeContextDetail,
   });
-  return restorePreparedTranslationCheckpoint(checkpoint, page, pageOptions);
+  return restorePreparedTranslationCheckpoint(
+    checkpoint,
+    page,
+    pageOptions,
+    workContext?.readingDirection,
+  );
 }
 
 export async function approvePreparedTranslationCheckpoint({

@@ -115,14 +115,14 @@ describe("HardwareSettingsPanel", () => {
       />,
     );
 
-    expect(screen.getByText("자동 감지 기준 GPU")).toBeTruthy();
+    expect(screen.getByText("자동 감지한 GPU")).toBeTruthy();
     expect(screen.getByText("AMD Radeon RX 7600M XT")).toBeTruthy();
-    expect(screen.getByText("로컬 AI 연산 장치")).toBeTruthy();
+    expect(screen.getByText("로컬 AI 작업 장치")).toBeTruthy();
     expect(screen.getByText("장치 1 (수동)")).toBeTruthy();
     const apply = screen.getByRole("button", { name: "권장값 적용" });
     fireEvent.focus(apply);
     expect(screen.getByRole("tooltip").textContent).toContain(
-      "권장값과 다른 고급 설정이 있습니다.",
+      "일부 설정이 이 기기의 권장값과 다릅니다.",
     );
   });
 
@@ -229,10 +229,10 @@ describe("HardwareSettingsPanel", () => {
     );
 
     const warning = screen.getByRole("alert");
-    expect(warning.textContent).toContain("AMD GPU 런타임 호환성 확인 필요");
+    expect(warning.textContent).toContain("AMD GPU 호환성 확인 필요");
     expect(warning.textContent).toContain("AMD Radeon RX 6700 XT");
     fireEvent.click(
-      within(warning).getByRole("button", { name: "CPU 백엔드로 전환" }),
+      within(warning).getByRole("button", { name: "CPU로 전환" }),
     );
     expect(clearTestState).toHaveBeenCalledOnce();
     expect(setFluxBackend).toHaveBeenCalledWith("cpu-native");
@@ -329,7 +329,7 @@ describe("HardwareSettingsPanel", () => {
     );
 
     const group = screen.getByRole("group", {
-      name: "Flux 인페인팅 백엔드",
+      name: "Flux 실행 방식",
     });
     const buttons = within(group).getAllByRole("button");
     expect(buttons.length).toBeGreaterThan(0);
@@ -473,7 +473,7 @@ describe("HardwareSettingsPanel", () => {
     };
     const { rerender } = render(<HardwareSettingsPanel {...props} />);
     const pipelineGroup = screen.getByRole("group", {
-      name: "텍스트 영역 검출 방식",
+      name: "원문 읽기 방식",
     });
 
     expect(
@@ -623,9 +623,10 @@ describe("HardwareSettingsPanel", () => {
     expect(setOcrQualityMode).not.toHaveBeenCalled();
   });
 
-  it("allows SM75 instead of standard CUDA on RTX 20 and keeps it visible elsewhere", () => {
-    const setFluxBackend = vi.fn();
-    const props: React.ComponentProps<typeof HardwareSettingsPanel> = {
+  function inpaintingProps(): React.ComponentProps<
+    typeof InpaintingSettingsSection
+  > {
+    return {
       fluxMode: "normal",
       setFluxMode: vi.fn(),
       allowUnsafeLowMemoryFlux: false,
@@ -635,14 +636,14 @@ describe("HardwareSettingsPanel", () => {
       fluxBackend: "cuda-native",
       graphicsGpuPreference: "auto",
       inpaintingModel: "flux-klein",
-      isFluxBackendOptionDisabled: (backend) => backend === "cuda-native",
+      isFluxBackendOptionDisabled: () => false,
       ocrDevice: "gpu",
       ocrGpuBackend: "cuda",
       ocrPipeline: "paddle-legacy",
       ocrQualityMode: "economy",
       setAllowUnsafeLowMemoryFlux: vi.fn(),
       setComputeGpuIndex: vi.fn(),
-      setFluxBackend,
+      setFluxBackend: vi.fn(),
       setGraphicsGpuPreference: vi.fn(),
       setInpaintingModel: vi.fn(),
       setOcrDevice: vi.fn(),
@@ -656,9 +657,86 @@ describe("HardwareSettingsPanel", () => {
       usesNvidiaHardware: true,
       usesNvidiaOcrContext: true,
     };
+  }
+
+  it.each([
+    [
+      "Apple Metal",
+      "metal-native",
+      { usesAppleHardware: true, usesNvidiaHardware: false },
+    ],
+    [
+      "Vulkan",
+      "vulkan-native",
+      { usesAmdHardware: true, usesNvidiaHardware: false },
+    ],
+    ["NVIDIA CUDA", "cuda-native", { usesNvidiaHardware: true }],
+    ["SM75 CUDA", "cuda-sm75-experimental", { usesSm75Hardware: true }],
+  ] as const)(
+    "offers only %s for Ideogram and waits for explicit selection",
+    (name, backend, hardware) => {
+      const props = {
+        ...inpaintingProps(),
+        ...hardware,
+        inpaintingModel: "ideogram-4.6-q4" as const,
+        fluxBackend: "cpu-native" as const,
+      };
+      const { rerender } = render(
+        <InpaintingSettingsSection {...props} controlsBusy />,
+      );
+      const group = screen.getByRole("radiogroup", {
+        name: "Ideogram 실행 방식",
+      });
+      const choice = within(group).getByRole("radio", { name });
+      expect(within(group).getAllByRole("radio")).toHaveLength(1);
+      expect(choice.getAttribute("aria-checked")).toBe("false");
+      expect(choice.hasAttribute("disabled")).toBe(true);
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toBe("GPU 사용 방식을 선택하세요.");
+      expect(group.getAttribute("aria-describedby")).toBe(alert.id);
+      fireEvent.click(choice);
+      expect(props.setFluxBackend).not.toHaveBeenCalled();
+      expect(props.clearTestState).not.toHaveBeenCalled();
+
+      rerender(<InpaintingSettingsSection {...props} />);
+      fireEvent.click(choice);
+      expect(props.clearTestState).toHaveBeenCalledOnce();
+      expect(props.setFluxBackend).toHaveBeenCalledWith(backend);
+      rerender(
+        <InpaintingSettingsSection
+          {...props}
+          fluxBackend={backend}
+          inpaintingModel="ideogram-4.6-q8"
+        />,
+      );
+      expect(choice.getAttribute("aria-checked")).toBe("true");
+      expect(group.hasAttribute("aria-describedby")).toBe(false);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(props.setFluxBackend).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("warns without offering a CPU fallback for Ideogram on unsupported hardware", () => {
+    const props = inpaintingProps();
+    render(
+      <InpaintingSettingsSection
+        {...props}
+        inpaintingModel="ideogram-4.6-q8"
+        usesNvidiaHardware={false}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Radeon Vulkan");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(props.setFluxBackend).not.toHaveBeenCalled();
+  });
+
+  it("allows SM75 instead of standard CUDA on RTX 20 and keeps it visible elsewhere", () => {
+    const props = inpaintingProps();
+    const { setFluxBackend } = props;
+    props.isFluxBackendOptionDisabled = (backend) => backend === "cuda-native";
     const { rerender } = render(<HardwareSettingsPanel {...props} />);
     const fluxGroup = screen.getByRole("group", {
-      name: "Flux 인페인팅 백엔드",
+      name: "Flux 실행 방식",
     });
 
     expect(
@@ -719,11 +797,15 @@ describe("HardwareSettingsPanel", () => {
 
 it.each([
   [true, false, false, "cpu-native", "Metal"],
-  [false, true, false, "cuda-native", "Vulkan"],
+  [false, true, false, "cuda-native", null],
+  [false, true, false, "cpu-native", null],
+  [false, true, false, "vulkan-native", "Vulkan"],
   [false, true, true, "rocm-native", "AMD ROCm"],
-  [false, false, false, "cpu-native", "CUDA"],
+  [false, false, false, "cpu-native", null],
+  [false, false, false, "cuda-native", "CUDA"],
+  [false, false, false, "cuda-sm75-experimental", "CUDA"],
 ] as const)(
-  "routes the Qwen control to usable devices (%s %s %s)",
+  "shows the effective Qwen GPU without changing the saved backend (%s %s %s %s)",
   (apple, amd, rocm, fluxBackend, active) => {
     const clearTestState = vi.fn(),
       setFluxBackend = vi.fn();
@@ -738,17 +820,33 @@ it.each([
         setFluxBackend={setFluxBackend}
       />,
     );
-    expect(
-      screen
-        .getByRole("radio", { name: new RegExp(active, "i") })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
+    expect(setFluxBackend).not.toHaveBeenCalled();
+    if (active === null) {
+      expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+      const warning = screen.getByRole("alert");
+      expect(
+        screen.getByRole("radiogroup").getAttribute("aria-describedby"),
+      ).toBe(warning.id);
+      expect(warning.textContent).toBe(
+        fluxBackend === "cpu-native"
+          ? "Qwen은 GPU를 자동으로 선택합니다. Ideogram으로 글자를 만들려면 GPU를 선택하세요."
+          : "GPU 사용 방식을 선택하세요.",
+      );
+    } else {
+      expect(
+        screen.getByRole("radio", {
+          name: new RegExp(active, "i"),
+          checked: true,
+        }),
+      ).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+    }
     if (amd && !rocm)
       expect(
         (screen.getByRole("radio", { name: /ROCm/i }) as HTMLButtonElement)
           .disabled,
       ).toBe(true);
-    if (!apple) {
+    if (!apple && active !== "Vulkan") {
       fireEvent.click(screen.getByRole("radio", { name: "Vulkan" }));
       expect(clearTestState).toHaveBeenCalledOnce();
       expect(setFluxBackend).toHaveBeenCalledWith("vulkan-native");

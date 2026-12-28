@@ -4,5 +4,16 @@
   },
   "panel": {
     "editorTitle": "Block Editor"
+  },
+  "ideogram": {
+    "sfxGenerating": "Generating sound effect lettering with Ideogram",
+    "sfxErasing": "Erasing the original sound effects",
+    "sfxPreparing": "Preparing the Ideogram model",
+    "sfxDownloading": "Downloading the Ideogram model",
+    "waiting": {
+      "memory": "Waiting for GPU memory to become available.",
+      "inference": "Waiting for another GPU inference task to finish.",
+      "telemetry": "Waiting for GPU memory readings to resume."
+    }
   }
 }

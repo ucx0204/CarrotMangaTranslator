@@ -1,6 +1,7 @@
 import type { PixelRect } from "./maskGeometry";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { FluxWindowProcessArgs } from "./fluxEngineRunnerTypes";
+import { protectFluxAdjacentInk } from "./fluxAdjacentInk";
 import type { FluxCropInput, FluxPreparedCrop } from "./fluxCropTiling";
 import { compositeFluxOutput } from "./imageRaster";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -24,6 +25,13 @@ export function qwenCompositeOwnership(
     for (let i = 0; i < mask.length; i++) {
       if (!allowed[i]) mask[i] = 0;
     }
+    // The reviewed title owns less than the conditioning mask. Score only
+    // the pixels that this same hard constraint permits the compositor to write.
+    if (
+      args.runOptions.windowMasks?.[args.index]?.ideogramPrint ===
+      "framed-title"
+    )
+      return mask;
   }
   return mask.some((on, i) => !!on && !crop.localMask[i]) ? mask : undefined;
 }
@@ -41,7 +49,32 @@ export function prepareFluxComposite(options: {
   windowMask?: ExclusiveInpaintingWindowMasks;
 }) {
   const masks = resolveFluxCompositeMasks(options);
-  return (bitmap: Buffer, generated: Buffer, crop: FluxPreparedCrop) =>
+  const selection = isolatedArtwork(options);
+  return (
+    bitmap: Buffer,
+    generated: Buffer,
+    crop: FluxPreparedCrop,
+    finalSingleCrop = false,
+  ) => {
+    const write = masks.bounds
+      ? intersectFeatheredBounds(
+          crop.writeBounds,
+          masks.bounds,
+          options.featherPx,
+        )
+      : crop.writeBounds;
+    if (finalSingleCrop && selection)
+      protectFluxAdjacentInk({
+        bitmap,
+        generated,
+        crop: crop.paddedBounds,
+        write,
+        selection,
+        width: options.width,
+        height: options.height,
+        feather: options.featherPx,
+        constraint: masks.constraint,
+      });
     compositeFluxOutput(
       bitmap,
       generated,
@@ -49,16 +82,34 @@ export function prepareFluxComposite(options: {
       options.width,
       crop.paddedBounds,
       options.featherPx,
-      masks.bounds
-        ? intersectFeatheredBounds(
-            crop.writeBounds,
-            masks.bounds,
-            options.featherPx,
-          )
-        : crop.writeBounds,
+      write,
       masks.constraint,
       options.useGeneratedAlpha,
     );
+  };
+}
+
+function isolatedArtwork(
+  options: Parameters<typeof prepareFluxComposite>[0],
+): PixelRect | undefined {
+  const { index, coreWindowMasks } = options;
+  if (!options.useGeneratedAlpha || !coreWindowMasks) return;
+  const selection = coreWindowMasks[index]?.selectedArtwork;
+  if (!selection) return;
+  // Touching lines can share a stroke. Leave both owners' feather bands
+  // intact when their model regions are within two maximum feather radii.
+  const a = coreWindowMasks[index].bounds;
+  for (const [i, { bounds: b }] of coreWindowMasks.entries()) {
+    if (i === index) continue;
+    const gap = Math.max(
+      a.x - b.x - b.w,
+      b.x - a.x - a.w,
+      a.y - b.y - b.h,
+      b.y - a.y - a.h,
+    );
+    if (gap <= 96) return;
+  }
+  return selection;
 }
 
 function intersectFeatheredBounds(

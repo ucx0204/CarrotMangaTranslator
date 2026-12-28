@@ -59,7 +59,7 @@ function emitHfDownloadProgress(options, task, state) {
       progressMode:
         state.knownAggregateBytes || state.totalBytes
           ? "determinate"
-          : "log-only",
+          : "indeterminate",
       progressPercent: metrics.progressPercent,
       progressBytes: metrics.progressBytes,
       progressTotalBytes:
@@ -92,7 +92,7 @@ function calculateProgressMetrics(state) {
   const elapsedSeconds = Math.max(0.001, (Date.now() - state.startedAt) / 1000);
   return {
     progressPercent,
-    progressBytes: aggregateBytes ?? fileBytes,
+    progressBytes: aggregateBytes ?? fileBytes ?? state.receivedBytes,
     speed: Math.max(0, state.receivedBytes / elapsedSeconds),
   };
 }

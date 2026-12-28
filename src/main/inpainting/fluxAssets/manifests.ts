@@ -19,7 +19,7 @@ export function resolvePythonRuntimeInstallBatches(
     return [
       {
         id: `windows-rocm-runtime-${FLUX_ROCM_WINDOWS_VERSION}-sdcpp`,
-        progressText: "Flux ROCm/HIP 런타임 설치 중",
+        progressText: "Flux ROCm 설치 중",
         detail: `ROCm ${FLUX_ROCM_WINDOWS_VERSION}`,
         installLogLine:
           "AMD Windows ROCm SDK를 stable-diffusion.cpp 빌드용으로 준비합니다.",
@@ -39,8 +39,8 @@ export function resolvePythonRuntimeInstallBatches(
   return [
     {
       id: `cpu-index-${torchIndexUrl}`,
-      progressText: "Flux CPU PyTorch 설치 중",
-      detail: torchIndexUrl,
+      progressText: "Flux CPU 설치 중",
+      detail: "PyTorch",
       installLogLine: `PyTorch 설치 인덱스: ${torchIndexUrl}`,
       pipArgs: ["--index-url", torchIndexUrl, "torch", "torchvision"],
     },

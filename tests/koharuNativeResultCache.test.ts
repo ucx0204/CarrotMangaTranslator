@@ -30,7 +30,9 @@ async function fixture(limit?: number) {
       },
     ],
   });
-  const infer = vi.fn(async () => result());
+  const infer = vi.fn<Parameters<typeof cacheNativeLayoutResults>[0]>(
+    async () => result(),
+  );
   return {
     infer,
     run: cacheNativeLayoutResults(infer, limit),
@@ -57,6 +59,15 @@ it("reuses unchanged CPU logits and gives every caller an isolated result", asyn
   await run({ ...req, providerPreference: ["dml", "cpu"] });
   expect(infer).toHaveBeenCalledTimes(5);
 });
+it("keeps progress callbacks out of worker requests and cached results", async () => {
+  const { run, infer, req } = await fixture();
+  const report = vi.fn();
+  await run(req, undefined, report);
+  expect(infer).toHaveBeenCalledExactlyOnceWith(req, undefined, report);
+  expect(() => structuredClone(infer.mock.calls[0][0])).not.toThrow();
+  await run(req, undefined, vi.fn());
+  expect(infer).toHaveBeenCalledOnce();
+});
 it("bounds storage and honours cancellation and inference errors", async () => {
   const { run, infer, req } = await fixture(1);
   await run(req);
@@ -73,7 +84,7 @@ it.each(["cuda", "dml"] as const)(
   "isolates %s adapter results from CPU-only requests",
   async (provider) => {
     const { infer, run, req } = await fixture();
-    const gpu = await infer();
+    const gpu = await infer(req);
     gpu.executionProvider = provider;
     await run({ ...req, providerPreference: ["cpu"] });
     infer.mockClear();

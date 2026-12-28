@@ -49,11 +49,11 @@ export function resolveStoredSoundEffectTargets(
       : pending;
     if (requestedIds && regions.length !== requestedIds.size) {
       throw new Error(
-        `${page.name}: 선택한 효과음 후보가 더 이상 pending이 아닙니다.`,
+        `${page.name}: 선택한 효과음이 번역 대상에서 빠졌습니다. 대상을 다시 선택해 주세요.`,
       );
     }
     if (regions.length === 0) {
-      throw new Error(`${page.name}: 번역할 pending 효과음 후보가 없습니다.`);
+      throw new Error(`${page.name}: 번역할 효과음이 남아 있지 않습니다.`);
     }
     return { page, pageIndex, revision, regions };
   });

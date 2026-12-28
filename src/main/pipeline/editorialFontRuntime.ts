@@ -5,6 +5,17 @@ import { installFontChapterAssets } from "./fontChapterAssetInstaller";
 import release from "./editorialFontRelease.json";
 import type { FontChapterC18Page } from "./fontChapterC18Types";
 import { editorialFontThreadEnvironment } from "./fontMatchingThreads";
+import { resolveFontMatchingExecutionBackend } from "./fontMatchingPagePixelInference";
+
+export class EditorialDeviceError extends Error {
+  static fromExit(code: number | null, detail: string): Error {
+    const message = `Editorial font worker exited (${code}): ${detail}`;
+    // Windows can report STATUS_ACCESS_VIOLATION before the worker can send retryOnCpu.
+    return code === 0xc0000005 || code === -1073741819
+      ? new EditorialDeviceError(message)
+      : new Error(message);
+  }
+}
 
 /** Resolve the matching edition installed with the app, or an explicit development experiment. */
 export function resolveEditorialFontRuntime(
@@ -62,6 +73,11 @@ function installedRuntime(
     apple && !paths.isPackaged ? "v9-r2-macos-arm64" : "v9-r2",
   );
   if (!existsSync(join(edition, "edition.json"))) return undefined;
+  const backend = resolveFontMatchingExecutionBackend(
+    process.env,
+    host.platform,
+  );
+  const cpu = apple || ["cpu", "wasm"].includes(backend);
   // The embedded interpreter isolates its module path. Load the trusted app code explicitly.
   const entry =
     "import runpy,sys; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('installed_worker',run_name='__main__')";
@@ -89,7 +105,7 @@ function installedRuntime(
           ([key]) => !key.startsWith("MGT_EDITORIAL_FONT_"),
         ),
       ),
-      MGT_EDITORIAL_FONT_VISION_DEVICE: apple ? "cpu" : "auto",
+      MGT_EDITORIAL_FONT_VISION_DEVICE: cpu ? "cpu" : "auto",
       ...editorialFontThreadEnvironment(),
     },
     pageSounds: true,

@@ -116,9 +116,9 @@ describe("CodexSettingsFields", () => {
     for (const id of models) {
       chooseCustomSelectOption("Codex 모델", id);
       expect(screen.getByTestId("image-model").textContent).toBe(id);
-      expect(Boolean(screen.queryByText(/이미지 작업이 제대로 동작하지/))).toBe(
-        id.startsWith("gpt-5.6-"),
-      );
+      expect(
+        Boolean(screen.queryByText(/이미지 작업이 실패할 수 있습니다/)),
+      ).toBe(id.startsWith("gpt-5.6-"));
       expect(screen.getByTestId("selected-model").textContent).toBe(
         "gpt-5.6-sol",
       );
@@ -183,16 +183,16 @@ describe("CodexSettingsFields", () => {
     expect(screen.getByTestId("image-effort").textContent).toBe("max");
     expect(screen.getByTestId("selected-effort").textContent).toBe("high");
     expect(screen.getByRole("combobox", { name: "Codex 모델" })).toBeTruthy();
-    expect(screen.queryByText(/이미지 작업이 제대로 동작하지/)).toBeNull();
+    expect(screen.queryByText(/이미지 작업이 실패할 수 있습니다/)).toBeNull();
     chooseCustomSelectOption("Codex 모델", "GPT-5.6-Sol");
-    expect(screen.getByText(/이미지 작업이 제대로 동작하지/)).toBeTruthy();
+    expect(screen.getByText(/이미지 작업이 실패할 수 있습니다/)).toBeTruthy();
     expect(screen.getByTestId("image-model").textContent).toBe("gpt-5.6-sol");
     expect(screen.getByTestId("selected-model").textContent).toBe(
       "gpt-5.6-sol",
     );
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
     await screen.findByText("로그인되지 않음");
-    expect(screen.getByText(/이미지 작업이 제대로 동작하지/)).toBeTruthy();
+    expect(screen.getByText(/이미지 작업이 실패할 수 있습니다/)).toBeTruthy();
     accountGateway.login.mockResolvedValue({
       ...signedInAccount,
       models: [
@@ -203,7 +203,7 @@ describe("CodexSettingsFields", () => {
     fireEvent.click(screen.getByRole("button", { name: "ChatGPT로 로그인" }));
     await screen.findByText("reader@example.com");
     chooseCustomSelectOption("Codex 모델", "GPT-6-Astra");
-    expect(screen.queryByText(/이미지 작업이 제대로 동작하지/)).toBeNull();
+    expect(screen.queryByText(/이미지 작업이 실패할 수 있습니다/)).toBeNull();
   });
   it("loads the catalog after StrictMode effect cleanup and replay", async () => {
     render(

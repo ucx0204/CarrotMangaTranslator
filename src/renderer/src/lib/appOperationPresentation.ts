@@ -3,7 +3,7 @@ import type {
   AppOperationActivityEvent,
   AppOperationPhase,
 } from "../../../shared/appOperationTypes";
-import { formatBytes } from "./jobProgressFormatting";
+import { formatBytes, formatModelBytes } from "./jobProgressFormatting";
 
 type AppOperationActivityPresentation = Pick<
   AppOperationActivityEvent,
@@ -54,6 +54,8 @@ function resolveAppOperationKindLabel(
     "work-share-import": "statusDock.operation.kind.shareImport",
     "work-share-export": "statusDock.operation.kind.shareExport",
     "model-test": "statusDock.operation.kind.modelTest",
+    "model-removal": "statusDock.operation.kind.modelRemoval",
+    "ideogram-lettering": "statusDock.operation.kind.ideogramLettering",
     "claude-auth": "statusDock.operation.kind.claudeAuth",
     "codex-auth": "statusDock.operation.kind.codexAuth",
     "grok-auth": "statusDock.operation.kind.grokAuth",
@@ -108,15 +110,19 @@ export function resolveAppOperationProgress(
 }
 
 export function formatAppOperationProgress(
-  activity: Pick<AppOperationActivityEvent, "progressUnit">,
+  activity: Pick<AppOperationActivityEvent, "kind" | "progressUnit">,
   progress: AppOperationProgress,
   locale: string,
   formatPercent: (value: number) => string,
 ): string {
   const { current, total } = progress;
   if (activity.progressUnit === "bytes") {
-    return `${formatBytes(current, locale) ?? current} / ${
-      formatBytes(total, locale) ?? total
+    const format =
+      activity.kind === "model-removal" || activity.kind === "model-test"
+        ? formatModelBytes
+        : formatBytes;
+    return `${format(current, locale) ?? current} / ${
+      format(total, locale) ?? total
     }`;
   }
   if (activity.progressUnit === "percent") {

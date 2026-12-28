@@ -202,3 +202,21 @@ export const RestoreSoundEffectReviewRequestSchema = z
       ),
   })
   .strict();
+
+const confirmedSoundText = z.string().max(8000).trim().min(1);
+export const SaveSoundEffectTextRequestSchema =
+  DismissSoundEffectReviewRegionRequestSchema.extend({
+    pageRevision: PrepareSoundEffectTranslationPageSchema.shape.pageRevision,
+    sourceText: confirmedSoundText,
+    translatedText: confirmedSoundText,
+    edit: z
+      .object({
+        kind: z.enum(["add", "adjust"]),
+        bbox: BBoxSchema,
+      })
+      .strict()
+      .optional(),
+  }).strict();
+export type SaveSoundEffectTextRequest = z.infer<
+  typeof SaveSoundEffectTextRequestSchema
+>;

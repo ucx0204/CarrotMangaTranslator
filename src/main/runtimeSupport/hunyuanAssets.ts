@@ -8,7 +8,7 @@ import { ensureRemoteFile, hfResolveUrl } from "./modelDownloads";
 export const HUNYUAN_REVISION = "9ddd3b47beb0de305ecd89a717748bac080d7aee";
 export const HUNYUAN_RUNTIME_VERSION = "b12977";
 const HUNYUAN_REPO = "prithivMLmods/HunyuanOCR-1.5-GGUF-Updated";
-const HUNYUAN_FILES = {
+export const HUNYUAN_FILES = {
   f16: {
     fileName: "HunyuanOCR.F16.gguf",
     bytes: 1083218528,
@@ -70,15 +70,15 @@ export async function ensureHunyuanAssets(
         modelDir: models,
         fileName: file.fileName,
         url: hfResolveUrl(HUNYUAN_REPO, file.fileName, HUNYUAN_REVISION),
-        label: file.fileName,
+        label: "HunyuanOCR (" + (paths.length + 1) + "/2)",
         expectedSha256: file.sha256,
         minimumBytes: file.bytes,
         maximumBytes: file.bytes,
         expectedTotalBytes: file.bytes,
         signal: options.abortSignal,
-        progressPhase: "ocr_preparing",
+        progressPhase: "ocr_downloading",
         onProgress: (progress) =>
-          options.onProgress?.({ ...progress, phase: "ocr_preparing" }),
+          options.onProgress?.({ ...progress, phase: "ocr_downloading" }),
       }),
     );
   }
@@ -115,7 +115,10 @@ export async function ensureHunyuanRuntime(
       onProgress: (progress) =>
         options.onProgress?.({
           ...progress,
-          phase: "ocr_preparing",
+          phase:
+            progress.phase === "model_downloading"
+              ? "ocr_downloading"
+              : "ocr_preparing",
           progressText: (progress.progressText ?? "").replace(
             /Gemma/g,
             "HunyuanOCR",

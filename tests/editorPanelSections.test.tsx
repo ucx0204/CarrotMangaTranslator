@@ -88,7 +88,7 @@ describe("editor text actions", () => {
     expect(onSuggestConsistentEdit).toHaveBeenCalledWith("렌", "랜");
     expect(screen.queryByText("“렌” → “랜”")).toBeNull();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "원문 OCR" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "원문" }), {
       target: { value: "カランが来た" },
     });
     expect(onUpdate).toHaveBeenCalledWith({ sourceText: "カランが来た" });

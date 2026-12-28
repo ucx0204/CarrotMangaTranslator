@@ -34,7 +34,7 @@ export type EditorSurfaceTone = keyof typeof EDITOR_SURFACE_COLORS;
  * under dark lettering, so ordinary text needs no per-run backing.
  */
 export function resolveEditorSurfaceTone(
-  block: TranslationBlock,
+  block: Pick<TranslationBlock, "textColor">,
 ): EditorSurfaceTone {
   const ink = resolveEffectiveTextColor(block);
   return resolveTextOutlineContrastRatio(ink, EDITOR_SURFACE_COLORS.light) >=

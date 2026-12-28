@@ -1,9 +1,6 @@
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import type { PixelRect } from "./maskGeometry";
-import { projectWindowMask } from "./bubbleLayoutConstraintMask";
-import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
-import { maskComponents } from "./rasterMasks";
-type InkPart = ReturnType<typeof maskComponents>[number];
+import { type InkPart, measureBalloonStrokes } from "./qwenBalloonStrokes";
 type Strokes = {
   dots: InkPart[];
   letters: InkPart[];
@@ -19,24 +16,33 @@ export function registerBalloonEllipsis(
   instance: InpaintingWindowMask,
   selection: PixelRect,
   balloon: InpaintingWindowMask,
+  fringe = 0,
 ) {
   const { w, h } = selection;
   if (w * h > 600_000 || Math.max(w, h) < 25) return;
-  const owned = projectWindowMask(instance, selection);
-  const paper = projectWindowMask(balloon, selection);
-  const tone = Uint8Array.from(owned, (_, i) => {
+  const tone = Uint8Array.from({ length: w * h }, (_, i) => {
     const p =
       4 *
       ((selection.y + Math.floor(i / w)) * pageWidth + selection.x + (i % w));
     return Math.max(bitmap[p], bitmap[p + 1], bitmap[p + 2]);
   });
-  const parts = maskComponents(
-    tone.map((v) => Number(v < 150)),
-    w,
-    h,
+  const { owned, paper, parts, expand } = measureBalloonStrokes(
+    instance,
+    balloon,
+    selection,
+    tone,
+    150,
     3,
   );
-  const strokes = classifyStrokes(parts, owned, tone, paper, w, h);
+  const strokes = classifyStrokes(
+    parts,
+    owned,
+    tone,
+    paper,
+    w,
+    h,
+    expand(owned, 3),
+  );
   if (
     strokes.ends.size < 2 ||
     !strokes.letters.length ||
@@ -50,7 +56,8 @@ export function registerBalloonEllipsis(
       for (const part of run) writePart(part, data, w);
     }
   }
-  if (data.some(Boolean)) return { bounds: selection, data };
+  if (data.some(Boolean))
+    return { bounds: selection, data: fringe ? expand(data, fringe) : data };
 }
 function classifyStrokes(
   parts: InkPart[],
@@ -59,12 +66,12 @@ function classifyStrokes(
   paper: Uint8Array,
   w: number,
   h: number,
+  shoulder: Uint8Array,
 ): Strokes {
   const dots: InkPart[] = [],
     letters: InkPart[] = [],
     fragments: InkPart[] = [],
     ends = new Set<InkPart>();
-  const shoulder = dilateBinaryMaskDisk(owned, w, h, 3);
   for (const part of parts) {
     const r = part.rect;
     if (

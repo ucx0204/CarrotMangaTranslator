@@ -485,7 +485,7 @@ function emitPagesReadyWithoutModel(
   context: Parameters<typeof emitFinalizing>[0],
   count: number,
 ): void {
-  const message = tMain("translation.progress.pagesReadyNoModel", { count });
+  const message = tMain("translation.progress.pagesReady", { count });
   emitFinalizing(context, message);
 }
 
@@ -672,9 +672,7 @@ async function prepareTranslatedPages(
     .autoFontMatching
     ? createAutomaticFontChapterCoordinatorV2()
     : undefined;
-  const rollingWorkContext = options.workContext
-    ? structuredClone(options.workContext)
-    : undefined;
+  const rollingWorkContext = createRollingWorkContext(options);
   const rollingWarningCollector = createWarningCollector();
   const entries: PreparedChapterPage[] = [];
   const modelPageIds = new Set(
@@ -721,6 +719,21 @@ async function prepareTranslatedPages(
     );
   }
   return { entries, fontMatchingChapterCoordinator };
+}
+
+function createRollingWorkContext(options: PrepareTranslatedPagesOptions) {
+  if (!options.workContext) return undefined;
+  // Never deep-copy raster data or text layout metadata into a model request.
+  const { dialoguePages, ...saved } = options.workContext;
+  const context: NonNullable<PipelineOptions["workContext"]> =
+    structuredClone(saved);
+  if (!options.writeStoryMemory) return context;
+  const pages = dialoguePages?.slice() ?? [];
+  options.pages.forEach((page, index) => {
+    pages[options.canonicalPageIndexById?.get(page.id) ?? index] = null;
+  });
+  context.dialoguePages = pages;
+  return context;
 }
 
 async function approveTranslatedPageEntry(
@@ -836,9 +849,12 @@ async function persistPreparedPageContext(
   options: PrepareTranslatedPagesOptions,
 ): Promise<void> {
   if (!options.writeStoryMemory || !workContext) return;
+  const page = projectPreparedPageForContext(entry.prepared);
+  if (workContext.dialoguePages)
+    workContext.dialoguePages[entry.pageIndex] = page;
   await persistPageContextAfterSuccess(
     {
-      page: projectPreparedPageForContext(entry.prepared),
+      page,
       pageIndex: entry.pageIndex,
       pageContext:
         entry.prepared.kind === "ready"

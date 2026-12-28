@@ -219,7 +219,7 @@ function emitFluxPythonModelCacheLog(
     return;
   }
   options.onProgress?.({
-    progressText: "Flux Diffusers 모델 준비 중",
+    progressText: tMain("inpainting.runtime.fluxModelPreparing"),
     detail: options.modelId,
     progressMode: "indeterminate",
     installLogLine,

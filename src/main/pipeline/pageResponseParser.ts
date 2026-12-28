@@ -213,8 +213,8 @@ function buildPageContextWarnings(
   }
   return [
     status === "missing"
-      ? `${page.name}: 페이지 컨텍스트가 없어 번역 결과만 저장했습니다.`
-      : `${page.name}: 페이지 컨텍스트 JSON을 읽지 못해 번역 결과만 저장했습니다.`,
+      ? `${page.name}: 페이지 문맥 정보가 없어 번역문만 저장했습니다.`
+      : `${page.name}: 페이지 문맥 정보를 읽지 못해 번역문만 저장했습니다.`,
   ];
 }
 
@@ -227,14 +227,12 @@ function buildParseError(
   const responseShape = describeResponseShape(result.outputText);
   const safeCause = safeParseCause(error);
   const parseError = new Error(
-    tMain("translation.errors.responseParse", {
-      page: page.id,
-      shape: responseShape,
-      cause: safeCause.message,
-    }),
+    tMain("translation.errors.responseParse"),
   ) as Error & { cause?: unknown };
   parseError.cause = safeCause;
   Object.assign(parseError, {
+    failureCategory: "overlay-parse",
+    pageId: page.id,
     responseShape,
     outputLength: result.outputText.length,
     outputDir: pageOptions.outputDir,

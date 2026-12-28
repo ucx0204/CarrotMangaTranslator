@@ -28,6 +28,7 @@ import type { PipelineDiagnostics } from "./translationAttemptLogging";
 import { preparePageTranslationAttempt } from "./pageTranslationAttempt";
 import type { PreparedPageBuildResult } from "./pageResultBuilder";
 import type { PageProcessingTimingCollector } from "./pageProcessingTiming";
+import { hasDialogueEcho } from "./dialogueEcho";
 
 type TranslatePageWithRetriesOptions = {
   baseOptions: TranslationOptions;
@@ -66,6 +67,7 @@ type PageTranslationAttemptState = Pick<
   "lastError" | "lastErrorMessage" | "lastPageOptions"
 > & {
   lastFailureCategory?: string;
+  rejectedDialogue?: NonNullable<TranslationOptions["workContext"]>["dialogue"];
 };
 
 export async function preparePageWithRetries({
@@ -176,7 +178,10 @@ async function runPageTranslationAttempts({
       progressPageIndex,
       signal,
       skipOcrPrepass,
-      workContext,
+      workContext:
+        state.rejectedDialogue && workContext
+          ? { ...workContext, recentPageCount: 0 }
+          : workContext,
       regionContext,
       collectPageContext,
       cumulativeContextDetail,
@@ -260,7 +265,7 @@ async function tryPageTranslationAttempt({
   timing: PageProcessingTimingCollector;
 }): Promise<PreparedPageBuildResult | null> {
   try {
-    return await preparePageTranslationAttempt({
+    const prepared = await preparePageTranslationAttempt({
       jobId: context.jobId,
       page,
       pageOptions,
@@ -268,6 +273,21 @@ async function tryPageTranslationAttempt({
       server,
       timing,
     });
+    const prior = state.rejectedDialogue ?? pageOptions.workContext?.dialogue;
+    if (
+      prepared.kind === "translated" &&
+      prior &&
+      hasDialogueEcho(prepared.items, prior.turns)
+    ) {
+      state.rejectedDialogue = prior;
+      throw Object.assign(
+        new Error(
+          "다른 원문에 이전 페이지의 대사가 반복되어 번역 결과를 제외했습니다.",
+        ),
+        { failureCategory: "dialogue-echo" },
+      );
+    }
+    return prepared;
   } catch (error) {
     if (isAbortErrorLike(error) || isNonRetriableRuntimeError(error)) {
       throw error;

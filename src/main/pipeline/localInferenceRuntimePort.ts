@@ -2,6 +2,7 @@ import type { TranslationOptions } from "../appSettings";
 import { runLocalInference } from "../runtimeSupport/localInferenceSection";
 import type { TranslationRuntimePort } from "./translationRuntimePort";
 import { createWorkerFontMatchingPageInferencePort } from "./fontMatchingInferenceWorkerClient";
+import { resolveFontMatchingExecutionBackend } from "./fontMatchingPagePixelInference";
 import type { FontMatchingPageInferencePort } from "./fontMatchingPagePixelInferenceTypes";
 
 /**
@@ -60,11 +61,32 @@ export function withLocalInferenceStages(
 /** Font inference runs on the local GPU; share it in turn with other model jobs. */
 export function createLocalFontMatchingPageInferencePort(
   dependencies: Parameters<typeof createWorkerFontMatchingPageInferencePort>[0],
-): FontMatchingPageInferencePort {
-  const port = createWorkerFontMatchingPageInferencePort(dependencies);
+): FontMatchingPageInferencePort & { avoidDirectMl: () => Promise<void> } {
+  let port = createWorkerFontMatchingPageInferencePort(dependencies);
+  let replacing: Promise<void> | undefined;
+  let disposed = false;
   return {
+    async avoidDirectMl() {
+      if (disposed || resolveFontMatchingExecutionBackend() !== "dml") return;
+      if (!replacing) {
+        // The port is per job. A preceding chapter may have initialized a native worker.
+        const previous = port;
+        port = createWorkerFontMatchingPageInferencePort({
+          ...dependencies,
+          backend: "cpu",
+        });
+        replacing = Promise.resolve(previous.dispose?.());
+      }
+      await replacing;
+    },
     inferPage: (request) =>
-      runLocalInference(() => port.inferPage(request), request.signal),
-    dispose: () => port.dispose?.() ?? Promise.resolve(),
+      runLocalInference(async () => {
+        if (replacing) await replacing;
+        return port.inferPage(request);
+      }, request.signal),
+    async dispose() {
+      disposed = true;
+      await Promise.all([replacing, port.dispose?.()]);
+    },
   };
 }

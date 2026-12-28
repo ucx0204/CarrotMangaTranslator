@@ -1,9 +1,11 @@
 import {
   activityResourcesConflict,
+  modelRuntimeResource,
   pageContentResource,
 } from "../../../shared/appActivityTypes";
 import { useAppActivities } from "../hooks/useAppActivities";
 import React from "react";
+import { useTranslation } from "react-i18next";
 import type { SoundEffectImageRecovery } from "../../../shared/analysisTypes";
 import type { ChapterSnapshot } from "../../../shared/libraryTypes";
 import { analysisGateway } from "../api/analysisGateway";
@@ -13,12 +15,17 @@ import { Button } from "./ui/Button";
 export function SoundEffectImageRecoveryAction({
   chapter,
   disabled,
+  codexAvailable,
+  modelResourceBusy,
   onResume,
 }: {
   chapter: ChapterSnapshot;
   disabled: boolean;
+  codexAvailable?: boolean;
+  modelResourceBusy?: boolean;
   onResume: (recovery: SoundEffectImageRecovery) => void;
 }) {
+  const { t } = useTranslation("components");
   const activities = useAppActivities();
   const [recovery, setRecovery] =
     React.useState<SoundEffectImageRecovery | null>(null);
@@ -43,11 +50,17 @@ export function SoundEffectImageRecoveryAction({
   }, [chapter.id, chapter.updatedAt]);
   if (error)
     return (
-      <span role="status">이미지 복구 기록을 읽지 못했습니다: {error}</span>
+      <span role="status">
+        {t("soundEffectReview.resumeReadFailed", { error })}
+      </span>
     );
   if (!recovery || recovery.chapterId !== chapter.id) return null;
+  const local = recovery.ideogramLettering;
+  const unavailable = local ? modelResourceBusy : codexAvailable === false;
   const resources = [
-    { kind: "codex-auth" as const, scope: "*", access: "read" as const },
+    local
+      ? modelRuntimeResource(true)
+      : { kind: "codex-auth" as const, scope: "*", access: "read" as const },
     ...recovery.targets.map((target) =>
       pageContentResource(chapter.id, target.pageId),
     ),
@@ -55,16 +68,20 @@ export function SoundEffectImageRecoveryAction({
   const conflict = activities?.activities.some((activity) =>
     activityResourcesConflict(resources, activity.resources),
   );
+  const resume = () => {
+    handoffActiveModalToWorkCenter();
+    onResume(recovery);
+  };
   return (
     <Button
-      disabled={disabled || conflict}
-      title="저장된 번역문과 지정 영역으로 미완료 이미지만 생성합니다. 이 창에서 새로 수정한 영역은 새 작업에 반영됩니다."
-      onClick={() => {
-        handoffActiveModalToWorkCenter();
-        onResume(recovery);
-      }}
+      disabled={disabled || unavailable || conflict}
+      title={t("soundEffectReview.resumeImagesHint")}
+      onClick={resume}
     >
-      이미지 작업 이어서 · {recovery.targets.length}페이지
+      {t("soundEffectReview.resumeImages", {
+        engine: local ? t("ideogram.name") : "Codex",
+        pages: recovery.targets.length,
+      })}
     </Button>
   );
 }

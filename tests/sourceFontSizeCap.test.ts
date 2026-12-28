@@ -1,17 +1,122 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_BLOCK_FONT_CATALOG } from "../src/renderer/src/lib/fonts";
 import { resolveBlockTextLayout } from "../src/renderer/src/lib/overlayLayout";
-import { resolvePageSourceFontFaceFallbacks } from "../src/renderer/src/lib/sourceFontSizeMatching";
+import {
+  clearSourceFontFaceRatioCache,
+  resolvePageSourceFontFaceFallbacks,
+  resolveSourceMatchedFontSizeCapPx,
+} from "../src/renderer/src/lib/sourceFontSizeMatching";
+import { applyNaturalTextLayout } from "../src/shared/naturalTextLayout";
 import type { TranslationBlock } from "../src/shared/textTypes";
 import { MIN_READABLE_FONT_SIZE_PX } from "../src/shared/readableTextBox";
 import { resolvePageDialogueFontSizes } from "../src/renderer/src/lib/dialogueFontSizeMatching";
 import { resolveBlockFontSizeAtNaturalPageScale } from "../src/renderer/src/lib/blockFontSizeAdjustment";
+import { observeRenderedShapeFlow } from "../src/renderer/src/lib/renderedGlyphEvidence";
 import narrowDialogue from "./fixtures/narrowDialogueBubble.json";
 
 const originalDocument = globalThis.document;
 const pageSize = { width: 1000, height: 1000 };
 
 describe("source-matched font-size cap", () => {
+  it("matches the painted Hangul height when a vertical original becomes horizontal", () => {
+    installCanvasMeasureMock();
+    clearSourceFontFaceRatioCache();
+    const block = makeBlock({
+      textRole: "ordinary",
+      sourceText: "えっ！",
+      translatedText: "헉！",
+      fontSizeIntent: "source-match",
+      autoFitText: false,
+      sourceFontFacePx: 24,
+      sourceFontSizeConfidence: 0.9,
+      sourceFontSizeMethod: "raster-core-v1",
+    });
+    const cap = (changes: Partial<TranslationBlock>) => {
+      const item = { ...block, ...changes };
+      return resolveSourceMatchedFontSizeCapPx(
+        item,
+        item.translatedText,
+        DEFAULT_BLOCK_FONT_CATALOG,
+      );
+    };
+    // The syllable is 0.8 em high. The taller mark must not set the body size.
+    expect(cap({})).toBe(31);
+    expect(cap({ translatedText: "헉" })).toBe(31);
+    expect(cap({ translatedText: "헉……" })).toBe(31);
+    expect(cap({ translatedText: "헉헉앗" })).toBe(31);
+    expect(cap({ translatedText: "헉앗" })).toBe(28);
+    // Skip an unavailable height and fall back to ink width if none remain.
+    expect(cap({ translatedText: "헉흑" })).toBe(31);
+    expect(cap({ translatedText: "흑" })).toBe(25);
+    expect(cap({ renderDirection: "vertical" })).toBe(25);
+    expect(cap({ textRole: "sound" })).toBe(25);
+    expect(cap({ sourceText: "wow" })).toBe(25);
+    expect(cap({ translatedText: "헉\n！" })).toBe(25);
+    expect(cap({ translatedText: "……" })).toBe(25);
+    expect(cap({ translatedText: "What?" })).toBe(25);
+    expect(cap({ fontSizeIntent: undefined })).toBe(24);
+    expect(cap({ sourceDirection: "horizontal" })).toBe(25);
+    expect(cap({ sourceFontSizeConfidence: 0.1 })).toBeNull();
+    expect(resolveLayout(block).fontSizePx).toBe(31);
+    expect(
+      resolveLayout({ ...block, fontSizeIntent: "manual" }).fontSizePx,
+    ).toBe(12);
+    expect(
+      resolveLayout({
+        ...block,
+        bbox: { x: 20, y: 30, w: 51, h: 40 },
+        bubbleLayout: makeDetectedBubbleLayout(),
+      }),
+    ).toMatchObject({ overflow: false, fontSizePx: 26 });
+  });
+
+  it.each([28, 155])(
+    "keeps a %ipx-wide line stable when the original is extended vertically",
+    (width) => {
+      installCanvasMeasureMock();
+      const block = makeBlock({
+        textRole: "ordinary",
+        sourceText: "待って！",
+        translatedText: "기다려!",
+        fontSizeIntent: "source-match",
+        fontSizePx: 20,
+        autoFitText: false,
+        bbox: { x: 220, y: 330, w: width, h: 155 },
+        bboxSpace: "pixels",
+        sourceFontFacePx: 19,
+        sourceFontSizeConfidence: 0.9,
+        sourceFontSizeMethod: "raster-core-v1",
+      });
+      const results = [2499, 2500, 2501, 12000].map((height) => {
+        const size = { width: 800, height };
+        const { renderDirection } = applyNaturalTextLayout(block, {
+          enabled: true,
+          pageSize: size,
+          allowAutoVertical: true,
+          locale: "ko",
+        });
+        const layout = resolveBlockTextLayout(
+          { ...block, renderDirection },
+          block.translatedText,
+          size,
+          size,
+          DEFAULT_BLOCK_FONT_CATALOG,
+        );
+        return {
+          direction: renderDirection,
+          size: layout.fontSizePx,
+          overflow: layout.overflow,
+        };
+      });
+      expect(results).toEqual(
+        Array(4).fill({
+          direction: width === 28 ? "vertical" : "horizontal",
+          size: 20,
+          overflow: false,
+        }),
+      );
+    },
+  );
   it("keeps legacy automatic dialogue readable across discontinuous balloon slots", () => {
     installCanvasMeasureMock();
     const block = narrowDialogue.block as TranslationBlock;
@@ -109,6 +214,45 @@ describe("source-matched font-size cap", () => {
         { dialogueFontSizePx: 10 },
       ).fontSizePx,
     ).toBe(42);
+  });
+
+  it("keeps a dialogue inside its outline when the page size fits only the outer rectangle", () => {
+    installCanvasMeasureMock();
+    const peers = [17, 19, 19, 19].map((face, i) =>
+      makeMeasuredPeer(`line-${i}`, face, {
+        textRole: "ordinary",
+        fontRole: "dialogue",
+        fontSizeIntent: "source-match",
+        autoFitText: false,
+      }),
+    );
+    const block = peers[0];
+    block.bbox = { x: 50, y: 50, w: 62, h: 43 };
+    const targets = () =>
+      resolvePageDialogueFontSizes(peers, pageSize, DEFAULT_BLOCK_FONT_CATALOG);
+    expect(targets().get(block.id)).toBe(20);
+    const mask = makeDetectedBubbleLayout();
+    mask.regions[0].spans[0] = {
+      blockStart: 0,
+      blockEnd: 1,
+      inlineStart: 0.25,
+      inlineEnd: 0.75,
+    };
+    block.bubbleLayout = mask;
+    const before = resolveLayout(block);
+    expect(before.fontSizePx).toBe(18);
+    expect(observeRenderedShapeFlow(block, before)).toBe("contained");
+    const forced = resolveBlockTextLayout(
+      block,
+      block.translatedText,
+      pageSize,
+      pageSize,
+      DEFAULT_BLOCK_FONT_CATALOG,
+      { dialogueFontSizePx: 20 },
+    );
+    expect(forced.overflow).toBe(false);
+    expect(observeRenderedShapeFlow(block, forced)).toBe("unverified");
+    expect(targets().has(block.id)).toBe(false);
   });
 
   it("does not infer a dialogue consensus from sparse evidence", () => {
@@ -619,7 +763,8 @@ function installCanvasMeasureMock(): void {
       const signedBearing = /^[좌우획]+$/u.test(text);
       return {
         width: [...text].length * fontSize * 0.95,
-        actualBoundingBoxAscent: fontSize * 0.8,
+        actualBoundingBoxAscent:
+          text === "흑" ? Number.NaN : fontSize * (text === "헉" ? 0.6 : 0.8),
         actualBoundingBoxDescent: fontSize * 0.2,
         actualBoundingBoxLeft: fontSize * (signedBearing ? -0.1 : 0.5),
         actualBoundingBoxRight: fontSize * (signedBearing ? 0.9 : 0.5),

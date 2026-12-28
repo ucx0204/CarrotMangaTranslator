@@ -1,0 +1,239 @@
+import { directionError } from "./ideogramLetteringSoundNib";
+import { PNG } from "pngjs";
+import type { IdeogramEdit } from "../application/ideogramEdit";
+import { alignSoundPrint } from "./ideogramLetteringSoundCoverage";
+import { strokeDrawing } from "./ideogramLetteringSoundContour";
+import type { SoundComposition } from "./ideogramLetteringSoundLayout";
+
+export function letteringOnPaper(image: PNG) {
+  const { width, height, data } = image;
+  const output = new PNG({ width, height });
+  output.data.fill(255);
+  for (let i = 0; i < data.length; i += 4)
+    for (let j = 0; j < 3; j++)
+      output.data[i + j] =
+        255 - Math.round(((255 - data[i + j]) * data[i + 3]) / 255);
+  return output;
+}
+
+type Hand = NonNullable<SoundComposition["hand"]>;
+type Drawing = ReturnType<typeof strokeDrawing>;
+type Fit = NonNullable<ReturnType<Drawing["fit"]>>;
+
+// Keep real patches of pen work at their original scale, but break the
+// source reading order when an edit copies the Japanese lettering.
+function swatch(src: PNG) {
+  const { width: w, height: h } = src;
+  const mix = new PNG({ width: w, height: h });
+  mix.data.fill(255);
+  const tiles = [5, 6, 7, 8, 4, 0, 1, 2, 3];
+  for (let i = 0; i < 9; i++) {
+    const x = Math.ceil(((i % 3) * w) / 3),
+      y = Math.ceil((Math.floor(i / 3) * h) / 3);
+    const j = tiles[i];
+    const a = Math.ceil(((j % 3) * w) / 3),
+      b = Math.ceil((Math.floor(j / 3) * h) / 3);
+    const width = Math.min(w - a, Math.ceil((((i % 3) + 1) * w) / 3) - x);
+    const height = Math.min(
+      h - b,
+      Math.ceil(((Math.floor(i / 3) + 1) * h) / 3) - y,
+    );
+    PNG.bitblt(src, mix, a, b, width, height, x, y);
+  }
+  return PNG.sync.write(mix);
+}
+export function letteringEdits(
+  engine: { edit(job: IdeogramEdit): Promise<Buffer> },
+  prepared: { guide: PNG; source: PNG; prompt: IdeogramEdit["prompt"] },
+  reviewed: boolean,
+  signal: AbortSignal,
+) {
+  const { guide } = prepared,
+    { width, height } = guide;
+  const letters = PNG.sync.write(guide),
+    source = PNG.sync.write(prepared.source);
+  const original = [letters, source];
+  return async (
+    seed: number,
+    sketch?: PNG,
+    prompt = prepared.prompt,
+    reference: "letters" | "swatch" | "source" = "source",
+  ) => {
+    signal.throwIfAborted();
+    const refs =
+      !sketch && reference === "source"
+        ? original
+        : [
+            sketch ? PNG.sync.write(sketch) : letters,
+            reference === "letters"
+              ? letters
+              : reference === "swatch"
+                ? swatch(prepared.source)
+                : source,
+          ];
+    const output = await engine.edit({
+      width,
+      height,
+      prompt,
+      seed,
+      signal,
+      refs,
+      steps: 6,
+    });
+    signal.throwIfAborted();
+    const decoded = PNG.sync.read(output);
+    if (decoded.width !== width || decoded.height !== height)
+      throw new Error("글자 생성 결과의 크기가 다릅니다.");
+    return reviewed || sketch ? alignSoundPrint(guide, decoded) : decoded;
+  };
+}
+type Draw = ReturnType<typeof letteringEdits>;
+function prompt(text: string, refine: boolean) {
+  const quote = '"' + text + '"';
+  const count = text.replace(/[^가-힣]/gu, "").length;
+  const high = refine
+    ? "Draw the manga sound effect " +
+      quote +
+      " just once on white paper. Copy the style and handwriting of image 2. Write exactly " +
+      count +
+      " Hangul syllable" +
+      (count > 1 ? "s" : "") +
+      ", no extra text."
+    : "Draw the manga sound effect " +
+      quote +
+      " once on white paper in the handwriting of image 2.";
+  return {
+    instruction_caption: {
+      high_level_instruction: high,
+      content_change_instructions: [],
+      content_that_stay_the_same: [
+        {
+          type: "text_reference:text_same",
+          desc:
+            "The spelling " +
+            quote +
+            " from image 1, lettering alone on pure white paper.",
+        },
+        { type: "background_reference", desc: "A plain white background." },
+      ],
+      style_change_instructions: [
+        {
+          type: "style_transfer",
+          desc: refine
+            ? "Copy the brushwork of image 2 onto each Korean stroke in image 1. Redraw contours, slant, stroke endings and thickness like the original artist."
+            : "Redraw each Korean stroke in image 1 with the brushwork of image 2. Match the contours, slant, stroke endings, pressure and thickness.",
+        },
+      ],
+      style_that_stay_the_same: [],
+    },
+  };
+}
+
+function evaluate(drawing: Drawing, hand: Hand, raw: PNG, baseline: number) {
+  const fit = drawing.fit(raw);
+  if (!fit) return;
+  const error = directionError(fit.layer, hand.profile, fit.measured.broad);
+  const gain = Math.max(-0.18, Math.min(0.18, (baseline - error) * 1.3));
+  const score = quality(drawing, hand, fit) + gain;
+  return { fit, score, raw };
+}
+function quality(
+  { base }: Drawing,
+  hand: Hand,
+  { risk, change, gesture, strength, measured }: Fit,
+) {
+  const motion = hand.energy * 0.51 + hand.swing * 0.49;
+  const variation = hand.hollow ? 0.54 : 0.58 + hand.narrow * 0.2;
+  const pen = hand.hollow ? base.broad : base.broad * (1 + 0.21 * hand.narrow);
+  const pressure = Math.abs(Math.log(measured.broad / pen)) * 0.29;
+  const uniform = Math.abs(measured.variation - variation) * 0.63;
+  // Registration error describes the model. The accepted mask determines
+  // how much handwriting is present on the page.
+  const movement = Math.abs(gesture - (0.045 + 0.135 * motion));
+  const uncertainty = Math.max(0, change - 0.16) * 0.41;
+  return (
+    1 -
+    1.24 * risk -
+    movement -
+    pressure -
+    uniform -
+    uncertainty -
+    (1 - strength) * 0.098
+  );
+}
+function needsInk(candidate: ReturnType<typeof evaluate>) {
+  return !candidate || candidate.score < 0.79 || candidate.fit.gesture < 0.049;
+}
+
+function secondGuide(candidate: ReturnType<typeof evaluate>) {
+  if (!candidate || candidate.fit.risk >= 0.115) return;
+  // A local registration can salvage a whole stem even when other parts
+  // of the model's drawing were wrong. Pass on only the verified strokes.
+  if (candidate.fit.strength < 0.95 || candidate.fit.change > 0.19)
+    return letteringOnPaper(candidate.fit.layer);
+  return candidate.raw;
+}
+
+// When both transfers drop or rearrange syllables, show the same Hangul
+// twice: the local ink treatment and the positive stroke drawing. A model
+// that copied the sample no longer has a second alphabet to pick from.
+async function recoverRun(
+  style: SoundComposition,
+  ink: PNG,
+  text: string,
+  draw: Draw,
+  drawing: Drawing,
+  seed: number,
+) {
+  if (style.cells.length < 2) return;
+  const print = letteringOnPaper(style.display(ink));
+  const raw = await draw(seed, print, prompt(text, true), "letters");
+  const candidate = drawing.fit(raw);
+  if (candidate)
+    return { layer: style.display(candidate.layer, raw), retry: seed };
+}
+
+export function retouchSound(style: SoundComposition, ink: PNG, text: string) {
+  const { hand } = style;
+  if (!hand) return;
+  return async (
+    draw: Draw,
+    seed: number,
+    retry: number,
+    signal: AbortSignal,
+  ): Promise<{ layer: PNG; retry?: number } | undefined> => {
+    const drawing = strokeDrawing(ink);
+    const baseline = directionError(ink, hand.profile, drawing.base.broad);
+    const raw = await draw(seed, undefined, prompt(text, false));
+    const first = evaluate(drawing, hand, raw, baseline);
+    if (!needsInk(first) && first)
+      return { layer: style.display(first.fit.layer, raw) };
+    // A damaged first pass can provide pressure but must not seed the
+    // next drawing with a missing stroke or a different syllable.
+    const sketch = secondGuide(first);
+    const refined = await draw(
+      retry,
+      sketch,
+      prompt(text, true),
+      sketch ? "source" : "swatch",
+    ).catch((error: unknown) => {
+      signal.throwIfAborted();
+      if (!first || !(error instanceof Error) || error.name === "AbortError")
+        throw error;
+      return undefined;
+    });
+    const second = refined && evaluate(drawing, hand, refined, baseline);
+    if (first && (!second || second.score <= first.score))
+      return { layer: style.display(first.fit.layer, raw) };
+    if (second)
+      return { layer: style.display(second.fit.layer, second.raw), retry };
+    return recoverRun(
+      style,
+      ink,
+      text,
+      draw,
+      drawing,
+      (retry + 1) % 2147483648,
+    );
+  };
+}

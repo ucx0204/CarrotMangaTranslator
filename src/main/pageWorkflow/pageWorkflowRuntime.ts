@@ -1,8 +1,14 @@
+import { drawingGuideCache } from "../soundEffectDrawingGuides";
 import { resolvePreviousChapterStoryPages } from "../previousChapterContext";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
 import { buildBaseOptions, buildPageOptions } from "../pipeline/options";
-import { detectWorkflowBlocks, readWorkflowSource } from "./pageWorkflowOcr";
+import { attachBaseProgress } from "../pipeline/progressEvents";
+import {
+  detectWorkflowBlocks,
+  readWorkflowSource,
+  workflowDrawingHints,
+} from "./pageWorkflowOcr";
 import { translateWorkflowPage } from "./pageWorkflowTranslation";
 import { createWorkflowTypography } from "./pageWorkflowTypography";
 import { createWorkflowImages } from "./pageWorkflowImages";
@@ -10,7 +16,7 @@ import { createWorkflowSessions } from "./pageWorkflowSessions";
 import { applyWorkflowRuleStage } from "./pageWorkflowRuleExecution";
 import type { PageWorkflowRuntimeContext } from "./pageWorkflowRuntimeTypes";
 import type { PageWorkflowContextCommit } from "../application/pageWorkflowContextCommit";
-import { savePageWorkflowResult } from "../library";
+import { getWorkReadingDirection, savePageWorkflowResult } from "../library";
 import { withModelWorkload } from "../runtimeSupport/modelWorkload";
 
 export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
@@ -21,6 +27,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
   };
   const images = createWorkflowImages(context);
   const typography = createWorkflowTypography(context);
+  const recognition = createWorkflowRecognition(context);
   let pending: PageWorkflowContextCommit = {};
   let disposal: Promise<void> | undefined;
   context.dependencies.pageContext = {
@@ -53,6 +60,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
           ? pending
           : {};
       await savePageWorkflowResult(chapterId, before, after, commit);
+      recognition.saved(chapterId, after);
       pending = {};
     },
     prepareStage: async (
@@ -60,6 +68,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
       chapter: ChapterSnapshot,
       pageIds: string[],
     ) => {
+      if (stage === "detect") await recognition.prepare(chapter);
       if (stage === "translate" && context.plan.cumulative)
         context.previousStoryPages =
           await resolvePreviousChapterStoryPages(chapter);
@@ -74,7 +83,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
       pending = {};
       if (stage === "detect" || stage === "ocr")
         return withSessionFailureCleanup(sessions, () =>
-          executeWorkflowRecognition(context, chapter, page, stage),
+          recognition.execute(chapter, page, stage),
         );
       if (!page.blocks.length) return page;
       if (stage === "translate")
@@ -131,32 +140,64 @@ async function disposeWorkflowResources(
     throw new AggregateError(errors, "페이지 작업 정리에 실패했습니다.");
 }
 
-async function executeWorkflowRecognition(
-  context: PageWorkflowRuntimeContext,
-  chapter: ChapterSnapshot,
-  page: MangaPage,
-  stage: "detect" | "ocr",
-) {
-  const paths = await context.runPaths(chapter.id);
-  const base = buildBaseOptions(
-    context.runId,
-    paths.runDir,
-    context.settings,
-    context.paths,
-  );
-  const options = buildPageOptions(
-    base,
-    page,
-    chapter.pages.findIndex((p) => p.id === page.id),
-    1,
-  );
-  options.abortSignal = context.signal;
-  return stage === "detect"
-    ? detectWorkflowBlocks(page, options, context.plan)
-    : readWorkflowSource(
-        page,
-        options,
-        context.plan,
-        context.dependencies.runtime,
+function createWorkflowRecognition(context: PageWorkflowRuntimeContext) {
+  let panelOrderChapter: string | undefined;
+  const drawingHints = new Map<string, MangaPage["blocks"][number]["bbox"][]>();
+  return {
+    saved(chapterId: string, page: MangaPage) {
+      const boxes = drawingHints.get(page.id);
+      if (!boxes || !page.pageWorkflow?.steps.ocr) return;
+      drawingHints.delete(page.id);
+      drawingGuideCache.remember(chapterId, page, boxes);
+    },
+    async prepare(chapter: ChapterSnapshot) {
+      const direction = await getWorkReadingDirection(chapter.workId);
+      panelOrderChapter = direction === "ltr" ? undefined : chapter.id;
+    },
+    async execute(
+      chapter: ChapterSnapshot,
+      page: MangaPage,
+      stage: "detect" | "ocr",
+    ) {
+      const paths = await context.runPaths(chapter.id);
+      const base = buildBaseOptions(
+        context.runId,
+        paths.runDir,
+        context.settings,
+        context.paths,
       );
+      const options = buildPageOptions(
+        base,
+        page,
+        chapter.pages.findIndex((p) => p.id === page.id),
+        1,
+      );
+      options.abortSignal = context.signal;
+      attachBaseProgress(
+        {
+          jobId: context.runId,
+          emit: context.emit,
+          pageTotal: chapter.pages.length,
+          progressTotal: chapter.pages.length,
+          ocrPipeline: options.ocrPipeline,
+        },
+        options,
+      );
+      return stage === "detect"
+        ? detectWorkflowBlocks(
+            page,
+            options,
+            context.plan,
+            workflowDrawingHints(page, context.plan, drawingHints),
+            panelOrderChapter === chapter.id,
+          )
+        : readWorkflowSource(
+            page,
+            options,
+            context.plan,
+            context.dependencies.runtime,
+            context.runId,
+          );
+    },
+  };
 }

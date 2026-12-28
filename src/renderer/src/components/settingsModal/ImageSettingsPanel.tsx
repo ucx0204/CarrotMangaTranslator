@@ -1,5 +1,7 @@
 import { InpaintingSettingsSection } from "./HardwareSettingsPanel";
 import { ImageRedactionSettings } from "../ImageRedactionSettings";
+import { IdeogramVersionControl } from "../IdeogramVersionControl";
+import { ideogramMemoryRestriction } from "../settingsModalHelpers";
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import { CodexSettingsFields } from "./CodexSettingsFields";
@@ -27,6 +29,24 @@ export function ImageSettingsPanel({
       <SettingsSection title={t("settings.image.codex")}>
         <CodexSettingsFields {...engine} imageOnly />
       </SettingsSection>
+      {engine.ideogramLettering && (
+        <SettingsSection title={t("ideogram.title")}>
+          <IdeogramVersionControl
+            context={t("ideogram.title")}
+            model={engine.ideogramLettering.model}
+            lowMemory={engine.ideogramLettering.q4LowMemory}
+            unavailable={ideogramMemoryRestriction(
+              hardware.ideogramQ4LowMemory?.supported,
+              hardware.usesNvidiaHardware,
+            )}
+            disabled={engine.controlsBusy || !engine.setIdeogramLettering}
+            onChange={(model, q4LowMemory) => {
+              engine.clearTestState();
+              engine.setIdeogramLettering?.({ model, q4LowMemory });
+            }}
+          />
+        </SettingsSection>
+      )}
       <SettingsSection title={t("settings.image.review")}>
         <Select
           ariaLabel={t("settings.image.review")}

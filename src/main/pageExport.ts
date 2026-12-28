@@ -53,6 +53,7 @@ import { createProductionPsdFontResolver } from "./psdFontResolver";
 import { observeRendererCrash } from "./mainWindow";
 
 const MAX_EXPORT_VIEWPORT_SIDE_PX = 4096;
+const ORIGINAL_EXPORT_VIEWPORT_SIDE_PX = 256;
 const PAGE_LOAD_TIMEOUT_MS = 15_000;
 const ORIGINAL_PAGE_LOAD_TIMEOUT_MS = 60_000;
 const RENDER_READY_TIMEOUT_MS = 20_000;
@@ -151,6 +152,7 @@ class ManagedPageExportRenderSession implements PageExportRenderSession {
         this.operationSignal(),
       );
     } catch (error) {
+      this.tempOwner.owner.document = undefined;
       this.lastRenderFailure = { error };
       throw error;
     } finally {
@@ -281,6 +283,7 @@ class ManagedPageExportRenderSession implements PageExportRenderSession {
         return await capturePage();
       }
     } catch (error) {
+      this.tempOwner.owner.document = undefined;
       this.lastRenderFailure = { error };
       throw error;
     } finally {
@@ -330,6 +333,7 @@ function createExportWindow(lowPriority = false): {
   win: BrowserWindow;
   crashSignal: AbortSignal;
   setAllowedHtmlUrl: (url: string | null) => void;
+  document?: { identity: string; pixels: number };
 } {
   let allowedHtmlUrl: string | null = null;
   const win = new BrowserWindow({
@@ -431,18 +435,15 @@ async function renderPageInSession(
   });
   // Serialized renders share one short, private file name.
   const htmlPath = join(renderDir, "page.html");
-  const viewport = resolveExportViewportSize(plannedOutputSize);
+  const viewport = resolveExportViewportSize(plannedOutputSize, resolutionMode);
   windowState.win.setContentSize(viewport.width, viewport.height);
-  windowState.setAllowedHtmlUrl(pathToFileURL(htmlPath).toString());
   try {
-    await writeFile(htmlPath, html, "utf8");
-    throwIfAborted(signal);
-    await withTimeout(
-      windowState.win.loadFile(htmlPath),
-      resolutionMode === "original"
-        ? ORIGINAL_PAGE_LOAD_TIMEOUT_MS
-        : PAGE_LOAD_TIMEOUT_MS,
-      "PNG export page load timeout",
+    const pixels = await loadExportDocument(
+      windowState,
+      html,
+      htmlPath,
+      image.size,
+      resolutionMode,
       signal,
     );
     throwIfAborted(signal);
@@ -456,6 +457,9 @@ async function renderPageInSession(
       throw new Error(
         tMain("export.errors.imageDimensionsChanged", { name: page.name }),
       );
+    }
+    if (html.identity && renderedOutputSize.canReplacePage === true) {
+      windowState.document = { identity: html.identity, pixels };
     }
     if (!capture) return Buffer.alloc(0);
     await ensureExportDebugger(windowState.win, signal);
@@ -477,6 +481,52 @@ async function renderPageInSession(
   }
 }
 
+async function loadExportDocument(
+  windowState: ExportWindowState,
+  html: ReturnType<typeof buildRenderSessionHtml>,
+  htmlPath: string,
+  sourceSize: PageExportRasterSize,
+  mode: PageExportCaptureOptions["resolutionMode"],
+  signal: AbortSignal,
+): Promise<number> {
+  const previous = windowState.document;
+  windowState.document = undefined;
+  const url = pathToFileURL(htmlPath).toString();
+  const pixels = sourceSize.width * sourceSize.height;
+  const deadline =
+    mode === "original" ? ORIGINAL_PAGE_LOAD_TIMEOUT_MS : PAGE_LOAD_TIMEOUT_MS;
+  // Chromium retains decoded images for the lifetime of a document. Rotate
+  // after one safe raster of source pixels, independently of output scale.
+  if (
+    previous &&
+    previous.identity === html.identity &&
+    previous.pixels + pixels <= SAFE_PAGE_EXPORT_RASTER_LIMITS.maxPixels &&
+    windowState.win.webContents.getURL() === url
+  ) {
+    const updated = await withTimeout(
+      windowState.win.webContents.executeJavaScript(
+        `window.replaceExportPage(${JSON.stringify(html.payload)})`,
+      ),
+      deadline,
+      "PNG export page update timeout",
+      signal,
+    );
+    if (updated !== true)
+      throw new Error("Page export document rejected the update.");
+    return previous.pixels + pixels;
+  }
+  windowState.setAllowedHtmlUrl(url);
+  await writeFile(htmlPath, html.source, "utf8");
+  throwIfAborted(signal);
+  await withTimeout(
+    windowState.win.loadFile(htmlPath),
+    deadline,
+    "PNG export page load timeout",
+    signal,
+  );
+  return pixels;
+}
+
 function buildRenderSessionHtml({
   image,
   options,
@@ -493,8 +543,14 @@ function buildRenderSessionHtml({
   resolutionMode: NonNullable<PageExportCaptureOptions["resolutionMode"]>;
   transparentBackground: boolean;
   visibleBlockIds?: string[];
-}): string {
+}) {
+  let identity: string | undefined;
+  let payload: string | undefined;
   const htmlOptions = {
+    collectDocument(key: string, json: string) {
+      identity = key;
+      payload = json;
+    },
     resolutionMode:
       resolutionMode === "original"
         ? ("original" as const)
@@ -503,9 +559,10 @@ function buildRenderSessionHtml({
     transparentBackground,
     visibleBlockIds,
   };
-  return options.htmlSource
+  const source = options.htmlSource
     ? options.htmlSource.buildHtml(page, image.src, outputSize, htmlOptions)
     : buildPageExportHtml(page, image.src, outputSize, htmlOptions);
+  return { source, identity, payload };
 }
 
 async function resolveExportImageSource(
@@ -616,10 +673,18 @@ function resolvePageExportOutputSize(
 
 function resolveExportViewportSize(
   size: PageExportRasterSize,
+  mode: NonNullable<PageExportCaptureOptions["resolutionMode"]>,
 ): PageExportRasterSize {
+  // Original-size artwork uses explicit dimensions on a max-content stage.
+  // CDP captures the full clip beyond the viewport, so avoid allocating
+  // another page-sized backing surface for the hidden window.
+  const limit =
+    mode === "original"
+      ? ORIGINAL_EXPORT_VIEWPORT_SIDE_PX
+      : MAX_EXPORT_VIEWPORT_SIDE_PX;
   return {
-    width: Math.min(size.width, MAX_EXPORT_VIEWPORT_SIDE_PX),
-    height: Math.min(size.height, MAX_EXPORT_VIEWPORT_SIDE_PX),
+    width: Math.min(size.width, limit),
+    height: Math.min(size.height, limit),
   };
 }
 
@@ -627,7 +692,7 @@ async function waitForExportRenderReady(
   win: BrowserWindow,
   resolutionMode: NonNullable<PageExportCaptureOptions["resolutionMode"]>,
   signal: AbortSignal,
-): Promise<{ width: number; height: number }> {
+): Promise<PageExportRasterSize & { canReplacePage?: boolean }> {
   const timeoutMs =
     resolutionMode === "original"
       ? ORIGINAL_RENDER_READY_TIMEOUT_MS
@@ -645,6 +710,7 @@ async function waitForExportRenderReady(
         }
         if (body && body.dataset.ready === "1") {
           resolve({
+            canReplacePage: typeof globalThis.replaceExportPage === "function",
             width: Number(body.dataset.outputWidth),
             height: Number(body.dataset.outputHeight),
           });

@@ -214,7 +214,7 @@ describe("page-task timing view", () => {
       <PageWorkflowTimingView chapterId={CHAPTER_A} selectedPageId="p1" />,
     );
 
-    const detect = await screen.findByRole("row", { name: /블록 검출/ });
+    const detect = await screen.findByRole("row", { name: /블록 찾기/ });
     expect(cells(detect)).toEqual(["0.00초", "0.00초"]);
     const ocr = screen.getByRole("row", { name: /원문 읽기/ });
     expect(cells(ocr)).toEqual(["1.50초", "—측정 안 됨"]);
@@ -275,7 +275,7 @@ describe("page-task timing view", () => {
     fireEvent.click(items[1]);
     expect(totalText()).toBe("1분 1.00초");
     expect(within(items[1]).getByText("중단됨").getAttribute("title")).toMatch(
-      /작업 도중 앱이 종료되어 마지막으로 저장된 시간까지 표시합니다/,
+      /작업 중 앱이 종료되어 마지막으로 저장된 시간까지만 표시합니다/,
     );
     expect(within(items[1]).getByText("중단됨")).toBeTruthy();
   });

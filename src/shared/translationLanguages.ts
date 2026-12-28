@@ -223,6 +223,10 @@ export function isJapaneseLanguageCode(code: unknown): boolean {
   return getBaseLanguageCode(code) === "ja";
 }
 
+export function isChineseLanguageCode(code: unknown): boolean {
+  return getBaseLanguageCode(code) === "zh";
+}
+
 export function isKoreanLanguageCode(code: unknown): boolean {
   return getBaseLanguageCode(code) === "ko";
 }

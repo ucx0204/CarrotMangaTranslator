@@ -1,15 +1,15 @@
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { safeCleanup } from "../safeCleanup";
-import { KoharuWorker } from "./koharuWorker";
-import {
-  readGeneratedBitmap,
-  writePngFromBitmap,
-  writePngFromMask,
-} from "./imageRaster";
+import type { KoharuWorker } from "./koharuWorker";
+import { readGeneratedBitmap, writePngFromBitmap } from "./imageRaster";
+import { encodeInpaintMaskPng } from "./inpaintMaskArtifact";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import type { PixelRect } from "./maskGeometry";
-import { compositeGeneratedPageWithWindowMasks } from "./pageMaskComposite";
+import {
+  blendGeneratedPage,
+  compositeGeneratedPageWithWindowMasks,
+} from "./pageMaskComposite";
 
 type KoharuInpaintRunOptions = {
   signal?: AbortSignal;
@@ -22,7 +22,7 @@ type KoharuInpaintRunOptions = {
 
 type KoharuInpaintRunnerArgs = {
   bitmap: Buffer;
-  getWorker: () => KoharuWorker;
+  getWorker: () => Pick<KoharuWorker, "inpaint">;
   height: number;
   mask: Uint8Array;
   runOptions: KoharuInpaintRunOptions;
@@ -41,6 +41,13 @@ export async function runKoharuInpaint({
   width,
   windows,
 }: KoharuInpaintRunnerArgs): Promise<void> {
+  runOptions.signal?.throwIfAborted();
+  if (
+    mask.length !== width * height ||
+    bitmap.length < width * height * 4 ||
+    (runOptions.bubbleMask && runOptions.bubbleMask.length !== mask.length)
+  )
+    throw new Error("Koharu input mask size drifted.");
   const runDir = join(
     runRootDir,
     `koharu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -48,35 +55,30 @@ export async function runKoharuInpaint({
   await mkdir(runDir, { recursive: true });
 
   try {
-    const paths = {
-      inputPath: join(runDir, "input.png"),
-      maskPath: join(runDir, "mask.png"),
-      bubblePath: join(runDir, "bubble.png"),
-      outputPath: join(runDir, "output.png"),
-    };
+    const input = join(runDir, "input.png");
+    const maskPath = join(runDir, "mask.png");
+    const bubbleMask = join(runDir, "bubble.png");
+    const output = join(runDir, "output.png");
     const processSize = { width, height };
-    await writePngFromBitmap(
-      paths.inputPath,
-      bitmap,
-      width,
-      height,
-      processSize,
-    );
-    await writePngFromMask(paths.maskPath, mask, width, height, processSize);
-    await writePngFromMask(
-      paths.bubblePath,
-      runOptions.bubbleMask ?? new Uint8Array(width * height),
-      width,
-      height,
-      processSize,
+    await writePngFromBitmap(input, bitmap, width, height, processSize);
+    await writeFile(maskPath, encodeInpaintMaskPng(mask, width, height, 3));
+    await writeFile(
+      bubbleMask,
+      encodeInpaintMaskPng(
+        runOptions.bubbleMask ?? new Uint8Array(width * height),
+        width,
+        height,
+        3,
+      ),
     );
 
+    runOptions.signal?.throwIfAborted();
     await getWorker().inpaint(
       {
-        input: paths.inputPath,
-        mask: paths.maskPath,
-        bubbleMask: paths.bubblePath,
-        output: paths.outputPath,
+        input,
+        mask: maskPath,
+        bubbleMask,
+        output,
         windows: windows.map((rect) => [
           rect.x,
           rect.y,
@@ -88,11 +90,9 @@ export async function runKoharuInpaint({
       runOptions.signal,
     );
 
-    const generated = await readGeneratedBitmap(
-      paths.outputPath,
-      width,
-      height,
-    );
+    runOptions.signal?.throwIfAborted();
+    const generated = await readGeneratedBitmap(output, width, height);
+    runOptions.signal?.throwIfAborted();
     if (runOptions.compositeMasks) {
       compositeGeneratedPageWithWindowMasks({
         bitmap,
@@ -101,10 +101,13 @@ export async function runKoharuInpaint({
         compositeMasks: runOptions.compositeMasks,
         generated,
         height,
+        pageMask: mask,
         width,
       });
     } else {
-      generated.copy(bitmap, 0, 0, width * height * 4);
+      // AOT can redraw the entire page, including untouched context.
+      // The same binary write limit applies to glyphs and manual brushes.
+      blendGeneratedPage(bitmap, generated, mask);
     }
   } finally {
     await cleanupKoharuRunDir(runDir);

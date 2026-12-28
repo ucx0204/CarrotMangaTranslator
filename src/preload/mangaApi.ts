@@ -91,6 +91,12 @@ export function createMangaApi(runtime: MangaApiRuntime): MangaApi {
         callback,
         runtime,
       ),
+    onIdeogramLetteringProgress: (callback) =>
+      subscribeToIpcEvent(
+        ipcEventContracts.ideogramLetteringProgress,
+        callback,
+        runtime,
+      ),
     onWebImportProgress: (callback) =>
       subscribeToIpcEvent(
         ipcEventContracts.webImportProgress,

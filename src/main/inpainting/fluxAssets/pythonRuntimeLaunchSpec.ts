@@ -112,7 +112,7 @@ async function ensureRocmFluxModels({
   const diffusionModelPath = await ensureRemoteFile({
     modelDir,
     fileName: FLUX_MODEL_FILE,
-    label: "Flux Klein 4B GGUF",
+    label: "Flux (1/3)",
     url: hfResolveUrl(FLUX_MODEL_REPO, FLUX_MODEL_FILE, FLUX_MODEL_REVISION),
     expectedSha256: FLUX_MODEL_SHA256,
     maximumBytes: MAX_REMOTE_SUPPORT_ASSET_BYTES,
@@ -122,7 +122,7 @@ async function ensureRocmFluxModels({
   const vaePath = await ensureRemoteFile({
     modelDir,
     fileName: FLUX_SDCPP_VAE_FILE,
-    label: "Flux small decoder",
+    label: "Flux (2/3)",
     url: hfResolveUrl(FLUX_VAE_REPO, FLUX_SDCPP_VAE_FILE, FLUX_VAE_REVISION),
     expectedSha256: FLUX_VAE_SHA256,
     maximumBytes: MAX_REMOTE_SUPPORT_ASSET_BYTES,
@@ -132,7 +132,7 @@ async function ensureRocmFluxModels({
   const llmPath = await ensureRemoteFile({
     modelDir,
     fileName: FLUX_SDCPP_LLM_FILE,
-    label: "Flux text encoder GGUF",
+    label: "Flux (3/3)",
     url: hfResolveUrl(
       FLUX_SDCPP_LLM_REPO,
       FLUX_SDCPP_LLM_FILE,

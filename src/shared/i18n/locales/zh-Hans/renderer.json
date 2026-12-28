@@ -67,13 +67,13 @@
     },
     "failureGuidance": {
       "maxOutputTokens": "最大输出令牌不足。请增大设置 > 翻译 > 最大输出令牌。",
-      "workContextBudget": "作品信息预算不足。请增大设置 > 翻译 > 作品信息预算。",
+      "workContextBudget": "作品信息过多，导致翻译中断。请在设置 > 翻译中调高「作品信息上限」。",
       "contextLength": "上下文长度不足。请增大设置 > 翻译 > 上下文长度。显存占用可能会增加。"
     },
     "phase": {
       "booting": "正在准备模型",
-      "modelDownloading": "正在下载模型/准备服务器",
-      "inpaintingPreparing": "正在准备图像修复",
+      "modelDownloading": "正在下载模型",
+      "inpaintingPreparing": "正在准备擦除原文",
       "finalizing": "正在整理结果",
       "done": "任务完成",
       "ocrDownloading": "正在下载/安装 Paddle OCR",
@@ -91,15 +91,15 @@
       "pageSkipped": "已跳过",
       "inpaintingRunning": "正在擦除原文",
       "inpaintingDone": "原文擦除完成",
-      "ocrRunning": "正在使用 Paddle OCR 分析",
-      "ocrPreanalysisDone": "Paddle OCR 预分析完成",
-      "hayaiOcrRunning": "正在使用 HayaiOCR 分析",
-      "hayaiOcrPreanalysisDone": "HayaiOCR 预分析完成",
+      "ocrRunning": "Paddle OCR 正在读取原文",
+      "ocrPreanalysisDone": "Paddle OCR 已读完原文",
+      "hayaiOcrRunning": "HayaiOCR 正在读取原文",
+      "hayaiOcrPreanalysisDone": "HayaiOCR 已读完原文",
       "pageRetry": "正在重试页面",
       "hunyuanOcrDownloading": "正在下载/安装 HunyuanOCR",
       "hunyuanOcrPreparing": "正在准备 HunyuanOCR",
-      "hunyuanOcrRunning": "正在使用 HunyuanOCR 分析",
-      "hunyuanOcrPreanalysisDone": "HunyuanOCR 预分析完成",
+      "hunyuanOcrRunning": "HunyuanOCR 正在读取原文",
+      "hunyuanOcrPreanalysisDone": "HunyuanOCR 已读完原文",
       "fontMatchingDownloading": "正在下载字体分析模型",
       "fontMatchingRunning": "正在分析字体"
     },
@@ -180,11 +180,11 @@
       "closeHint": "关闭面板"
     },
     "exitInpainting": {
-      "label": "退出图像修复",
+      "label": "结束擦除原文",
       "keywords": "inpaint exit 图像修复 退出"
     },
     "enterInpainting": {
-      "label": "开始图像修复",
+      "label": "开始擦除原文",
       "keywords": "inpaint start 图像修复 开始"
     },
     "cancelJob": {
@@ -256,7 +256,7 @@
       "view": "显示 / 查看",
       "tool": "工具",
       "translate": "翻译",
-      "inpaint": "图像修复",
+      "inpaint": "擦除原文",
       "edit": "文本块编辑",
       "global": "全局"
     },
@@ -437,9 +437,9 @@
       "detail": "切换章节会删除当前章节中尚未应用的蒙版。"
     },
     "mode": {
-      "saveBeforeEnterFailed": "进入图像修复模式前无法保存修改。",
-      "entered": "已进入图像修复模式。请先擦除原文。",
-      "exited": "已退出图像修复模式。"
+      "saveBeforeEnterFailed": "无法保存更改，暂时不能擦除原文。",
+      "entered": "可以开始擦除原文。",
+      "exited": "已结束擦除原文。"
     },
     "drawn": {
       "title": "擦除绘制区域",
@@ -543,13 +543,13 @@
     "eraseOriginalWorkflowPartial": "部分文本块原文擦除失败。",
     "eraseOriginalWorkflowFailed": "翻译后的原文擦除失败。",
     "bubbleLayoutWorkflowCompleted": "翻译、自动擦除和气泡适配已完成。",
-    "bubbleLayoutWorkflowPartial": "部分文本块后处理失败。",
+    "bubbleLayoutWorkflowPartial": "部分文本框未能完成处理。",
     "bubbleLayoutWorkflowFailed": "翻译后的自动擦除和气泡适配失败。",
     "flow": {
       "translation": "翻译",
       "chapterProgress": "{{pass}} {{current}}/{{total}}章",
       "completed": "翻译已完成。",
-      "partial": "部分文本块后处理失败。"
+      "partial": "部分文本框未能完成处理。"
     }
   },
   "settings": {
@@ -578,7 +578,9 @@
         "webPrepare": "下载所选图片",
         "shareImport": "导入共享文件",
         "shareExport": "创建共享文件",
-        "modelTest": "检查模型和运行时",
+        "modelTest": "检查原文识别与翻译",
+        "modelRemoval": "删除模型",
+        "ideogramLettering": "本地文字预览",
         "codexAuth": "连接 ChatGPT 账户",
         "grokAuth": "连接 Grok 账户",
         "background": "后台任务",
@@ -616,7 +618,7 @@
         "backup-restoring": "正在恢复备份…",
         "share-packaging": "正在创建共享文件…",
         "share-applying": "正在将共享文件应用到资料库…",
-        "model-test-preparing": "正在准备模型和运行时…",
+        "model-test-preparing": "正在准备识别和翻译原文…",
         "model-test-downloading": "正在下载模型…",
         "model-test-checking": "正在检查模型响应…",
         "codex-auth-opening-browser": "正在打开登录页面…",

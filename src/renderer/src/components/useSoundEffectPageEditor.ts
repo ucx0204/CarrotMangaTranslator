@@ -59,9 +59,21 @@ export function useSoundEffectPageEditor({
     [stageRef, visualSize],
   );
   return {
+    operationRef,
     creationBbox,
     suppressClickRef,
+    step: (
+      event: React.KeyboardEvent<HTMLButtonElement>,
+      page: Size,
+      region: Candidate,
+      direction?: ResizeDirection,
+    ) => {
+      if (!operationRef.current)
+        stepCandidate(event, page, region, onUpdateRegion, direction);
+    },
     beginCreate: (event: React.PointerEvent) => {
+      if (operationRef.current) return;
+      suppressClickRef.current = false;
       const start = point(event.nativeEvent);
       operationRef.current = {
         mode: "create",
@@ -72,6 +84,8 @@ export function useSoundEffectPageEditor({
       };
     },
     beginMove: (event: React.PointerEvent, regionId: string, bbox: BBox) => {
+      if (operationRef.current) return;
+      suppressClickRef.current = false;
       operationRef.current = existingOperation(
         "move",
         event,
@@ -86,6 +100,8 @@ export function useSoundEffectPageEditor({
       bbox: BBox,
       direction: ResizeDirection,
     ) => {
+      if (operationRef.current) return;
+      suppressClickRef.current = false;
       operationRef.current = {
         ...existingOperation("resize", event, regionId, bbox, point),
         direction,
@@ -118,7 +134,6 @@ function usePointerOperationLifecycle({
       const point = resolvePagePoint(stageRef.current, event, visualSize);
       const dx = point.x - operation.start.x;
       const dy = point.y - operation.start.y;
-      if (Math.hypot(dx, dy) >= 2) operation.moved = true;
       if (operation.mode === "create") {
         operation.current = point;
         setCreationBbox(normalizeDrawnBbox(operation.start, point));
@@ -128,6 +143,10 @@ function usePointerOperationLifecycle({
         operation.mode === "move"
           ? moveBbox(operation.original, dx, dy)
           : resizeBbox(operation.original, operation.direction ?? "se", dx, dy);
+      // The click after a drag is synthetic even when a precise edit was
+      // smaller than two normalized units or the hand returned to its start.
+      if (bbox.x !== operation.original.x || bbox.y !== operation.original.y)
+        operation.moved = true;
       onUpdateRegion(operation.regionId, bbox);
     };
     const handleUp = (event: PointerEvent): void => {
@@ -144,16 +163,20 @@ function usePointerOperationLifecycle({
       setCreationBbox(null);
       operationRef.current = null;
     };
-    const handleCancel = (event: PointerEvent): void => {
-      if (operationRef.current?.pointerId !== event.pointerId) return;
+    const reset = () => {
       suppressClickRef.current = false;
       setCreationBbox(null);
       operationRef.current = null;
     };
+    const handleCancel = (event: PointerEvent) => {
+      if (operationRef.current?.pointerId === event.pointerId) reset();
+    };
+    window.addEventListener("blur", reset);
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp);
     window.addEventListener("pointercancel", handleCancel);
     return () => {
+      window.removeEventListener("blur", reset);
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleCancel);
@@ -184,4 +207,72 @@ function existingOperation(
     original: bbox,
     moved: false,
   };
+}
+
+type Size = { width: number; height: number };
+type Candidate = { id: string; bbox: BBox };
+function arrowDelta(event: React.KeyboardEvent<HTMLButtonElement>) {
+  if (
+    event.defaultPrevented ||
+    event.nativeEvent.isComposing ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey
+  )
+    return;
+  switch (event.key) {
+    case "ArrowLeft":
+      return { dx: -1, dy: 0 };
+    case "ArrowRight":
+      return { dx: 1, dy: 0 };
+    case "ArrowUp":
+      return { dx: 0, dy: -1 };
+    case "ArrowDown":
+      return { dx: 0, dy: 1 };
+    default:
+      return;
+  }
+}
+
+function stepCandidate(
+  event: React.KeyboardEvent<HTMLButtonElement>,
+  page: Size,
+  region: Candidate,
+  update: (regionId: string, bbox: BBox) => void,
+  direction?: ResizeDirection,
+) {
+  const step = arrowDelta(event);
+  if (!step) return;
+  const { dx, dy } = step;
+  if (
+    direction &&
+    !((dx && /[ew]/.test(direction)) || (dy && /[ns]/.test(direction)))
+  )
+    return;
+  event.preventDefault();
+  event.stopPropagation();
+  const x = (dx * 1000) / Math.max(1, page.width);
+  const y = (dy * 1000) / Math.max(1, page.height);
+  const { id, bbox } = region;
+  const next = direction
+    ? resizeBbox(bbox, direction, x, y)
+    : moveBbox(bbox, x, y);
+  if (
+    next.x === bbox.x &&
+    next.y === bbox.y &&
+    next.w === bbox.w &&
+    next.h === bbox.h
+  )
+    return;
+  update(id, next);
+  revealStep(event.currentTarget);
+}
+
+function revealStep(button: HTMLButtonElement) {
+  if (button === document.activeElement && button.scrollIntoView)
+    requestAnimationFrame(() => {
+      if (button.isConnected && button === document.activeElement)
+        button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
 }

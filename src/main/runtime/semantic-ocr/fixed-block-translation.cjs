@@ -25,7 +25,10 @@ const {
   isJapaneseLanguageCode,
   resolvePromptLanguageProfile,
 } = require("../simple-page-language-profile.cjs");
-const { buildWorkContextSection } = require("../prompts/work-context.cjs");
+const {
+  buildWorkContextSection,
+  candidateDialogueHint,
+} = require("../prompts/work-context.cjs");
 const {
   isRecord,
   positiveInteger,
@@ -155,7 +158,9 @@ function buildFixedBlockPlan(options, imageVariants = []) {
     candidates.map((candidate) => [candidate.id, candidate]),
   );
   if (keepSource || isHayaiLockedRegionMode(options)) {
-    return buildHayaiLockedBlockPlan(candidates, hintById);
+    const order = keepSource && options.keptCandidateOrder;
+    const ordered = orderKeptCandidates(candidates, candidateById, order);
+    return buildHayaiLockedBlockPlan(ordered, hintById);
   }
   const projected = projectSemanticGroupOutputSlots(
     hints,
@@ -218,6 +223,24 @@ function buildFixedBlockPlan(options, imageVariants = []) {
       buildFixedBlock(members, index, sourceTextById, reviewRoleById),
     ),
   };
+}
+
+/**
+ * Keep-mode IDs belong to saved blocks. Apply a complete ordering only after
+ * OCR ID normalization and before assigning the request's opaque slot IDs.
+ * @param {FixedCandidate[]} candidates
+ * @param {Map<number, FixedCandidate>} byId
+ * @param {unknown} order
+ */
+function orderKeptCandidates(candidates, byId, order) {
+  if (
+    !Array.isArray(order) ||
+    order.length !== candidates.length ||
+    new Set(order).size !== candidates.length
+  )
+    return candidates;
+  const ordered = order.flatMap((id) => byId.get(id) ?? []);
+  return ordered.length === candidates.length ? ordered : candidates;
 }
 
 /** @param {FixedBlockOptions} options @param {ImageVariant[]} imageVariants */
@@ -356,7 +379,7 @@ function buildFixedBlockTranslationPrompt(plan, options = {}) {
       ? "Each item requires blockId, textRole, layoutIntent, fontRole, fontRoleConfidence, and ko, and may additionally include visualClusterId. Never output jp, candidateIds, coordinates, bbox, type, confidence, action, or commentary."
       : 'Each item has exactly four keys: blockId, textRole, layoutIntent, and ko. textRole must be exactly "ordinary" or "sound". Never output jp, candidateIds, coordinates, bbox, type, confidence, action, or commentary.',
     hayaiLocked
-      ? 'Every supplied block is ordinary text. Return textRole "ordinary" for every item; sound effects are excluded and reviewed separately by the user.'
+      ? 'Return textRole "ordinary" for every item. Sound effects are excluded.'
       : 'Use textRole "ordinary" for speech balloons, narration, captions, interface labels, titles, signs, notes, and readable dialogue even when the string is very short.',
     ...(hayaiLocked
       ? []
@@ -367,38 +390,30 @@ function buildFixedBlockTranslationPrompt(plan, options = {}) {
     options.autoFontMatching
       ? 'layoutIntent must be exactly "auto", "horizontal", or "vertical" and is only a render advisory; it never changes source direction, bbox, grouping, or inpainting geometry.'
       : 'layoutIntent must be exactly "auto" or "horizontal". Never return "vertical" because this response has no current visual-role confidence evidence. It never changes source direction, bbox, grouping, or inpainting geometry.',
-    'Use layoutIntent "horizontal" by default. Korean ordinary speech balloons, dialogue, thought, signs, labels, titles, and normal captions should remain horizontal even when the Japanese source is vertical. Do not use "auto" merely because the source is vertical.',
+    'Use layoutIntent "horizontal" by default for dialogue, thought, signs, titles and normal captions even for vertical source text.',
     ...(options.autoFontMatching
       ? [
           'Use layoutIntent "vertical" extremely sparingly: only for a genuinely long ordinary explanatory caption or narration column that is visibly very tall, very narrow, outside speech balloons, placed along the outer edge of the manga page, and classified in this same response as fontRole "narration" with finite fontRoleConfidence >= 0.82. Never use it for sound effects or text inside a balloon.',
         ]
       : []),
-    'Use layoutIntent "auto" only when the image provides no useful direction evidence and the application should preserve its existing choice; do not prefer it over the horizontal default. The application will reject unsafe vertical advisories.',
+    'Use layoutIntent "auto" only without visual evidence to preserve the existing choice.',
     ...buildFixedBlockFontRoleLines(options),
-    'For textRole "sound", translate as compact natural effect lettering instead of an explanatory sentence.',
+    hayaiLocked
+      ? ""
+      : 'For textRole "sound", use compact effect lettering, never an explanation.',
     "ko must faithfully translate the complete text belonging to its block without losing the opening phrase, modifiers, negation, names, numbers, honorifics, register, modality, or final predicate.",
-    "ko must be one plain continuous line with natural target-language spaces. The renderer performs visual wrapping.",
-    `Write each ko value in natural ${profile.targetName}, using normal spelling and notation.`,
+    `Write ko as one plain, naturally spaced line in ${profile.targetName}. The renderer wraps it.`,
     ...(profile.isDefaultJapaneseToKorean
       ? [
-          "Use normal Korean notation, including Latin letters and Arabic numerals where conventional (Aランク → A랭크, 1856年 → 1856년). Translate Japanese words, but do not phonetically spell out such labels or numbers in Hangul.",
-          "Translate colloquial expressions, reactions, and mimetic words by their meaning or a natural Korean equivalent, not by transliterating kana into Hangul (ひそひそ → 소곤소곤, ぷるぷる → 부들부들, なんちゃって → 농담이야). An elongated or clipped spelling still carries that expression's meaning.",
-          "한국어 번역 원칙: 대사를 실제로 말하는 사람의 의도와 상대방의 반응을 함께 읽어 자연스럽게 옮긴다. 도움을 받으며 하는 悪い・すまない는 보통 미안함이나 고마움이며, 상대가 나쁘다는 비난으로 바꾸지 않는다. 관용구는 단어를 하나씩 직역하지 않는다.",
-          "히라가나만 쓰인 문장도 먼저 일본어 단어의 경계와 축약을 해석한다. 예를 들어 げー는 문맥에 따라 ゲーム의 줄임말일 수 있다. 소리가 비슷하다는 이유로 일반 단어를 사람 이름이나 마법 이름으로 만들지 않는다. 효과음은 행동에 맞는 한국어 소리로 옮긴다.",
-          "이름은 보이는 후리가나와 확정된 용어집을 우선하고 같은 인물은 같은 표기로 유지한다. 누나·언니·형·오빠 같은 호칭, 큰아버지·작은아버지, 의붓·이복 관계를 혼동하지 않는다. 잘 보이지 않는 등급 문자나 이름을 흔한 설정으로 추측하지 않는다.",
+          "Use normal Korean notation, including Latin letters and Arabic numerals where conventional (Aランク → A랭크, 1856年 → 1856년).",
+          "Render colloquialisms and mimetics by meaning, not by transliterating kana into Hangul (ひそひそ → 소곤소곤, ぷるぷる → 부들부들, なんちゃって → 농담이야).",
+          "앞뒤 반응과 의도를 읽는다. 도움받을 때 悪い・すまない는 사과나 감사다. 히라가나와 축약·장음도 단어 경계를 살펴 뜻으로 옮긴다(げー는 ゲーム의 준말일 수 있다).",
+          "후리가나·용어집에 따라 이름을 통일한다. 일반어를 이름으로 오인하거나 안 보이는 이름·등급을 추측하지 않는다. 큰아버지와 작은아버지, 의붓과 이복을 구별한다.",
         ]
       : []),
-    "Do not append the original sentence, coordinates, explanations, markdown, or uncertainty notes in ko.",
-    "Before returning, verify that each blockId appears exactly once and that ko translates only the text belonging to that fixed block.",
-    options.collectPageContext
-      ? 'The top-level JSON object must contain the translation array under the exact key "items"; only "items" and "pageContext" are permitted at the top level. Never rename "items" to "blocks", "translations", "results", or any other key.'
-      : 'The top-level JSON object must be exactly {"items":[...]}. The translation array key is "items", never "blocks", "translations", "results", or any other key.',
-    ...(options.collectPageContext
-      ? [
-          "Also return pageContext grounded only in the visible page: a short target-language visualSummary plus glossary and character candidates. Do not guess names from appearance.",
-          ...describeCumulativeContextDetail(options.cumulativeContextDetail),
-        ]
-      : []),
+    "Check one item per blockId. Translate its text only. No commentary, original sentence or markdown in ko.",
+    fixedOutputEnvelope(options, hayaiLocked),
+    ...fixedPageContextLines(options, profile.targetBaseCode === "ko"),
     ...(Number.isFinite(attempt) && attempt > 1
       ? [
           `Schema verification attempt ${Math.trunc(attempt)}: correct the previous translation, layout advisory, target-language, or blockId partition violation without changing any fixed block.`,
@@ -406,12 +421,43 @@ function buildFixedBlockTranslationPrompt(plan, options = {}) {
       : []),
     contextText,
     "Return only the schema-constrained JSON object.",
-    `fixedBlocks=${JSON.stringify(
-      plan.blocks.map((block) => compactFixedBlock(block, options)),
-    )}`,
+    `fixedBlocks=${JSON.stringify(compactPlan(plan, options))}`,
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** @param {FixedBlockOptions} options @param {boolean} locked */
+function fixedOutputEnvelope(options, locked) {
+  // Group review can supply a separate "blocks" array. Keep the explicit
+  // distinction between that input and the translation envelope.
+  if (!locked) {
+    return options.collectPageContext
+      ? 'Return the translation array under the exact key "items". In the JSON object only "items" and "pageContext" are permitted at the top level. Never rename "items".'
+      : 'Return exactly {"items":[...]}. The translation array key is "items", never "blocks", "translations", "results", or any other key.';
+  }
+  return options.collectPageContext
+    ? 'Return exactly {"items":[...],"pageContext":{...}}. Never rename "items".'
+    : 'Return exactly {"items":[...]}. Never rename "items".';
+}
+
+/** @param {FixedBlockOptions} options @param {boolean} korean */
+function fixedPageContextLines(options, korean) {
+  if (!options.collectPageContext) return [];
+  return [
+    korean
+      ? "pageContext.visualSummary는 현재 장면에서 확인한 내용만 한국어 한 문장으로 요약한다. 화자와 관계를 추측하지 않는다."
+      : "Return pageContext with a short target-language visualSummary of the visible scene.",
+    "Only grounded glossary and character candidates. Never guess names from appearance.",
+    ...describeCumulativeContextDetail(options.cumulativeContextDetail),
+    'For ordinary dialogue with no new proper name or story-specific term in the current source, return "glossary":[],"characters":[]. Family titles, translation hints and pronouns are not names.',
+  ];
+}
+
+/** @param {FixedBlockPlan} plan @param {FixedBlockOptions} options */
+function compactPlan(plan, options) {
+  const first = new Set();
+  return plan.blocks.map((block) => compactFixedBlock(block, options, first));
 }
 
 /** @param {FixedBlockOptions} options */
@@ -420,14 +466,10 @@ function buildFixedBlockSourceLines(options) {
   const readFromImage = isHayaiLockedRegionMode(options) && !keepSource;
   if (keepSource) {
     return [
-      "The full page image provides the scene and reading context. Each supplied blockId and bbox identifies one fixed translation slot; jp is its saved OCR reading, not a guarantee that every character was recognized correctly.",
-      "Keep every blockId, jp, direction, bbox, block count, and block order unchanged in the application. Never merge, split, add, remove, reorder, relocate, or renumber slots. Return exactly one translation for each blockId.",
-      "Read the whole scene before translating, then translate only the text inside each slot's own bbox. If the image clearly proves an OCR character was missed or misread there, use the visible reading in ko while leaving the stored jp untouched. Do not borrow a neighboring block's words or invent missing text from genre expectations.",
-      "When the lettering is unclear, prefer the supplied jp and established glossary over a guess. Explicit user terminology and corrections take precedence. Use visible furigana to resolve a name's pronunciation, not as extra dialogue; use one consistent target-language spelling for the same person or named term.",
-      "Adjacent blocks may continue the same sentence. Read them together to resolve subjects, negation and particles, but distribute the translation over the original slots without duplicating or moving phrases. Keep unfinished clauses as fragments; final が may mark the subject rather than mean 'but'.",
-      "Translate the speaker's intent in context: distinguish an apology or gratitude from an accusation, and joking from a literal assertion. Render colloquial contractions, all-kana words and mimetic expressions as natural target-language meanings; transliterate only actual names or established loanwords.",
-      "Keep relationship, age and rank distinctions supported by the words: an older uncle is not a younger uncle, a stepsibling is not automatically a half-sibling. Choose forms of address from the speaker/listener context; do not invent a relationship from appearance alone.",
-      "Before answering, compare each ko to its own balloon and check names, numbers, omitted letters, negation, idioms and the connection to adjacent fragments. Return only the requested fields, without commentary or a corrected jp field.",
+      "Read the whole scene. Translate only the text inside each slot's own bbox. Return one item per blockId in order. Never merge, split, add, drop, move or renumber slots.",
+      "Correct clear OCR errors or omissions in ko from visible glyphs while leaving the stored jp untouched. When unclear, prefer the supplied jp and established glossary. User corrections take priority. Furigana supplies pronunciation only.",
+      "Resolve subjects, negation and particles across adjacent slots without transferring or repeating words. Keep unfinished clauses as fragments. Final が can mark the subject.",
+      "Check each line for intent, idioms, jokes, relationship, rank and speaker-specific forms of address. Never infer kinship from appearance alone or fill gaps from genre expectations.",
     ];
   }
   return [
@@ -506,8 +548,8 @@ function buildFixedBlockFontRoleLines(options) {
   ];
 }
 
-/** @param {FixedBlock} block @param {FixedBlockOptions} options */
-function compactFixedBlock(block, options) {
+/** @param {FixedBlock} block @param {FixedBlockOptions} options @param {Set<string>} first */
+function compactFixedBlock(block, options, first) {
   const promptSource = omitGlossaryTermsFromPromptText(
     block.jp,
     options.glossaryOmissionTerms,
@@ -517,6 +559,12 @@ function compactFixedBlock(block, options) {
     // The immutable plan retains the original OCR source for recovery and
     // editing; only the model-facing copy may become empty here.
     jp: promptSource,
+    ...candidateDialogueHint(
+      /** @type {import("../prompts/prompt-types").PromptOptions} */ (options),
+      block.candidateIds?.length === 1 ? block.representativeId : undefined,
+      promptSource,
+      first,
+    ),
     direction: block.direction,
     bbox: block.bbox,
   };

@@ -297,7 +297,7 @@ it("preserves legacy substring comparisons and offers name selection after switc
   const onChange = vi.fn();
   render(<Conditions initial={initial} onChange={onChange} />);
   expect(screen.getByDisplayValue("character-")).toBeTruthy();
-  expect(screen.getByText(/규칙 ID를 비교합니다/)).toBeTruthy();
+  expect(screen.getByText(/화자 ID로 찾습니다/)).toBeTruthy();
   expect(onChange).not.toHaveBeenCalled();
   chooseCustomSelectOption("비교 방법", "같음");
   chooseCustomSelectOption("화자 조건 값", /아키라/);

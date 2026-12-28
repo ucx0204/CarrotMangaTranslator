@@ -229,23 +229,34 @@ async function writeMaskArtifact(
   height: number,
   suffix: string,
 ): Promise<string> {
-  assertMaskSize(mask, width, height);
   const filePath = resolveInpaintMaskPath(imagePath, suffix);
+  const bytes = encodeInpaintMaskPng(mask, width, height);
+  await mkdir(dirname(filePath), { recursive: true });
+  await writeFile(filePath, bytes, { flag: "wx" });
+  return filePath;
+}
+
+/** Full-resolution binary masks need only one channel. Supplying dimensions
+ * to the PNG constructor would first allocate an unused full RGBA page. */
+export function encodeInpaintMaskPng(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  deflateLevel = 9,
+) {
+  assertMaskSize(mask, width, height);
   const grayscale = Buffer.alloc(mask.length);
   for (let index = 0; index < mask.length; index += 1) {
     grayscale[index] = mask[index] ? 255 : 0;
   }
-  const png = new PNG({ width, height });
-  png.data = grayscale;
-  const bytes = PNG.sync.write(png, {
+  const png = Object.assign(new PNG(), { width, height, data: grayscale });
+  return PNG.sync.write(png, {
+    deflateLevel,
     bitDepth: 8,
     colorType: 0,
     inputColorType: 0,
     inputHasAlpha: false,
   });
-  await mkdir(dirname(filePath), { recursive: true });
-  await writeFile(filePath, bytes, { flag: "wx" });
-  return filePath;
 }
 
 function unionMasks(left: Uint8Array, right: Uint8Array): Uint8Array {

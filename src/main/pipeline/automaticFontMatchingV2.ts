@@ -92,6 +92,7 @@ export function resolveAutomaticFontDecisionV2({
   const sourceChapterStyle = resolveFontChapterC18Style({
     ...options,
     style: options.pageCoordinator?.sourceStyleFor?.(page.id, item),
+    translatedText: block.translatedText,
     pageId: page.id,
     blockId: block.id,
     role: decision.role.primary,

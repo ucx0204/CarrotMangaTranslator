@@ -2,6 +2,49 @@ import { describe, expect, it } from "vitest";
 import { compositeGeneratedPageWithWindowMasks } from "../src/main/inpainting/pageMaskComposite";
 
 describe("generated page typography composite", () => {
+  it("never feathers an empty or excluded core back into a nearby allowed pixel", () => {
+    const width = 4,
+      height = 4,
+      bounds = { x: 1, y: 1, w: 2, h: 2 };
+    for (const source of ["empty", "excluded", "outside page mask"]) {
+      const bitmap = createBitmap(width, height, 10);
+      const pageMask = new Uint8Array(width * height).fill(1);
+      const core = new Uint8Array(4);
+      const allowed = new Uint8Array(4).fill(1);
+      if (source !== "empty") core[0] = 1;
+      if (source === "excluded") allowed[0] = 0;
+      if (source === "outside page mask") pageMask[5] = 0;
+      compositeGeneratedPageWithWindowMasks({
+        bitmap,
+        generated: createBitmap(width, height, 220),
+        width,
+        height,
+        pageMask,
+        compositeConstraints: [{ bounds, data: allowed }],
+        compositeFeatherPx: [8],
+        compositeMasks: [{ bounds, data: core }],
+      });
+      expect(bitmap, source).toEqual(createBitmap(width, height, 10));
+    }
+  });
+
+  it("rejects an incomplete write boundary or native image before blending", () => {
+    const bitmap = createBitmap(2, 2, 10);
+    const generated = createBitmap(2, 2, 250);
+    const plane = new Uint8Array(4).fill(1);
+    const apply = (pageMask: Uint8Array, image: Buffer) =>
+      compositeGeneratedPageWithWindowMasks({
+        bitmap,
+        generated: image,
+        pageMask,
+        width: 2,
+        height: 2,
+        compositeMasks: [{ bounds: { x: 0, y: 0, w: 2, h: 2 }, data: plane }],
+      });
+    expect(() => apply(plane.subarray(1), generated)).toThrow("bitmap size");
+    expect(() => apply(plane, generated.subarray(1))).toThrow("bitmap size");
+    expect(bitmap).toEqual(createBitmap(2, 2, 10));
+  });
   it("keeps the core fully opaque and feathers only inside its envelope", () => {
     const width = 9;
     const height = 9;

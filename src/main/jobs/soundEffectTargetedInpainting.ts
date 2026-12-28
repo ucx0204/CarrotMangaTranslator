@@ -1,10 +1,18 @@
-import { DEFAULT_INPAINTING_MODEL } from "../../shared/inpaintingSettingsTypes";
-import { usesRegionInpainting } from "../../shared/inpaintingSettingsTypes";
+import {
+  DEFAULT_INPAINTING_MODEL,
+  usesRegionInpainting,
+  usesTypographyInpainting,
+} from "../../shared/inpaintingSettingsTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { normalizeTranslationCompletionReferences } from "../translationCompletionReferences";
 import { getAppPaths } from "../appPaths";
 import { inpaintPatternPage } from "../inpainting";
-import { acquireInpaintingEngine } from "../inpainting/inpaintingEnginePool";
+import {
+  acquireInpaintingEngine,
+  erasureRuntimeProgress,
+  type ErasureProgressReporter,
+  type InpaintingEngineLease,
+} from "../inpainting/inpaintingEnginePool";
 import { resolveEligiblePatternBlocks } from "../inpainting/patternBlockEligibility";
 import { openChapter, updatePagesAfterInpainting } from "../library";
 import { getAppSettings } from "../settingsStore";
@@ -42,12 +50,14 @@ const productionDependencies: SoundEffectInpaintingDependencies = {
   createBubbleLayoutRunner: createProductionBubbleLayoutRunner,
 };
 
-type InpaintingEngineLease = Awaited<
-  ReturnType<SoundEffectInpaintingDependencies["acquireEngine"]>
->;
+type PreparedEraser = {
+  lease: InpaintingEngineLease;
+  runner?: ReturnType<typeof createProductionBubbleLayoutRunner>;
+};
 
 type PageInpaintingOutcome = {
   page?: MangaPage;
+  erasedBlockIds?: string[];
   warnings: string[];
 };
 
@@ -62,15 +72,12 @@ export async function inpaintCreatedSoundEffectBlocks(
   decodeFallback: ImageDecodeFallback,
   signal: AbortSignal,
   dependencies: SoundEffectInpaintingDependencies = productionDependencies,
+  onGpuWait?: ErasureProgressReporter,
 ): Promise<TargetedSoundEffectInpaintingResult> {
   if (createdBlocksByPage.length === 0) {
     return { changedPageIds: [], warnings: [] };
   }
-  const chapter = await openChapterForInpainting(
-    chapterId,
-    dependencies,
-    signal,
-  );
+  const chapter = await openForErasure(chapterId, dependencies, signal);
   if ("warning" in chapter)
     return { changedPageIds: [], warnings: [chapter.warning] };
   const targetIds = new Set(createdBlocksByPage.map((target) => target.pageId));
@@ -79,27 +86,127 @@ export async function inpaintCreatedSoundEffectBlocks(
     signal,
     decodeFallback,
     chapter.value.pages.filter((page) => targetIds.has(page.id)),
+    onGpuWait,
   );
   if ("warning" in prepared) {
     return { changedPageIds: [], warnings: [prepared.warning] };
   }
   try {
-    return await inpaintChapterTargets({
+    const pages = new Map(chapter.value.pages.map((page) => [page.id, page]));
+    const outcomes: PageInpaintingOutcome[] = [];
+    for (const target of createdBlocksByPage) {
+      throwIfAborted(signal);
+      outcomes.push(
+        await inpaintPageTarget({
+          decodeFallback,
+          dependencies,
+          engineLease: prepared.lease,
+          page: pages.get(target.pageId),
+          runner: prepared.runner,
+          signal,
+          target,
+        }),
+      );
+    }
+    return await persistInpaintedPages(
       chapterId,
-      createdBlocksByPage,
+      outcomes,
+      dependencies,
+      signal,
+    );
+  } finally {
+    await releaseInpaintingEngine(prepared);
+  }
+}
+
+/** Image lettering owns the revision-checked save and the recovery checkpoint. */
+export async function inpaintReviewedSoundEffectPage(
+  page: MangaPage,
+  blockIds: string[],
+  decodeFallback: ImageDecodeFallback,
+  signal: AbortSignal,
+  options: { protectedMask?: Uint8Array; onGpuWait?: ErasureProgressReporter },
+  dependencies: SoundEffectInpaintingDependencies = productionDependencies,
+): Promise<PageInpaintingOutcome> {
+  const session = await openReviewedSoundEffectInpainting(
+    [page],
+    decodeFallback,
+    signal,
+    options.onGpuWait,
+    dependencies,
+  );
+  try {
+    return await session.inpaint(
+      page,
+      blockIds,
       decodeFallback,
+      signal,
+      options,
+    );
+  } finally {
+    await session.release();
+  }
+}
+
+/** Prepare layout once, before loading the eraser. Only the current page owns
+ * a bitmap and protection mask. The review job checkpoints it before advancing. */
+export async function openReviewedSoundEffectInpainting(
+  pages: readonly MangaPage[],
+  decodeFallback: ImageDecodeFallback,
+  signal: AbortSignal,
+  onGpuWait?: ErasureProgressReporter,
+  dependencies: SoundEffectInpaintingDependencies = productionDependencies,
+) {
+  throwIfAborted(signal);
+  let report = onGpuWait;
+  const prepared = await prepareInpaintingEngine(
+    dependencies,
+    signal,
+    decodeFallback,
+    pages,
+    (...event) => report?.(...event),
+  );
+  let closing: Promise<void> | undefined;
+  const inpaint: typeof inpaintReviewedSoundEffectPage = async (
+    page,
+    blockIds,
+    decode,
+    pageSignal,
+    options,
+  ) => {
+    throwIfAborted(signal);
+    throwIfAborted(pageSignal);
+    if (closing) throw new Error("종료한 효과음 원문 제거 작업입니다.");
+    if ("warning" in prepared) return { warnings: [prepared.warning] };
+    report = options.onGpuWait ?? onGpuWait;
+    return inpaintPageTarget({
+      decodeFallback: decode,
       dependencies,
       engineLease: prepared.lease,
-      pages: new Map(chapter.value.pages.map((page) => [page.id, page])),
+      page,
+      protectedMask: options.protectedMask,
       runner: prepared.runner,
-      signal,
+      signal: pageSignal,
+      target: { pageId: page.id, blockIds },
     });
+  };
+  return {
+    inpaint,
+    release: () =>
+      (closing ??=
+        "warning" in prepared
+          ? Promise.resolve()
+          : releaseInpaintingEngine(prepared)),
+  };
+}
+
+async function releaseInpaintingEngine(
+  prepared: PreparedEraser,
+): Promise<void> {
+  try {
+    await prepared.lease.release();
   } finally {
-    try {
-      await prepared.lease.release();
-    } finally {
-      await prepared.runner?.dispose?.();
-    }
+    await prepared.runner?.dispose?.();
   }
 }
 
@@ -108,22 +215,19 @@ async function prepareInpaintingEngine(
   signal: AbortSignal,
   decodeFallback: ImageDecodeFallback,
   pages: readonly MangaPage[],
-): Promise<
-  | {
-      lease: InpaintingEngineLease;
-      runner?: ReturnType<typeof createProductionBubbleLayoutRunner>;
-    }
-  | { warning: string }
-> {
+  onGpuWait?: ErasureProgressReporter,
+): Promise<PreparedEraser | { warning: string }> {
   let runner: ReturnType<typeof createProductionBubbleLayoutRunner> | undefined;
   try {
     const paths = dependencies.getAppPaths();
     const settings = await dependencies.getAppSettings(paths);
     const inpainting = settings.inpainting ?? {};
     const model = inpainting.model ?? DEFAULT_INPAINTING_MODEL;
+    const onProgress = erasureRuntimeProgress(model, signal, onGpuWait);
     if (usesRegionInpainting(model)) {
       runner = dependencies.createBubbleLayoutRunner({
-        ...(model === "qwen-image-2.1" && { prepareQwenContext: true }),
+        onAssetProgress: onProgress,
+        ...(usesTypographyInpainting(model) && { prepareQwenContext: true }),
         ...bubbleLayoutJobOptions(settings, paths.dataRoot, decodeFallback),
       });
       await runner.preparePages?.(pages, signal);
@@ -133,61 +237,24 @@ async function prepareInpaintingEngine(
       model,
       fluxBackend: inpainting.fluxBackend,
       fluxMode: inpainting.fluxMode,
+      ideogramQ4LowMemory: inpainting.ideogramQ4LowMemory,
       koharuBackend: inpainting.koharuBackend,
       computeGpuIndex: settings.hardware?.computeGpuIndex,
       allowUnsafeLowMemoryFlux: inpainting.allowUnsafeLowMemoryFlux ?? false,
       signal,
+      onProgress,
     });
     return { lease, runner };
   } catch (error) {
     await runner?.dispose?.();
     throwIfAborted(signal);
     return {
-      warning: `효과음 번역은 저장했지만 인페인팅 엔진을 준비하지 못했습니다: ${messageOf(error)}`,
+      warning: `효과음 번역은 저장했습니다. 원문 지우기를 준비하지 못했습니다. ${messageOf(error)}`,
     };
   }
 }
 
-async function inpaintChapterTargets({
-  chapterId,
-  createdBlocksByPage,
-  decodeFallback,
-  dependencies,
-  engineLease,
-  pages,
-  runner,
-  signal,
-}: {
-  chapterId: string;
-  createdBlocksByPage: readonly { pageId: string; blockIds: string[] }[];
-  decodeFallback: ImageDecodeFallback;
-  dependencies: SoundEffectInpaintingDependencies;
-  engineLease: InpaintingEngineLease;
-  pages: ReadonlyMap<string, MangaPage>;
-  runner?: ReturnType<typeof createProductionBubbleLayoutRunner>;
-  signal: AbortSignal;
-}): Promise<TargetedSoundEffectInpaintingResult> {
-  const outcomes: PageInpaintingOutcome[] = [];
-  for (const target of createdBlocksByPage) {
-    throwIfAborted(signal);
-    outcomes.push(
-      await inpaintPageTarget({
-        decodeFallback,
-        dependencies,
-        engineLease,
-        page: pages.get(target.pageId),
-        runner: usesRegionInpainting(engineLease.engine.model)
-          ? runner
-          : undefined,
-        signal,
-        target,
-      }),
-    );
-  }
-  return persistInpaintedPages(chapterId, outcomes, dependencies, signal);
-}
-
-async function openChapterForInpainting(
+async function openForErasure(
   chapterId: string,
   dependencies: SoundEffectInpaintingDependencies,
   signal: AbortSignal,
@@ -199,31 +266,35 @@ async function openChapterForInpainting(
   } catch (error) {
     throwIfAborted(signal);
     return {
-      warning: `효과음 번역은 저장했지만 인페인팅 대상 화를 열지 못했습니다: ${messageOf(error)}`,
+      warning: `효과음 번역은 저장했습니다. 원문을 지울 화를 열지 못했습니다. ${messageOf(error)}`,
     };
   }
 }
+
+type PageInpaintingInput = {
+  decodeFallback: ImageDecodeFallback;
+  dependencies: SoundEffectInpaintingDependencies;
+  engineLease: InpaintingEngineLease;
+  page: MangaPage | undefined;
+  protectedMask?: Uint8Array;
+  runner?: ReturnType<typeof createProductionBubbleLayoutRunner>;
+  signal: AbortSignal;
+  target: { pageId: string; blockIds: string[] };
+};
 
 async function inpaintPageTarget({
   decodeFallback,
   dependencies,
   engineLease,
   page,
+  protectedMask,
   runner,
   signal,
   target,
-}: {
-  decodeFallback: ImageDecodeFallback;
-  dependencies: SoundEffectInpaintingDependencies;
-  engineLease: InpaintingEngineLease;
-  page: MangaPage | undefined;
-  runner?: ReturnType<typeof createProductionBubbleLayoutRunner>;
-  signal: AbortSignal;
-  target: { pageId: string; blockIds: string[] };
-}): Promise<PageInpaintingOutcome> {
+}: PageInpaintingInput): Promise<PageInpaintingOutcome> {
   if (!page)
     return {
-      warnings: [`${target.pageId}: 인페인팅 대상 페이지를 찾지 못했습니다.`],
+      warnings: [`${target.pageId}: 원문을 지울 페이지를 찾지 못했습니다.`],
     };
   const existingIds = new Set(page.blocks.map((block) => block.id));
   const requestedIds = [...new Set(target.blockIds)];
@@ -232,7 +303,7 @@ async function inpaintPageTarget({
     .filter((blockId) => !existingIds.has(blockId))
     .map(
       (blockId) =>
-        `${page.name}: 효과음 ${blockId} 번역 블록을 찾지 못해 원문을 유지했습니다.`,
+        `${page.name}: 효과음 ${blockId}의 번역문을 찾지 못해 원문을 남겼습니다.`,
     );
   if (selectedIds.length === 0) return { warnings };
   try {
@@ -253,6 +324,7 @@ async function inpaintPageTarget({
     } = prepared ?? {};
     const result = await dependencies.inpaintPage(maskPage, {
       ...maskOptions,
+      ...(protectedMask && { protectedMask }),
       blockIds: selectedIds,
       signal,
       decodeFallback,
@@ -265,6 +337,7 @@ async function inpaintPageTarget({
     );
     if (erased.size === 0) return { warnings };
     return {
+      erasedBlockIds: [...erased],
       page: mergeTargetedInpaintingCompletion(
         restoreLayout
           ? applyInpaintingLayoutStates(result.page, restoreLayout)
@@ -276,7 +349,7 @@ async function inpaintPageTarget({
   } catch (error) {
     throwIfAborted(signal);
     warnings.push(
-      `${page.name}: 효과음 통합 인페인팅 실패. 번역 블록은 유지했습니다: ${messageOf(error)}`,
+      `${page.name}: 효과음 원문을 지우지 못했습니다. 번역문은 유지했습니다. ${messageOf(error)}`,
     );
     return { warnings };
   }
@@ -317,7 +390,7 @@ function buildIncompleteInpaintingWarnings(
     .filter((blockId) => !erased.has(blockId))
     .map(
       (blockId) =>
-        `${page.name}: 효과음 원문을 지우지 못해 번역 블록을 유지했습니다(${blockId}).`,
+        `${page.name}: 효과음 ${blockId}의 원문을 지우지 못했습니다. 번역문은 유지했습니다.`,
     );
 }
 
@@ -338,7 +411,7 @@ async function persistInpaintedPages(
   } catch (error) {
     throwIfAborted(signal);
     warnings.push(
-      `효과음 번역은 유지했지만 인페인팅 결과 저장에 실패했습니다: ${messageOf(error)}`,
+      `효과음 원문을 지운 이미지를 저장하지 못했습니다. 번역문은 유지했습니다. ${messageOf(error)}`,
     );
     return { changedPageIds: [], warnings };
   }

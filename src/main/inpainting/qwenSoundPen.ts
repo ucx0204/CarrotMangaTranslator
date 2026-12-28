@@ -1,3 +1,4 @@
+import { fillEnclosedMaskHoles } from "../bubbleLayout/bubbleMaskComponents";
 import { maskComponents } from "./rasterMasks";
 import type { PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
@@ -223,4 +224,177 @@ export function soundPenProof({
       })
     );
   };
+}
+
+type SoundPart = ReturnType<typeof maskComponents>[number];
+
+// Inspect each bright cavity separately. A balloon and a gap between hair
+// strands can be enclosed too, but have no field of small punched-out dots.
+function dottedFace(part: SoundPart, gray: Uint8Array, stride: number) {
+  const { rect: r, data, area } = part;
+  if (Math.min(r.w, r.h) < 13 || area < r.w * r.h * 0.1) return;
+  const filled = fillEnclosedMaskHoles(data, r.w, r.h);
+  const holes = filled.map((v, i) => v - data[i]);
+  const dots = maskComponents(holes, r.w, r.h, 1).filter(
+    (p) => p.area <= 16 && Math.max(p.rect.w, p.rect.h) <= 5,
+  );
+  const ink = dots.reduce((sum, p) => sum + p.area, 0);
+  if (
+    dots.length < Math.max(12, area / 120) ||
+    ink < area * 0.04 ||
+    ink > area * 0.52
+  )
+    return;
+  let paper = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (
+      data[i] &&
+      gray[(r.y + Math.floor(i / r.w)) * stride + r.x + (i % r.w)] > 233
+    )
+      paper++;
+  }
+  if (paper >= 0.32 * area) return { rect: r, data: filled };
+}
+
+function outlinedFaces(gray: Uint8Array, bounds: PixelRect, margin: number) {
+  const { w, h } = bounds;
+  const inner = gray.map((g) => Number(g >= 160));
+  const mask = new Uint8Array(inner.length);
+  let count = 0,
+    left = w,
+    right = 0,
+    top = h,
+    bottom = 0;
+  for (const part of maskComponents(inner, w, h, 160)) {
+    const r = part.rect;
+    if (Math.min(r.x, r.y, w - r.x - r.w, h - r.y - r.h) < 2) continue;
+    const face = dottedFace(part, gray, w);
+    if (!face) continue;
+    if (Math.min(r.x, r.y, w - r.x - r.w, h - r.y - r.h) < margin) return;
+    count++;
+    left = Math.min(left, r.x);
+    right = Math.max(right, r.x + r.w);
+    top = Math.min(top, r.y);
+    bottom = Math.max(bottom, r.y + r.h);
+    for (let i = 0; i < face.data.length; i++)
+      if (face.data[i])
+        mask[(r.y + Math.floor(i / r.w)) * w + r.x + (i % r.w)] = 1;
+  }
+  if (count < 3 || count > 18) return;
+  if (
+    right - left < 0.68 * (w - 2 * margin) ||
+    bottom - top < 0.68 * (h - 2 * margin)
+  )
+    return;
+  return mask;
+}
+
+function measuredRim(gray: Uint8Array, distance: Float32Array) {
+  const bands = Array.from({ length: 23 }, () => ({
+    count: 0,
+    dark: 0,
+    sum: 0,
+  }));
+  for (let i = 0; i < distance.length; i++) {
+    const band = bands[Math.ceil(distance[i])];
+    if (!band) continue;
+    band.count++;
+    band.dark += Number(gray[i] < 125);
+    band.sum += gray[i];
+  }
+  const first = bands[1];
+  if (first.dark < 0.52 * first.count || first.count < 240) return;
+  for (let k = 2; k <= 11; k++) {
+    const { count, dark, sum } = bands[k],
+      next = bands[k + 1];
+    if (
+      sum > 222 * count &&
+      dark < 0.105 * count &&
+      next.sum > 222 * next.count
+    ) {
+      // A second contour outside a pale gap invalidates the whole reading.
+      if (bands.slice(k + 1, k + 11).some((b) => b.dark > 0.12 * b.count))
+        return;
+      return k + 1;
+    }
+  }
+}
+
+function exposedSoundLines(
+  gray: Uint8Array,
+  distance: Float32Array,
+  radius: number,
+  b: PixelRect,
+) {
+  const pen = gray.map((g, i) => Number(g < 130 && distance[i] > radius));
+  const art = new Uint8Array(pen.length);
+  const { w, h } = b;
+  for (const { rect: r, data } of maskComponents(pen, w, h, 13)) {
+    for (let i = 0; i < data.length; i++)
+      if (data[i]) art[(r.y + Math.floor(i / r.w)) * w + r.x + (i % r.w)] = 1;
+  }
+  const touching = art.map((v, i) => Number(v && distance[i] <= radius + 1.5));
+  const ends = maskComponents(touching, w, h, 1);
+  return { ends, art };
+}
+
+/** Establish an erase boundary from the same ink profile on multiple
+ * independently enclosed faces before looking for matching paper. */
+export function screenedSoundBoundary(
+  gray: Uint8Array,
+  bounds: PixelRect,
+  margin: number,
+) {
+  const faces = outlinedFaces(gray, bounds, margin);
+  if (!faces) return;
+  const distance = distanceToMask(faces, bounds.w, bounds.h);
+  const radius = measuredRim(gray, distance);
+  if (!radius) return;
+  const data = Uint8Array.from(distance, (v) => Number(v <= radius));
+  const area = data.reduce((sum, v) => sum + v, 0);
+  if (area < 0.13 * data.length || area > 0.58 * data.length) return;
+  const { art, ends } = exposedSoundLines(gray, distance, radius, bounds);
+  const ink = Uint8Array.from(distanceToMask(art, bounds.w, bounds.h), (d) =>
+    Number(d <= 3),
+  );
+  return { bounds, gray, distance, radius, data, art, ends, ink };
+}
+
+/** Use the same visible print fragments to test the adjacent clear tone
+ * and to bound the reach of any continuation behind the lettering. */
+export function screenedPrintFragment(
+  near: Uint8Array,
+  negative: number[],
+  b: PixelRect,
+) {
+  const distance = distanceToMask(near, b.w, b.h);
+  return {
+    clear: negative.filter((i) => distance[i] <= 8),
+    support: (weights: Float32Array) =>
+      connectedPrint(weights, near, distance, b),
+  };
+}
+
+/** A visible fragment can justify continuing a connected shade. Isolated
+ * islands and narrow edges in the matched area have no such support. */
+function connectedPrint(
+  weights: Float32Array,
+  near: Uint8Array,
+  distance: Float32Array,
+  b: PixelRect,
+) {
+  const mask = Uint8Array.from(weights, (v) => Number(v > 0.24));
+  const { w, h } = b,
+    valid = new Uint8Array(mask.length);
+  for (const { rect: r, data } of maskComponents(mask, w, h, 32)) {
+    const offset = (i: number) =>
+      (r.y + Math.floor(i / r.w)) * w + r.x + (i % r.w);
+    let seen = 0;
+    for (let i = 0; i < data.length; i++)
+      if (data[i] && near[offset(i)]) seen++;
+    if (seen < 8) continue;
+    for (let i = 0; i < data.length; i++)
+      if (data[i] && distance[offset(i)] <= 42) valid[offset(i)] = 1;
+  }
+  return valid;
 }

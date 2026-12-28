@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, extname, join } from "node:path";
 import { tmpdir } from "node:os";
 import type { ImageDecodeFallback } from "./inpaintingTypes";
+import { orientStripImage } from "../stripOrientation";
 
 const INPAINTED_ARTIFACT_SUFFIX_MAX_LENGTH = 16;
 
@@ -13,11 +14,13 @@ export async function loadPageImage(
 ): Promise<Electron.NativeImage> {
   const direct = nativeImage.createFromPath(filePath);
   if (!direct.isEmpty()) {
-    return direct;
+    return orientStripImage(direct, filePath, nativeImage);
   }
 
-  const bytes = nativeImage.createFromBuffer(await readFile(filePath));
-  if (!bytes.isEmpty()) return bytes;
+  const bytes = await readFile(filePath);
+  const decoded = nativeImage.createFromBuffer(bytes);
+  if (!decoded.isEmpty())
+    return orientStripImage(decoded, filePath, nativeImage, bytes);
 
   const fallbackBuffer = decodeFallback ? await decodeFallback(filePath) : null;
   if (fallbackBuffer?.length) {
@@ -38,7 +41,8 @@ export async function loadPageImageSnapshot(
 ): Promise<Electron.NativeImage> {
   signal?.throwIfAborted();
   const direct = nativeImage.createFromBuffer(bytes);
-  if (!direct.isEmpty()) return direct;
+  if (!direct.isEmpty())
+    return orientStripImage(direct, filePath, nativeImage, bytes, signal);
 
   const directory = await mkdtemp(join(tmpdir(), "mgt-inpaint-snapshot-"));
   const snapshotPath = join(directory, `source${extname(filePath)}`);

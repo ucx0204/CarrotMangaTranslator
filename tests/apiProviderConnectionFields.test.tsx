@@ -68,7 +68,7 @@ describe("API provider connection fields", () => {
       provider: "opencode-go",
       apiKey: "",
     });
-    expect(screen.queryByLabelText("Verified image-input model")).toBeNull();
+    expect(screen.queryByLabelText("Models that accept images")).toBeNull();
     chooseCustomSelectOption("Available models", "deepseek-v4.1-flash");
     expect(readValue(screen.getByLabelText("API model"))).toBe(
       "deepseek-v4.1-flash",
@@ -163,12 +163,12 @@ describe("API provider connection fields", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("combobox", { name: "Verified image-input model" }),
+        screen.getByRole("combobox", { name: "Models that accept images" }),
       ).toBeTruthy(),
     );
-    openCustomSelect("Verified image-input model");
+    openCustomSelect("Models that accept images");
     expect(screen.getByRole("option", { name: /Vision Model/ })).toBeTruthy();
-    chooseCustomSelectOption("Verified image-input model", /Vision Model/);
+    chooseCustomSelectOption("Models that accept images", /Vision Model/);
     expect(readValue(baseUrl)).toBe(OPENROUTER_BASE_URL);
     expect(readValue(manualModel)).toBe("vendor/vision-model");
 
@@ -184,7 +184,7 @@ describe("API provider connection fields", () => {
         "custom",
       ),
     );
-    expect(screen.queryByLabelText("Verified image-input model")).toBeNull();
+    expect(screen.queryByLabelText("Models that accept images")).toBeNull();
   });
 
   it("fills the Ollama base URL, loads models without a key, and opens the library", async () => {

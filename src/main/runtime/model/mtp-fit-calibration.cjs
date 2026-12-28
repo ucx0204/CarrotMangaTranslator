@@ -2,7 +2,11 @@
 const { execFile } = require("node:child_process");
 const { setTimeout: delay } = require("node:timers/promises");
 const { resolveComputeGpuIndex } = require("../compute-gpu-selection.cjs");
+const { runtimeOverrideEnv } = require("../simple-page-child-env.cjs");
+const { resolvePinnedGemmaAsset } = require("./hf-model-download-tasks.cjs");
 const {
+  isGemma26BQatMtpModel,
+  isGemma31BQatMtpModel,
   isSpeedGemmaModel,
   resolveLlamaRuntimeProfile,
 } = require("./runtime-profile.cjs");
@@ -28,6 +32,94 @@ function shouldCalibrateMtpFit(options, platform = process.platform) {
   }
   if (options.gpuLayers !== "fit") return false;
   return ["cuda12", "rtx50"].includes(resolveLlamaRuntimeProfile(options));
+}
+
+/** @param {CalibrationOptions} options */
+function isDefaultQatMtp(options) {
+  return (
+    options.modelSource === "huggingface" &&
+    options.mmprojOffload === true &&
+    !options.textOnlyModel &&
+    options.ctx === 32768 &&
+    options.draftMaxTokens === 2 &&
+    options.cacheTypeK === "q4_0" &&
+    options.cacheTypeV === "q4_0" &&
+    options.kvOffload === true &&
+    options.ctxCheckpoints === 0 &&
+    options.batch === 1024 &&
+    options.ubatch === 1024
+  );
+}
+
+/** @param {CalibrationOptions} options */
+function hasMeasuredQatAssets(options) {
+  const { modelRepo: repo, modelFile, draftModelFile, mmprojFile } = options;
+  return (
+    repo === options.draftModelRepo &&
+    repo === options.mmprojRepo &&
+    modelFile?.endsWith("-Balanced-Q4_K_M.gguf") &&
+    mmprojFile?.endsWith("-Balanced-BF16.gguf") &&
+    draftModelFile?.startsWith("mtp-gemma-4-") &&
+    resolvePinnedGemmaAsset(repo, modelFile) &&
+    resolvePinnedGemmaAsset(repo, mmprojFile) &&
+    resolvePinnedGemmaAsset(repo, draftModelFile)
+  );
+}
+
+/** @param {CalibrationOptions} options */
+function measuredMtpTarget(options) {
+  if (
+    options.imageMinTokens !== 1024 ||
+    options.imageMaxTokens !== 1024 ||
+    options.maxTokens !== 24576 ||
+    !hasMeasuredQatAssets(options)
+  )
+    return null;
+  if (isGemma31BQatMtpModel(options) && options.fitTargetMb === 1536)
+    return 5120;
+  if (isGemma26BQatMtpModel(options) && options.fitTargetMb === 1024)
+    return 1024;
+  return null;
+}
+
+/** @param {CalibrationOptions} options */
+function isMeasuredDesktop(options) {
+  return (
+    options.llamaRuntimeProfile === "cuda12" &&
+    /\bRTX 4090\b(?! Laptop)/i.test(options.mtpFitGpuIdentity) &&
+    options.mtpFitGpuTotalMiB >= 24448 &&
+    options.mtpFitGpuTotalMiB <= 24576 &&
+    options.mtpFitPhysicalFreeMiB >= 21000 &&
+    options.mtpFitPhysicalFreeMiB <= 23300 &&
+    Number.isFinite(options.mtpFitMemoryGapMiB)
+  );
+}
+
+/**
+ * b12977 can fit the main model without accounting for the assistant context.
+ * Start with a measured allocation on this specific configuration, retaining
+ * the original user target for the normal health probe and correction logic.
+ * @param {string} serverPath
+ * @param {CalibrationOptions} options
+ */
+function initialMtpFitOptions(serverPath, options) {
+  if (
+    !shouldCalibrateMtpFit(options) ||
+    !isMeasuredDesktop(options) ||
+    !isDefaultQatMtp(options) ||
+    !/[\\/]llama-b12977-cuda12\.4[\\/]llama-server\.exe$/i.test(serverPath) ||
+    runtimeOverrideEnv("MANGA_TRANSLATOR_FIT_TARGET_MB", options) ||
+    runtimeOverrideEnv("MANGA_TRANSLATOR_SPEC_DRAFT_N_MAX", options)
+  )
+    return options;
+  const target = measuredMtpTarget(options);
+  if (target === null) return options;
+  return {
+    ...options,
+    fitTargetMb: target,
+    draftMaxTokens: 4,
+    mtpFitRequestedTargetMiB: options.fitTargetMb,
+  };
 }
 
 /**
@@ -286,6 +378,7 @@ function finiteNumberOrNull(value) {
 }
 
 module.exports = {
+  initialMtpFitOptions,
   MIN_HEALTHY_DECODE_TOKENS_PER_SECOND,
   MTP_FIT_STARTUP_TIMEOUT_MS,
   createMtpCalibrationRequestBody,

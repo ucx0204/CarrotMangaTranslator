@@ -57,6 +57,7 @@ export async function runFluxInpaint(
   {
     bitmap,
     getWorker,
+    prepareOpaqueCrop,
     height,
     isolateWindowMasks,
     packLightWindows = false,
@@ -90,12 +91,19 @@ export async function runFluxInpaint(
   );
   await mkdir(runDir, { recursive: true });
   try {
+    const sourceBitmap = Buffer.from(bitmap);
     const summary = await processFluxWindows(
       {
         bitmap,
-        sourceBitmap: Buffer.from(bitmap),
+        sourceBitmap,
         contextBitmap: Buffer.from(bitmap),
         getWorker,
+        prepareOpaqueCrop:
+          cropStrategy === "worker-resize" &&
+          !packLightWindows &&
+          process.env.MGT_KEEP_FLUX_DEBUG !== "1"
+            ? prepareOpaqueCrop
+            : undefined,
         height,
         isolateWindowMasks,
         cropStrategy,
@@ -115,8 +123,24 @@ export async function runFluxInpaint(
       diagnostics,
       runOptions.requirePixelChange === true,
     );
+    if (runOptions.recordCompositeChanges)
+      recordCompositeChanges(mask, sourceBitmap, bitmap);
   } finally {
     await cleanupFluxRunDir(runDir);
+  }
+}
+
+// Qwen can condition on a narrow ink stroke while owning its printed outline.
+// Only the final, constrained composites reach bitmap. Wait for every crop so
+// neither these edits nor intermediate context pixels can seed a later crop.
+function recordCompositeChanges(
+  mask: Uint8Array,
+  source: Buffer,
+  bitmap: Buffer,
+) {
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i] && source.readUInt32LE(4 * i) !== bitmap.readUInt32LE(4 * i))
+      mask[i] = 1;
   }
 }
 
@@ -184,7 +208,6 @@ async function generateFluxCrop(
 ) {
   const {
     contextBitmap,
-    getWorker,
     index,
     cropStrategy,
     options,
@@ -199,8 +222,15 @@ async function generateFluxCrop(
     width,
     crop.paddedBounds,
   );
-  await writeFluxCropInputs(paths, crop, cropBitmap);
-  const result = await getWorker().inpaint(
+  let worker = args.prepareOpaqueCrop
+    ? await args.prepareOpaqueCrop(crop, cropBitmap)
+    : undefined;
+  if (!worker) {
+    await writeFluxCropInputs(paths, crop, cropBitmap);
+    worker = args.getWorker();
+  }
+  const ideogramPrint = runOptions.windowMasks?.[index]?.ideogramPrint;
+  const result = await worker.inpaint(
     {
       input: paths.inputPath,
       mask: paths.maskPath,
@@ -217,6 +247,7 @@ async function generateFluxCrop(
         : options.maxPixels,
       maskPadding: FLUX_RUNNER_MASK_PADDING_PX,
       speechBubble: runOptions.speechBubbleWindows?.[index],
+      ...(ideogramPrint ? { ideogramPrint } : {}),
       ...(runOptions.illustratedTitleWindows?.[index]
         ? { illustratedTitle: runOptions.illustratedTitleWindows[index] }
         : {}),
@@ -302,7 +333,12 @@ async function processFluxWindow(
     // Later crops use the inference context before final paper corrections.
     composite(args.contextBitmap, candidates.contextGenerated, crop);
     matchIllustratedCrop(args, crop, candidates.generated);
-    composite(bitmap, candidates.generated, crop);
+    composite(
+      bitmap,
+      candidates.generated,
+      crop,
+      crops.length === 1 && !shared,
+    );
     reconcileOverlappingPrint(args, crop, candidates.generated);
   }
   return summarizeFluxWindowChange(changeStats, index);

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { clamp } from "../../shared/geometry";
+import { fluxFeatherDistanceSq } from "./fluxFeather";
 import type { PixelRect } from "./maskGeometry";
 
 export function cropBitmapFromPage(
@@ -131,6 +132,18 @@ export function compositeFluxOutput(
   const startY = clamp(writeBounds.y - rect.y, 0, rect.h);
   const endX = clamp(writeBounds.x + writeBounds.w - rect.x, startX, rect.w);
   const endY = clamp(writeBounds.y + writeBounds.h - rect.y, startY, rect.h);
+  const distance = fluxFeatherDistanceSq(
+    pageMask,
+    pageWidth,
+    {
+      x: rect.x + startX,
+      y: rect.y + startY,
+      w: endX - startX,
+      h: endY - startY,
+    },
+    featherPx,
+    compositeConstraint,
+  );
   for (let y = startY; y < endY; y += 1) {
     for (let x = startX; x < endX; x += 1) {
       const pageX = rect.x + x;
@@ -146,6 +159,8 @@ export function compositeFluxOutput(
         pageX,
         pageY,
         featherPx,
+        compositeConstraint,
+        distance,
       );
       if (alpha <= 0) {
         continue;
@@ -159,7 +174,14 @@ export function compositeFluxOutput(
           alpha,
         );
       }
-      if (!useGeneratedAlpha) bitmap[targetOffset + 3] = 255;
+      // Qwen supplies opaque RGB. Give its opacity the same weight as
+      // its premultiplied colour to avoid dark rims on a transparent page.
+      if (!useGeneratedAlpha)
+        bitmap[targetOffset + 3] = blendByte(
+          bitmap[targetOffset + 3],
+          255,
+          alpha,
+        );
     }
   }
 }
@@ -239,6 +261,8 @@ function maskSoftAlphaAt(
   x: number,
   y: number,
   featherPx: number,
+  constraint?: Uint8Array,
+  distance?: (x: number, y: number) => number,
 ): number {
   if (mask[y * width + x]) {
     return 1;
@@ -246,13 +270,16 @@ function maskSoftAlphaAt(
   if (featherPx <= 0) {
     return 0;
   }
-  const bestDistanceSq = findNearestMaskDistanceSq(
-    mask,
-    width,
-    x,
-    y,
-    Math.max(1, featherPx),
-  );
+  const bestDistanceSq =
+    distance?.(x, y) ??
+    findNearestMaskDistanceSq(
+      mask,
+      width,
+      x,
+      y,
+      Math.max(1, featherPx),
+      constraint,
+    );
   return clamp(1 - Math.sqrt(bestDistanceSq) / Math.max(1, featherPx), 0, 1);
 }
 
@@ -262,6 +289,7 @@ function findNearestMaskDistanceSq(
   x: number,
   y: number,
   radius: number,
+  constraint?: Uint8Array,
 ): number {
   // Exactly on the radius the blend weight is zero. Clipping each scanline
   // also prevents the final column from wrapping into the next row.
@@ -275,7 +303,11 @@ function findNearestMaskDistanceSq(
     if (dySq >= bestDistanceSq) continue;
     const offset = row * width;
     for (let col = left; col <= right; col++) {
-      if (!mask[offset + col]) continue;
+      if (
+        !mask[offset + col] ||
+        !allowsCompositePixel(constraint, offset + col)
+      )
+        continue;
       const distanceSq = dySq + (col - x) ** 2;
       if (distanceSq === 1) return 1;
       bestDistanceSq = Math.min(bestDistanceSq, distanceSq);

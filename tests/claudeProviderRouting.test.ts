@@ -152,20 +152,11 @@ it("reports Claude preparation and readiness rather than a Gemma download", () =
     expect.objectContaining({
       phase: "booting",
       progressText: "Claude Code",
-      detail: "Claude Code",
+      detail: "sonnet",
     }),
   );
-  emitEndpointReady(context, {
-    ...selection,
-    server: {
-      provider: "claude-code",
-      baseUrl: "http://127.0.0.1:1234",
-      child: null,
-      startedByScript: true,
-      close: async () => {},
-    },
-  });
+  emitEndpointReady(context);
   expect(context.emit).toHaveBeenLastCalledWith(
-    expect.objectContaining({ detail: "sonnet", phase: "ready" }),
+    expect.objectContaining({ phase: "ready" }),
   );
 });

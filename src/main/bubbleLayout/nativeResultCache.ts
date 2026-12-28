@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { serialize, deserialize } from "node:v8";
 import { promisify } from "node:util";
 import { deflateRaw, inflateRaw } from "node:zlib";
+import type { LayoutAssetProgress } from "./assets";
 import type {
   ComicPageDetectionResult,
   NativeLayoutRequest,
@@ -15,6 +16,7 @@ const unpack = promisify(inflateRaw);
 type Infer = (
   input: NativeLayoutRequest,
   signal?: AbortSignal,
+  onAssetProgress?: LayoutAssetProgress,
 ) => Promise<ComicPageDetectionResult>;
 
 /** Detection, OCR and erasure can request the same decoded pixels in separate
@@ -37,10 +39,15 @@ export function cacheNativeLayoutResults(
     cache.set(key, data);
     bytes += data.length;
   }
-  return async (input: NativeLayoutRequest, signal?: AbortSignal) => {
+  return async (
+    input: NativeLayoutRequest,
+    signal?: AbortSignal,
+    onAssetProgress?: LayoutAssetProgress,
+  ) => {
     signal?.throwIfAborted();
     const providers = input.providerPreference;
-    if (!supportsCachedProvider(providers)) return infer(input, signal);
+    if (!supportsCachedProvider(providers))
+      return infer(input, signal, onAssetProgress);
     const key = await inputFingerprint(input);
     signal?.throwIfAborted();
     const hitKey = requestedProviderKey(key, input);
@@ -52,7 +59,7 @@ export function cacheNativeLayoutResults(
       signal?.throwIfAborted();
       return deserialize(raw) as ComicPageDetectionResult;
     }
-    const result = await infer(input, signal);
+    const result = await infer(input, signal, onAssetProgress);
     signal?.throwIfAborted();
     if (!cacheable(result, byteLimit)) return result;
     const data = await pack(serialize(result), { level: 1 });

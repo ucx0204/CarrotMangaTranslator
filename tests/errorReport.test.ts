@@ -426,6 +426,73 @@ describe("error report diagnostics", () => {
     expect(draft.logsMarkdown).toContain("No diagnostic entries");
   });
 
+  it.each([
+    ["nvidia", undefined, true, "Q4(8GB)"],
+    ["nvidia", "cuda-native", true, "Q4(8GB)"],
+    ["nvidia", "cuda-sm75-experimental", true, "Q4(8GB)"],
+    ["nvidia", "cuda-native", false, "Q4(12GB)"],
+    ["nvidia", "cuda-native", undefined, "Q4(12GB)"],
+    ["nvidia", "cpu-native", true, "Q4(12GB)"],
+    ["apple", "metal-native", true, "Q4(12GB)"],
+    ["amd", "vulkan-native", true, "Q4(12GB)"],
+    ["unknown", undefined, true, "Q4(12GB)"],
+  ] as const)(
+    "keeps the saved Q4 ID and reports the visible version on %s with %s and low memory %s",
+    async (gpuVendor, fluxBackend, ideogramQ4LowMemory, version) => {
+      const paths = makeAppPaths(createTempDir());
+      const environment = makeEnvironment(
+        paths,
+        join(paths.logsDir, "old.log"),
+      );
+      environment.gpu = null;
+      environment.settings = {
+        ...makeSettings(),
+        runtimeHardware: { gpuVendor },
+        inpainting: {
+          model: "ideogram-4.6-q4",
+          fluxBackend,
+          ideogramQ4LowMemory,
+        },
+      };
+      const draft = await buildErrorReportDraft(
+        { source: "job-failure", jobStage: "inpainting" },
+        environment,
+      );
+      const backend = fluxBackend ? ` / ${fluxBackend}` : "";
+      expect(draft.systemMarkdown).toContain(
+        `- Inpainting: \`ideogram-4.6-q4 · ${version}${backend}\``,
+      );
+      expect(draft.systemMarkdown).not.toMatch(/ideogramQ4LowMemory|private/);
+      expect(ErrorReportDraftSchema.safeParse(draft).success).toBe(true);
+    },
+  );
+
+  it.each([
+    ["ideogram-4.6-q8", "ideogram-4.6-q8 · Q8(16GB)"],
+    ["qwen-image-2.1", "qwen-image-2.1"],
+    ["lama-manga", "lama-manga"],
+  ] as const)("ignores a stale Q4 preference for %s", async (model, label) => {
+    const paths = makeAppPaths(createTempDir());
+    const environment = makeEnvironment(paths, join(paths.logsDir, "old.log"));
+    environment.settings = {
+      ...makeSettings(),
+      runtimeHardware: { gpuVendor: "nvidia" },
+      inpainting: {
+        model,
+        fluxBackend: "cuda-native",
+        koharuBackend: "auto",
+        ideogramQ4LowMemory: true,
+      },
+    };
+    const draft = await buildErrorReportDraft(
+      { source: "job-failure" },
+      environment,
+    );
+    expect(draft.systemMarkdown).toContain(
+      `- Inpainting: \`${label} / cuda-native / auto\``,
+    );
+  });
+
   it("prefixes Apple Silicon Alpha issues and includes Metal metadata", async () => {
     const dir = createTempDir();
     const paths = makeAppPaths(dir);

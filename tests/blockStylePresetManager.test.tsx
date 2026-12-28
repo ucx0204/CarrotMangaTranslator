@@ -14,7 +14,10 @@ import {
   FontsContext,
   type FontsContextValue,
 } from "../src/renderer/src/fonts/fontsContextValue";
-import { DEFAULT_BLOCK_FONT_CATALOG } from "../src/renderer/src/lib/fonts";
+import {
+  createBlockFontCatalog,
+  DEFAULT_BLOCK_FONT_CATALOG,
+} from "../src/renderer/src/lib/fonts";
 import {
   ALL_BLOCK_FORMAT_GROUP_IDS,
   DEFAULT_BLOCK_FORMAT_DEFAULTS,
@@ -123,6 +126,57 @@ describe("block style preset manager", () => {
     expect(
       screen.getByRole("option", { name: /효과음 복사본/ }),
     ).not.toBeNull();
+  });
+
+  it.each([
+    ["#111111", "var(--editor-paper-surface)"],
+    ["#ffffff", ""],
+  ])(
+    "uses the editor's contrasting preview surface for %s",
+    (textColor, background) => {
+      const preset = makePreset("대사", "style-preset:contrast");
+      const { container } = render(
+        <ManagerHarness
+          initialPresets={[
+            { ...preset, format: { ...preset.format, textColor } },
+          ]}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "프리셋 관리" }));
+      const preview = container.querySelector<HTMLElement>(
+        '.gather-direct-preview-stage[data-compact="true"]',
+      );
+      expect(preview?.style.backgroundColor).toBe(background);
+    },
+  );
+
+  it("uses the installed family and Korean fallback in a saved custom preset", () => {
+    const id = "custom-sample";
+    const catalog = createBlockFontCatalog(
+      [{ id, family: "MGTUser-Sample", label: "한글", fileName: "sample.ttf" }],
+      DEFAULT_BLOCK_FONT_CATALOG.preferences,
+    );
+    const preset = makePreset("효과음", "style-preset:registered");
+    const { container } = render(
+      <ManagerHarness
+        context={{
+          ...fontsContext,
+          catalog,
+          options: catalog.customOptions,
+          baseOptions: catalog.customOptions,
+        }}
+        initialPresets={[
+          { ...preset, format: { ...preset.format, fontFamily: id } },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "프리셋 관리" }));
+    const preview = container.querySelector<HTMLElement>(
+      ".gather-direct-preview-text",
+    );
+    expect(preview?.style.fontFamily).toMatch(
+      /MGTUser-Sample.*MGT Nanum Barun Gothic/,
+    );
   });
 
   it("shows an enabled text effect value and swatch in preset details", () => {
@@ -281,9 +335,11 @@ function makePreset(name: string, id: string): BlockStylePreset {
 }
 
 function ManagerHarness({
+  context = fontsContext,
   initialGroups = [],
   initialPresets,
 }: {
+  context?: FontsContextValue;
   initialGroups?: BlockStylePresetGroup[];
   initialPresets: BlockStylePreset[];
 }): React.JSX.Element {
@@ -293,7 +349,7 @@ function ManagerHarness({
   const [groups, setGroups] = React.useState(initialGroups);
   const [presets, setPresets] = React.useState(initialPresets);
   return (
-    <FontsContext.Provider value={fontsContext}>
+    <FontsContext.Provider value={context}>
       <BlockStylePresetManager
         activePresetId={activePresetId}
         defaults={DEFAULT_BLOCK_FORMAT_DEFAULTS}

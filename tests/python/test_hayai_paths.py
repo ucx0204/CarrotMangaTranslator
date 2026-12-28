@@ -140,7 +140,7 @@ class HayaiPathsTest(unittest.TestCase):
                     # Only the heavyweight model/decoder boundaries are replaced.
                     with patch.dict(self.runtime, {
                         "load_runtime": lambda _args: (None, None, None, None),
-                        "release_gpu_memory": lambda: None,
+                        "release_gpu_memory": Mock(),
                         "Image": SimpleNamespace(open=ImageFile),
                         "ImageOps": SimpleNamespace(exif_transpose=lambda image: image),
                     }), patch("sys.argv", argv), redirect_stdout(StringIO()):
@@ -163,7 +163,8 @@ class HayaiPathsTest(unittest.TestCase):
                 "effectRegions": [],
             }), encoding="utf-8")
             load = Mock(return_value=(None, None, None, None))
-            boundaries = {"load_runtime": load, "release_gpu_memory": lambda: None,
+            release = Mock()
+            boundaries = {"load_runtime": load, "release_gpu_memory": release,
                           "Image": SimpleNamespace(open=ImageFile), "ImageOps": SimpleNamespace(exif_transpose=lambda image: image),
                           "crop_region": lambda image, box: box,
                           "recognize_batch_resilient": lambda *args, **kwargs: ["原", "文"]}
@@ -177,6 +178,8 @@ class HayaiPathsTest(unittest.TestCase):
             with patch.dict(self.runtime, boundaries), patch("sys.argv", [*argv, "--worker"]), patch("sys.stdin", stdin), redirect_stdout(stdout):
                 self.assertEqual(self.runtime["main"](), 0)
             self.assertEqual(load.call_count, 1)
+            self.assertEqual(release.call_count, 4)
+            release.assert_called_with(full=False)
             self.assertEqual([json.loads(line)["ok"] for line in stdout.getvalue().splitlines()], [True] * 3)
             baseline = json.loads((root / "single.json").read_text(encoding="utf-8"))
             for i in range(3):
@@ -187,7 +190,7 @@ class HayaiPathsTest(unittest.TestCase):
         process = Mock(side_effect=[None, ValueError("broken page"), None])
         commands = [{"id": str(i), "image": "i", "regions": "r", "output": "o"} for i in range(3)]
         output = StringIO()
-        with patch.dict(self.runtime, {"load_runtime": load, "process_page": process, "release_gpu_memory": lambda: None}), \
+        with patch.dict(self.runtime, {"load_runtime": load, "process_page": process, "release_gpu_memory": Mock()}), \
              patch("sys.argv", [str(SCRIPT), "--worker", "--device", "cpu"]), \
              patch("sys.stdin", StringIO("\n".join(json.dumps(c) for c in commands))), redirect_stdout(output):
             self.assertEqual(self.runtime["main"](), 0)

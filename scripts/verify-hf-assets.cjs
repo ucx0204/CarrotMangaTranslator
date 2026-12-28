@@ -43,6 +43,7 @@ const assets = [
       expectedSha256: asset.sha256,
     })),
   ),
+  ...readHayaiAssets(),
   ...readHunyuanAssets(),
   ...readFontGlyphAssets(),
   pinnedGemmaAsset(
@@ -244,6 +245,26 @@ const assets = [
   ),
 ];
 
+function readHayaiAssets() {
+  const {
+    id: repo,
+    revision,
+    files,
+  } = RUNTIME_INTEGRITY_MANIFEST.hayai.supernova;
+  return Object.entries(files).map(([file, [bytes, sha256]]) => ({
+    label: `Hayai OCR v2.7 ${file}`,
+    repo,
+    file,
+    revision,
+    // The small tokenizer is a Git blob, whose ETag is not a SHA-256 digest.
+    ...(file === "tokenizer.json"
+      ? { url: buildHfResolveUrl(repo, file, revision) }
+      : {}),
+    expectedBytes: Number(bytes),
+    expectedSha256: String(sha256),
+  }));
+}
+
 function readFontGlyphAssets() {
   const source = readSource("src/main/pipeline/fontGlyphVerificationAssets.ts");
   const base = readStringConstant(source, "RELEASE_BASE");
@@ -397,19 +418,22 @@ async function verifyAssetHead(url, asset) {
   assertHeadStatus(metadata);
   verifyPinnedSha256(asset, metadata);
   const linkedSize = readPositiveHeader(metadata, "x-linked-size");
-  if (!isRedirect(metadata)) {
-    return linkedSize || requireContentLength(metadata);
+  let content = metadata;
+  if (isRedirect(metadata)) {
+    const location = metadata.headers.get("location");
+    if (!location) {
+      throw new Error("redirect response is missing Location");
+    }
+    content = await fetchHead(new URL(location, metadata.url).href, "follow");
+    assertHeadStatus(content);
   }
-  const location = metadata.headers.get("location");
-  if (!location) {
-    throw new Error("redirect response is missing Location");
+  const bytes = linkedSize || requireContentLength(content);
+  if (asset.expectedBytes && bytes !== asset.expectedBytes) {
+    throw new Error(
+      `size mismatch: expected ${asset.expectedBytes}, got ${bytes}`,
+    );
   }
-  const content = await fetchHead(
-    new URL(location, metadata.url).href,
-    "follow",
-  );
-  assertHeadStatus(content);
-  return linkedSize || requireContentLength(content);
+  return bytes;
 }
 
 /** @param {string} url @param {"manual"|"follow"} redirect */

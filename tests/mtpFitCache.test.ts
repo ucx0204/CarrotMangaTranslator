@@ -14,6 +14,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GEMMA_12B_QAT_MODEL_REPO,
   GEMMA_12B_QAT_MODEL_FILE_Q4_K_M,
+  GEMMA_26B_QAT_MODEL_FILE_Q4_K_M,
+  GEMMA_26B_QAT_MODEL_REPO,
+  GEMMA_26B_QAT_MMPROJ_FILE,
+  GEMMA_26B_QAT_MTP_MODEL_FILE,
+  GEMMA_31B_QAT_MODEL_FILE_Q4_K_M,
+  GEMMA_31B_QAT_MODEL_REPO,
+  GEMMA_31B_QAT_MMPROJ_FILE,
+  GEMMA_31B_QAT_MTP_MODEL_FILE,
 } from "../src/shared/modelPresets";
 
 type Options = Record<string, unknown>;
@@ -78,7 +86,95 @@ beforeEach(async () => {
 
 afterEach(async () => {
   if (platform) Object.defineProperty(process, "platform", platform);
+  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
+});
+
+it("limits measured 26B/31B launches to the verified GPU, assets, and defaults", async () => {
+  const server = join(root, "llama-b12977-cuda12.4", "llama-server.exe");
+  const dense = {
+    ...options,
+    modelSource: "huggingface",
+    modelRepo: GEMMA_31B_QAT_MODEL_REPO,
+    modelFile: GEMMA_31B_QAT_MODEL_FILE_Q4_K_M,
+    mmprojRepo: GEMMA_31B_QAT_MODEL_REPO,
+    mmprojFile: GEMMA_31B_QAT_MMPROJ_FILE,
+    mmprojOffload: true,
+    imageMinTokens: 1024,
+    imageMaxTokens: 1024,
+    kvOffload: true,
+    ctxCheckpoints: 0,
+    draftModelFile: GEMMA_31B_QAT_MTP_MODEL_FILE,
+    draftModelRepo: GEMMA_31B_QAT_MODEL_REPO,
+    draftMaxTokens: 2,
+    fitTargetMb: 1536,
+    textOnlyModel: false,
+    ctx: 32768,
+    maxTokens: 24576,
+    mtpFitPhysicalFreeMiB: 21495,
+    mtpFitMemoryGapMiB: 1541,
+  };
+  const inspect = async (patch: Options = {}, path = server) => {
+    const input = { ...dense, ...patch };
+    const start = vi.fn(async (_url: string, _path: string, o: Options) => ({
+      effectiveFitTargetMb: Number(o.fitTargetMb),
+    }));
+    await withMtpFitCache("url", path, input, start);
+    return start.mock.calls[0][2];
+  };
+  expect(await inspect()).toEqual({
+    ...dense,
+    fitTargetMb: 5120,
+    draftMaxTokens: 4,
+    mtpFitRequestedTargetMiB: 1536,
+  });
+  expect(await inspect({}, binary)).toEqual(dense);
+  const economy = {
+    modelRepo: GEMMA_26B_QAT_MODEL_REPO,
+    modelFile: GEMMA_26B_QAT_MODEL_FILE_Q4_K_M,
+    mmprojRepo: GEMMA_26B_QAT_MODEL_REPO,
+    mmprojFile: GEMMA_26B_QAT_MMPROJ_FILE,
+    draftModelFile: GEMMA_26B_QAT_MTP_MODEL_FILE,
+    draftModelRepo: GEMMA_26B_QAT_MODEL_REPO,
+    fitTargetMb: 1024,
+  };
+  expect(await inspect(economy)).toEqual({
+    ...dense,
+    ...economy,
+    draftMaxTokens: 4,
+    mtpFitRequestedTargetMiB: 1024,
+  });
+  for (const patch of [
+    { ...economy, mtpFitGpuTotalMiB: 16384 },
+    { ...economy, mtpFitGpuTotalMiB: 12288 },
+    { ...economy, useDraft: false },
+    { ...economy, draftModelRepo: "custom/other" },
+    { ...economy, mmprojFile: GEMMA_31B_QAT_MMPROJ_FILE },
+    { ctxCheckpoints: 8 },
+    { kvOffload: false },
+    { imageMaxTokens: 1536 },
+    { fitTargetMb: 2048 },
+    { draftMaxTokens: 5 },
+    { mmprojOffload: false },
+    { ctx: 65536 },
+    { maxTokens: 16384 },
+    { modelSource: "local" },
+    { llamaRuntimeProfile: "metal" },
+    { llamaRuntimeProfile: "vulkan" },
+    { llamaRuntimeProfile: "rtx50" },
+    { mtpFitGpuIdentity: "CUDA0: RTX 3090 (24564 MiB)" },
+    { mtpFitGpuIdentity: "CUDA0: RTX 4090 Laptop GPU (24564 MiB)" },
+    { mtpFitGpuTotalMiB: 16384 },
+    { mtpFitPhysicalFreeMiB: 18500 },
+    { mtpFitMemoryGapMiB: undefined },
+    { modelFile: GEMMA_12B_QAT_MODEL_FILE_Q4_K_M },
+  ])
+    expect(await inspect(patch)).toEqual({ ...dense, ...patch });
+  vi.stubEnv("MANGA_TRANSLATOR_SPEC_DRAFT_N_MAX", "2");
+  expect(await inspect()).toEqual(dense);
+  vi.stubEnv("MANGA_TRANSLATOR_SPEC_DRAFT_N_MAX", undefined);
+  vi.stubEnv("MANGA_TRANSLATOR_FIT_TARGET_MB", "1536");
+  expect(await inspect()).toEqual(dense);
 });
 
 async function launch(overrides: Options = {}, target = 6144) {

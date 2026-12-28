@@ -101,6 +101,85 @@ async function fixture() {
 }
 
 describe("page content and receipt transaction", () => {
+  it("only grants initial erasure to selected blank pages before detection, never on resume", async () => {
+    const f = await fixture();
+    const stored = JSON.parse(await readFile(f.file, "utf8"));
+    const blank = { ...stored.pages[0], blocks: [] };
+    const previous = {
+      ...blank,
+      id: randomUUID(),
+      pageWorkflow: {
+        runId: randomUUID(),
+        planKey: "past",
+        steps: {},
+        findings: [],
+      },
+    };
+    const unselected = { ...blank, id: randomUUID() };
+    const manual = { ...stored.pages[0], id: randomUUID() };
+    stored.pages = [blank, previous, unselected, manual];
+    stored.pageOrder = [blank.id, previous.id, unselected.id, manual.id];
+    await writeFile(f.file, JSON.stringify(stored));
+    const runtime =
+      await import("../src/main/pageWorkflow/pageWorkflowRuntime");
+    const service = await import("../src/main/application/pageWorkflowService");
+    const created = vi.spyOn(runtime, "createPageWorkflowRuntime");
+    const execute = vi
+      .spyOn(service, "executePageWorkflow")
+      .mockImplementation(async ({ runId }) => ({
+        runId,
+        status: "completed",
+        chapters: [],
+        issues: [],
+      }));
+    try {
+      const { startPageWorkflowJob } =
+        await import("../src/main/jobs/pageWorkflowJob");
+      const { ActiveJobStore } = await import("../src/main/jobs/activeJob");
+      const context = {
+        jobs: new ActiveJobStore(),
+        appPaths: f.paths,
+        getMainWindow: () => null,
+        decodeImage: async () => null,
+      };
+      const settings = resolveDefaultAppSettings();
+      settings.ocr.pipeline = "hayai";
+      const request = {
+        plan: createPageWorkflowPlan([
+          "detect",
+          "ocr",
+          "translate",
+          "typography",
+          "erase",
+          "layout",
+          "review",
+        ]),
+        selection: [
+          {
+            chapterId: f.chapterId,
+            pageIds: [blank.id, previous.id, manual.id],
+          },
+        ],
+      };
+      const first = await startPageWorkflowJob(context, request, settings);
+      expect(first.status).toBe("completed");
+      expect(created.mock.lastCall?.[0].initialErasurePages).toEqual(
+        new Map([[blank.id, blank.imagePath]]),
+      );
+      const resumed = await startPageWorkflowJob(
+        context,
+        { ...request, resumeRunId: first.runId },
+        settings,
+      );
+      expect(resumed.status).toBe("completed");
+      expect(created).toHaveBeenCalledTimes(2);
+      expect(created.mock.lastCall?.[0].initialErasurePages).toBeUndefined();
+    } finally {
+      execute.mockRestore();
+      created.mockRestore();
+    }
+  });
+
   it("records real new-workflow jobs and resumed attempts through the production job path", async () => {
     const f = await fixture();
     const stored = JSON.parse(await readFile(f.file, "utf8"));

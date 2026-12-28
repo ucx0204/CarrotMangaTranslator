@@ -90,7 +90,7 @@ describe("targetless inpainting main/renderer contract", () => {
       const renderer = await f.renderResult(main);
       expect(main).toMatchObject({
         status: "failed",
-        error: "인페인팅할 텍스트 블록이 없습니다.",
+        error: "원문을 지울 블록이 없습니다.",
         pagesChanged: 0,
         blocksErased: 0,
       });
@@ -148,7 +148,7 @@ describe("targetless inpainting main/renderer contract", () => {
     const main = await f.run();
     expect(main).toMatchObject({
       status: "failed",
-      error: "인페인팅할 텍스트 블록이 없습니다.",
+      error: "원문을 지울 블록이 없습니다.",
     });
     expect((await f.renderResult(main)).error).toBe(main.error);
     expect(main.chapters?.[0].pages[0].translationCompletion?.status).toBe(
@@ -192,7 +192,7 @@ describe("targetless inpainting main/renderer contract", () => {
       });
       expect(main).toMatchObject({
         status: "failed",
-        error: "인페인팅할 텍스트 블록이 없습니다.",
+        error: "원문을 지울 블록이 없습니다.",
       });
       expect(f.harness.acquireEngine).not.toHaveBeenCalled();
     },

@@ -114,8 +114,8 @@ function reportExecution(
     phase: "ocr_running",
     progressText: `HunyuanOCR ${execution.model.toUpperCase()} · ${execution.backend.toUpperCase()}`,
     detail: reason
-      ? `GPU 실행 실패로 같은 모델을 CPU에서 다시 실행합니다: ${reason}`
-      : "고정 영역을 하나씩 판독합니다.",
+      ? `GPU에서 실행하지 못해 CPU로 다시 시도합니다. ${reason}`
+      : "영역별로 글자를 읽고 있습니다.",
     progressMode: "log-only",
   });
 }

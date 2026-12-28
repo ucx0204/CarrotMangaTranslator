@@ -3,9 +3,82 @@ import { refineSourceFontFaceWithBody } from "../src/main/pipeline/sourceFontSiz
 import { estimateSourceFontFace } from "../src/main/pipeline/sourceFontSizeGeometry";
 import { measureComponentAffinity } from "../src/main/pipeline/sourceFontSizeComponentAffinity";
 import { measureMajorAxisPitch } from "../src/main/pipeline/sourceFontSizeMajorPitch";
+import { measureLineFaces } from "../src/main/pipeline/sourceFontSizeProjection";
+import {
+  projectionInkSpan,
+  quantile,
+} from "../src/main/pipeline/sourceFontSizeMath";
 import type { SourceFontCoreMask } from "../src/main/pipeline/sourceFontSizeRaster";
 
 describe("source font-size projection geometry", () => {
+  it("preserves sorted ranks across sparse strokes, integer cutoffs and offset bands", () => {
+    for (const origin of [0, 17, 203]) {
+      for (const counts of [
+        [1],
+        [1, 0, 17, 0, 1],
+        [1, 0, 199, 0, 1],
+        [4, 2, 998, 0, 1],
+      ]) {
+        const positions = counts.flatMap((count, index) =>
+          Array<number>(count).fill(origin + index),
+        );
+        const expected =
+          quantile(positions, 0.995) - quantile(positions, 0.005) + 1;
+        expect(projectionInkSpan(counts, positions.length, origin)).toBe(
+          expected,
+        );
+        expect(
+          projectionInkSpan(Uint32Array.from(counts), positions.length, origin),
+        ).toBe(expected);
+      }
+    }
+    expect(quantile([], 0.5)).toBe(0);
+    expect(
+      measureLineFaces(
+        createCore(12, 12, (set) => set(4, 7), 1),
+        "horizontal",
+        1,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(["vertical", "horizontal"] as const)(
+    "preserves fractional ink ranks in offset %s lines and their component clusters",
+    (direction) => {
+      const vertical = direction === "vertical";
+      const core = createCore(
+        vertical ? 42 : 25,
+        vertical ? 25 : 42,
+        (set) => {
+          const dot = (x: number, y: number) =>
+            vertical ? set(x, y) : set(y, x);
+          for (const start of [3, 26]) {
+            fillRect(dot, start, 2, 10, 6);
+            fillRect(dot, start, 12, 10, 6);
+            dot(start - 1, 2);
+            dot(start + 10, 12);
+          }
+        },
+        4,
+      );
+      const before = core.mask.slice();
+      // Each line has 122 ink pixels. Its two isolated bearings make the
+      // interpolated component span wider than the 85% dense line span.
+      expect(measureLineFaces(core, direction, 2)).toEqual([
+        9 / 0.85,
+        9 / 0.85,
+      ]);
+      expect(measureComponentAffinity(core, direction, 2)).toEqual({
+        componentCount: 4,
+        confidence: 0.7563303269351934,
+        lineCount: 2,
+        primaryFace: 10.789999999999996,
+        primaryMassShare: 1,
+      });
+      expect(core.mask).toEqual(before);
+    },
+  );
+
   it("nudges a narrow projection toward independently agreeing repeated glyph bodies", () => {
     const core = createCore(
       30,

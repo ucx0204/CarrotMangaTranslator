@@ -1,3 +1,4 @@
+import type { GemmaModelPresetId } from "./modelPresets";
 import type { GemmaVramMode } from "./settingsTypes";
 
 const GEMMA_UNIFIED_MEMORY_REQUIREMENTS_MB: Record<GemmaVramMode, number> = {
@@ -33,12 +34,18 @@ export function meetsGemmaDedicatedVramRequirement(
   );
 }
 
-export const GEMMA_MODEL_DOWNLOAD_BYTES: Record<GemmaVramMode, number> = {
-  lowVram26b: 17_990_843_296,
-  // Model + vision projector. 31B also includes the DFlash draft model.
-  minimum12b: 7_556_000_000,
-  economy26b: 13_028_000_000,
-  full31b: 15_796_000_000,
+// Empty-cache translation on Apple Silicon uses the model and its projector.
+// Metal disables QAT MTP and requires the Q4_K_M DFlash head for legacy 31B.
+// Both 26B QAT memory modes use the very same pair of files.
+const qat26bBytes = 16_796_015_520 + 1_194_827_776;
+export const GEMMA_METAL_DOWNLOAD_BYTES: Record<GemmaModelPresetId, number> = {
+  lowVram26b: qat26bBytes,
+  minimum12b: 7_381_382_496 + 175_115_616,
+  qat12b: 7_381_381_760 + 175_115_264,
+  economy26b: 12_222_405_664 + 806_408_544,
+  qat26b: qat26bBytes,
+  full31b: 13_761_352_800 + 1_198_957_408 + 912_636_896,
+  qat31b: 18_687_062_176 + 1_200_726_016,
 };
 
 export type GemmaUnifiedMemoryEvaluation = {

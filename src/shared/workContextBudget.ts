@@ -173,24 +173,30 @@ function estimateWorkContextTokenBreakdown(
           ].join("\n"),
         )
       : 0;
-  const characterTokens =
-    characters.length > 0
-      ? estimatePromptTokens(
-          [
-            "Character/name memory. Keep names and speech style consistent when translating dialogue.",
-            ...characters.map(formatCharacterForBudget),
-          ].join("\n"),
-        )
-      : 0;
+  const characterTokens = characters.length
+    ? estimatePromptTokens(
+        "Character/name memory. Keep names and speech style consistent when translating dialogue.",
+        // Include one newline per character without joining a second copy of the section.
+        characters.reduce(
+          (total, character) =>
+            total + 1 + formatCharacterForBudget(character).length,
+          0,
+        ),
+      )
+    : 0;
+  const dialogueTokens = workContext.dialogue
+    ? estimatePromptTokens(JSON.stringify(workContext.dialogue)) + 64
+    : 0;
   const storyMemoryTokens =
-    storyPages.length > 0
+    dialogueTokens +
+    (storyPages.length > 0
       ? estimatePromptTokens(
           [
             "Recent story context from previous pages. Use it only to resolve pronouns, omitted subjects, relationships, tone, and continuity. Do not output these notes as records.",
             ...storyPages.map(formatStoryPageForBudget),
           ].join("\n"),
         )
-      : 0;
+      : 0);
   const rulesTokens = estimatePromptTokens(
     [
       "Work glossary and story memory",
@@ -252,7 +258,10 @@ function hasWorkContextPart(
   part: WorkContextBudgetOmittedPart,
 ): boolean {
   if (part === "storyMemory") {
-    return (workContext.storyMemory?.pages ?? []).length > 0;
+    return (
+      Boolean(workContext.dialogue) ||
+      (workContext.storyMemory?.pages ?? []).length > 0
+    );
   }
   if (part === "glossary") {
     return selectPromptGlossary(workContext.styleGuide).length > 0;
@@ -269,6 +278,7 @@ function omitWorkContextPart(
   if (part === "storyMemory") {
     return {
       ...workContext,
+      dialogue: undefined,
       storyMemory: {
         ...workContext.storyMemory,
         pages: [],
@@ -319,10 +329,16 @@ function selectPromptCharacters(guide: WorkStyleGuide): CharacterProfile[] {
     : [];
 }
 
+// Keep blank custom voices optional even when the prompt renders a fallback.
+function budgetVoice(character: CharacterProfile) {
+  const custom = character.speechStyle === "custom";
+  const value = custom ? character.customSpeechStyle : character.speechStyle;
+  return { custom, value };
+}
+
 function hasVoice(character: CharacterProfile): boolean {
-  return character.speechStyle === "custom"
-    ? Boolean(character.customSpeechStyle?.trim())
-    : character.speechStyle !== "neutral";
+  const { custom, value } = budgetVoice(character);
+  return custom ? Boolean(value?.trim()) : value !== "neutral";
 }
 
 function selectRecentStoryPages(
@@ -349,10 +365,8 @@ function formatCharacterForBudget(character: CharacterProfile): string {
   const sourceNames = Array.isArray(character.sourceNames)
     ? character.sourceNames.join(", ")
     : "";
-  const style =
-    character.speechStyle === "custom"
-      ? character.customSpeechStyle || "custom"
-      : character.speechStyle || "neutral";
+  const { custom, value } = budgetVoice(character);
+  const style = value || (custom ? "custom" : "neutral");
   return `- ${sanitizePromptLine(character.displayName || character.targetName, 80)}: sourceNames=${sanitizePromptLine(sourceNames, 160)} targetName=${sanitizePromptLine(character.targetName, 80)} speechStyle=${JSON.stringify(String(style))}`;
 }
 
@@ -372,8 +386,10 @@ function formatRulesForBudget(guide: WorkStyleGuide): string {
   return `Rules: honorifics=${rules.honorifics || "adapt"}, sfxMode=${rules.sfxMode || "translate"}, defaultTone=${rules.defaultTone || "natural_korean"}.`;
 }
 
-function estimatePromptTokens(text: string): number {
-  return Math.ceil(String(text ?? "").length / CHARS_PER_TOKEN_ESTIMATE);
+function estimatePromptTokens(text: string, additionalChars = 0): number {
+  return Math.ceil(
+    (String(text ?? "").length + additionalChars) / CHARS_PER_TOKEN_ESTIMATE,
+  );
 }
 
 function sanitizePromptLine(value: unknown, max = 240): string {

@@ -12,17 +12,58 @@ import {
   workflowTargetBlocks,
 } from "../../shared/pageWorkflowPolicy";
 import { overlayItemToBlock } from "../pipeline/overlayItems";
-import { prepareHayaiRegions } from "../textDetection/hayaiRegionPrepass";
-import type { HayaiRegionManifest } from "../textDetection/hayaiRegionGeometry";
+import { detectedBlockOrder } from "../pipeline/detectedBlockOrder";
+import {
+  isVerticalJapaneseRegion,
+  prepareHayaiRegions,
+} from "../textDetection/hayaiRegionPrepass";
+import type { HayaiRegionManifest } from "../textDetection/hayaiRegionManifest";
 import type { TranslationOptions } from "../appSettings";
 import type { TranslationRuntimePort } from "../pipeline/translationRuntimePort";
 import { buildKeepBlocksOcrResult } from "../pipeline/keepBlocksResult";
+
+type DrawingHints = Map<string, MangaPage["blocks"][number]["bbox"][]>;
+
+/** Keep drawing guides in the current workflow until ordinary OCR can verify script. */
+export function workflowDrawingHints(
+  page: MangaPage,
+  plan: PageWorkflowPlan,
+  pending: DrawingHints,
+  detect: typeof prepareHayaiRegions = prepareHayaiRegions,
+): typeof prepareHayaiRegions {
+  if (
+    page.blocks.length ||
+    page.soundEffectReview ||
+    page.inpaintedImagePath ||
+    page.inpaintMaskPath ||
+    page.pageWorkflow ||
+    plan.overwrite.includes("detect") ||
+    !plan.stages.includes("ocr")
+  )
+    return detect;
+  return async (options) => {
+    const result = await detect(options, undefined, true);
+    const { manifest, drawingHints } = result;
+    if (
+      drawingHints?.length &&
+      manifest.dialogueRegions.length &&
+      manifest.width === page.width &&
+      manifest.height === page.height
+    )
+      pending.set(
+        page.id,
+        drawingHints.map((box) => normalizedRegion(box, page)),
+      );
+    return result;
+  };
+}
 
 export async function detectWorkflowBlocks(
   page: MangaPage,
   options: TranslationOptions,
   plan: PageWorkflowPlan,
   detect: typeof prepareHayaiRegions = prepareHayaiRegions,
+  allowPanelOrder = false,
 ): Promise<MangaPage> {
   if (page.blocks.length && !plan.overwrite.includes("detect")) return page;
   if (
@@ -30,7 +71,7 @@ export async function detectWorkflowBlocks(
     page.pageWorkflow?.emptyDetectionKey === workflowStageKey(page, "detect")
   )
     return page;
-  const { manifest } = await detect(options);
+  const { manifest, panelOrder } = await detect(options);
   const detectionId = randomUUID();
   const blocks = manifest.dialogueRegions.map((region, index) => {
     const block = overlayItemToBlock(
@@ -69,7 +110,13 @@ export async function detectWorkflowBlocks(
   return {
     ...page,
     blocks,
-    blockOrder: blocks.map((block) => block.id),
+    blockOrder:
+      detectedBlockOrder(
+        page,
+        manifest.dialogueRegions,
+        blocks,
+        allowPanelOrder ? panelOrder : undefined,
+      ) ?? blocks.map((block) => block.id),
     analysisStatus: "idle",
     translationCheckpoint: undefined,
     translationCompletion: undefined,
@@ -97,6 +144,7 @@ export async function readWorkflowSource(
   options: TranslationOptions,
   plan: PageWorkflowPlan,
   runtime: TranslationRuntimePort,
+  runId?: string,
 ): Promise<MangaPage> {
   const targets = workflowTargetBlocks(page, "ocr", plan);
   if (!targets.length) return page;
@@ -127,14 +175,37 @@ export async function readWorkflowSource(
   );
   if (targets.some((block) => !recognized.get(block.id)))
     throw new Error("일부 블록의 OCR 결과가 누락되었습니다.");
+  // A no-op detect on existing blocks records identical input and output.
+  // Only the first read of this run's newly detected geometry owns direction.
+  const receipt = page.pageWorkflow;
+  const detection = receipt?.steps.detect;
+  const fresh =
+    receipt !== undefined &&
+    receipt.runId === runId &&
+    detection?.status === "completed" &&
+    detection.inputKey !== detection.outputKey &&
+    detection.outputKey === workflowStageKey(page, "detect") &&
+    (!receipt.steps.ocr || receipt.steps.ocr.status === "failed");
   return {
     ...page,
     blocks: page.blocks.map((block) => {
       const hint = recognized.get(block.id);
       if (!hint) return block;
+      const vertical =
+        fresh &&
+        !block.sourceText &&
+        !block.translatedText &&
+        block.textRole === "ordinary" &&
+        block.workflowOrigin?.geometryKey === workflowRegionKey(page, block) &&
+        isVerticalJapaneseRegion(
+          options,
+          manifest.dialogueRegions[hint.id - 1],
+          hint,
+        );
       return {
         ...block,
         sourceText: hint.ocrText,
+        ...(vertical ? { sourceDirection: "vertical" as const } : {}),
         ...(block.workflowOrigin
           ? {
               workflowOrigin: {

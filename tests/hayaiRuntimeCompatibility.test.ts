@@ -4,6 +4,10 @@ import { describe, expect, it } from "vitest";
 
 const runnerPath = resolve("src/main/runtime/hayai-bboxes.py");
 const runner = readFileSync(runnerPath, "utf8");
+const supernova = readFileSync(
+  resolve("src/main/runtime/ocr/hayai_supernova.py"),
+  "utf8",
+);
 const prepass = readFileSync(
   resolve("src/main/textDetection/hayaiRegionPrepass.ts"),
   "utf8",
@@ -26,7 +30,7 @@ describe("HayaiOCR managed runner contract", () => {
     expect(runner).toContain("requested the NVIDIA CUDA runtime");
     expect(
       runner.indexOf("configure_requested_device(args.device)"),
-    ).toBeLessThan(runner.indexOf("snapshot_download("));
+    ).toBeLessThan(runner.indexOf("verified_snapshot_download(selected)"));
   });
 
   it("runs the same pinned model on an explicitly selected CPU", () => {
@@ -35,7 +39,7 @@ describe("HayaiOCR managed runner contract", () => {
     expect(runner).not.toContain("Select Legacy (Paddle OCR)");
   });
 
-  it("preserves the pinned F32 inference path and only reduces batch size on OOM", () => {
+  it("preserves the pinned v2 F32 path and only reduces batch size on OOM", () => {
     expect(runner).toContain("with torch.inference_mode()");
     expect(runner).toContain("recognize_batch_resilient");
     expect(runner).toContain("is_gpu_out_of_memory");
@@ -43,6 +47,22 @@ describe("HayaiOCR managed runner contract", () => {
     expect(runner).not.toContain("torch.autocast");
     expect(runner).not.toContain("float16");
     expect(runner).not.toContain(".half()");
+  });
+
+  it("loads Supernova as data and uses reduced precision only on NVIDIA CUDA", () => {
+    expect(supernova).toContain(
+      'safe_open(path, framework="pt", device="cpu")',
+    );
+    expect(supernova).toContain(
+      'Tokenizer.from_file(str(root / "tokenizer.json"))',
+    );
+    expect(supernova).not.toMatch(
+      /trust_remote_code|torch\.load\(|torch\.compile\(/,
+    );
+    expect(supernova).toContain(
+      'torch.float16 if device.type == "cuda" and torch.version.cuda else torch.float32',
+    );
+    expect(supernova).toContain("@torch.inference_mode()");
   });
 
   it("does not expose the detector project's brand as the OCR pipeline name", () => {

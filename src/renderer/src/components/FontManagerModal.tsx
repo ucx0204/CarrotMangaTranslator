@@ -160,7 +160,7 @@ function FontManagerGroups({
     <>
       {model.favoriteOptions.length || !model.normalizedQuery ? (
         <FontManagerGroup
-          customIds={NO_REMOVABLE_FONTS}
+          model={model}
           defaultFontId={model.draft.defaultFontId}
           disabled={model.disabled}
           dragDisabled={model.dragDisabled}
@@ -170,12 +170,11 @@ function FontManagerGroups({
           title={t("fontManager.favorites")}
           onToggleFavorite={model.toggleFavorite}
           onToggleHidden={model.toggleHidden}
-          onRemove={model.removeFont}
         />
       ) : null}
       {model.otherOptions.length ? (
         <FontManagerGroup
-          customIds={NO_REMOVABLE_FONTS}
+          model={model}
           defaultFontId={model.draft.defaultFontId}
           disabled={model.disabled}
           dragDisabled={model.dragDisabled}
@@ -184,12 +183,11 @@ function FontManagerGroups({
           title={t("fontManager.otherFonts")}
           onToggleFavorite={model.toggleFavorite}
           onToggleHidden={model.toggleHidden}
-          onRemove={model.removeFont}
         />
       ) : null}
       {model.hiddenOptions.length ? (
         <FontManagerGroup
-          customIds={NO_REMOVABLE_FONTS}
+          model={model}
           defaultFontId={model.draft.defaultFontId}
           disabled={model.disabled}
           dragDisabled
@@ -199,11 +197,8 @@ function FontManagerGroups({
           title={t("fontManager.hiddenFonts")}
           onToggleFavorite={model.toggleFavorite}
           onToggleHidden={model.toggleHidden}
-          onRemove={model.removeFont}
         />
       ) : null}
     </>
   );
 }
-
-const NO_REMOVABLE_FONTS: ReadonlySet<string> = new Set();

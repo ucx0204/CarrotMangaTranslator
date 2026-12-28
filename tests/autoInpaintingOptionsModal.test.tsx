@@ -135,7 +135,7 @@ describe("AutoInpaintingOptionsModal", () => {
     const { onStart, onClose } = await renderModal();
 
     expect(
-      screen.getByRole("dialog", { name: "지울 페이지 선택" }),
+      screen.getByRole("dialog", { name: "원문을 지울 페이지 선택" }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "자동 지우기 시작" }));
 
@@ -153,9 +153,9 @@ describe("AutoInpaintingOptionsModal", () => {
 
   it("uses fixed current/all scopes and can disable bubble postprocess", async () => {
     const current = await renderModal("current");
-    expect(screen.getByText("현재 페이지만 지웁니다.")).toBeTruthy();
+    expect(screen.getByText("현재 페이지의 원문만 지웁니다.")).toBeTruthy();
     const bubbleToggle = screen.getByRole("switch", {
-      name: /인페인팅 후 말풍선 맞춤/,
+      name: /원문을 지운 뒤 말풍선에 맞춤/,
     });
     expect(bubbleToggle.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(bubbleToggle);
@@ -172,7 +172,9 @@ describe("AutoInpaintingOptionsModal", () => {
 
     cleanup();
     const all = await renderModal("all");
-    expect(screen.getByText("현재 화의 전체 2페이지를 지웁니다.")).toBeTruthy();
+    expect(
+      screen.getByText("이 화의 2페이지 모두에서 원문을 지웁니다."),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "전체 선택" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "자동 지우기 시작" }));
     expect(all.onStart).toHaveBeenCalledWith(

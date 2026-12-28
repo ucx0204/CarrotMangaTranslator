@@ -1,4 +1,84 @@
 {
+  "ideogram": {
+    "name": "Ideogram 4.6",
+    "description": "효과음이 그림과 겹치거나 글자 뒤에 선과 망점이 많을 때 먼저 써 보세요.",
+    "version": "버전 (VRAM)",
+    "versions": {
+      "q4": "Q4(12GB)",
+      "lowMemory": "Q4(8GB)",
+      "q8": "Q8(16GB)"
+    },
+    "title": "Ideogram 글자 생성",
+    "keywords": "한글 대사 효과음 글씨체 레터링 이디오그램",
+    "backend": "Ideogram 실행 방식",
+    "lowMemory": {
+      "warning": "RAM을 더 사용해 처리 속도가 느려질 수 있습니다.",
+      "unavailable": "현재 설정에서는 Q4(8GB)를 사용할 수 없습니다.",
+      "unsupportedDevice": "이 기기에서는 Q4(8GB)를 사용할 수 없습니다."
+    },
+    "chooseBackend": "GPU 사용 방식을 선택하세요.",
+    "unsupported": "Windows NVIDIA CUDA, Radeon Vulkan 또는 macOS 26 이상 Apple Silicon Metal이 필요합니다.",
+    "compare": "비교할 이미지",
+    "zoom": "미리보기 범위",
+    "page": "전체 페이지",
+    "block": "블록 확대",
+    "views": {
+      "original": "원본",
+      "current": "현재",
+      "guide": "가이드",
+      "generated": "생성본"
+    },
+    "imagePending": "페이지 이미지를 기다리는 중…",
+    "previous": "이전 블록",
+    "next": "다음 블록",
+    "blocks": "검토할 블록",
+    "source": "원문",
+    "target": "번역문",
+    "noSource": "원문 없음",
+    "choice": "이 블록에 쓸 글자",
+    "keep": "현재 유지",
+    "held": "다시 생성하려면 ‘현재 유지’를 선택하세요.",
+    "hollow": "획 안이 비어 보입니다. 확대해서 가이드와 비교하세요.",
+    "method": "생성 방식",
+    "guideOnly": "가이드만 만들기",
+    "style": "가이드 서체",
+    "currentStyle": "현재 서식",
+    "myeongjo": "나눔명조 굵게",
+    "seed": "시드",
+    "regenerateRemaining": "선택 보관 후 나머지 {{count}}개 생성",
+    "generateGuide": "가이드 만들기",
+    "newSeed": "다른 시드로 다시 생성",
+    "generate": "글자 생성",
+    "apply": "선택한 {{count}}개 적용",
+    "stop": "생성 취소",
+    "rendering": "글자 준비 중 {{done}} / {{total}}",
+    "downloading": "파일 다운로드 중 {{percent}}",
+    "stage": {
+      "saving": "페이지 편집 저장 중…",
+      "approving": "선택한 글자 확인 중…",
+      "preview": "미리보기 준비 중…",
+      "applying": "선택한 글자 적용 중…",
+      "stopping": "취소하는 중…"
+    },
+    "issue": {
+      "blocked": "이 블록은 이미지 생성이 차단되어 있습니다.",
+      "empty": "블록에 번역문을 먼저 입력하세요.",
+      "guide": "가이드를 만들지 못했습니다. 서체나 블록 크기를 확인하세요.",
+      "generation": "모델이 글자를 생성하지 못했습니다. 가이드를 쓰거나 다시 시도하세요.",
+      "matte": "배경을 분리하지 못해 생성본을 제외했습니다.",
+      "edge": "글자가 잘렸을 수 있어 생성본을 제외했습니다.",
+      "coverage": "글자 면적이 가이드와 크게 달라 생성본을 제외했습니다.",
+      "storage": "미리보기 용량이 찼습니다. 블록을 나눠 생성하세요."
+    },
+    "error": {
+      "changed": "페이지가 변경됐습니다. 창을 닫고 다시 선택하세요.",
+      "saving": "페이지를 저장하지 못했습니다. 편집 상태를 확인하고 다시 시도하세요.",
+      "approving": "미리보기가 만료됐거나 선택을 확인하지 못했습니다. 다시 생성하세요.",
+      "preview": "미리보기를 만들지 못했습니다. 작업 기록과 이미지 설정을 확인하고 다시 시도하세요.",
+      "applying": "글자를 적용하지 못했습니다. 페이지 편집 잠금을 확인하세요.",
+      "stopping": "취소 상태를 확인하지 못했습니다. 작업 기록을 확인하세요."
+    }
+  },
   "common": {
     "add": "추가",
     "all": "전체",
@@ -17,7 +97,7 @@
     "collapseSection": "{{title}} 접기",
     "expandSection": "{{title}} 펼치기",
     "import": "가져오기",
-    "inpainting": "인페인팅",
+    "inpainting": "원문 지우기",
     "inProgress": "진행 중",
     "loading": "불러오는 중…",
     "original": "원본",
@@ -63,7 +143,7 @@
     }
   },
   "sidebar": {
-    "exitInpainting": "인페인팅 나가기",
+    "exitInpainting": "원문 지우기 종료",
     "noCurrentChapter": "현재 화 없음",
     "translate": "새 원본 추가",
     "batchTranslate": "여러 화 추가",
@@ -92,9 +172,9 @@
       "ellipsisHelp": "번역문의 ...을 …으로 바꾸고 연속 공백을 하나로 줄입니다.",
       "unsaved": "저장하지 않은 새 규칙",
       "new": "새 규칙",
-      "save": "YAML에 저장",
+      "save": "규칙 저장",
       "delete": "저장된 규칙 삭제",
-      "yamlHint": "저장한 규칙은 batch-edit-schemes.yaml에 보관됩니다.",
+      "yamlHint": "저장한 규칙은 다음 편집에도 쓸 수 있습니다.",
       "name": "규칙 이름",
       "descriptionOptional": "설명 (선택)"
     },
@@ -114,7 +194,7 @@
       "all": "모두 맞을 때",
       "any": "하나라도 맞을 때",
       "allBlocks": "모든 말풍선",
-      "allBlocksHelp": "조건 검사 없이 범위 안의 모든 블록을 대상으로 합니다.",
+      "allBlocksHelp": "선택한 범위의 모든 블록에 적용합니다.",
       "allBlocksWarning": "모든 말풍선을 대상으로 선택했습니다.",
       "allBlocksDetail": "오른쪽 미리보기와 결과 수를 꼭 확인한 뒤 적용하세요.",
       "add": "조건 하나 더",
@@ -134,7 +214,7 @@
     },
     "then": {
       "title": "치환",
-      "target": "치환할 글",
+      "target": "바꿀 대상",
       "targets": {
         "translatedText": "번역문",
         "sourceText": "원문",
@@ -197,9 +277,9 @@
       "import": "가져오기",
       "yamlLabel": "일괄 편집 YAML",
       "yamlError": "YAML 오류",
-      "reflect": "카드에 반영",
+      "reflect": "편집기에 반영",
       "importNew": "새 규칙으로 가져오기",
-      "overwrite": "같은 ID 덮어쓰기",
+      "overwrite": "ID가 같은 규칙 덮어쓰기",
       "close": "닫기",
       "rules": "일괄 편집 규칙",
       "scope": "범위",
@@ -232,7 +312,7 @@
       "original": "원본",
       "showControl": "원본 불투명도 조절 열기",
       "hideControl": "원본 불투명도 조절 닫기",
-      "unavailable": "인페인트 결과가 있는 페이지에서 원본 불투명도를 조절할 수 있습니다."
+      "unavailable": "원문을 지운 페이지에서 원본의 불투명도를 조절할 수 있습니다."
     },
     "quickRail": {
       "hideTop": "위쪽 도구 숨기기",
@@ -242,7 +322,7 @@
     },
     "empty": {
       "title": "망가 번역을 시작해요",
-      "description": "이미지·폴더·ZIP을 가져와 작품과 화 단위로 저장하고, 페이지별로 번역·인페인팅·편집할 수 있어요.",
+      "description": "이미지나 폴더, ZIP 파일을 가져와 페이지별로 번역하고 편집하세요.",
       "startTranslation": "새 원본 추가",
       "importSharedCopy": "작업 가져오기",
       "openSettings": "설정 열기",
@@ -253,8 +333,8 @@
       },
       "steps": {
         "engine": {
-          "title": "번역 엔진 설정",
-          "description": "모델·OCR·하드웨어를 먼저 확인하세요."
+          "title": "번역 방식 설정",
+          "description": "원문을 읽고 번역할 방법을 선택하세요."
         },
         "import": {
           "title": "원본 가져오기",
@@ -321,7 +401,7 @@
     "fontSizeIncrease": "글자 크기 늘리기",
     "decreaseValue": "{{label}} 줄이기",
     "increaseValue": "{{label}} 늘리기",
-    "autoFitTitle": "텍스트 상자에 맞춰 자동 크기",
+    "autoFitTitle": "상자에 맞게 글자 크기 자동 조절",
     "auto": "자동",
     "rotation": "회전",
     "textOpacity": "글자 불투명도",
@@ -388,14 +468,14 @@
       },
       "selectAll": "전체 선택",
       "selectAllTitle": "번역문 전체를 선택해 글자 단위로 서식 적용",
-      "selectOutputLine": "출력 줄 선택",
-      "selectOutputLineTitle": "캔버스에 출력된 현재 줄 전체를 선택",
+      "selectOutputLine": "현재 줄 선택",
+      "selectOutputLineTitle": "페이지에 보이는 그대로 현재 줄 전체를 선택합니다.",
       "finishEditing": "편집 종료",
       "finishEditingTitle": "텍스트 편집을 끝내고 블록 전체에 서식 적용"
     },
     "blockSettings": {
       "title": "블록 전체 설정",
-      "description": "글자 선택과 관계없이 항상 블록 전체에 적용됩니다.",
+      "description": "일부 글자만 선택해도 블록 전체에 적용됩니다.",
       "descriptionMultiple": "선택한 블록 {{count}}개 전체에 적용됩니다."
     },
     "bubblePadding": {
@@ -523,7 +603,7 @@
       }
     },
     "warp": {
-      "disabledDescription": "텍스트 전체를 부드러운 격자로 변형합니다. 글꼴, 외곽선, 부분 강조와 곡선은 그대로 유지돼요.",
+      "disabledDescription": "격자를 끌어 글자 모양을 바꾸세요. 글꼴, 외곽선, 강조, 곡선은 유지됩니다.",
       "start": "워프 시작",
       "remove": "워프 해제",
       "gridSize": "격자",
@@ -540,7 +620,7 @@
         "archDown": "아치 아래",
         "archLeft": "아치 왼쪽",
         "archRight": "아치 오른쪽",
-        "bulge": "벌지",
+        "bulge": "볼록하게",
         "squeeze": "압축",
         "flag": "깃발",
         "wave": "물결"
@@ -550,11 +630,11 @@
   "editor": {
     "text": "텍스트",
     "translatedText": "번역문",
-    "sourceText": "원문 OCR",
+    "sourceText": "원문",
     "eraseOriginal": "원문 지우기",
     "fitBubble": "말풍선 맞춤",
     "moreActions": "블록 작업 더 보기",
-    "sourceEmpty": "OCR 텍스트 없음",
+    "sourceEmpty": "읽어 온 원문이 없습니다.",
     "tabs": {
       "label": "블록 편집 영역",
       "text": "텍스트",
@@ -572,12 +652,12 @@
     "inpainting": {
       "title": "자동 지우기",
       "exclude": "자동 지우기에서 제외",
-      "excludeHint": "자동 인페인팅에서 이 블록의 글자를 보호합니다."
+      "excludeHint": "자동으로 지울 때 이 블록의 원문은 남깁니다."
     },
     "bubbleLayout": {
       "active": "말풍선 맞춤 적용됨",
       "remove": "말풍선 맞춤 해제",
-      "removeHint": "말풍선 영역을 지우고 원래 OCR 영역으로 되돌립니다."
+      "removeHint": "말풍선 맞춤을 해제하고 원래 글자가 있던 영역으로 되돌립니다."
     },
     "markupHint": {
       "emphasis": "일부 강조:",
@@ -653,6 +733,15 @@
     "manageFonts": "폰트 관리"
   },
   "fontManager": {
+    "match": "자동 맞춤",
+    "matchNamedFont": "{{label}} 자동 맞춤 후보에 포함",
+    "checking": "글자 비교 중…",
+    "matchHint": "일본어 만화를 한국어로 번역할 때 이 폰트도 자동 맞춤에 사용합니다.",
+    "matchedFace": "{{label}} {{weight}}와 모양이 비슷한 글자에 사용합니다.",
+    "emphasisOnly": "강조·제목만",
+    "emphasisNamedFont": "{{label}} 자동 맞춤은 강조·제목만",
+    "emphasisMatch": "{{label}} {{weight}}와 획이 달라 강조 대사와 제목에만 자동 적용합니다.",
+    "matchUnavailable": "이 폰트는 자동으로 맞출 수 없습니다. 다른 한글 폰트를 선택하세요.",
     "title": "폰트 관리",
     "favorites": "즐겨찾기",
     "otherFonts": "다른 폰트",
@@ -693,16 +782,16 @@
     "approximately": "약 ",
     "selectionSummary": "{{chapterCount}}개 화 · {{approximate}}{{pageCount}}페이지",
     "resumeTooltip": {
-      "translation": "번역 결과까지 재사용 · 폰트 맞춤부터 계속",
-      "typography": "번역·폰트 설정 재사용 · 원문 지우기부터 계속",
-      "erasePartial": "완료된 지우기 결과 재사용 · 남은 부분부터 계속"
+      "translation": "번역은 유지하고 폰트 맞춤부터 이어갑니다.",
+      "typography": "번역과 폰트는 유지하고 원문 지우기부터 이어갑니다.",
+      "erasePartial": "이미 지운 곳은 그대로 두고 남은 원문만 지웁니다."
     },
     "resumeSummary": {
-      "contiguous": "{{resumeStart}}–{{resumeEnd}}페이지 번역 결과 재사용 · {{restartStart}}페이지부터 새로 번역",
-      "contiguousSingle": "{{resumePage}}페이지 번역 결과 재사용 · {{restartStart}}페이지부터 새로 번역",
-      "postprocess": "{{resumeStart}}–{{resumeEnd}}페이지 번역·폰트 설정 재사용 · 원문 지우기부터 계속",
-      "postprocessSingle": "{{resumePage}}페이지 번역·폰트 설정 재사용 · 원문 지우기부터 계속",
-      "mixed": "{{resumeCount}}페이지 재사용 · {{restartCount}}페이지 새로 번역",
+      "contiguous": "{{resumeStart}}–{{resumeEnd}}쪽 번역 유지 · {{restartStart}}쪽부터 새로 번역",
+      "contiguousSingle": "{{resumePage}}쪽 번역 유지 · {{restartStart}}쪽부터 새로 번역",
+      "postprocess": "{{resumeStart}}–{{resumeEnd}}쪽 번역·폰트 유지 · 원문 지우기부터 계속",
+      "postprocessSingle": "{{resumePage}}쪽 번역·폰트 유지 · 원문 지우기부터 계속",
+      "mixed": "{{resumeCount}}페이지 이어서 처리 · {{restartCount}}페이지 새로 번역",
       "resumeOnly": "{{resumeCount}}페이지 이어서 처리",
       "restartOnly": "{{restartCount}}페이지 새로 번역"
     }
@@ -720,7 +809,7 @@
     "starting": "출력 준비 중…",
     "omitText": "글자 없이 출력",
     "omitTextHint": "글자를 지운 배경만 PNG로 출력합니다.",
-    "omitTextHintPsd": "대사 레이어 없이 원본과 정리 배경 레이어만 PSD로 출력합니다.",
+    "omitTextHintPsd": "원본과 글자를 지운 배경만 PSD 레이어로 저장합니다.",
     "outputFormat": "파일 형식",
     "formats": {
       "source": "원본 형식",
@@ -730,9 +819,9 @@
       "psd": "레이어 문서 (PSD)"
     },
     "quality": "품질",
-    "destination": "저장 위치 방식",
+    "destination": "저장 위치",
     "destinations": {
-      "timestamped": "새 타임스탬프 폴더",
+      "timestamped": "날짜와 시간으로 새 폴더 만들기",
       "fixed": "선택한 폴더에 바로 저장"
     },
     "collision": "같은 이름의 파일",
@@ -750,7 +839,7 @@
       "title": "출력 전 확인",
       "nextStep": "확인 후 저장할 폴더를 선택합니다.",
       "checking": "선택한 페이지 상태를 확인하는 중…",
-      "failed": "사전 점검에 실패했습니다. 범위를 다시 선택해 주세요.",
+      "failed": "페이지를 확인하지 못했습니다. 출력할 범위를 다시 선택하세요.",
       "ready": "출력 가능",
       "warningCount": "경고 {{count}}개",
       "chapterCount": "{{count}}개 화",
@@ -768,10 +857,10 @@
       "moreIssues": "그 외 {{count}}개 문제",
       "issues": {
         "job-running": "현재 작업 중인 페이지입니다.",
-        "translation-failed": "번역 또는 후처리가 실패했습니다.",
+        "translation-failed": "번역이나 마무리 작업에 실패했습니다.",
         "translation-pending": "번역 대기 중인 페이지입니다.",
-        "postprocess-pending": "번역 완료 · 원문 지우기 또는 후처리 대기 중",
-        "inpainted-image-missing": "인페인팅 결과가 없어 글자 없는 출력을 만들 수 없습니다.",
+        "postprocess-pending": "번역 완료 · 원문 지우기 등 마무리 작업 대기 중",
+        "inpainted-image-missing": "글자 없이 출력하려면 먼저 원문을 지우세요.",
         "empty-translation": "번역문이 비어 있는 블록이 있습니다."
       }
     },
@@ -780,21 +869,21 @@
     "preferencesSaveFailed": "출력 설정을 저장하지 못했습니다."
   },
   "autoInpaintingOptions": {
-    "title": "지울 페이지 선택",
-    "prompt": "자동으로 지울 페이지를 선택하세요.",
+    "title": "원문을 지울 페이지 선택",
+    "prompt": "원문을 자동으로 지울 페이지를 선택하세요.",
     "currentChapter": "현재 화",
     "chapterSummary": "{{count}}페이지",
     "noSelectedPages": "선택된 페이지가 없습니다.",
     "selectionSummary": "{{chapterCount}}개 화 · {{pageCount}}페이지",
     "start": "자동 지우기 시작",
     "workUnavailable": "작품 정보를 불러오지 못했습니다. 현재 페이지만 처리합니다.",
-    "currentPageSummary": "현재 페이지만 지웁니다.",
-    "allPagesSummary": "현재 화의 전체 {{count}}페이지를 지웁니다.",
-    "bubbleLayout": "인페인팅 후 말풍선 맞춤",
-    "bubbleLayoutHint": "지운 이미지에서 말풍선 영역을 찾아 번역문 배치까지 자동으로 맞춥니다."
+    "currentPageSummary": "현재 페이지의 원문만 지웁니다.",
+    "allPagesSummary": "이 화의 {{count}}페이지 모두에서 원문을 지웁니다.",
+    "bubbleLayout": "원문을 지운 뒤 말풍선에 맞춤",
+    "bubbleLayoutHint": "원문을 지운 뒤 번역문을 말풍선 안에 맞춥니다."
   },
   "translationOptions": {
-    "codexErasure": "Codex가 지우기",
+    "codexErasure": "Codex로 지우기",
     "title": "번역 실행",
     "workspaceAction": "일반 번역",
     "workspaceUndoWarning": "다시 번역한 페이지의 기존 결과는 새 결과로 바뀝니다.",
@@ -823,27 +912,27 @@
     "workflowOptions": {
       "standard": {
         "label": "빠른 1회",
-        "description": "최근 문맥만 참고해 페이지마다 한 번씩 번역합니다. 가장 빠릅니다."
+        "description": "앞부분만 짧게 참고해 페이지마다 빠르게 번역합니다."
       },
       "cumulative": {
-        "label": "누적 컨텍스트 (권장)",
-        "description": "각 페이지의 장면 요약, 용어, 인물 정보를 다음 페이지 번역에 활용합니다."
+        "label": "앞 내용 기억하기 (권장)",
+        "description": "앞 페이지의 장면과 인물, 용어를 참고해 이어서 번역합니다."
       }
     },
     "cumulativeDetail": {
-      "label": "컨텍스트 기록 범위",
+      "label": "기억할 내용",
       "options": {
         "detailed": {
-          "label": "상세 기록 (기존)",
-          "description": "현재 방식 그대로 장면, 인물, 용어 정보를 폭넓게 기록합니다."
+          "label": "상세 기록",
+          "description": "장면과 인물, 용어를 자세히 기록합니다."
         },
         "balanced": {
           "label": "균형 기록",
-          "description": "인물, 장소, 여러 페이지에 걸쳐 쓰일 주요 용어를 기록합니다."
+          "description": "인물, 장소, 여러 페이지에 나오는 주요 용어를 기록합니다."
         },
         "essential": {
           "label": "필수 용어만",
-          "description": "인물명·별칭·장소명과 반복 확인된 작품 고유 용어만 기록합니다."
+          "description": "이름, 별명, 장소와 자주 나오는 고유 용어만 기록합니다."
         }
       }
     },
@@ -856,13 +945,13 @@
     "naturalTextLayoutOn": "사용",
     "naturalTextLayoutHint": "블록 크기에 맞춰 번역문에 줄바꿈을 넣고 줄바꿈 설정은 유지합니다. 폭이 매우 좁고 긴 새 블록은 한 열에 들어갈 때만 세로로 씁니다.",
     "naturalTextLayoutSummaries": {
-      "off": "번역문 줄바꿈을 블록에 맡깁니다.",
+      "off": "블록의 기존 줄바꿈 설정을 따릅니다.",
       "on": "블록 크기에 맞춰 번역문의 줄바꿈을 정돈합니다."
     },
     "autoFontMatching": "폰트 자동 맞춤",
-    "autoFontMatchingSummary": "원문 분위기에 어울리는 한글 폰트를 블록마다 자동 적용합니다.",
+    "autoFontMatchingSummary": "원문 분위기에 맞는 한글 폰트를 블록별로 고릅니다.",
     "fontSizeAutoFit": "글자 크기 AI 맞춤",
-    "fontSizeAutoFitSummary": "AI가 원문 글자 크기를 추정합니다.",
+    "fontSizeAutoFitSummary": "원문에 맞춰 번역문의 글자 크기를 조절합니다.",
     "completionMode": "완료 방식",
     "completionModeTranslate": "번역만",
     "completionModeErase": "원문 지우기",
@@ -886,8 +975,8 @@
     "start": "이 페이지 다시 번역",
     "context": "페이지: {{pageName}} (블록 {{count}}개)",
     "keepBlocksHint": "블록 위치와 서식을 유지하고 글자만 바꿉니다.",
-    "autoBlocksHint": "기존 블록을 모두 지우고 자동 감지로 새 블록을 만듭니다.",
-    "overwriteTitle": "기존 결과를 체크포인트로 보관합니다"
+    "autoBlocksHint": "기존 블록을 모두 지우고 원문에서 다시 찾습니다.",
+    "overwriteTitle": "다시 번역하기 전에 기존 결과를 따로 저장합니다"
   },
   "translateSource": {
     "title": "새 원본 추가",
@@ -916,14 +1005,14 @@
     "sizeFilter": "이미지 크기",
     "filters": {
       "all": "전체",
-      "medium-or-larger": "중간이상",
+      "medium-or-larger": "중간 이상",
       "large": "최대"
     },
     "selectAll": "전체 선택",
     "clearAll": "전체 해제",
     "selectedSummary": "{{visible}}개 중 {{selected}}개 선택",
     "noMatchingImages": "이 크기에 맞는 이미지가 없습니다",
-    "tryAnotherFilter": "전체 또는 중간이상으로 범위를 넓혀 보세요.",
+    "tryAnotherFilter": "‘전체’나 ‘중간 이상’을 선택해 보세요.",
     "skippedResult": "지원하지 않거나 중복·손상된 이미지 {{skipped}}개는 제외했습니다.",
     "partialResult": "표시 한도를 넘어 {{skipped}}개를 제외했습니다.",
     "skipReasons": {
@@ -935,10 +1024,10 @@
     "imageSelectionLabel": "{{index}}번 이미지, {{width}}×{{height}} 선택",
     "progress": {
       "starting": "페이지를 준비하고 있습니다.",
-      "validating": "링크를 안전하게 확인하고 있습니다.",
+      "validating": "링크 안전성 확인 중…",
       "loading": "웹 페이지를 열고 있습니다.",
       "scrolling": "아래쪽 이미지까지 찾고 있습니다.",
-      "discovering": "페이지의 이미지 위치를 확인하고 있습니다.",
+      "discovering": "페이지에서 이미지 찾는 중…",
       "downloading": "이미지 확인 중 {{completed}}/{{total}}"
     },
     "errors": {
@@ -950,7 +1039,7 @@
       "busy": "다른 작업이 진행 중입니다. 끝난 뒤 다시 시도해 주세요.",
       "cancelled": "이미지 불러오기를 취소했습니다.",
       "scanFailed": "웹 페이지 이미지를 불러오지 못했습니다.",
-      "prepareFailed": "선택한 이미지를 가져오기 창으로 넘기지 못했습니다."
+      "prepareFailed": "선택한 이미지를 가져오지 못했습니다."
     }
   },
   "libraryDrop": {
@@ -970,7 +1059,7 @@
     "selectWork": "작품 선택",
     "chaptersToCreate": "생성할 화",
     "chapterTitle": "화 제목",
-    "excludedImagesTitle": "가져오기 전 검사에서 이미지 {{count}}개를 제외했습니다",
+    "excludedImagesTitle": "이미지 {{count}}개를 가져오기에서 제외했습니다",
     "excludedImagesDetail": "손상되었거나 실제 형식이 PNG·JPEG·WebP가 아닌 파일입니다: {{files}}{{more}}",
     "excludedImagesMore": " 외 {{count}}개",
     "liveResults": {
@@ -998,7 +1087,7 @@
       "openTranslation": "가져온 뒤 번역 설정 열기",
       "openTranslationHint": "가져온 뒤 설정을 확인하고 직접 번역을 시작하세요.",
       "skipDuplicates": "이미 있는 제목의 화는 건너뛰기",
-      "skipDuplicatesHint": "제목 앞뒤 공백은 무시하고 대소문자는 구분합니다. 기존 화와 같은 제목은 건너뛰고, 새 화끼리 겹치면 첫 번째만 가져옵니다.",
+      "skipDuplicatesHint": "이미 있는 제목은 건너뛰고, 새 화끼리 제목이 같으면 첫 번째만 가져옵니다. 제목 앞뒤 공백은 무시하고 대소문자는 구분합니다.",
       "noDuplicates": "중복 없음",
       "allDuplicates": "{{count}}개 모두 건너뜀",
       "duplicateCounts": "{{skipped}}개 건너뜀 · {{remaining}}개 가져오기"
@@ -1118,22 +1207,22 @@
       "grandTotal": "전체 총 소요 시간",
       "recordedPages": "측정된 페이지 {{count}}개",
       "emptyTitle": "아직 측정 기록이 없습니다.",
-      "emptyDescription": "새 번역을 완료하면 페이지별 세부 시간이 여기에 저장됩니다.",
+      "emptyDescription": "번역을 마치면 페이지별로 걸린 시간이 표시됩니다.",
       "page": "페이지",
       "total": "페이지 합계",
-      "preparingHelp": "작업 전후 저장, 설정·출력 준비, 모델·API·폰트·인페인팅 준비와 단계 전환에 걸린 시간입니다.",
+      "preparingHelp": "작업을 준비하고 단계를 전환하거나 결과를 저장하는 데 걸린 시간입니다.",
       "states": {
         "running": "진행 중",
         "interrupted": "중단됨",
         "completed": "완료"
       },
       "stages": {
-        "preparing": "준비·모델 로드",
-        "ocr": "OCR",
+        "preparing": "작업 준비",
+        "ocr": "원문 읽기",
         "translation": "AI 번역",
         "postprocessing": "결과 정리",
         "typography": "글자·폰트",
-        "inpainting": "인페인팅",
+        "inpainting": "원문 지우기",
         "bubbleLayout": "말풍선"
       },
       "duration": {
@@ -1158,11 +1247,11 @@
         "notFinished": "종료 전",
         "coverage": "실행 범위",
         "coverageValue": "화 {{chapters}}개 · 페이지 {{pages}}개",
-        "runningNote": "실행 중입니다. 이 창을 열어 두면 마지막으로 저장된 시간으로 갱신됩니다.",
-        "interruptedNote": "작업 도중 앱이 종료되어 마지막으로 저장된 시간까지 표시합니다.",
+        "runningNote": "작업 중에는 이 창에서 기록된 시간이 자동으로 갱신됩니다.",
+        "interruptedNote": "작업 중 앱이 종료되어 마지막으로 저장된 시간까지만 표시합니다.",
         "multiChapterNote": "‘실행 전체’에는 모든 화가 포함됩니다. 페이지별 시간은 현재 화만 표시합니다.",
         "pageSelect": "이 화의 페이지",
-        "noChapterPages": "이 실행에는 이 화의 페이지 기록이 없습니다.",
+        "noChapterPages": "이 작업에는 현재 화의 페이지 기록이 없습니다.",
         "stage": "단계",
         "wholeRun": "실행 전체",
         "selectedPage": "선택한 페이지",
@@ -1179,8 +1268,8 @@
           "interrupted": "중단됨"
         },
         "stages": {
-          "detect": "블록 검출",
-          "ocr": "원문 읽기 · OCR",
+          "detect": "블록 찾기",
+          "ocr": "원문 읽기",
           "source-rules": "원문 일괄 편집",
           "translate": "번역",
           "translation-rules": "번역문 일괄 편집",
@@ -1189,7 +1278,7 @@
           "erase": "원문 제거",
           "layout": "말풍선·줄 배치",
           "review": "자동 검수",
-          "preparing": "준비·모델 로드"
+          "preparing": "작업 준비"
         },
         "measuredTotal": "기록된 단계 합계",
         "recorded": "기록 시각",
@@ -1363,12 +1452,12 @@
     "styleGuide": "용어/기억"
   },
   "overlay": {
-    "sexualImageBlocked": "sexual로 판정됨",
+    "sexualImageBlocked": "선정성 판단으로 생성 차단",
     "exclude": "제외",
     "excluded": "제외됨",
     "resize": "크기 조절",
-    "includeInInpainting": "인페인팅에 다시 포함",
-    "excludeFromInpainting": "인페인팅에서 제외",
+    "includeInInpainting": "자동 지우기에 다시 포함",
+    "excludeFromInpainting": "자동 지우기에서 제외",
     "excludedFromInpainting": "자동 지우기에서 제외된 블록"
   },
   "imageStage": {
@@ -1378,7 +1467,7 @@
     "logLabel": "설치 로그",
     "checkingLogs": "로그 확인 중",
     "preparingModel": "Gemma 4 모델 준비",
-    "installingOcr": "OCR 설치"
+    "installingOcr": "원문 읽기 도구 설치"
   },
   "toast": {
     "close": "알림 닫기",
@@ -1386,7 +1475,7 @@
   },
   "errorBoundary": {
     "title": "문제가 발생했어요",
-    "description": "화면을 그리는 중 오류가 발생했습니다. 작업 내용은 보관함에 저장돼 있을 수 있어요. 다시 시작하면 대부분 복구됩니다.",
+    "description": "화면을 표시하지 못했습니다. 앱을 다시 시작한 뒤 보관함에서 작업이 저장됐는지 확인하세요.",
     "report": "오류 보고",
     "restart": "다시 시작",
     "openLogs": "로그 폴더 열기",
@@ -1413,7 +1502,7 @@
     "retry": "다시 시도",
     "preparing": "진단 정보 준비 중…",
     "copySuccess": "화면의 진단 미리보기를 복사했습니다.",
-    "clipboardFallback": "주소 길이 제한으로 본문을 줄였습니다. 더 자세한 보고서는 클립보드에서 붙여 넣으세요.",
+    "clipboardFallback": "신고 본문을 줄였습니다. 자세한 내용은 클립보드에서 붙여 넣으세요.",
     "githubOpened": "GitHub 이슈 작성 화면을 열었습니다. 내용을 확인한 뒤 제출해 주세요.",
     "openLogs": "로그 폴더 열기",
     "openingLogs": "로그 폴더 여는 중…",
@@ -1445,7 +1534,7 @@
     "deviceReopen": "브라우저 다시 열기",
     "retrySubmit": "신고 다시 시도",
     "openSubmittedIssue": "등록된 이슈 열기",
-    "accountUnconfigured": "이 빌드에는 GitHub 로그인 설정이 없습니다. 최신 앱으로 업데이트해 주세요.",
+    "accountUnconfigured": "이 버전에서는 GitHub에 로그인할 수 없습니다. 앱을 업데이트하세요.",
     "accountError": "GitHub 로그인에 실패했습니다. 다시 로그인해 주세요.",
     "submitted": "신고했습니다. {{url}}",
     "submittedBrowserFailed": "이슈 등록은 완료했습니다. 브라우저에서 다음 주소를 여세요: {{url}}"
@@ -1458,7 +1547,7 @@
       "chapterSelection": "화 선택 목록에서 선택한 화 이동",
       "previousNextPage": "이전 / 다음 페이지",
       "previousNextPageCenter": "이전 / 다음 페이지 (중앙 패널)",
-      "escape": "모달 닫기 · 드래그 / 영역 선택 취소",
+      "escape": "창 닫기 · 드래그 또는 영역 선택 취소",
       "wheelPages": "위·아래 끝에서 페이지 이동",
       "fitHeight": "작업 영역 높이에 페이지 맞춤",
       "toggleSelection": "블록을 선택에 추가하거나 제외",
@@ -1478,9 +1567,9 @@
     "entireChapter": "전체 화",
     "display": "표시",
     "fields": {
-      "both": "번역문+OCR",
+      "both": "번역문+원문",
       "translated": "번역문만",
-      "source": "OCR만"
+      "source": "원문만"
     },
     "reviewWarnings": "검수표 경고 {{count}}개",
     "copySuccess": "텍스트를 클립보드에 복사했습니다.",
@@ -1525,10 +1614,10 @@
     "toggleOff": "꺼짐",
     "importTxt": {
       "button": "번역문 TXT 불러오기",
-      "title": "새 TXT 파일의 식별 정보를 사용합니다. 기존 파일은 번역문만 있는 형식을 선택하세요.",
+      "title": "이 앱에서 저장한 TXT는 블록을 자동으로 찾습니다. 이전 형식은 번역문만 든 파일을 선택하세요.",
       "noChanges": "변경된 번역문이 없습니다.",
       "noApplicableText": "적용할 수 있는 텍스트가 없습니다. 경고를 확인하세요.",
-      "confirm": "번역문 {{count}}개를 TXT 내용으로 바꿉니다. OCR 원문은 유지됩니다. 계속할까요?",
+      "confirm": "번역문 {{count}}개를 TXT 내용으로 바꿀까요? 원문은 유지됩니다.",
       "updated": "{{count}}개 블록의 번역문을 업데이트했습니다.",
       "warnings": "txt 불러오기 경고 {{count}}개가 있습니다.",
       "failed": "txt 파일 불러오기에 실패했습니다.",
@@ -1538,7 +1627,7 @@
       "title": "검수표",
       "saveSuccess": "검수표를 저장했습니다.",
       "saveFailed": "검수표 저장에 실패했습니다.",
-      "importConfirm": "검수표를 가져오면 번역문, 검수 상태, 메모만 업데이트합니다.\nOCR 원문은 바꾸지 않고 block_id가 맞는 행만 반영합니다.",
+      "importConfirm": "블록이 일치하는 행의 번역문, 검수 상태, 메모만 바꿉니다.\n원문은 그대로 둡니다.",
       "updated": "{{count}}개 블록을 업데이트했습니다.",
       "warnings": "검수표 경고 {{count}}개가 있습니다.",
       "importFailed": "검수표 가져오기에 실패했습니다.",
@@ -1602,32 +1691,32 @@
           "preparing": {
             "short": "자료 준비",
             "title": "조사 자료를 준비하고 있습니다",
-            "description": "저장된 용어와 캐릭터, 사용할 수 있는 OCR 텍스트를 정리합니다."
+            "description": "저장한 용어와 인물, 읽어 온 원문을 정리합니다."
           },
           "planning": {
             "short": "검색 계획",
-            "title": "검색 순서를 구성하고 있습니다",
-            "description": "등장인물과 번역 일관성에 중요한 항목부터 조사하도록 검색어를 구성합니다."
+            "title": "먼저 조사할 항목을 고르는 중",
+            "description": "인물 이름과 번역을 통일할 용어부터 찾습니다."
           },
           "searching": {
             "short": "근거 수집",
-            "title": "웹에서 근거를 수집하고 있습니다",
-            "description": "작품과 직접 관련된 출처를 찾고 관계없는 결과를 제외합니다."
+            "title": "관련 자료를 찾는 중",
+            "description": "인터넷에서 이 작품에 관한 자료를 찾습니다."
           },
           "synthesizing": {
             "short": "항목 정리",
             "title": "용어와 캐릭터를 정리하고 있습니다",
-            "description": "수집한 근거를 바탕으로 추가·수정할 항목을 구성합니다."
+            "description": "찾은 자료에서 추가하거나 고칠 항목을 추립니다."
           },
           "auditing": {
-            "short": "교차 검증",
-            "title": "변경안을 교차 검증하고 있습니다",
-            "description": "오진과 중복을 걸러내고 기존 수동 항목이 보호되는지 확인합니다."
+            "short": "내용 확인",
+            "title": "변경할 내용을 확인하는 중",
+            "description": "잘못된 내용과 중복을 걸러내고 직접 입력한 항목은 유지합니다."
           },
           "finalizing": {
             "short": "마무리",
             "title": "검토할 변경안을 마무리하고 있습니다",
-            "description": "검색 근거와 로컬 출현 정보를 대조해 최종 변경안을 정리합니다."
+            "description": "검색 결과와 작품에 나온 내용을 비교합니다."
           }
         }
       },
@@ -1646,7 +1735,7 @@
         "high": "높은 신뢰도",
         "medium": "검토 필요"
       },
-      "localEvidence": "로컬 출현 {{pages}}쪽 · {{mentions}}회",
+      "localEvidence": "작품에서 {{pages}}쪽에 걸쳐 {{mentions}}회 등장",
       "previewReady": "저장되지 않은 변경안 {{count}}개를 만들었습니다.",
       "failed": "인터넷 조사에 실패했습니다.",
       "cancelled": "인터넷 조사를 취소했습니다.",
@@ -1701,7 +1790,7 @@
     },
     "budget": {
       "total": "용어/기억 {{tokens}}",
-      "outputHeadroom": "출력 여유 {{percent}}%",
+      "outputHeadroom": "번역에 남은 공간 {{percent}}%",
       "breakdown": "스토리 {{story}} · 용어집 {{glossary}} · 캐릭터 {{characters}}",
       "tokenCount": "{{count}}토큰",
       "effectiveHeadroom": "{{tokens}} · {{percent}}%",
@@ -1710,12 +1799,12 @@
         "glossary": "용어집",
         "characters": "캐릭터 기억"
       },
-      "warningInsufficient": "{{omitted}} 제외 후에도 출력 여유가 {{effective}}로 기준({{minimum}})보다 적습니다. 응답이 중간에 끊길 수 있습니다.",
-      "warningAdjusted": "출력 여유가 {{minimum}} 미만입니다. {{omitted}} 제외 후 예상 여유는 {{effective}}입니다."
+      "warningInsufficient": "{{omitted}} 제외 후에도 번역에 쓸 수 있는 공간이 {{effective}}로 기준인 {{minimum}}보다 적습니다. 번역이 중간에 끊길 수 있습니다.",
+      "warningAdjusted": "번역에 남은 공간이 {{minimum}}보다 적어 이번에는 {{omitted}} 항목을 빼고 번역합니다. 예상 여유는 {{effective}}입니다."
     },
     "glossary": {
       "empty": "등록된 용어가 없습니다. 위의 인터넷 조사 또는 ‘행 추가’로 시작하세요.",
-      "omissionHint": "활성 항목의 번역을 비우면 해당 원문과 별칭을 번역 입력과 출력에서 제외합니다.",
+      "omissionHint": "사용 중인 항목의 번역을 비우면 해당 용어와 별칭을 번역에서 빼고 결과에도 표시하지 않습니다.",
       "source": "원문",
       "translation": "번역",
       "category": "분류",
@@ -1781,14 +1870,14 @@
       "groupLabel": "용어 파일",
       "import": "가져오기",
       "export": "내보내기",
-      "importHint": "기존 항목은 유지하고 JSON 파일의 용어와 캐릭터를 초안에 추가합니다.",
-      "exportHint": "현재 용어집과 캐릭터를 JSON 파일로 저장해 다른 작품에서도 쓸 수 있습니다.",
+      "importHint": "기존 항목은 유지하고 파일의 용어와 인물을 초안에 추가합니다.",
+      "exportHint": "다른 작품에서도 쓸 수 있도록 용어집과 인물 정보를 파일로 저장합니다.",
       "fileName": "{{title}} 용어집",
       "exported": "용어 {{glossary}}개와 캐릭터 {{characters}}개를 파일로 내보냈습니다.",
       "exportFailed": "용어 파일을 저장하지 못했습니다.",
       "openFailed": "용어 파일을 열지 못했습니다.",
       "errors": {
-        "invalid-json": "JSON 형식이 아닌 파일입니다. 내보내기로 만든 용어 파일을 선택해 주세요.",
+        "invalid-json": "파일 형식이 맞지 않습니다. 이 앱에서 내보낸 용어 파일을 선택하세요.",
         "unrecognized": "용어집이나 캐릭터 목록을 찾지 못했습니다. 이 앱에서 내보낸 용어 파일인지 확인해 주세요.",
         "unsupported-version": "이 앱 버전에서 읽을 수 없는 용어 파일입니다. 앱을 업데이트한 뒤 다시 시도해 주세요.",
         "empty": "파일에 가져올 용어나 캐릭터가 없습니다.",
@@ -1835,12 +1924,12 @@
       "completed": "완료 {{count}}"
     },
     "guide": {
-      "title": "인페인팅 안내",
+      "title": "원문 지우기 안내",
       "hideNextTime": "다시는 보지 않기",
-      "imageAlt": "인페인팅 안내. 1단계 자동 배경 지우기, 2단계 남은 자국 보정, 완료 후 출력 단계로 이동."
+      "imageAlt": "원문 지우기 안내. 먼저 원문을 자동으로 지우고, 남은 자국을 다듬은 뒤 출력합니다."
     },
     "steps": {
-      "label": "인페인팅 단계",
+      "label": "원문 지우기 단계",
       "auto": "자동",
       "retouch": "보정",
       "export": "출력",
@@ -1848,7 +1937,7 @@
       "toggleBorders": "배경/테두리 표시 켜기/끄기",
       "borders": "테두리",
       "guide": "안내",
-      "guideTitle": "인페인팅 사용법"
+      "guideTitle": "원문 지우는 방법"
     },
     "tools": {
       "brush": "붓",
@@ -1863,23 +1952,23 @@
       "heal": "치유 브러시"
     },
     "auto": {
-      "description": "먼저 원문 글자를 자동으로 지웁니다. 한 페이지씩 또는 남은 페이지를 한 번에 처리할 수 있어요.",
+      "description": "원문을 한 페이지씩 지우거나 남은 페이지를 한 번에 처리하세요.",
       "currentPageAction": "현재 페이지 원문 지우기",
       "eraseShort": "원문 지우기",
       "bubbleLayoutAction": "현재 페이지 말풍선 자동 감지",
       "bubbleLayoutShort": "말풍선 맞춤",
-      "bubbleLayoutRequiresBlocks": "먼저 현재 페이지를 지워 주세요.",
+      "bubbleLayoutRequiresBlocks": "블록이 있는 페이지에서 원문을 먼저 지우세요.",
       "nextRetouch": "다음: 보정 →",
       "noOpenChapter": "먼저 화를 여세요.",
       "remainingSummary": "남은 {{pendingPages}} / {{totalPages}}페이지 · {{blockCount}}개 블록",
       "remainingPages": "남은 페이지",
       "showingOriginal": "원본 표시 중 (눌러서 끄기)",
       "compareOriginal": "원본 비교",
-      "excludeHint": "블록 모서리의 ‘제외’ 버튼으로 해당 블록을 인페인팅에서 빼거나 다시 넣을 수 있어요.",
-      "revert": "인페인팅 되돌리기"
+      "excludeHint": "블록 모서리의 ‘제외’를 누르면 자동 지우기에서 빠집니다. 다시 누르면 포함됩니다.",
+      "revert": "원문 지우기 되돌리기"
     },
     "retouch": {
-      "description": "효과음은 마스크 붓으로 그려 지우고, 자잘한 자국은 붓·복원으로 다듬으세요.",
+      "description": "지울 효과음을 붓으로 칠하세요. 작은 자국은 붓이나 복원 도구로 다듬으세요.",
       "undoLabel": "되돌리기 (Ctrl+Z)",
       "redoLabel": "다시 실행 (Ctrl+Y)",
       "redoTitle": "다시 실행 (Ctrl+Y / Ctrl+Shift+Z)",
@@ -1905,7 +1994,7 @@
       "syncFailed": "자동 저장 실패",
       "syncDisabled": "결과물 자동 저장 꺼짐",
       "synced": "최신 결과 저장됨",
-      "description": "블록의 폰트·색·위치를 정리한 뒤, 완성 PNG 또는 레이어 PSD 결과물로 내보냅니다.",
+      "description": "글꼴과 색, 위치를 맞춘 뒤 이미지나 레이어가 있는 PSD로 저장하세요.",
       "result": "결과물 출력",
       "pagesSaved": "{{count}}페이지 저장됨",
       "allPages": "전체 페이지",
@@ -1913,16 +2002,16 @@
     },
     "progress": {
       "processingPages": "{{count}}페이지 처리 중",
-      "inProgress": "인페인팅 작업 진행 중"
+      "inProgress": "원문 지우는 중"
     },
     "stamp": {
       "source": "샘플",
       "current": "현재 결과",
       "original": "페이지 원본",
-      "currentTooltip": "텍스트 레이어를 제외한 현재 보정 이미지를 복사합니다.",
+      "currentTooltip": "현재 보정한 이미지에서 번역문을 빼고 복사합니다.",
       "originalTooltip": "보정하기 전 원본 페이지에서 복사합니다.",
       "aligned": "정렬",
-      "alignedTooltip": "켜면 원본 위치가 붓을 따라 계속 이동합니다. 끄면 획마다 처음 지정한 위치에서 다시 복사합니다.",
+      "alignedTooltip": "켜면 복사할 위치가 붓을 따라 움직입니다. 끄면 획마다 처음 선택한 곳부터 복사합니다.",
       "opacity": "불투명도",
       "hardness": "경도",
       "pick": "원본 지정",
@@ -1940,6 +2029,107 @@
   },
   "settings": {
     "title": "설정",
+    "models": {
+      "summary": "모델 파일 {{amount}}개 · {{size}}",
+      "available": "삭제 가능 {{size}} · 설정에서 선택한 모델과 공유 파일은 보호됩니다.",
+      "refresh": "새로고침",
+      "search": "이름, 용도, 경로 검색",
+      "filter": "표시할 모델",
+      "sort": "정렬 기준",
+      "filters": {
+        "all": "모든 모델",
+        "removable": "삭제 가능",
+        "legacy": "이전 버전",
+        "selected": "현재 선택",
+        "protected": "보호 중",
+        "translation": "번역",
+        "ocr": "글자 인식",
+        "erase": "원문 제거",
+        "font": "폰트 맞춤"
+      },
+      "sorts": {
+        "largest": "용량 큰 순",
+        "smallest": "용량 작은 순",
+        "name": "이름순",
+        "role": "용도순"
+      },
+      "roles": {
+        "translation": "텍스트 번역",
+        "vision": "번역용 이미지 분석",
+        "speed": "번역 가속",
+        "ocr": "글자 인식",
+        "detection": "원문 위치 찾기",
+        "layout": "페이지 구성 분석",
+        "erase": "원문 지우기와 배경 복원",
+        "eraseText": "원문 지우기 지시 읽기",
+        "eraseSharedInstructions": "Qwen·Ideogram 공용 지시 읽기",
+        "eraseLettering": "원문 지우기와 한글 글자 생성",
+        "eraseLetteringDecoder": "배경 복원과 한글 글자 이미지 만들기",
+        "eraseVision": "원문을 지울 이미지 분석",
+        "eraseDecoder": "복원한 배경 이미지 만들기",
+        "eraseDetection": "원문이 남았는지 확인",
+        "eraseControl": "원문을 지울 범위 조절",
+        "font": "폰트 자동 맞춤",
+        "glyph": "폰트 글자 모양 비교",
+        "unknown": "용도 미확인"
+      },
+      "selected": "현재 선택",
+      "research": "인터넷 조사에 사용",
+      "legacy": "이전 버전",
+      "locks": {
+        "shared": "공유 파일",
+        "custom": "사용자 지정",
+        "unverified": "출처 미확인",
+        "download": "다운로드 중",
+        "required": "필수 파일"
+      },
+      "explain": {
+        "shared": "다른 앱이나 모델도 이 파일을 사용할 수 있습니다.",
+        "custom": "직접 지정한 파일은 앱에서 삭제할 수 없습니다.",
+        "unverified": "앱에서 받은 파일인지 확인할 수 없어 삭제하지 않습니다.",
+        "download": "다운로드를 마친 뒤 목록을 새로고침하세요.",
+        "required": "앱에 필요한 파일입니다.",
+        "selected": "다른 모델을 선택하고 설정을 저장하면 삭제할 수 있습니다."
+      },
+      "details": "{{name}} 세부 정보",
+      "reveal": "폴더에서 보기",
+      "restore": "배포처에서 계속 제공하는 동안은 앱에서 다시 받을 수 있습니다.",
+      "retired": "이 파일은 삭제하면 앱에서 다시 받지 못할 수 있습니다.",
+      "shown": "{{amount}}개 표시",
+      "checkAll": "삭제 가능한 {{amount}}개 모두 선택",
+      "estimate": "{{amount}}개 선택 · 약 {{size}} 확보",
+      "hidden": "검색·필터로 숨긴 {{amount}}개 포함",
+      "clear": "선택 해제",
+      "remove": "선택 삭제",
+      "review": "선택한 모델을 삭제할까요?",
+      "confirm": "영구 삭제",
+      "warning": "선택한 모델 파일을 확인한 뒤 즉시 영구 삭제합니다. 보관함과 원본, 결과물은 그대로 남습니다. 다음 사용 시 다시 다운로드해야 할 수 있습니다.",
+      "verifying": "파일 확인 중",
+      "stop": "확인 중단",
+      "removing": "삭제 중",
+      "removed": "파일 {{amount}}개 삭제 · {{size}}",
+      "notRemoved": "삭제한 파일이 없습니다.",
+      "cancelled": "삭제를 취소했습니다.",
+      "reasons": {
+        "busy": "작업이 끝난 뒤 다시 시도하세요.",
+        "changed": "파일 또는 설정이 바뀌었습니다. 목록을 다시 확인하세요.",
+        "verification": "원본과 달라 파일을 보존했습니다.",
+        "access": "파일 사용 여부와 권한을 확인하세요.",
+        "metadata": "모델을 삭제했지만 검증 기록이 남았습니다.",
+        "cancelled": "확인을 중단해 삭제하지 않았습니다."
+      },
+      "revealFailed": "파일을 찾을 수 없습니다. 목록을 새로고침하세요.",
+      "removeFailed": "삭제 결과를 확인할 수 없습니다. 목록을 새로고침하세요.",
+      "cancelFailed": "확인을 멈추지 못했습니다. 다시 시도하세요.",
+      "listFailed": "모델 목록을 불러오지 못했습니다. 새로고침하세요.",
+      "incomplete": "확인할 수 없는 폴더는 목록과 용량 계산에서 제외했습니다.",
+      "busy": "모델을 사용 중입니다. 작업이 끝나면 삭제할 수 있습니다.",
+      "dirty": "‘현재 선택’은 저장된 설정을 기준으로 합니다. 파일은 설정을 저장하지 않아도 바로 삭제됩니다.",
+      "loading": "모델 파일 확인 중",
+      "empty": "다운로드한 모델이 없습니다.",
+      "noMatches": "조건에 맞는 모델이 없습니다.",
+      "reset": "검색·필터 지우기"
+    },
     "tabs": {
       "ariaLabel": "설정 영역",
       "llmAriaLabel": "AI",
@@ -1949,6 +2139,7 @@
       "translation": "번역",
       "research": "인터넷 조사",
       "hardware": "하드웨어",
+      "models": "다운로드한 모델",
       "format": "기본 서식",
       "results": "결과물 자동 저장",
       "shortcuts": "단축키",
@@ -1966,7 +2157,7 @@
       "languageDescription": "앱 전체에서 사용할 표시 언어를 변경합니다.",
       "wheelZoom": {
         "title": "휠 확대·축소",
-        "description": "마우스 휠 한 칸의 확대·축소 폭입니다. 낮을수록 세밀하게 조절됩니다.",
+        "description": "값이 작을수록 마우스 휠로 더 세밀하게 확대·축소할 수 있습니다.",
         "label": "휠 줌 민감도"
       }
     },
@@ -2014,34 +2205,34 @@
       "limits": {
         "title": "생성 한도",
         "recommendedFor": "{{model}} 권장값",
-        "recommendedValuesGemma": "최대 출력 {{maxTokens}} · 컨텍스트 길이 {{contextTokens}}",
-        "recommendedValuesRemote": "최대 출력 {{maxTokens}} · 작품 정보 예산 {{contextTokens}}",
-        "publicLimits": "공개 모델 한도: 출력 {{maxOutput}} · 컨텍스트 {{contextWindow}}",
-        "publicContextOnly": "공개 모델 컨텍스트: {{contextWindow}} · 최대 출력은 미공개",
-        "unknownLimits": "공개된 모델 한도 정보가 없어 안전한 공통값을 사용합니다.",
+        "recommendedValuesGemma": "최대 출력 {{maxTokens}} · 입력과 출력 합계 {{contextTokens}}",
+        "recommendedValuesRemote": "최대 출력 {{maxTokens}} · 작품 정보 한도 {{contextTokens}}",
+        "publicLimits": "모델 한도 · 출력 {{maxOutput}} · 입력과 출력 합계 {{contextWindow}}",
+        "publicContextOnly": "입력과 출력 합계 {{contextWindow}} · 출력 한도 미공개",
+        "unknownLimits": "모델 한도가 공개되지 않아 기본값을 사용합니다.",
         "applyRecommended": "권장값 적용",
         "recommendedApplied": "권장값 사용 중"
       },
       "provider": {
-        "label": "번역 엔진"
+        "label": "번역 방식"
       },
       "maxTokens": {
         "label": "최대 출력 토큰",
-        "remoteDescription": "표시 텍스트와 추론을 포함한 응답 상한입니다. 모델 최대값보다 작업용 권장값이 안정적입니다.",
-        "gemmaDescription": "로컬 모델이 한 번에 생성할 상한입니다. 높일수록 처리 시간과 메모리 사용이 늘 수 있습니다."
+        "remoteDescription": "한 번에 생성할 답변과 추론을 합친 한도입니다. 안정적으로 쓰려면 권장값을 선택하세요.",
+        "gemmaDescription": "한 번에 만들 수 있는 답변 길이입니다. 값을 높이면 시간과 메모리가 더 들 수 있습니다."
       },
       "contextTokens": {
-        "remoteLabel": "작품 정보 예산",
-        "remoteDescription": "작품 메모·용어집·캐릭터 정보에 사용할 최대 토큰 수입니다.",
+        "remoteLabel": "작품 정보 한도",
+        "remoteDescription": "작품 메모, 용어집, 캐릭터 정보를 합쳐 참고할 수 있는 최대 토큰 수입니다.",
         "gemmaLabel": "컨텍스트 길이",
-        "gemmaDescription": "로컬 Gemma의 실제 컨텍스트 길이입니다. 높이면 더 많은 VRAM을 사용할 수 있습니다.",
+        "gemmaDescription": "Gemma가 한 번에 읽고 쓸 수 있는 토큰 수입니다. 값을 높이면 VRAM을 더 쓸 수 있습니다.",
         "modelLabel": "컨텍스트 길이",
-        "modelDescription": "인터넷 조사에 사용할 입력과 출력의 전체 컨텍스트 길이입니다."
+        "modelDescription": "조사할 때 한 번에 읽는 자료와 작성하는 답변을 합친 한도입니다."
       }
     },
     "research": {
       "analyzer": {
-        "label": "Tavily 검색 결과 분석 LLM",
+        "label": "Tavily 검색 결과를 분석할 AI",
         "gemma": "Gemma",
         "api": "API"
       },
@@ -2061,11 +2252,11 @@
       },
       "codex": {
         "title": "Codex",
-        "description": "내장 웹 검색으로 자료를 찾고 변경안을 만듭니다."
+        "description": "Codex가 웹에서 작품 정보를 찾아 수정할 내용을 제안합니다."
       },
       "tavily": {
         "title": "Tavily",
-        "description": "웹 검색을 수집해 Gemma 또는 API로 분석합니다.",
+        "description": "Tavily로 검색한 자료를 Gemma나 API 모델이 분석합니다.",
         "connection": "검색 API",
         "apiKey": "Tavily API 키",
         "apiKeyPlaceholder": "API 키 입력",
@@ -2080,7 +2271,7 @@
         "checking": "확인 중…",
         "checkFailed": "Tavily 연결을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         "invalidKey": "Tavily API 키가 올바르지 않습니다.",
-        "quotaReached": "Tavily 포함 크레딧이 모두 소진되었습니다.",
+        "quotaReached": "요금제에 포함된 Tavily 크레딧을 모두 사용했습니다.",
         "rateLimited": "Tavily 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
         "invalidResponse": "Tavily 사용량 응답을 읽지 못했습니다.",
         "networkFailed": "Tavily 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요."
@@ -2097,51 +2288,51 @@
         },
         "minimum12b": {
           "label": "12B (8GB)",
-          "description": "8GB VRAM용 기존 12B 모델입니다. 이전 버전과 같은 구성이 필요할 때 선택하세요."
+          "description": "VRAM 8GB에서 이전 버전과 같은 12B 모델을 쓰려면 선택하세요."
         },
         "qat12b": {
           "label": "12B (8GB)",
-          "description": "8GB VRAM용입니다. 가장 빠르고 가벼워 대부분의 작업에 무난합니다."
+          "description": "VRAM 8GB용입니다. 가장 빠르고 가벼워 일반 번역에 추천합니다."
         },
         "economy26b": {
           "label": "26B (16GB)",
-          "description": "16GB VRAM용 기존 26B 모델입니다. 12B보다 품질이 좋지만 더 느립니다."
+          "description": "VRAM 16GB용 이전 모델입니다. 12B보다 느리지만 번역 품질이 좋습니다."
         },
         "qat26b": {
           "label": "26B (16GB)",
-          "description": "16GB VRAM용입니다. 12B보다 번역 품질이 좋고, 속도와 메모리 사용의 균형을 맞췄습니다."
+          "description": "VRAM 16GB용입니다. 12B보다 번역 품질이 좋고 속도와 메모리 사용의 균형이 좋습니다."
         },
         "full31b": {
           "label": "31B (24GB)",
-          "description": "24GB VRAM용 기존 31B 모델입니다. 가장 높은 품질을 목표로 하지만 가장 무겁습니다."
+          "description": "VRAM 24GB용 이전 모델입니다. 번역 품질을 우선하며 메모리를 가장 많이 씁니다."
         },
         "qat31b": {
           "label": "31B (24GB)",
-          "description": "24GB VRAM용입니다. 가장 높은 번역 품질을 목표로 하며, 12B·26B보다 더 많은 메모리를 사용합니다."
+          "description": "VRAM 24GB용입니다. 번역 품질을 우선하며 12B·26B보다 메모리를 더 씁니다."
         }
       },
       "modelSources": {
         "huggingface": {
           "label": "Hugging Face",
-          "description": "Hugging Face 저장소에서 모델을 자동으로 받습니다."
+          "description": "Hugging Face에서 모델을 자동으로 받습니다."
         },
         "local": {
           "label": "로컬 파일",
-          "description": "직접 준비한 GGUF와 mmproj 파일을 사용합니다."
+          "description": "컴퓨터에 저장한 GGUF와 mmproj 파일을 선택하세요."
         }
       },
       "providers": {
         "gemma": {
           "label": "Gemma 로컬",
-          "description": "PC에서 Gemma 모델을 직접 실행합니다."
+          "description": "이 컴퓨터에서 Gemma로 번역합니다."
         },
         "codex": {
           "label": "Codex",
-          "description": "앱에 내장된 공식 Codex App Server와 ChatGPT 계정으로 번역합니다."
+          "description": "ChatGPT 계정으로 로그인해 번역합니다."
         },
         "api": {
           "label": "API",
-          "description": "OpenAI 호환 API 엔드포인트를 사용합니다."
+          "description": "OpenAI 호환 API에 연결해 번역합니다."
         },
         "claude": {
           "label": "Claude Code",
@@ -2155,7 +2346,7 @@
         },
         "low": {
           "label": "낮음",
-          "description": "빠르고 간단한 추론입니다."
+          "description": "간단한 문장을 빠르게 번역할 때 적합합니다."
         },
         "medium": {
           "label": "중간",
@@ -2163,11 +2354,11 @@
         },
         "high": {
           "label": "높음",
-          "description": "더 많은 추론으로 품질을 높입니다."
+          "description": "복잡한 대사를 더 꼼꼼히 검토합니다. 시간이 더 걸릴 수 있습니다."
         },
         "xhigh": {
           "label": "매우 높음",
-          "description": "복잡한 번역에 더 많은 추론을 사용합니다."
+          "description": "문맥을 파악하기 어려운 번역에 적합합니다. 처리 시간이 길어질 수 있습니다."
         },
         "max": {
           "label": "최대",
@@ -2190,98 +2381,104 @@
       "ocrDevices": {
         "xpu": {
           "label": "Intel XPU",
-          "description": "Intel Arc에서 HayaiOCR을 실행합니다. 첫 실행 때 PyTorch가 장치를 확인합니다."
+          "description": "Intel Arc에서 HayaiOCR로 원문을 읽습니다. 처음 실행할 때 기기 호환성을 확인합니다."
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "NVIDIA GPU에서 OCR을 실행합니다."
+          "description": "NVIDIA GPU로 원문을 읽습니다."
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD GPU용 실험 OCR 엔진을 사용합니다."
+          "description": "AMD GPU로 원문을 읽는 실험 기능입니다. 문제가 생기면 CPU를 선택하세요."
         },
         "cpu": {
           "label": "CPU",
-          "description": "GPU 없이 CPU에서 OCR을 실행합니다."
+          "description": "GPU 없이 원문을 읽습니다. GPU를 쓸 때보다 느릴 수 있습니다."
         }
       },
       "ocrQuality": {
         "economy": {
           "label": "절약",
-          "description": "속도와 정확도의 균형을 맞춥니다."
+          "description": "작은 모델로 메모리를 아낍니다. CPU로 원문을 읽을 때도 이 모드를 씁니다."
         },
         "full": {
           "label": "풀로드",
-          "description": "고품질 OCR 조각과 좌표를 Gemma 4가 의미 단위로 묶습니다."
+          "description": "절약보다 큰 모델로 원문을 읽습니다. 선택하면 GPU로 전환됩니다."
         }
       },
       "llamaRuntimes": {
         "cpu": {
-          "description": "시스템 메모리를 사용해 로컬 모델을 CPU에서 실행합니다."
+          "description": "CPU와 시스템 메모리로 모델을 실행합니다."
         },
         "metal": {
           "label": "Apple Metal",
-          "description": "Apple Silicon용 Metal llama.cpp 런타임입니다."
+          "description": "Apple Silicon Mac에서 사용합니다."
         },
         "cuda12": {
           "label": "CUDA 12",
-          "description": "NVIDIA CUDA 12용 llama.cpp 런타임입니다."
+          "description": "CUDA 12를 지원하는 NVIDIA GPU용입니다. RTX 50 시리즈는 RTX 50을 선택하세요."
         },
         "rtx50": {
           "label": "RTX 50",
-          "description": "RTX 50 계열에 맞춘 CUDA 런타임입니다."
+          "description": "NVIDIA RTX 50 시리즈에 권장합니다."
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "Vulkan GPU 런타임입니다."
+          "description": "Vulkan을 지원하는 GPU에서 사용합니다."
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD ROCm/HIP llama.cpp 런타임입니다."
+          "description": "ROCm을 지원하는 AMD GPU용입니다."
         }
       },
       "fluxBackends": {
         "metal": {
           "label": "Apple Metal",
-          "description": "Apple Silicon에서 Flux Klein을 실행하는 필수 Metal 네이티브 런타임입니다."
+          "description": "Apple Silicon Mac에서 Flux를 쓰려면 Metal이 필요합니다."
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "RTX 계열에서 가장 빠른 Flux 네이티브 런타임입니다."
+          "description": "NVIDIA RTX에서 Flux를 가장 빠르게 실행합니다."
         },
         "sm75": {
           "label": "SM75 CUDA",
-          "description": "RTX 20 시리즈(SM 7.5)를 위한 FP16 CUDA 호환 경로입니다."
+          "description": "RTX 20·GTX 16 시리즈(SM 7.5)에서 선택하세요."
         },
         "cpu": {
           "label": "CPU",
-          "description": "Python·Diffusers 없이 실행하는 CPU-only Flux 호환 모드입니다. 페이지당 수분 이상 걸릴 수 있어 실사용 CPU 인페인팅은 LaMa 또는 AOT를 권장합니다."
+          "description": "GPU 없이 실행하면 한 페이지에 몇 분 이상 걸릴 수 있습니다. CPU로 원문을 지울 때는 LaMa나 AOT를 권장합니다."
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD GPU에서 ROCm 10 네이티브 엔진으로 실행합니다. 필요한 런타임은 앱이 자동으로 준비합니다."
+          "description": "AMD GPU에서 ROCm 10을 사용합니다. 필요한 파일은 앱이 자동으로 받습니다."
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "최신 그래픽 드라이버로 Intel 또는 AMD GPU에서 Vulkan을 사용합니다."
+          "description": "Intel·AMD GPU용입니다. 그래픽 드라이버를 최신 버전으로 업데이트하세요."
         }
       },
       "inpaintingModels": {
+        "q8": {
+          "label": "Ideogram 4.6 Dev Q8"
+        },
+        "q4": {
+          "label": "Ideogram 4.6 Dev Q4"
+        },
         "qwen": {
           "label": "Qwen Image 2.1",
-          "description": "NVIDIA CUDA, AMD ROCm, Intel·AMD Vulkan, Apple Silicon Metal(macOS 26+)로 선택 영역의 원문을 제거합니다."
+          "description": "일반 번역에서 말풍선 안의 글자와 그림 위의 글자를 함께 지울 때 추천합니다."
         },
         "aot": {
-          "label": "AOT 최소",
-          "description": "가장 가벼운 Koharu AOT 인페인팅입니다."
+          "label": "AOT",
+          "description": "메모리가 부족하거나 그래픽카드 없이 쓸 때 추천합니다. 복잡한 배경에는 자국이 남을 수 있습니다."
         },
         "lama": {
-          "label": "LaMa 절약",
-          "description": "망가에 특화된 가볍고 빠른 LaMa 인페인팅입니다."
+          "label": "LaMa",
+          "description": "흰 말풍선이나 단순한 배경의 글자를 빠르게 지웁니다. 메모리를 적게 씁니다."
         },
         "flux": {
-          "label": "Flux 풀로드",
-          "description": "품질 우선의 기본 Flux 인페인팅 모델입니다."
+          "label": "Flux",
+          "description": "글자를 지운 자리에 그림을 다시 채웁니다. 다른 모델로 지운 배경이 어색할 때 써 보세요."
         }
       }
     },
@@ -2318,32 +2515,32 @@
       "hfRepo": "Hugging Face 저장소",
       "ggufFile": "GGUF 파일",
       "runtime": {
-        "label": "llama.cpp 런타임",
-        "appleNote": "Apple Silicon에서는 Metal 런타임만 표시됩니다.",
-        "mismatchTitle": "감지된 GPU와 런타임이 맞지 않습니다",
-        "rtx50UsingCuda12Warning": "{{gpu}}에는 RTX 50 런타임을 권장합니다.",
-        "nonRtx50UsingRtx50Warning": "{{gpu}}에는 CUDA 12를 권장합니다. RTX 50 전용 런타임은 실행에 실패할 수 있습니다."
+        "label": "Gemma 실행 방식",
+        "appleNote": "Apple Silicon Mac에서는 Metal만 사용할 수 있습니다.",
+        "mismatchTitle": "선택한 실행 방식이 GPU와 맞지 않습니다",
+        "rtx50UsingCuda12Warning": "{{gpu}}에는 RTX 50을 권장합니다.",
+        "nonRtx50UsingRtx50Warning": "{{gpu}}에는 CUDA 12를 권장합니다. RTX 50을 선택하면 실행되지 않을 수 있습니다."
       },
       "vramTuning": {
         "reserveLabel": "여유 VRAM",
         "reserveOption": "{{value}} MiB",
         "reserveInputAria": "여유 VRAM (MiB)",
         "reserveAddAria": "여유 VRAM에 {{value}} MiB 추가",
-        "reserveDescription": "모델을 불러온 뒤 남길 VRAM입니다. 낮추면 빨라질 수 있지만 너무 낮으면 공유 메모리를 써서 PC가 매우 느려질 수 있습니다. 다른 GPU 앱을 함께 쓸 때만 늘리세요.",
-        "mmprojLabel": "mmproj 처리 위치",
+        "reserveDescription": "다른 앱을 위해 남겨 둘 VRAM입니다. 낮추면 빨라질 수 있지만 너무 낮으면 PC가 매우 느려질 수 있습니다. 다른 앱도 GPU를 쓸 때만 늘리세요.",
+        "mmprojLabel": "이미지 처리 장치 (mmproj)",
         "mmprojGpu": "GPU (속도 우선)",
         "mmprojCpu": "CPU (VRAM 절약)",
-        "mmprojGpuDescription": "mmproj를 GPU에 올려 이미지 입력 속도를 우선합니다.",
-        "mmprojCpuDescription": "mmproj를 CPU에서 처리해 VRAM을 절약합니다. 이미지 입력은 느려질 수 있고 MTP는 자동으로 꺼집니다."
+        "mmprojGpuDescription": "GPU로 이미지를 빠르게 읽습니다.",
+        "mmprojCpuDescription": "VRAM을 아끼지만 이미지 읽기가 느려질 수 있습니다. 번역 가속 기능(MTP)은 자동으로 꺼집니다."
       },
       "memory": {
-        "summary": "통합 메모리 {{available}} · 권장 {{required}} · 첫 다운로드 약 {{download}}",
-        "sufficient": "이 메모리 등급의 권장 모델입니다.",
-        "insufficient": "권장량보다 {{shortage}} 부족합니다. 모델을 선택하면 실행 전 위험 안내가 표시됩니다.",
-        "unsafeAllowed": "메모리가 {{shortage}} 부족해도 이 모델을 실행하도록 설정했습니다.",
-        "unsafeConfirm": "이 Mac의 통합 메모리는 {{available}}로 권장량({{required}})보다 적습니다. 앱이 종료되거나 Mac이 매우 느려질 수 있습니다. 처음에는 약 {{download}}를 다운로드합니다. 그래도 실행을 허용할까요?",
+        "summary": "통합 메모리 {{available}} · 권장 {{required}} · 전체 다운로드 약 {{download}}",
+        "sufficient": "이 모델의 권장 메모리 용량을 충족합니다.",
+        "insufficient": "메모리가 권장량보다 {{shortage}} 부족합니다. 실행 전에 위험을 확인하세요.",
+        "unsafeAllowed": "메모리가 {{shortage}} 부족한 상태로 실행을 허용했습니다.",
+        "unsafeConfirm": "이 Mac의 통합 메모리는 {{available}}로 권장량({{required}})보다 적습니다. 앱이 종료되거나 Mac이 매우 느려질 수 있습니다. 전체 다운로드는 약 {{download}}입니다. 그래도 실행을 허용할까요?",
         "vramInsufficientTitle": "선택한 모델에 VRAM이 부족합니다.",
-        "vramInsufficientDescription": "현재 VRAM은 {{available}}이고 이 모델은 {{required}}급 GPU용입니다. 시스템 메모리를 사용하면 매우 느려지거나 모델 로딩에 실패할 수 있습니다."
+        "vramInsufficientDescription": "현재 VRAM은 {{available}}이고 이 모델은 {{required}}급 GPU용입니다. 시스템 메모리를 쓰면 매우 느려지거나 모델을 불러오지 못할 수 있습니다."
       },
       "local": {
         "modelFile": "로컬 모델 파일",
@@ -2354,10 +2551,10 @@
       },
       "sampling": {
         "title": "번역 생성 설정",
-        "description": "번역 문장에만 적용됩니다. 말풍선 묶음에는 고정값을 쓰며, 환경 변수를 지정하면 그 값이 우선합니다.",
-        "temperature": "낮추면 예측하기 쉬운 표현을, 높이면 다양한 표현을 고릅니다. 정확도와는 별개입니다.",
-        "topP": "누적 확률로 다음 토큰 후보를 제한합니다. 권장 기본값은 0.95입니다.",
-        "topK": "확률이 높은 토큰 K개만 후보로 둡니다. 권장 기본값은 64입니다.",
+        "description": "번역 문장의 표현에만 적용됩니다. 말풍선을 묶는 방식은 바뀌지 않습니다.",
+        "temperature": "낮추면 표현이 일정해지고, 높이면 다양해집니다. 정확도와는 별개입니다.",
+        "topP": "값이 낮을수록 문맥에 어울릴 가능성이 높은 표현만 고릅니다. 권장값은 0.95입니다.",
+        "topK": "한 번에 고려할 표현의 수입니다. 낮출수록 선택지가 줄어듭니다. 권장값은 64입니다.",
         "reset": "기본값 복원"
       }
     },
@@ -2388,10 +2585,10 @@
       "reviewReasoning": "Codex 검수 전용 추론 강도",
       "imageGenerationModel": "이미지 모델",
       "imageGenerationAuto": "Codex 기본",
-      "imageGenerationAutoHint": "Codex 내장 이미지 도구를 사용합니다.",
+      "imageGenerationAutoHint": "Codex의 기본 이미지 모델로 생성하고 편집합니다.",
       "imageGenerationFlareHint": "빠른 이미지 생성과 편집에 적합합니다.",
       "imageGenerationSunburstHint": "정밀한 이미지 편집에 적합합니다.",
-      "imageModelWarning": "이미지 작업이 제대로 동작하지 않을 수 있습니다. Astra 사용을 강력히 권장합니다.",
+      "imageModelWarning": "이 모델에서는 이미지 작업이 실패할 수 있습니다. Astra를 권장합니다.",
       "modelUnavailable": "현재 계정에서 이 모델을 찾을 수 없습니다. 다시 로그인하거나 다른 모델을 선택하세요."
     },
     "api": {
@@ -2411,8 +2608,8 @@
         "ollama": "Ollama (로컬)",
         "openCodeGo": "OpenCode GO"
       },
-      "providerHintCustom": "Base URL과 모델 ID를 직접 입력합니다. 키·모델·생성 한도는 공급자별로 따로 저장됩니다.",
-      "providerHintVerified": "이미지 입력을 확인한 모델만 불러옵니다. 키·모델·생성 한도는 공급자별로 따로 저장됩니다.",
+      "providerHintCustom": "Base URL과 모델 ID를 입력하세요. API 키, 모델, 생성 한도는 제공자별로 저장합니다.",
+      "providerHintVerified": "이미지를 읽을 수 있다고 확인된 모델만 표시합니다. API 키, 모델, 생성 한도는 제공자별로 저장합니다.",
       "vertexProject": "Google Cloud 프로젝트 ID",
       "vertexLocation": "Vertex 리전",
       "vertexAuthMode": "Vertex 인증 방식",
@@ -2423,16 +2620,16 @@
       "vertexServiceAccountSelect": "JSON 선택",
       "vertexServiceAccountChange": "변경",
       "vertexServiceAccountClear": "해제",
-      "vertexServiceAccountDescription": "JSON 키 내용은 앱 설정에 복사하지 않고 이 PC의 선택한 파일에서만 읽습니다. 해당 서비스 계정에는 대상 프로젝트의 Vertex AI 사용자 역할이 필요합니다. 키 파일은 공유하거나 저장소에 올리지 마세요.",
+      "vertexServiceAccountDescription": "앱은 이 PC의 JSON 파일에서 키를 읽고 설정에는 복사하지 않습니다. 서비스 계정에 해당 프로젝트의 ‘Vertex AI 사용자’ 역할을 부여하세요. 키 파일은 공유하거나 저장소에 올리지 마세요.",
       "availableModel": "사용 가능한 모델",
       "modelListLoaded": "모델 {{count}}개를 불러왔습니다.",
       "providerHintCatalog": "공급자의 모델 목록을 불러옵니다.",
-      "discoveredModel": "확인된 이미지 입력 모델",
+      "discoveredModel": "이미지 입력 지원 모델",
       "chooseModel": "모델 선택…",
       "loadModels": "모델 불러오기",
       "loadingModels": "확인 중…",
       "modelLoadError": "모델을 불러오지 못했습니다: {{message}}",
-      "modelLoadSuccess": "{{checked}}개 확인 · 이미지 입력 지원 {{count}}개 · 확인 불가로 제외 {{excluded}}개",
+      "modelLoadSuccess": "{{checked}}개 확인 · 이미지 지원 {{count}}개 · 지원 여부 미확인 {{excluded}}개 제외",
       "baseUrl": "API Base URL",
       "model": "API 모델",
       "key": "API 키",
@@ -2444,7 +2641,7 @@
       "openVertexAuth": "Vertex 인증 설정 안내 열기",
       "vertexGuide": {
         "title": "Vertex 서비스 계정 JSON 설정",
-        "intro": "서비스 계정 JSON을 한 번 연결하면 1시간마다 액세스 토큰을 다시 입력하지 않아도 앱이 필요한 토큰을 자동으로 갱신합니다.",
+        "intro": "서비스 계정 JSON을 연결하면 액세스 토큰이 자동으로 갱신됩니다. 매시간 다시 입력할 필요가 없습니다.",
         "project": {
           "title": "Google Cloud 프로젝트 만들기",
           "description": "<highlight>Vertex AI 사용량과 무료 크레딧</highlight>이 연결될 프로젝트를 만들거나 기존 프로젝트를 사용합니다.",
@@ -2489,11 +2686,11 @@
         "extraBody": "Extra body JSON",
         "customHeaders": "Custom headers JSON",
         "help": {
-          "temperature": "응답의 무작위성입니다. 높을수록 다양한 표현을 사용합니다.",
-          "topP": "누적 확률을 기준으로 단어 후보를 제한합니다.",
-          "topK": "확률이 높은 순서로 사용할 단어 후보 수를 제한합니다.",
-          "reasoningEffort": "모델의 추론량을 지정합니다. 지원 여부와 허용 값은 공급자마다 다릅니다.",
-          "extraBody": "요청 본문에 추가할 JSON 객체입니다. 공급자가 지원하는 속성만 입력하세요.",
+          "temperature": "높이면 표현이 다양해지고, 낮추면 일정해집니다.",
+          "topP": "낮출수록 모델이 선택할 가능성이 높은 표현에 집중합니다.",
+          "topK": "한 번에 고려할 표현의 수입니다. 낮출수록 선택지가 줄어듭니다.",
+          "reasoningEffort": "AI가 답변을 얼마나 깊이 생각할지 정합니다. 제공자마다 선택할 수 있는 값이 다릅니다.",
+          "extraBody": "요청에 추가할 설정을 JSON 객체로 입력하세요. 제공자가 지원하는 항목만 사용할 수 있습니다.",
           "customHeaders": "요청에 추가할 HTTP 헤더를 JSON 객체로 입력합니다."
         }
       },
@@ -2501,51 +2698,51 @@
       "customProfiles": {
         "session": "대화별 세션 헤더 전송",
         "header": "세션 헤더 이름",
-        "invalidHeader": "인증·전송 제어용이 아닌 유효한 헤더 이름을 입력하세요. 사용자 헤더와 중복될 수 없습니다.",
+        "invalidHeader": "인증이나 전송 제어에 쓰이지 않는 헤더 이름을 입력하세요. 이미 추가한 이름은 쓸 수 없습니다.",
         "client": "클라이언트 식별"
       }
     },
     "hardware": {
-      "summaryTitle": "자동 감지 GPU와 현재 경로",
-      "intelVulkan": "호환 Intel GPU에서 Vulkan으로 실행합니다. Gemma, HunyuanOCR, FLUX, Qwen에서 사용할 수 있습니다.",
-      "intelCpu": "Vulkan 장치를 찾지 못했습니다. OCR과 원문 제거에는 CPU를 권장합니다.",
-      "detectedTitle": "자동 감지 기준 GPU",
+      "summaryTitle": "감지한 GPU와 현재 설정",
+      "intelVulkan": "Intel GPU에서 Vulkan으로 Gemma, HunyuanOCR, Flux, Qwen을 실행할 수 있습니다.",
+      "intelCpu": "Vulkan을 쓸 수 있는 GPU를 찾지 못했습니다. 원문 읽기와 지우기에는 CPU를 권장합니다.",
+      "detectedTitle": "자동 감지한 GPU",
       "detectedUnknown": "GPU 정보를 확인하지 못함",
-      "memoryValue": "감지 메모리 {{memory}}",
-      "computeRoute": "로컬 AI 연산 장치",
+      "memoryValue": "메모리 {{memory}}",
+      "computeRoute": "로컬 AI 작업 장치",
       "computeRouteAuto": "자동 선택",
       "computeRouteManual": "장치 {{index}} (수동)",
-      "ocrRoute": "현재 OCR",
-      "inpaintingRoute": "현재 인페인팅",
-      "recommendedMatch": "이 하드웨어의 권장 설정을 사용 중입니다.",
-      "recommendedDifferent": "권장값과 다른 고급 설정이 있습니다.",
+      "ocrRoute": "원문 읽기",
+      "inpaintingRoute": "원문 지우기",
+      "recommendedMatch": "이 기기에 맞는 권장 설정을 사용 중입니다.",
+      "recommendedDifferent": "일부 설정이 이 기기의 권장값과 다릅니다.",
       "applyRecommended": "권장값 적용",
       "gpuAdvanced": "GPU 배정 고급 설정",
       "ocrAdvanced": "OCR 실행 장치 고급 설정",
       "inpaintingBackendAdvanced": "인페인팅 백엔드 고급 설정",
-      "gpuSection": "GPU 할당",
-      "graphicsGpu": "앱 그래픽 GPU",
+      "gpuSection": "GPU 선택",
+      "graphicsGpu": "화면 표시용 GPU",
       "graphicsGpuAuto": "자동 (운영체제 설정 사용)",
       "graphicsGpuHighPerformance": "고성능 GPU 우선 (RTX/외장)",
-      "computeGpu": "로컬 AI 연산 GPU",
+      "computeGpu": "로컬 AI 작업용 GPU",
       "computeGpuAuto": "자동 (권장)",
-      "computeGpuOption": "연산 장치 {{index}} (CUDA/HIP/Vulkan)",
-      "graphicsGpuRestartNote": "그래픽 GPU 변경: 저장 후 앱 재시작",
+      "computeGpuOption": "GPU {{index}} (CUDA/HIP/Vulkan)",
+      "graphicsGpuRestartNote": "화면 표시용 GPU를 바꾸면 저장한 뒤 앱을 다시 시작하세요.",
       "ocrSection": "OCR",
       "inpaintingSection": "인페인팅",
-      "ocrPipeline": "텍스트 영역 검출 방식",
+      "ocrPipeline": "원문 읽기 방식",
       "ocrPipelines": {
         "hayai": {
           "label": "HayaiOCR",
-          "description": "텍스트 검출기가 일반 텍스트와 효과음 영역을 분리하고 Hayai OCR이 각 고정 영역만 판독합니다. 효과음은 기본 번역에서 제외하고 검토 대상으로 보관합니다."
+          "description": "일본어 만화에 추천합니다. 효과음은 일반 번역에서 빼고 따로 검토할 수 있습니다."
         },
         "paddle-legacy": {
           "label": "PaddleOCR(레거시)",
-          "description": "기존 Paddle OCR 조각과 Gemma 병합 방식을 그대로 사용합니다."
+          "description": "이전 버전처럼 PaddleOCR로 읽은 글을 Gemma가 대사별로 묶습니다."
         },
         "hunyuan": {
           "label": "HunyuanOCR 1.5",
-          "description": "고정 영역을 하나씩 읽는 다국어 OCR. 기본 F16, 선택 Q4."
+          "description": "여러 언어의 원문을 읽을 때 추천합니다. VRAM이 부족하면 Q4를 선택하세요."
         }
       },
       "ocrQuality": "Paddle OCR 품질",
@@ -2555,28 +2752,30 @@
         "rocm-transformers": "AMD ROCm으로 HayaiOCR를 실행합니다.",
         "cpu": "CPU로 HayaiOCR를 실행합니다. GPU보다 느릴 수 있습니다."
       },
-      "fluxMode": "FLUX 인페인팅 모드",
+      "fluxMode": "Flux 모드",
       "fluxModeNormal": "일반",
       "fluxModeLight": "경량",
-      "qwenBackend": "Qwen 실행 백엔드",
-      "fluxBackend": "Flux 인페인팅 백엔드",
-      "inpaintingModel": "인페인팅 모델",
+      "qwenBackend": "Qwen 실행 방식",
+      "qwenAutoGpu": "Qwen은 GPU를 자동으로 선택합니다. Ideogram으로 글자를 만들려면 GPU를 선택하세요.",
+      "fluxBackend": "Flux 실행 방식",
+      "inpaintingModel": "원문 지우기 모델",
+      "inpaintingRecommendation": "추천 순서 {{order}}",
       "amdOcrExperimental": "AMD OCR GPU는 실험 기능입니다. 실패하면 OCR만 CPU로 바꿀 수 있습니다.",
-      "fluxAppleNote": "Apple Silicon에서는 Metal 네이티브 백엔드만 사용합니다. Flux는 통합 메모리 16GB 이상을 권장합니다.",
+      "fluxAppleNote": "Apple Silicon에서는 Metal만 지원합니다. Flux는 통합 메모리 16GB 이상을 권장합니다.",
       "fluxOnlyNote": "이 백엔드 설정은 Flux Klein 모델에서만 적용됩니다.",
-      "fluxLowMemoryConfirm": "이 Mac의 통합 메모리는 {{available}}로 Flux 권장량(16GB)보다 적습니다. 앱이 종료되거나 Mac이 매우 느려질 수 있습니다. 그래도 실행을 허용할까요?",
+      "fluxLowMemoryConfirm": "이 Mac의 통합 메모리는 {{available}}로 Flux 권장량인 16GB보다 적습니다. 앱이 종료되거나 Mac이 매우 느려질 수 있습니다. 그래도 실행을 허용할까요?",
       "fluxLowMemoryOverride": "메모리가 부족해도 Flux 실행 허용 (현재 {{available}})",
       "sm75FluxWarningTitle": "RTX 20 시리즈 전용",
       "sm75FluxWarningDetail": "기존 NVIDIA CUDA와 동작이나 결과가 조금 다를 수 있습니다.",
-      "fluxAmdUnsupportedTitle": "AMD GPU 런타임 호환성 확인 필요",
-      "fluxAmdUnsupportedDetail": "{{gpu}}에 맞는 ROCm 런타임을 확인하지 못했습니다. 실행 시 GPU 호환성을 다시 확인합니다.",
-      "fluxAmdUseCpu": "CPU 백엔드로 전환",
+      "fluxAmdUnsupportedTitle": "AMD GPU 호환성 확인 필요",
+      "fluxAmdUnsupportedDetail": "{{gpu}}에서 ROCm을 쓸 수 있는지 실행할 때 다시 확인합니다. 실패하면 CPU로 바꾸세요.",
+      "fluxAmdUseCpu": "CPU로 전환",
       "downloadHipSdk": "AMD HIP SDK 다운로드",
       "openLinkFailed": "링크를 열지 못했습니다. 기본 브라우저를 확인해 주세요.",
-      "resetGemmaHint": "번역·인터넷 조사의 Gemma 로컬 설정도 권장값으로 초기화합니다.",
+      "resetGemmaHint": "번역과 인터넷 조사에 쓰는 Gemma 설정도 권장값으로 바뀝니다.",
       "resetFailed": "권장 설정을 불러오지 못했습니다. 다시 시도해 주세요.",
       "fluxRequirements": {
-        "cuda-native": "SM75 이외의 NVIDIA GPU 필요",
+        "cuda-native": "NVIDIA GPU 필요 (RTX 20·GTX 16은 SM75 CUDA 선택)",
         "cuda-sm75-experimental": "RTX 20 / GTX 16 (SM75) 전용",
         "cpu-native": "GPU 없이 실행 · 느림",
         "metal-native": "Apple Silicon 필요",
@@ -2596,10 +2795,10 @@
         "apply": "추천 적용",
         "model": "Hunyuan 모델",
         "autoModel": "자동 (F16)",
-        "modelHelp": "F16이 기본입니다. Q4는 VRAM 절약 옵션이며 이미지 모델은 동일합니다.",
+        "modelHelp": "기본값은 F16입니다. VRAM을 아끼려면 Q4를 선택하세요.",
         "device": "실행 장치",
         "autoDevice": "자동",
-        "deviceHelp": "GPU 초기화·메모리 부족 시 같은 모델로 CPU에서 한 번 재시도합니다."
+        "deviceHelp": "GPU를 시작할 수 없거나 메모리가 부족하면 같은 모델로 CPU에서 한 번 더 시도합니다."
       }
     },
     "format": {
@@ -2633,7 +2832,7 @@
       },
       "bubbleLayout": {
         "title": "말풍선 맞춤",
-        "description": "감지된 말풍선 경계에서 안쪽으로 확보하는 여백",
+        "description": "말풍선 가장자리와 글자 사이의 간격입니다.",
         "padding": "안쪽 여백"
       },
       "color": {
@@ -2661,7 +2860,7 @@
         "view": "표시 / 보기",
         "tool": "도구",
         "translate": "번역",
-        "inpaint": "인페인팅",
+        "inpaint": "원문 지우기",
         "edit": "블록 편집",
         "global": "전역"
       },
@@ -2687,7 +2886,7 @@
         "retouch-redo": "보정 다시 실행",
         "delete-block": "선택한 블록 삭제",
         "duplicate-block": "선택한 블록 복제",
-        "toggle-block-excluded": "블록 인페인팅 제외 전환",
+        "toggle-block-excluded": "선택한 블록을 원문 지우기에서 제외하거나 다시 포함",
         "toggle-command-palette": "명령 팔레트",
         "toggle-shortcut-help": "단축키 도움말",
         "open-settings": "설정 열기"
@@ -2695,7 +2894,7 @@
     },
     "test": {
       "title": "설치/작동 확인",
-      "run": "OCR/모델 확인",
+      "run": "원문 읽기·번역 확인",
       "running": "확인 중…",
       "description": "선택한 OCR과 번역 엔진이 실제로 준비되고 실행되는지 함께 확인합니다.",
       "logAria": "설치/작동 확인 로그",
@@ -2705,7 +2904,7 @@
         "endpoint": "엔드포인트: {{endpoint}}"
       },
       "status": {
-        "running": "OCR, 모델 런타임, 간단한 텍스트 응답을 차례대로 확인하는 중입니다…",
+        "running": "원문 읽기와 번역이 작동하는지 확인 중…",
         "gemmaDetail": "선택한 OCR과 Gemma 실행 런타임의 준비 로그를 함께 표시합니다.",
         "codexDetail": "선택한 OCR과 Codex 엔드포인트 준비 상태를 함께 확인합니다.",
         "apiDetail": "선택한 OCR과 API 엔드포인트 응답을 함께 확인합니다."
@@ -2755,17 +2954,17 @@
       "preferenceError": "설정을 저장하지 못했습니다."
     },
     "validation": {
-      "languageCode": "번역 언어 코드는 en, ja, zh-Hans, pt-BR 같은 형식이어야 합니다.",
-      "apiBaseUrl": "API Base URL은 http 또는 https URL이어야 합니다.",
+      "languageCode": "언어 코드를 en, ja, zh-Hans, pt-BR 같은 형식으로 입력하세요.",
+      "apiBaseUrl": "API Base URL은 http:// 또는 https://로 시작해야 합니다.",
       "apiAdvanced": "고급 API 설정을 확인해 주세요.",
-      "maxTokens": "최대 출력 토큰은 {{min}} 이상 {{max}} 이하의 정수여야 합니다.",
-      "contextTokens": "컨텍스트 길이는 {{min}} 이상의 정수여야 합니다.",
-      "apiNumberRange": "API 숫자 설정은 {{min}} 이상 {{max}} 이하이어야 합니다.",
-      "apiIntegerRange": "API 정수 설정은 {{min}} 이상 {{max}} 이하의 정수여야 합니다.",
-      "apiJsonInvalid": "API JSON 설정은 올바른 객체 JSON이어야 합니다.",
-      "apiJsonObject": "API JSON 설정은 객체 JSON이어야 합니다.",
+      "maxTokens": "최대 출력 토큰에 {{min}}~{{max}} 사이의 정수를 입력하세요.",
+      "contextTokens": "컨텍스트 길이에 {{min}} 이상의 정수를 입력하세요.",
+      "apiNumberRange": "API 설정에 {{min}}~{{max}} 사이의 숫자를 입력하세요.",
+      "apiIntegerRange": "API 설정에 {{min}}~{{max}} 사이의 정수를 입력하세요.",
+      "apiJsonInvalid": "API 설정의 JSON 형식을 확인하세요.",
+      "apiJsonObject": "API 설정에는 JSON 객체를 입력하세요.",
       "customHeaderBlocked": "{{name}} 헤더는 Custom headers에서 덮어쓸 수 없습니다.",
-      "customHeaderValue": "Custom headers 값은 문자열, 숫자, boolean만 허용됩니다.",
+      "customHeaderValue": "Custom headers에는 문자열, 숫자, true 또는 false만 입력하세요.",
       "apiKeyCount": "API 키는 최대 {{max}}개까지 입력할 수 있습니다.",
       "reviewField": "{{field}} 입력값을 확인해 주세요.",
       "modelLocation": "모델 파일 / 저장소",
@@ -2794,27 +2993,27 @@
       "includes": "보관함 원본·편집 데이터, 설정, 사용자 폰트, 프리셋과 가리기 초안을 포함합니다.",
       "excludes": "제외: 인증 정보·모델·실행 도구·외부 폴더 파일.",
       "counts": "작품 {{works}}개 · 페이지 {{pages}}개",
-      "dirty": "변경한 설정을 먼저 저장하거나 취소한 뒤 이관을 시작해 주세요.",
+      "dirty": "변경한 설정을 저장하거나 취소한 뒤 백업을 진행하세요.",
       "export": "백업 내보내기",
       "import": "백업 가져오기",
       "recover": "이전 환경 열기",
       "confirmTitle": "환경 복원 확인",
-      "confirmDescription": "현재 보관함과 설정을 백업으로 바꿉니다. 지금 환경은 따로 보관합니다.",
+      "confirmDescription": "현재 보관함과 설정을 백업 내용으로 교체합니다. 교체 전 보관함과 설정은 따로 보관합니다.",
       "details": "자세히",
       "previousLocation": "현재 환경 보관 위치",
       "restoreFrom": "복원할 백업 위치",
       "reconnectFolders": "다시 연결할 폴더",
       "apply": "복원하고 앱 다시 시작",
       "close": "닫기",
-      "progress": "작업 환경을 처리하고 있습니다. 완료될 때까지 편집이 잠시 중지됩니다.",
+      "progress": "백업 작업이 끝나면 다시 편집할 수 있습니다.",
       "cancel": "작업 취소",
       "saved": "백업을 저장했습니다: {{path}}",
-      "restored": "환경을 복원했습니다. API 키·계정 로그인, 외부 폴더 연결과 사용자 지정 모델 경로를 확인해 주세요. API의 사용자 지정 헤더와 추가 요청 본문도 다시 설정해 주세요.",
+      "restored": "복원했습니다. 계정 로그인, API 키, 외부 폴더 연결, 직접 지정한 모델 경로를 확인하세요. API의 사용자 지정 헤더와 추가 요청 본문은 다시 설정하세요.",
       "excludesHelp": "인증 정보, 모델, 실행 도구와 외부 폴더의 파일은 제외합니다. 새 컴퓨터에서 로그인하고 필요한 모델을 다시 받아 주세요.",
       "mode": "복원 방식",
       "addMode": "현재 보관함에 추가",
       "replaceMode": "통째로 교체",
-      "addDescription": "현재 설정을 유지하고, 같은 이름의 작품은 별도 사본으로 추가합니다.",
+      "addDescription": "현재 설정을 유지합니다. 이름이 같은 작품은 덮어쓰지 않고 사본으로 추가합니다.",
       "empty": "추가할 작품이 없습니다.",
       "selectedWorks": "가져올 작품 {{selected}} / {{total}}",
       "selectAll": "전체 선택",
@@ -2832,7 +3031,7 @@
       "testing": "Claude Code 연결과 모델 응답을 확인합니다."
     },
     "accountRuntime": {
-      "missingTitle": "{{name}} 실행 파일이 아직 없습니다",
+      "missingTitle": "{{name}} 첫 연결에 필요한 파일을 다운로드하세요",
       "missingDetail": "처음 연결할 때 공식 {{name}} 실행 파일을 한 번만 내려받아 이 PC에 보관합니다. 이후 연결과 작업에는 보관된 파일을 그대로 사용합니다.",
       "downloading": "내려받는 중…",
       "downloadFailed": "{{name}} 실행 파일을 내려받지 못했습니다",
@@ -2867,14 +3066,14 @@
       "logs": "로그 폴더 열기",
       "retry": "다시 불러오기",
       "credentialsTitle": "저장된 인증정보를 읽을 수 없습니다",
-      "credentialsDetail": "현재 앱의 암호화 키로 저장된 API 인증정보를 열지 못했습니다. 일시적인 문제라면 다시 불러오기를 시도하세요.",
+      "credentialsDetail": "저장된 API 인증 정보를 열지 못했습니다. 먼저 ‘다시 불러오기’를 눌러 보세요.",
       "loadTitle": "설정을 불러올 수 없습니다",
-      "loadDetail": "다시 불러오기를 시도하세요. 계속 실패하면 로그 폴더에서 오류를 확인할 수 있습니다.",
+      "loadDetail": "다시 불러오세요. 계속 실패하면 로그 폴더에서 오류를 확인하세요.",
       "preserve": "복구하면 기존 암호화 설정을 백업하고 API 키와 인증 헤더를 초기화합니다. 번역·글꼴·화면 설정과 작품 데이터는 유지됩니다.",
       "confirm": "복구 후 API 인증정보를 다시 입력해야 함을 확인했습니다",
       "recover": "백업 후 인증정보 초기화",
       "busy": "설정을 처리하고 있습니다…",
-      "waitForJob": "진행 중인 작업이 끝나면 인증정보를 복구할 수 있습니다."
+      "waitForJob": "진행 중인 작업을 마친 뒤 인증 정보를 초기화하세요."
     }
   },
   "pageBlocks": {
@@ -2946,7 +3145,7 @@
         "gemma-analysis": "번역",
         "mcp-edit": "MCP 편집",
         "internet-research": "인터넷 조사",
-        "inpainting": "지우기·인페인팅",
+        "inpainting": "지우기·보정",
         "page-export": "내보내기",
         "library-import": "보관함에 추가",
         "library-import-preview": "가져오기 준비",
@@ -2956,6 +3155,8 @@
         "environment-backup": "환경 백업",
         "environment-backup-preview": "백업 ZIP 검사",
         "environment-restore": "백업 복원 예약",
+        "model-removal": "모델 삭제",
+        "ideogram-lettering": "로컬 글자 미리보기",
         "model-test": "모델 확인",
         "codex-auth": "ChatGPT 계정",
         "grok-auth": "Grok Build",
@@ -2977,7 +3178,7 @@
       "summary": "{{kind}} · {{state}}",
       "replacePrefix": "{{kind}}",
       "cancelFailed": "작업 취소를 요청하지 못했습니다.",
-      "waitingForUser": "브라우저에서 사용자 작업을 기다리는 중",
+      "waitingForUser": "브라우저에서 진행해 주세요",
       "progressLabel": "작업 진행률",
       "percent": "{{value}}%",
       "kind": {
@@ -3052,6 +3253,21 @@
     "deleteFailed": "블록을 삭제하지 못했습니다."
   },
   "soundEffectReview": {
+    "letteringEngine": "글자 생성",
+    "resumeImages": "이미지 작업 이어서 · {{engine}} · {{pages}}페이지",
+    "resumeImagesHint": "저장해 둔 영역으로 이어갑니다. 지금 바꾼 영역은 새 작업에만 적용됩니다.",
+    "resumeReadFailed": "이전 이미지 작업을 불러오지 못했습니다. {{error}}",
+    "nudge": "방향키로 영역이나 조절점을 원본 기준 1픽셀씩 이동합니다.",
+    "zoomSelection": "선택 영역 확대",
+    "textEntry": "직접 입력",
+    "textHint": "직접 입력할 영역을 하나 선택하세요.",
+    "textTranslation": "번역문",
+    "textOnly": "{{page}}쪽 {{number}}번 영역의 문구만 저장합니다. 이미지는 그대로 둡니다.",
+    "textSave": "문구 저장",
+    "textSaved": "선택한 효과음의 문구를 저장했습니다.",
+    "textDirty": "편집 중인 페이지를 먼저 저장해 주세요.",
+    "textStale": "검토 중인 화가 변경되었습니다. 검토창을 다시 열어 주세요.",
+    "textError": "문구를 저장하지 못했습니다. 다시 시도해 주세요.",
     "reset": "초기화",
     "resetting": "초기화 중…",
     "resetHint": "현재 화에서 삭제·제외한 효과음 후보를 다시 표시합니다. 영역 수정과 번역 결과는 유지됩니다.",
@@ -3064,7 +3280,7 @@
     "unreadable": "읽기 불확실",
     "boxTag": "효과음?",
     "reviewTitle": "검토 대상 효과음",
-    "inpaintHint": "단건 번역은 원문을 유지합니다. 원문 지우기는 효과음 전체 번역에서 선택할 수 있습니다.",
+    "inpaintHint": "이 영역만 번역하면 원문이 남습니다. 원문도 지우려면 ‘효과음 전체 번역’을 여세요.",
     "runAll": "효과음 전체 번역",
     "translateOne": "이 영역만 번역",
     "modalTitle": "효과음 번역 실행",
@@ -3078,11 +3294,13 @@
     "included": "포함",
     "excluded": "제외",
     "candidateToggleLabel": "효과음 후보 {{index}}, {{state}}: {{text}}",
-    "inpaintAfterTranslation": "번역 후 원문 지우기(인페인팅)",
+    "inpaintAfterTranslation": "번역 후 원문 지우기",
     "startSelected": "선택한 효과음 {{count}}개 번역",
     "allComplete": "대기 중인 효과음이 없습니다.",
-    "allCompleteHint": "감지·번역 이력은 보존되며 새 후보가 생기면 이 목록에 표시됩니다.",
+    "allCompleteHint": "새로 찾은 효과음은 여기에 표시됩니다.",
     "dismiss": "검토 대상에서 제외",
+    "drawingHints": "추가 제안 ({{count}})",
+    "addDrawingHint": "제안 {{number}}번을 수동 후보로 추가",
     "showAllPages": "전체 페이지 표시",
     "showTranslations": "번역문 표시",
     "saveAsDefault": "다음 번역의 기본값으로 저장",
@@ -3120,7 +3338,7 @@
     "editorTitle": "프리셋 · {{name}}",
     "includedGroups": "프리셋 적용 항목",
     "includedGroupsHint": "현재 {{count}}개 항목 적용",
-    "disabledGroupTooltip": "현재 프리셋에서 제외된 항목입니다. 활성화하려면 아래로 스크롤해 ‘프리셋 적용 항목’에서 켜세요.",
+    "disabledGroupTooltip": "아래 ‘프리셋 적용 항목’에서 이 항목을 켜세요.",
     "minimumGroupRequired": "프리셋에는 최소 1개 항목을 적용해야 합니다.",
     "createQuick": "새 프리셋 추가",
     "backToEditor": "편집 화면으로",
@@ -3134,8 +3352,8 @@
   },
   "codexTypesetting": {
     "title": "Astra 번역·식자",
-    "description": "ChatGPT 계정의 Astra로 원문 판독부터 서체·크기·줄바꿈까지 결정합니다.",
-    "process": "한 화의 비슷한 서체를 먼저 묶어 일관되게 적용합니다. 글자 크기·줄바꿈·굵기를 맞추고 완성 화면을 검수합니다.",
+    "description": "ChatGPT 계정으로 Astra가 원문을 읽고 번역한 뒤 글꼴과 크기, 줄바꿈을 맞춥니다.",
+    "process": "한 화 안에서 글꼴과 굵기를 일관되게 맞추고 완성된 페이지를 검수합니다.",
     "engine": "번역 방식",
     "preset": "폰트 프리셋",
     "copyPreset": "프리셋 복제",
@@ -3144,17 +3362,17 @@
     "font": "폰트 {{index}}",
     "removeFont": "폰트 {{index}} 제거",
     "remove": "제거",
-    "purpose": "사용 의도",
-    "purposeHint": "예: 차분한 일반 대사. 굵은 강조에도 같은 계열 유지.",
+    "purpose": "폰트 용도",
+    "purposeHint": "차분한 대사에 쓰고, 강조할 때는 같은 글꼴로 굵게 표시하세요.",
     "addFont": "폰트 추가",
-    "imageActive": "이미지 효과음 · 문구를 수정하면 편집형 글자로 전환됩니다.",
-    "imageEdited": "편집형 글자 · 원문 제거 배경은 그대로 유지됩니다.",
+    "imageActive": "문구를 바꾸면 효과음 이미지가 편집 가능한 글자로 바뀝니다.",
+    "imageEdited": "글자를 편집해도 원문을 지운 배경은 유지됩니다.",
     "editableText": "편집형 글자로 전환",
     "restoreImage": "이미지 효과음 사용",
     "sfxRendering": "효과음",
     "sfxImage": "생성형",
     "sfxFont": "폰트",
-    "sfxImageDescription": "효과음의 획과 질감을 살린 이미지를 별도 레이어로 만듭니다. 문구를 수정하면 편집형 글자로 전환됩니다.",
+    "sfxImageDescription": "원래 획과 질감을 살린 효과음 이미지를 만듭니다. 문구를 바꾸면 편집 가능한 글자로 바뀝니다.",
     "sfxFontDescription": "효과음도 선택한 서체로 배치합니다. 문구·크기·굵기를 직접 수정할 수 있습니다."
   },
   "codexDelegation": {
@@ -3173,7 +3391,7 @@
     "image": "효과음 이미지",
     "erase": "원문 지우기",
     "invertColors": "반전으로 처리",
-    "invertColorsHint": "효과음 원문의 색상을 반전해 이미지 생성에 보내고, 생성 결과를 다시 반전해 합성합니다.",
+    "invertColorsHint": "효과음의 색을 반전해 보낸 뒤 결과는 다시 반전해 표시합니다.",
     "cancel": "취소",
     "run": "실행",
     "unavailable": "Codex 연결을 확인해 주세요.",
@@ -3273,7 +3491,7 @@
   },
   "imageOptions": {
     "default": "기본",
-    "connect": "Codex 연결: 설정 → AI → 이미지"
+    "connect": "Codex를 연결하려면 설정 → 이미지 · 원문 제거에서 ‘ChatGPT로 로그인’을 누르세요."
   },
   "imageRedaction": {
     "enabled": "전송 이미지 가리기",
@@ -3349,10 +3567,10 @@
     "replaceExisting": "기존 가림 교체",
     "copyReviewHint": "적용 후 위치를 확인하세요. 일괄 취소할 수 있습니다.",
     "examplePreview": "적용 예시 · {{name}}",
-    "chooseScaling": "크기 처리 방식을 선택하면 적용 결과가 표시됩니다.",
+    "chooseScaling": "크기 조절 방식을 고르면 결과를 미리 볼 수 있습니다.",
     "close": "닫기",
     "usePreset": "프리셋 적용",
-    "presetHint": "선택한 가림을 저장합니다. 선택이 없으면 이 페이지 전체를 저장합니다. 최대 30개.",
+    "presetHint": "선택한 가림만 저장합니다. 선택하지 않으면 이 페이지의 가림을 모두 저장합니다. 프리셋은 최대 30개입니다.",
     "presetName": "프리셋 이름",
     "presetNameHint": "예: 상단 워터마크",
     "savePreset": "프리셋 저장",
@@ -3402,7 +3620,7 @@
   },
   "soundEffectTextReview": {
     "title": "효과음 번역문 확인",
-    "hint": "모든 페이지를 확정하면 원문 제거·이미지 생성을 시작합니다.",
+    "hint": "모든 페이지의 문구를 확인하세요. 확정하면 선택한 설정대로 효과음 이미지를 만듭니다.",
     "generate": "전체 확정 후 생성",
     "pages": "번역된 페이지",
     "count": "{{count}}개 효과음",
@@ -3583,7 +3801,7 @@
       "pages": "{{count}}페이지"
     },
     "redo": "다시 적용 확인",
-    "redoRequest": "{{tool}}의 복구 기록과 현재 revision을 확인하고, 다시 적용할 수 있다면 적용해줘. 이후 수동 편집은 덮어쓰지 마. 결과: {{result}}",
+    "redoRequest": "{{tool}}의 복구 기록과 현재 상태를 비교해 안전하게 다시 적용할 수 있을 때만 실행해 줘. 이후에 직접 편집한 내용은 덮어쓰지 마. 이전 결과는 {{result}}",
     "runtime": "AI",
     "claudeLoginHint": "Claude에 로그인하면 채팅을 시작할 수 있습니다.",
     "claudeLogin": "Claude 로그인",
@@ -3618,7 +3836,7 @@
   },
   "mcp": {
     "title": "AI 연결",
-    "description": "MCP 앱에서 보관함을 조회하고 번역·편집합니다.",
+    "description": "연결한 AI 앱에서 보관함을 열어 작품을 번역하고 편집할 수 있습니다.",
     "checking": "상태 확인 중…",
     "copy": "주소 복사",
     "connectedApps": "연결된 앱",
@@ -3633,15 +3851,15 @@
     "permissionLabel": "MCP 권한 설정",
     "images": "이미지·출력 파일 전송",
     "editing": "텍스트·서식·문맥 편집",
-    "processing": "블록·보관함 관리 및 OCR·번역 실행",
+    "processing": "블록·보관함 관리와 원문 읽기·번역",
     "cost": "외부 AI로 처리하면 텍스트·이미지가 전송되며 요금이 발생할 수 있습니다.",
     "help": "연결 방법 및 도움말",
     "diagnose": "연결 진단",
     "lifecycle": "앱을 닫으면 연결이 꺼집니다. 연결 해제 시 해당 앱의 접근 권한이 철회됩니다.",
-    "processingHelp": "이미지가 든 파일에도 전송 권한이 적용됩니다. 연결 후 AI 앱이 요청한 작업만 설정한 엔진으로 처리합니다.",
+    "processingHelp": "이미지가 든 파일에도 이미지 전송 권한이 적용됩니다. 연결한 AI 앱이 요청할 때만 내 설정대로 작업을 시작합니다.",
     "passed": "연결 진단 통과",
     "needsAttention": "연결 확인 필요",
-    "diagnosticNote": "공개 연결 설정만 검사합니다. AI 앱 로그인과 도구 실행은 별도로 확인하세요.",
+    "diagnosticNote": "공개 연결 설정만 확인합니다. AI 앱 로그인과 도구 실행은 따로 확인하세요.",
     "pass": "통과",
     "fail": "실패",
     "off": "꺼짐",
@@ -3706,7 +3924,7 @@
     "addConditionGroup": "조건 그룹 추가",
     "speakerConditionValue": "화자 조건 값",
     "fontConditionValue": "글꼴 조건 값",
-    "comparesSavedRuleIdsAsTextToSelectBy": "규칙 ID를 비교합니다. 이름으로 고르려면 ‘같음’이나 ‘다름’을 선택하세요.",
+    "comparesSavedRuleIdsAsTextToSelectBy": "화자 ID로 찾습니다. 이름으로 고르려면 ‘같음’이나 ‘다름’을 선택하세요.",
     "valueToCompare": "비교할 값",
     "conditionValue": "조건 값",
     "minimum": "최솟값",
@@ -3783,7 +4001,7 @@
     "on": "켜기",
     "off": "끄기",
     "useNewValue": "새 값 사용",
-    "clearsThisPropertySSavedValueInTheSelected": "선택한 말풍선에서 이 속성의 저장값을 지웁니다.",
+    "clearsThisPropertySSavedValueInTheSelected": "선택한 말풍선에서 이 설정을 지웁니다.",
     "speakerToApply": "적용할 화자",
     "fontToApply": "적용할 글꼴",
     "valueToApply": "적용할 값",
@@ -3828,7 +4046,7 @@
     "sourceDirection": "원문 방향",
     "outputDirection": "출력 방향",
     "reviewStatus": "검수 상태",
-    "ocrConfidence": "OCR 신뢰도",
+    "ocrConfidence": "원문 읽기 신뢰도",
     "fontConfidence": "글꼴 신뢰도",
     "outlineScale": "외곽선 배율",
     "pageIndex": "페이지 순번",
@@ -3840,7 +4058,7 @@
     "balloonHeight": "말풍선 높이",
     "balloonAspectRatio": "말풍선 비율",
     "textAreaBackgroundColor": "글자 영역 배경색",
-    "excludedFromInpainting": "인페인팅 제외",
+    "excludedFromInpainting": "자동 지우기에서 제외",
     "hasInlineFormatting": "부분 서식 있음",
     "hasSpeaker": "화자 있음",
     "hasGlossaryLink": "용어 연결 있음",
@@ -3901,38 +4119,38 @@
     "workflowConfiguration": "작업 구성",
     "resumePreviousPageWorkflow": "이전 페이지 작업 이어하기",
     "resumePreviousRun": "이전 실행 이어하기",
-    "resumeSavedRunChangedSettingsStartANewRun": "저장된 실행 이어하기 · 설정 변경 시 새 실행",
-    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "현재 페이지와 연결되지 않은 이전 작업입니다. 현재 대상을 새 작업으로 실행하세요.",
+    "resumeSavedRunChangedSettingsStartANewRun": "이전 작업을 이어갑니다. 설정을 바꾸면 새 작업으로 시작합니다.",
+    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "현재 페이지에서는 이전 작업을 이어갈 수 없습니다. 새 작업을 시작하세요.",
     "saveChanges": "변경 저장",
     "saveAsNew": "새로 저장",
     "customPresetName": "사용자 프리셋 이름",
     "workflowPreset": "작업 프리셋",
     "customConfiguration": "사용자 설정",
-    "findTextBlocksAndReadingOrderInTheSource": "원본 이미지에서 텍스트 블록과 읽기 순서를 찾습니다.",
-    "fillEmptySourceTextInExistingBlocksWithOcr": "기존 블록의 빈 원문을 OCR로 채웁니다.",
+    "findTextBlocksAndReadingOrderInTheSource": "원문에서 글자 위치와 읽는 순서를 찾습니다.",
+    "fillEmptySourceTextInExistingBlocksWithOcr": "원문이 비어 있는 블록만 읽습니다.",
     "correctSourceTextWithSelectedRulesBeforeTranslation": "선택한 규칙으로 번역 전 원문을 교정합니다.",
-    "fillEmptyTranslationsUsingSavedSourceText": "저장된 원문으로 빈 번역문을 채웁니다.",
+    "fillEmptyTranslationsUsingSavedSourceText": "번역문이 비어 있는 블록만 저장된 원문으로 번역합니다.",
     "cleanUpTranslationsWithSelectedRules": "선택한 규칙으로 번역문을 정리합니다.",
     "matchTranslatedTextFontsAndSizesToTheSource": "번역문의 폰트와 글자 크기를 원문에 맞춥니다.",
     "applyFontSizeAndEmphasisRulesAfterAutomaticFormatting": "자동 서식 이후 글꼴·크기·강조 규칙을 적용합니다.",
     "eraseSourceTextWithinBlockAreas": "블록 영역의 원문을 지웁니다.",
     "fitTranslationsIntoBalloonsAndAdjustLineBreaks": "번역문을 말풍선에 맞춰 배치하고 줄바꿈을 조정합니다.",
-    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "빈 번역, 숫자, 괄호, 공백, 용어집 불일치를 검사합니다.",
+    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "누락된 번역과 숫자, 괄호, 공백, 용어집 오류를 확인합니다.",
     "automaticallyChooseAFontThatMatchesTheSource": "원문과 어울리는 글꼴을 자동 선택합니다.",
     "matchTranslationTextSizeToTheSourceTextSize": "번역문의 글자 크기를 원문 글자 크기에 맞춥니다.",
     "fitTranslationsInsideTheirBalloons": "번역문을 말풍선 안에 맞춰 배치합니다.",
     "breakTranslatedTextAtNaturalReadingBoundaries": "번역문을 읽기 자연스러운 단위로 줄바꿈합니다.",
-    "carryTranslationContextFromPreviousPagesToTheNext": "앞 페이지의 번역 문맥을 다음 페이지에 이어서 사용합니다.",
+    "carryTranslationContextFromPreviousPagesToTheNext": "앞 페이지의 번역을 참고해 이어서 번역합니다.",
     "showIssuesOnly": "문제만 표시",
-    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "기존 블록과 원문·번역·수동 서식을 새 검출 결과로 교체합니다.",
-    "reapplyToCompletedItemsAndManualSettingsToo": "완료된 항목과 수동 설정에도 다시 적용합니다.",
+    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "기존 블록과 원문, 번역문, 직접 지정한 서식을 모두 지우고 블록을 다시 찾습니다.",
+    "reapplyToCompletedItemsAndManualSettingsToo": "완료된 항목과 직접 바꾼 설정도 덮어씁니다.",
     "replaceExistingBlocksDeletesSourceTranslationAndManualFormatting": "기존 블록 교체 (원문·번역·수동 서식 삭제)",
     "reapplyToExistingValues": "기존 값에도 다시 적용",
     "ruleSelected": "규칙 선택됨",
     "selectRule": "규칙 선택",
     "overwrite": "덮어쓰기",
     "cumulativeTranslation": "누적 번역",
-    "localEngine": "로컬 엔진",
+    "localEngine": "이 기기",
     "preserveExistingBlocks": "기존 블록 보존",
     "emptySourceTextOnly": "빈 원문만",
     "configurationRequired": "설정 필요",
@@ -3940,11 +4158,11 @@
     "matchFont": "폰트 맞춤",
     "matchSourceTextSize": "원문에 글자 크기 맞춤",
     "naturalLineBreaks": "자연스러운 줄바꿈",
-    "chooseTheEngineUsedToEraseSourceText": "원문 제거에 사용할 엔진을 선택합니다.",
-    "sourceErasureEngine": "원문 제거 엔진",
-    "configuredLocalErasureEngine": "설정된 로컬 제거 엔진",
-    "setHowMuchTranslationMemoryToCarryToThe": "다음 페이지로 넘길 번역 기억의 양을 정합니다.",
-    "cumulativeMemoryDetail": "누적 기억 상세도",
+    "chooseTheEngineUsedToEraseSourceText": "원문을 이 기기에서 지울지 Codex로 지울지 선택하세요.",
+    "sourceErasureEngine": "원문 지우기 방식",
+    "configuredLocalErasureEngine": "이 기기의 기본 지우기 도구",
+    "setHowMuchTranslationMemoryToCarryToThe": "앞 페이지의 내용을 얼마나 자세히 기억할지 고르세요.",
+    "cumulativeMemoryDetail": "기억할 내용",
     "detailed": "상세",
     "balanced": "균형",
     "essential": "핵심",
@@ -3952,7 +4170,7 @@
     "preserveExistingResultsProcessEmptyItemsOnly": "기존 결과 보존 · 빈 항목만 처리",
     "hideDetails": "상세 접기",
     "processingDetails": "처리 내역",
-    "ocrRequiredForFontAnalysis": "폰트 분석용 OCR 필요",
+    "ocrRequiredForFontAnalysis": "폰트 자동 맞춤을 쓰려면 ‘원문 읽기’를 켜세요.",
     "workflowOrder": "작업 순서",
     "process": "처리",
     "preserve": "보존",
@@ -3998,7 +4216,7 @@
     "applyPreset": "{{p0}} 프리셋 적용",
     "applyPartialFormattingTo": "{{p0}}에 부분 서식 적용",
     "clearOverride": "{{p0}} 지정 해제",
-    "savedSnapshot": "{{p0}} (저장된 스냅샷)",
+    "savedSnapshot": "{{p0}} (저장 당시 서식)",
     "matches": "조건 일치 {{p0}}",
     "applyTo": "적용 대상 {{p0}}/{{p1}}",
     "itemsMatchedButNoValuesWouldChange": "조건에 맞는 {{p0}}개 모두 값이 그대로입니다.",
@@ -4019,7 +4237,7 @@
     "resultFor": "{{p0}} 적용 결과",
     "enableForAllSelectedBalloons": "선택한 모든 말풍선에서 {{p0}} 속성을 켭니다.",
     "disableForAllSelectedBalloons": "선택한 모든 말풍선에서 {{p0}} 속성을 끕니다.",
-    "clearTheSavedValueAndUseTheApp": "{{p0}} 저장값을 지우고 앱의 기본 동작을 사용합니다.",
+    "clearTheSavedValueAndUseTheApp": "{{p0}} 설정을 지우고 앱 기본값으로 되돌립니다.",
     "setToTheValueBelow": "{{p0}} 항목을 아래 값으로 바꿉니다.",
     "valueFor": "{{p0}} 적용할 값",
     "colorFor": "{{p0}} 적용할 색상",

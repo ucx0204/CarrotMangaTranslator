@@ -2,6 +2,7 @@ import type { TranslationOptions } from "../appSettings";
 import type { OcrGroupingEvidencePort } from "../pipeline/ocrGroupingEvidencePort";
 import type { OcrBboxResult } from "../pipeline/types";
 import type { RuntimeAssetProgress } from "../runtimeSupport/modelDownloads";
+import { withLayoutAssetProgress } from "../bubbleLayout/assets";
 import type { AnimeTextDetection } from "./animeTextContracts";
 import {
   acquireAnimeTextDetector,
@@ -207,19 +208,23 @@ async function acquireDetectorOrNoop(
   reportWarning: typeof logAnimeTextWarning,
 ): Promise<AnimeTextDetectorLease | null> {
   try {
-    return await acquireDetector({
-      dataRoot,
-      signal: options.abortSignal,
-      onProgress: (progress) =>
+    return await withLayoutAssetProgress(
+      options.abortSignal,
+      (progress) =>
         reportProgressSafely(
           options,
-          {
-            phase: "ocr_preparing",
-            ...progress,
-          },
+          progress
+            ? { ...progress, phase: "ocr_downloading" }
+            : {
+                phase: "ocr_preparing",
+                progressText: "글자 영역 확인 중",
+                progressMode: "indeterminate",
+              },
           reportWarning,
         ),
-    });
+      (onProgress) =>
+        acquireDetector({ dataRoot, signal: options.abortSignal, onProgress }),
+    );
   } catch (error) {
     if (isAbortError(error)) {
       throw error;

@@ -233,6 +233,63 @@ describe("pattern page inpainting result validation", () => {
     ).toEqual(Buffer.from([41, 42, 43]));
   });
 
+  it("retains earlier edits and excludes newly protected pixels from the committed SFX mask", async () => {
+    const page = makePage();
+    page.inpaintedImagePath = join(testLogDirectory, "protected-prior.png");
+    const original = Buffer.alloc(32 * 32 * 4, 255);
+    const current = Buffer.from(original);
+    const prior = 16 * 32 + 15;
+    const protectedPixel = prior + 1;
+    const editable = prior + 2;
+    current[prior * 4] = 73;
+    const protectedMask = new Uint8Array(32 * 32);
+    protectedMask[prior] = protectedMask[protectedPixel] = 255;
+    nativeImageMocks.createFromPath.mockImplementation((path: string) => ({
+      getSize: () => ({ width: 32, height: 32 }),
+      isEmpty: () => false,
+      toBitmap: () => Buffer.from(path === page.imagePath ? original : current),
+    }));
+    const engine: InpaintingEngine = {
+      model: "lama-manga",
+      backend: "cpu",
+      runtimePath: "fixture",
+      runRootDir: "fixture",
+      inpaint: async (bitmap) => {
+        bitmap.fill(10, prior * 4, (editable + 1) * 4);
+      },
+      dispose: vi.fn(),
+    };
+    const { inpaintPatternPage } =
+      await import("../src/main/inpainting/patternPage");
+    const { loadMaskArtifact } =
+      await import("../src/main/inpainting/inpaintMaskArtifact");
+    const run = (mask: Uint8Array) =>
+      inpaintPatternPage(page, {
+        inpaintingEngine: engine,
+        protectedMask: mask,
+        preserveExistingInpainting: true,
+        blockIds: ["block-1"],
+      });
+    await expect(run(new Uint8Array(1))).rejects.toThrow("크기");
+    await expect(run(new Uint8Array(32 * 32).fill(255))).resolves.toMatchObject(
+      {
+        blocksErased: 0,
+        incompleteBlockIds: ["block-1"],
+      },
+    );
+    expect(nativeImageMocks.createFromBitmap).not.toHaveBeenCalled();
+    const result = await run(protectedMask);
+    expect(result.erasedBlockIds).toEqual(["block-1"]);
+    const bitmap = nativeImageMocks.createFromBitmap.mock.calls[0][0];
+    expect(bitmap.subarray(prior * 4, editable * 4)).toEqual(
+      current.subarray(prior * 4, editable * 4),
+    );
+    expect(bitmap[editable * 4]).toBe(10);
+    if (!result.page.inpaintMaskPath) throw new Error("Missing SFX mask");
+    const stored = await loadMaskArtifact(result.page.inpaintMaskPath, 32, 32);
+    expect([...stored.subarray(prior, editable + 1)]).toEqual([1, 0, 1]);
+  });
+
   it("seals retry evidence against the immutable original bitmap and asset", async () => {
     const page = makePage();
     const cleanedPath = join(testLogDirectory, "retry-cleaned.png");

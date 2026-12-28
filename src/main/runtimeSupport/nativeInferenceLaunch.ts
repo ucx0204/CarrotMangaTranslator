@@ -7,13 +7,14 @@ import { ensureNativeInferenceRuntime } from "./nativeInferenceRuntime";
 import type { NativeInferenceBackend } from "./nativeInferencePlan";
 import type { RuntimeAssetProgress } from "./modelDownloads";
 import { ensureManagedKoharuRunner } from "./koharuRunner";
+import { assertIdeogramPlatform } from "./ideogramRuntime";
 
 const execute = promisify(execFile);
 
 type LaunchOptions = {
   runtimeDir: string;
   executable?: string;
-  engine: "torch" | "diffusion" | "qwen-image";
+  engine: "torch" | "diffusion" | "qwen-image" | "ideogram";
   backend: NativeInferenceBackend;
   computeGpuIndex?: number;
   signal?: AbortSignal;
@@ -23,6 +24,11 @@ type LaunchOptions = {
 export async function prepareNativeInferenceLaunch(
   options: LaunchOptions,
 ): Promise<{ executable: string; manifest: string; env: NodeJS.ProcessEnv }> {
+  if (options.engine === "ideogram") {
+    assertIdeogramPlatform(options.backend);
+    if (options.executable)
+      throw new Error("Ideogram에는 지정된 실행기만 사용할 수 있습니다.");
+  }
   const rocmTarget =
     options.backend === "rocm" ? await probeRocmTarget(options) : undefined;
   const runtime = await ensureNativeInferenceRuntime({

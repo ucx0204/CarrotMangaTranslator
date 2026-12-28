@@ -670,6 +670,48 @@ describe("anime-text-yolo grouping evidence", () => {
     ]);
   });
 
+  it("shows optional detector transfers as OCR downloads and restores detection before inference", async () => {
+    const onProgress = vi.fn();
+    const transfer = {
+      progressText: "anime-text-yolo",
+      progressBytes: 10,
+      progressTotalBytes: 20,
+      progressPercent: 0.5,
+    };
+    const port = createAnimeTextEvidencePort({
+      dataRoot: "fixture",
+      hasPotentialRelation: relationRuntime.hasPotentialAnimeTextRelation,
+      qualifyRelationRegionIds:
+        relationRuntime.qualifyAnimeTextRelationRegionIds,
+      acquireDetector: async (input) => {
+        input.onProgress?.({
+          progressText: "cached",
+          progressMode: "log-only",
+        });
+        input.onProgress?.(transfer);
+        return {
+          detector: {
+            detect: async () => {
+              throw new Error("simulated detector failure");
+            },
+          },
+          release: vi.fn(),
+        };
+      },
+      reportWarning: vi.fn(),
+    });
+    await port.annotate(options({ onProgress }), ambiguousResult());
+    expect(onProgress.mock.calls[0][0]).toEqual({
+      ...transfer,
+      phase: "ocr_downloading",
+    });
+    expect(onProgress.mock.calls[1][0]).toMatchObject({
+      phase: "ocr_preparing",
+      progressMode: "indeterminate",
+    });
+    expect(onProgress.mock.calls[1][0].progressBytes).toBeUndefined();
+  });
+
   it("keeps OCR content and marks detector inference failures retryable", async () => {
     const result = ambiguousResult();
     const release = vi.fn();

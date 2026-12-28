@@ -1,4 +1,5 @@
 import { printMaskGrid } from "./qwenPrintedPigment";
+import { recoverRuleJoinedBrush } from "./qwenBrushBoundary";
 import { ruledBrushKeyline, thinOutlinedImpact } from "./qwenStockCrossing";
 import {
   retainIndependentBrushPen,
@@ -277,22 +278,32 @@ export function measureNativeBrushInk(field: Field, broadOnly = false) {
     nearby = grid.distance(owned);
   const dark = tone.map((v) => Number(v < 108)),
     width = grid.distance(dark.map((v) => 1 - v));
+  const sample = (s: Stroke) => sampleStroke(field, s, nearby, width);
   const candidates = grid
     .components(dark, 8)
     .filter((s) => s.rect.w * s.rect.h < 0.55 * w * h)
-    .map((s) => sampleStroke(field, s, nearby, width))
+    .map(sample)
     .filter((s) => s.positions.some((p) => nearby[p] <= 75));
   return (
     thinOutlinedImpact(field, candidates) ||
     (!broadOnly && ruledBrushKeyline(field)) ||
-    (!broadOnly && groupedBrushInk(field, candidates)) ||
+    (!broadOnly &&
+      groupedBrushInk(field, candidates, grid, (part) => {
+        const s = sample(part);
+        if (s.positions.every((p) => nearby[p] <= 10) && brushBody(s, field))
+          return s;
+      })) ||
     broadSoundKeyline(field, candidates)
   );
 }
 
-function groupedBrushInk(field: Field, candidates: Samples[]) {
-  const { tone, width: w, height: h } = field;
-  const grid = printMaskGrid(w, h);
+function groupedBrushInk(
+  field: Field,
+  candidates: Samples[],
+  grid: ReturnType<typeof printMaskGrid>,
+  measure: (part: Stroke) => Samples | undefined,
+) {
+  const { tone } = field;
   const bodies = candidates.filter((s) => brushBody(s, field));
   if (bodies.filter((s) => s.part.area >= 175).length < 3) return;
   const core = new Uint8Array(tone.length);
@@ -333,6 +344,12 @@ function groupedBrushInk(field: Field, candidates: Samples[]) {
   );
   retainTerminalPanelRule(field, core, composite, radius);
   retainIndependentBrushPen(field, candidates, matte, composite, radius);
+  recoverRuleJoinedBrush(
+    field,
+    grid,
+    { matte, composite, distance: extended },
+    measure,
+  );
   return { matte, composite, measuredBrush: true as const };
 }
 

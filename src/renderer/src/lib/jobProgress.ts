@@ -1,5 +1,6 @@
 import { PROGRESS_TEXT_FALLBACK_BY_PHASE } from "./jobProgressFormatting";
 import type { JobEvent, JobPhase, JobState } from "../../../shared/jobTypes";
+import { isDownloadPhase } from "../../../shared/jobContracts";
 import type { TFunction } from "i18next";
 import {
   isHayaiOcrPipeline,
@@ -236,6 +237,16 @@ function resolveExplicitProgressSnapshot(
   if (Number.isFinite(job.progressPercent)) {
     return progressPercentSnapshot(Number(job.progressPercent));
   }
+  if (isDownloadPhase(job.phase)) {
+    const { progressBytes, progressTotalBytes } = job;
+    return Number.isFinite(progressBytes) &&
+      Number.isFinite(progressTotalBytes) &&
+      Number(progressTotalBytes) > 0
+      ? progressPercentSnapshot(
+          Number(progressBytes) / Number(progressTotalBytes),
+        )
+      : { mode: "indeterminate" };
+  }
   return job.progressMode === "determinate" ? null : undefined;
 }
 
@@ -243,7 +254,7 @@ function progressPercentSnapshot(progressPercent: number): ProgressSnapshot {
   const ratio = Math.max(0, Math.min(1, progressPercent));
   return {
     mode: "determinate",
-    current: Math.round(ratio * 100),
+    current: ratio === 1 ? 100 : Math.min(99, Math.round(ratio * 100)),
     total: 100,
     ratio,
   };
@@ -274,12 +285,7 @@ function resolveCountProgressSnapshot(
 }
 
 function isIndeterminatePhase(phase: JobPhase | undefined): boolean {
-  return (
-    phase === "booting" ||
-    phase === "model_downloading" ||
-    phase === "font_matching_downloading" ||
-    phase === "font_matching_running"
-  );
+  return phase === "booting" || phase === "font_matching_running";
 }
 
 function formatPageLabel(
@@ -336,7 +342,7 @@ function formatOcrPhaseLabel(
       ? "다운로드/설치 중"
       : suffix === "Preparing"
         ? "준비 중"
-        : "분석 중";
+        : "원문 읽는 중";
   const engine =
     prefix === "hayaiOcr"
       ? "HayaiOCR"

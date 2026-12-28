@@ -11,20 +11,24 @@ export type ImageTranslationChoices = {
   eraseEngine?: "default" | "codex";
 };
 
-export function ImageTranslationOptions({
-  value,
-  onChange,
-  available,
-  disabled,
-  allowInvertColors = false,
-}: {
+type ImageTranslationOptionsProps = {
   value: ImageTranslationChoices;
   onChange: (value: ImageTranslationChoices) => void;
   available: boolean;
   disabled?: boolean;
   allowInvertColors?: boolean;
-}): React.JSX.Element {
+  /** Provide an engine picker when the image can also be generated locally. */
+  imageGeneration?: React.ReactNode;
+};
+
+export function ImageTranslationOptions(
+  props: ImageTranslationOptionsProps,
+): React.JSX.Element {
+  const { value, onChange, available, disabled, imageGeneration } = props;
   const { t } = useTranslation("components");
+  const showConnectionHint =
+    !available &&
+    (!imageGeneration || value.output === "image" || value.eraseOriginal);
   return (
     <>
       <SegmentedControl
@@ -37,11 +41,30 @@ export function ImageTranslationOptions({
           {
             id: "image",
             label: t("regionOptions.image"),
-            disabled: !available,
+            disabled: !available && !imageGeneration,
           },
         ]}
         onChange={(output) => onChange({ ...value, output })}
       />
+      {value.output === "image" ? imageGeneration : null}
+      <ImageTranslationToggles {...props} />
+      {showConnectionHint ? (
+        <p className="muted-line modal-note">{t("imageOptions.connect")}</p>
+      ) : null}
+    </>
+  );
+}
+
+function ImageTranslationToggles({
+  value,
+  onChange,
+  available,
+  disabled,
+  allowInvertColors,
+}: ImageTranslationOptionsProps) {
+  const { t } = useTranslation("components");
+  return (
+    <>
       <div className={styles.toggles}>
         <ToggleOptionRow
           label={t("regionOptions.erase")}
@@ -75,9 +98,6 @@ export function ImageTranslationOptions({
           ]}
           onChange={(eraseEngine) => onChange({ ...value, eraseEngine })}
         />
-      ) : null}
-      {!available ? (
-        <p className="muted-line modal-note">{t("imageOptions.connect")}</p>
       ) : null}
     </>
   );

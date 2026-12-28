@@ -1,0 +1,20 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: min(1180px, 100%);
+  flex: 1 1 32rem;
+  min-width: 0;
+  gap: var(--sp-2) var(--sp-3);
+}
+.hint,
+.error {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+  font-size: var(--font-sm);
+}
+.hint {
+  color: var(--text-dim);
+}
+.error {
+  color: var(--danger-text);
+}

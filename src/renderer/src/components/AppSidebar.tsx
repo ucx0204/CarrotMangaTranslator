@@ -167,7 +167,7 @@ function LibrarySidebarContent({
       />
 
       <LibraryTree
-        contextActions={props.contextActions}
+        contextActions={actions.contextActions}
         collapsed={collapsedPanel === "library"}
         otherPanelCollapsed={collapsedPanel === "pages"}
         library={props.library}
@@ -221,6 +221,7 @@ function currentChapterPages(chapter: ChapterSnapshot | null): {
 
 function useStableSidebarActions(props: AppSidebarProps) {
   return {
+    contextActions: useStableLibraryContext(props.contextActions),
     onOpenChapter: useEventCallback(props.onOpenChapter),
     onRemovePage: useEventCallback(props.onRemovePage),
     onRenameChapter: useEventCallback(props.onRenameChapter),
@@ -230,6 +231,44 @@ function useStableSidebarActions(props: AppSidebarProps) {
     onRetranslatePage: useEventCallback(props.onRetranslatePage),
     onSelectPage: useEventCallback(props.onSelectPage),
   };
+}
+
+function useStableLibraryContext(actions?: LibraryContextActions) {
+  const read = useEventCallback(() => actions);
+  const enabled = Boolean(actions);
+  const { work, selectedIds, busy, outcome } = actions?.selection ?? {};
+  const { statuses, isOrganizing } = actions?.results ?? {};
+  // Only event handlers read the latest actions. Render-time state, including
+  // isOrganizing, must still invalidate the memoized library tree.
+  return React.useMemo<LibraryContextActions | undefined>(() => {
+    if (!enabled) return undefined;
+    return {
+      openContext: (id) => read()?.openContext(id),
+      deleteTarget: (target) => read()?.deleteTarget(target),
+      selection: {
+        work: work ?? null,
+        selectedIds: selectedIds ?? [],
+        busy: busy ?? false,
+        outcome: outcome ?? null,
+        open: (id) => read()?.selection.open(id),
+        close: () => read()?.selection.close(),
+        toggle: (...args) => read()?.selection.toggle(...args),
+        setAll: (checked) => read()?.selection.setAll(checked),
+        submit: async () => read()?.selection.submit(),
+      },
+      results:
+        statuses && isOrganizing
+          ? {
+              statuses,
+              isOrganizing,
+              viewResults: async (id) => read()?.results?.viewResults(id),
+              openPreviousFolder: async (id) =>
+                read()?.results?.openPreviousFolder(id),
+              organize: async (target) => read()?.results?.organize(target),
+            }
+          : undefined,
+    };
+  }, [enabled, read, work, selectedIds, busy, outcome, statuses, isOrganizing]);
 }
 
 const EMPTY_PAGE_IDS: ReadonlySet<string> = new Set();

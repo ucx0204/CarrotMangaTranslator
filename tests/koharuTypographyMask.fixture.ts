@@ -1,5 +1,39 @@
 import type { ComicPageDetection } from "../src/main/bubbleLayout/contracts";
 import type { MangaPage } from "../src/shared/libraryTypes";
+import type { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
+import { workflowStageKey } from "../src/shared/pageWorkflowPolicy";
+
+export function automaticQwenPaper(
+  o: Parameters<typeof buildPatternPageMask>[0],
+) {
+  const { page } = o;
+  o.measureIdeogramOutline = false;
+  o.measureQwenBrush = true;
+  page.analysisStatus = "completed";
+  page.pageWorkflow = {
+    runId: "auto",
+    planKey: "scan",
+    findings: [],
+    steps: {
+      detect: {
+        status: "completed",
+        inputKey: workflowStageKey({ ...page, blocks: [] }, "detect"),
+        outputKey: workflowStageKey(page, "detect"),
+      },
+      ocr: {
+        status: "completed",
+        inputKey: workflowStageKey(
+          {
+            ...page,
+            blocks: page.blocks.map((b) => ({ ...b, sourceText: "" })),
+          },
+          "ocr",
+        ),
+        outputKey: workflowStageKey(page, "ocr"),
+      },
+    },
+  };
+}
 
 export function makeFilledDetection(
   label: ComicPageDetection["label"],

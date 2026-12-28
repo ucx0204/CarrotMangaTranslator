@@ -6,7 +6,6 @@ import type { FluxBackend } from "../../shared/inpaintingSettingsTypes";
 import { normalizeNvidiaGpuUuid } from "../../shared/gpuSettings";
 import type { AppPaths } from "../appPaths";
 import { detectBestGpuInfo, queryNvidiaGpuInfo } from "../gpuInfo";
-import { sha256FileSync } from "../runtimeSupport/fileProbe";
 import { LeasedIdleResourcePool } from "../runtimeSupport/leasedIdleResource";
 import { releaseModelResource } from "../runtimeSupport/modelCleanupBarrier";
 import { prepareNativeInferenceLaunch } from "../runtimeSupport/nativeInferenceLaunch";
@@ -17,6 +16,7 @@ import type {
 } from "./inpaintingEngine";
 import {
   ensureQwenControlModels,
+  verifiedQwenAdapter,
   ensureQwenTurboModel,
   ensureQwenImageModels,
 } from "./qwenImageAssets";
@@ -26,6 +26,11 @@ import {
   supportsQwenControlRuntime,
 } from "./qwenControlRuntime";
 import { QwenImageWorker } from "./qwenImageWorker";
+import {
+  prepareQwenAsset,
+  reportQwenProgress,
+  withQwenProgress,
+} from "./qwenImageProgress";
 import {
   prepareQwenPlatformGpu,
   type QwenNativeBackend,
@@ -44,6 +49,32 @@ type Options = {
   signal?: AbortSignal;
   onProgress?: (event: InpaintingRuntimeProgress) => void;
 };
+
+// A grouped workload may lend the same native lease to successive pages.
+// Rebind the underlying engine, never a previous borrower's callback.
+const sources = new WeakMap<InpaintingEngine, InpaintingEngine>();
+
+export function bindQwenProgress(
+  engine: InpaintingEngine,
+  { onProgress, signal }: Pick<Options, "onProgress" | "signal">,
+): InpaintingEngine {
+  const source = sources.get(engine) ?? engine;
+  if (!onProgress) return source;
+  const bound: InpaintingEngine = {
+    ...source,
+    inpaint(...args) {
+      const runSignal = args[5]?.signal;
+      return withQwenProgress(
+        (event) => {
+          if (!signal?.aborted && !runSignal?.aborted) onProgress(event);
+        },
+        () => source.inpaint(...args),
+      );
+    },
+  };
+  sources.set(bound, source);
+  return bound;
+}
 
 export async function acquireQwenInpaintingEngine(options: Options) {
   options.signal?.throwIfAborted();
@@ -73,15 +104,8 @@ export async function acquireQwenInpaintingEngine(options: Options) {
       const { models, adapter } = launch;
       const worker = new QwenImageWorker({
         ...launch,
-        models,
-        gpuUuid: gpuUuid ?? undefined,
-        status: (status) =>
-          options.onProgress?.({
-            progressText: "Qwen Image 2.1",
-            detail: gpuProgress[status],
-            progressMode: "log-only",
-          }),
-        adapter,
+        gpuUuid,
+        status: reportGpuStatus,
       });
       const runRootDir = join(root, "tmp", "runtime", "qwen-image-inpainting");
       options.onProgress?.({
@@ -91,6 +115,7 @@ export async function acquireQwenInpaintingEngine(options: Options) {
             ? "Qwen Image 2.1 Fun ControlNet Union"
             : (adapter?.name ?? "Qwen Image 2.1 base"),
         progressMode: "log-only",
+        assetsReady: true,
       });
       return {
         model: "qwen-image-2.1",
@@ -105,7 +130,8 @@ export async function acquireQwenInpaintingEngine(options: Options) {
             height,
             mask,
             windows,
-            getWorker: () => worker,
+            getWorker: () =>
+              runOptions.verifySoundLettering ? worker.reviewedSound : worker,
             cropStrategy: "worker-resize",
             isolateWindowMasks: true,
             modelMaskIsTypography: true,
@@ -124,7 +150,10 @@ export async function acquireQwenInpaintingEngine(options: Options) {
       } satisfies InpaintingEngine;
     },
   );
-  return { engine: lease.resource, release: lease.release };
+  return {
+    engine: bindQwenProgress(lease.resource, options),
+    release: lease.release,
+  };
 }
 
 async function prepareWorker(
@@ -170,7 +199,7 @@ async function prepareWorker(
         ...runtime,
         script,
         models,
-        getTurbo: optionalTurboModel(modelDir, options),
+        getTurbo: optionalTurboModel(modelDir),
       },
       adapter: undefined,
     };
@@ -201,11 +230,11 @@ async function prepareWorker(
     ),
     models,
     platformGpu,
-    adapter: verifiedAdapter(modelDir),
+    adapter: verifiedQwenAdapter(modelDir),
   };
 }
 
-function nativeSessionRuntime(
+export function nativeSessionRuntime(
   executable: string,
   env: NodeJS.ProcessEnv,
   runtimeDir: string,
@@ -230,25 +259,23 @@ function nativeSessionRuntime(
   };
 }
 
-function optionalTurboModel(modelDir: string, options: Options) {
+function optionalTurboModel(modelDir: string) {
   let cached: Promise<string | undefined> | undefined;
   return (signal?: AbortSignal) => {
-    cached ??= ensureQwenTurboModel({
-      modelDir,
-      signal,
-      onProgress: options.onProgress,
-    }).catch((error: unknown) => {
-      if (signal?.aborted) {
-        cached = undefined;
-        throw error;
-      }
-      options.onProgress?.({
-        progressText: "Qwen Image 2.1",
-        detail: "Turbo 가중치를 준비할 수 없어 기존 Q8 모델로 계속합니다.",
-        progressMode: "log-only",
-      });
-      return undefined;
-    });
+    cached ??= prepareQwenAsset(ensureQwenTurboModel, modelDir, signal).catch(
+      (error: unknown) => {
+        if (signal?.aborted) {
+          cached = undefined;
+          throw error;
+        }
+        reportQwenProgress({
+          progressText: "Qwen Image 2.1",
+          detail: "Turbo 모델을 준비하지 못해 Q8 모델로 계속합니다.",
+          progressMode: "log-only",
+        });
+        return undefined;
+      },
+    );
     return cached;
   };
 }
@@ -292,27 +319,17 @@ export function disposeCachedQwenInpaintingEngine(reason: string) {
   return pool.dispose(reason);
 }
 
-function verifiedAdapter(modelDir: string) {
-  const directory = join(modelDir, "adapters");
-  const name = "qwen21-printed-focus";
-  const adapterFile = join(directory, name + ".safetensors");
-  const hasAdapter = existsSync(adapterFile);
-  if (
-    hasAdapter &&
-    sha256FileSync(adapterFile) !==
-      "233564638432a0c9bcce77827a06d99cd5e38432f258605858ee8e8beb5db601"
-  )
-    throw new Error(
-      "Qwen 인페인팅 어댑터의 SHA-256이 검증된 가중치와 다릅니다.",
-    );
-  return hasAdapter ? { directory, name, strength: 0.65 } : undefined;
-}
-
 const gpuProgress = {
-  telemetry: "GPU 메모리 상태를 다시 확인한 뒤 같은 영역을 재개합니다.",
-  inference:
-    "다른 로컬 이미지 작업이 GPU를 사용 중입니다. 작업이 끝나면 이 영역을 다시 시작합니다.",
-  memory:
-    "11 GiB 한도와 GPU 여유 공간에 맞게 처리 영역의 해상도를 조정하고 있습니다.",
-  ready: "GPU 사용이 가능해져 현재 영역 처리를 재개합니다.",
+  telemetry: "GPU 메모리 확인 중",
+  inference: "다른 GPU 작업이 끝나면 자동으로 계속합니다.",
+  memory: "GPU 메모리에 맞춰 해상도를 조정하고 있습니다.",
+  ready: "이 영역의 원문 지우기를 다시 시작합니다.",
 } as const;
+
+function reportGpuStatus(status: keyof typeof gpuProgress) {
+  reportQwenProgress({
+    progressText: "Qwen Image 2.1",
+    detail: gpuProgress[status],
+    progressMode: "log-only",
+  });
+}

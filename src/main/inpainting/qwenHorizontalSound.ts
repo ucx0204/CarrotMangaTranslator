@@ -3,18 +3,25 @@ import { distanceToMask } from "./pageMaskComposite";
 import { nativeLuminance } from "./qwenOutlinedLettering";
 import { maskComponents } from "./rasterMasks";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
+import {
+  horizontalMarks,
+  strokeWidth,
+  type Stroke,
+  type Sampling,
+  type SoundSource,
+} from "./qwenHorizontalMarks";
 
 type Part = ReturnType<typeof maskComponents>[number];
-type Stroke = { part: Part; radius: number; solid: number };
 type Size = { width: number; height: number };
 
 /** Follow solid, separately printed kana across a panel. The exposed pen
  * behind a long vowel can be thinner than the overlapping printed stroke. */
 export function measureHorizontalSound(
   bitmap: Buffer,
-  page: Size,
+  page: SoundSource,
   rect: PixelRect,
   reading: string,
+  sample?: Sampling,
 ) {
   const text = reading.normalize("NFC").trim();
   if (!/^[ぁ-ゖァ-ヺー]{1,9}(?:…+|[.・]{2,5})?$/u.test(text)) return;
@@ -52,7 +59,10 @@ export function measureHorizontalSound(
   const body = selected.filter((v) => isPrintedStroke(v, box, text));
   if (!solidPrint(body, tone, bounds, box)) return;
   const ink = new Uint8Array(tone.length);
-  for (const { part } of [...body, ...terminalDots(body, selected, box, dots)])
+  const field = { body, selected, box, text, bounds, tone };
+  const marks = horizontalMarks(page, sample, field);
+  const stops = terminalDots(body, selected, box, dots);
+  for (const { part } of body.concat(stops, marks))
     mergeMaskIntoPage(ink, bounds.w, part.rect, part.data);
   const distance = distanceToMask(ink, bounds.w, bounds.h),
     width = Math.min(10, Math.max(4, 0.105 * box.h));
@@ -203,23 +213,6 @@ function onBaseline(p: PixelRect, b: PixelRect, dots: boolean) {
     p.w <= 0.35 * b.h &&
     p.h <= 0.29 * b.h
   );
-}
-
-function strokeWidth(part: Part): Stroke {
-  const { w, h } = part.rect,
-    width = w + 2,
-    blank = new Uint8Array(width * (h + 2)).fill(1);
-  part.data.forEach((v, i) => {
-    if (v) blank[(Math.floor(i / w) + 1) * width + (i % w) + 1] = 0;
-  });
-  const depth = distanceToMask(blank, width, h + 2);
-  let radius = 0,
-    thick = 0;
-  for (const d of depth) {
-    radius = Math.max(radius, d);
-    thick += Number(d > 2);
-  }
-  return { part, radius, solid: thick / part.area };
 }
 
 function isPrintedStroke({ part, radius }: Stroke, b: PixelRect, text: string) {

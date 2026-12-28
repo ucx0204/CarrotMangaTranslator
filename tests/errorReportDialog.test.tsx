@@ -279,7 +279,7 @@ describe("ErrorReportDialog", () => {
     gatewayMocks.githubReportAccount.mockResolvedValue({ configured: false });
     render(<ErrorReportDialog context={CONTEXT} onClose={vi.fn()} />);
     expect(
-      await screen.findByText(/이 빌드에는 GitHub 로그인 설정이 없습니다/),
+      await screen.findByText(/이 버전에서는 GitHub에 로그인할 수 없습니다/),
     ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "GitHub로 로그인" }),

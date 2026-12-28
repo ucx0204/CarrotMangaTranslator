@@ -15,6 +15,8 @@ import {
   type ImageDecodeFallback,
 } from "../regionCrop";
 import { throwIfAborted } from "../pipeline/failure";
+import { isolateSoundReading } from "./soundEffectReading";
+import type { TranslationOptions } from "../settings/appSettingsTypes";
 
 const CONTEXT_PIXEL_BUDGET = 1280 * 720;
 const CONTEXT_MAX_LONG_SIDE = 1600;
@@ -37,6 +39,7 @@ export async function buildSoundEffectTranslationImages(
   outputDir: string,
   decodeFallback: ImageDecodeFallback,
   signal?: AbortSignal,
+  options?: TranslationOptions,
 ): Promise<SoundEffectTranslationImages> {
   throwIfAborted(signal ?? new AbortController().signal);
   const approved = await readApprovedImageSourceSnapshot(page.imagePath);
@@ -60,7 +63,14 @@ export async function buildSoundEffectTranslationImages(
     artifactDir,
     signal,
   );
-  const crop = await writeTargetCropImage(source, region, artifactDir, signal);
+  const crop = await writeTargetCropImage(
+    source,
+    page,
+    region,
+    artifactDir,
+    signal,
+    approved ? undefined : options,
+  );
   await registerImageRedactionCrop(
     context.path,
     page.imagePath,
@@ -107,9 +117,11 @@ async function writeMarkedContextImage(
 
 async function writeTargetCropImage(
   source: Electron.NativeImage,
+  page: MangaPage,
   region: SoundEffectReviewRegion,
   outputDir: string,
   signal?: AbortSignal,
+  options?: TranslationOptions,
 ): Promise<SoundEffectTranslationImages["crop"]> {
   throwIfAborted(signal ?? new AbortController().signal);
   const sourceSize = source.getSize();
@@ -125,15 +137,29 @@ async function writeTargetCropImage(
     throw new Error("효과음 대상 crop을 만들지 못했습니다.");
   }
   const size = resolveSoundEffectCropSize(rect.w, rect.h);
-  const crop =
-    size.width === rect.w && size.height === rect.h
-      ? rawCrop
-      : rawCrop.resize({ ...size, quality: "best" });
+  const originalSize = size.width === rect.w && size.height === rect.h;
+  const crop = originalSize
+    ? rawCrop
+    : rawCrop.resize({ ...size, quality: "best" });
   if (crop.isEmpty()) {
     throw new Error("효과음 대상 crop을 확대하지 못했습니다.");
   }
+  const isolated =
+    page.width === sourceSize.width &&
+    page.height === sourceSize.height &&
+    (Math.min(rect.w, rect.h) >= CROP_MIN_SHORT_SIDE || !originalSize)
+      ? isolateSoundReading(page, region, options, rect, {
+          ...size,
+          toBitmap: () => crop.toBitmap(),
+        })
+      : undefined;
+  const reading = isolated
+    ? nativeImage.createFromBitmap(isolated, size)
+    : crop;
   const path = join(outputDir, "target-crop.png");
-  await writeFile(path, crop.toPNG(), { signal });
+  await writeFile(path, (reading.isEmpty() ? crop : reading).toPNG(), {
+    signal,
+  });
   return { path, ...size };
 }
 

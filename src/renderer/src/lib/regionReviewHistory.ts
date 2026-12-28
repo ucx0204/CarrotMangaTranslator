@@ -17,10 +17,10 @@ type History = {
   gesture?: { before: Snapshot; future: Snapshot[] };
 };
 export type EditAction =
-  | { type: "reset"; boxes: Record<string, BBox> }
+  | { type: "reset"; boxes: Snapshot["boxes"]; groups: Snapshot["groups"] }
   | { type: "box"; id: string; box: BBox }
   | { type: "remove"; id: string }
-  | { type: "group"; id: string; group: string }
+  | { type: "group"; id: string; targetId: string }
   | { type: "stroke"; id: string; stroke: LetteringMaskStroke }
   | { type: "paint"; id: string; stroke: LetteringMaskStroke }
   | { type: "begin" }
@@ -28,9 +28,12 @@ export type EditAction =
   | { type: "cancel" }
   | { type: "undo" }
   | { type: "redo" };
-export function emptyHistory(boxes: Record<string, BBox> = {}): History {
+export function emptyHistory(
+  boxes: Snapshot["boxes"] = {},
+  groups: Snapshot["groups"] = {},
+): History {
   return {
-    present: { boxes, exclusions: {}, groups: {}, selections: {} },
+    present: { boxes, exclusions: {}, groups, selections: {} },
     past: [],
     future: [],
   };
@@ -49,7 +52,7 @@ function sameSnapshot(a: Snapshot, b: Snapshot): boolean {
   );
 }
 export function reviewHistory(state: History, action: EditAction): History {
-  if (action.type === "reset") return emptyHistory(action.boxes);
+  if (action.type === "reset") return emptyHistory(action.boxes, action.groups);
   if (action.type === "begin")
     return state.gesture
       ? state
@@ -91,6 +94,23 @@ function navigateHistory(state: History, direction: "undo" | "redo"): History {
         past: [...state.past, state.present],
         future: state.future.slice(0, -1),
       };
+}
+
+// Match the generator's reference rule before adding the new member. An
+// earlier row must not take over an opaque group, even after a split.
+function regroup(snapshot: Snapshot, id: string, targetId: string) {
+  const groups = { ...snapshot.groups };
+  const peers = Object.keys(snapshot.boxes).filter((peer) => peer !== id);
+  const groupOf = (peer: string) => snapshot.groups[peer] ?? peer;
+  const retainReference = (group: string) => {
+    const members = peers.filter((peer) => groupOf(peer) === group);
+    const reference = members.includes(group) ? group : members[0];
+    for (const peer of members) groups[peer] = reference;
+    return reference;
+  };
+  retainReference(groupOf(id));
+  groups[id] = id === targetId ? id : retainReference(groupOf(targetId));
+  return groups;
 }
 
 function editedSnapshot(
@@ -146,6 +166,7 @@ function editedSnapshot(
   return action.type === "remove"
     ? {
         ...state.present,
+        groups: regroup(state.present, action.id, action.id),
         boxes: Object.fromEntries(
           Object.entries(state.present.boxes).filter(
             ([id]) => id !== action.id,
@@ -155,7 +176,7 @@ function editedSnapshot(
     : action.type === "group"
       ? {
           ...state.present,
-          groups: { ...state.present.groups, [action.id]: action.group },
+          groups: regroup(state.present, action.id, action.targetId),
         }
       : action.type === "box"
         ? {

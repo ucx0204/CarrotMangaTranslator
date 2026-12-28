@@ -1,4 +1,5 @@
 import { normalizeHunyuanSettings } from "../../shared/hunyuanOcr";
+import { resolveIdeogramLetteringSettings } from "../../shared/ideogramModels";
 import {
   normalizeClaudePreferences,
   normalizeImageReview,
@@ -185,6 +186,7 @@ function normalizeInpaintingSettings(
         ? stored.fluxMode
         : (fallback.fluxMode ?? "normal"),
     koharuBackend: resolveStoredKoharuInpaintingBackend(inpainting, defaults),
+    ideogramQ4LowMemory: resolveBoolean(stored.ideogramQ4LowMemory, false),
     allowUnsafeLowMemoryFlux: resolveBoolean(
       stored.allowUnsafeLowMemoryFlux,
       fallback.allowUnsafeLowMemoryFlux ?? false,
@@ -221,5 +223,8 @@ function normalizeNativePreferences(record: Record<string, unknown>) {
   return {
     claude: normalizeClaudePreferences(record.claude),
     imageReview: normalizeImageReview(record.imageReview),
+    ideogramLettering: resolveIdeogramLetteringSettings(
+      asRecord(record.ideogramLettering),
+    ),
   };
 }

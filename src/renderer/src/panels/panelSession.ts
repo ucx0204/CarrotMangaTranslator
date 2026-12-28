@@ -23,6 +23,7 @@ import type { BlockLibraryEntryV1 } from "../../../shared/blockLibrary";
  * what panels actually need crosses the window boundary.
  */
 export type PanelSessionValue = {
+  letteringCommand?: import("../lib/appCommandTypes").AppCommand<"generate-ideogram-lettering">;
   letteringTool?: import("../../../shared/generatedLetteringMaskTypes").LetteringTool;
   /** Currently selected text block, or null when none is selected. */
   selectedBlock: TranslationBlock | null;

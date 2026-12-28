@@ -3,8 +3,16 @@ import { KOHARU_LAYOUT_INPUT_SIZE } from "./constants";
 export type PreparedComicDetectorImage = {
   imageWidth: number;
   imageHeight: number;
+  isOpaque?: boolean;
   rgbChw: Float32Array;
 };
+
+export function opaquePage(bitmap: Uint8Array, width: number, height: number) {
+  if (bitmap.length !== 4 * width * height) return false;
+  for (let i = 3; i < bitmap.length; i += 4)
+    if (bitmap[i] !== 255) return false;
+  return true;
+}
 
 const IMAGENET_MEAN = [0.485, 0.456, 0.406] as const;
 const IMAGENET_STD = [0.229, 0.224, 0.225] as const;
@@ -12,17 +20,22 @@ const IMAGENET_STD = [0.229, 0.224, 0.225] as const;
 export function prepareComicDetectorImage(
   image: Electron.NativeImage,
   signal?: AbortSignal,
+  review = false,
 ): PreparedComicDetectorImage {
   throwIfAborted(signal);
   const { width: imageWidth, height: imageHeight } = image.getSize();
   if (!imageWidth || !imageHeight) {
     throw new Error("KoharuLayout 입력 이미지 크기가 올바르지 않습니다.");
   }
+  const bitmap = image.toBitmap();
   return {
     imageWidth,
     imageHeight,
+    ...(review
+      ? { isOpaque: opaquePage(bitmap, imageWidth, imageHeight) }
+      : {}),
     rgbChw: convertBgraBitmapToRgbChw(
-      image.toBitmap(),
+      bitmap,
       imageWidth,
       imageHeight,
       signal,

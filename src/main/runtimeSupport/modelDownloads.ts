@@ -16,6 +16,7 @@ export type RuntimeAssetProgress = {
   progressPercent?: number;
   progressBytes?: number;
   progressTotalBytes?: number;
+  progressBytesPerSecond?: number;
   installLogLine?: string;
 };
 
@@ -65,10 +66,25 @@ export function hfResolveUrl(
   return `https://huggingface.co/${repo}/resolve/${encodeURIComponent(revision)}/${encodeURIComponent(fileName)}`;
 }
 
-export async function ensureRemoteFile(options: {
-  modelDir: string;
+export function formatDownloadLabel(
+  purpose: "layout" | "textDetection" | "fontMatching" | "runtimeFiles",
+  {
+    model,
+    index = 0,
+    count = 1,
+  }: { model?: string; index?: number; count?: number } = {},
+) {
+  const title = {
+    layout: () => tMain("downloads.layout"),
+    textDetection: () => tMain("downloads.textDetection"),
+    fontMatching: () => tMain("downloads.fontMatching"),
+    runtimeFiles: () => tMain("downloads.runtimeFiles", { model }),
+  }[purpose]();
+  return count > 1 ? title + " (" + (index + 1) + "/" + count + ")" : title;
+}
+
+type DownloadOptions = {
   url: string;
-  fileName: string;
   label: string;
   expectedSha256?: string;
   minimumBytes?: number;
@@ -77,7 +93,10 @@ export async function ensureRemoteFile(options: {
   progressPhase?: string;
   signal?: AbortSignal;
   onProgress?: (progress: RuntimeAssetProgress) => void;
-}): Promise<string> {
+};
+export async function ensureRemoteFile(
+  options: DownloadOptions & { modelDir: string; fileName: string },
+): Promise<string> {
   assertDownloadOptions(options);
   const filePath = path.join(options.modelDir, options.fileName);
   if (
@@ -95,34 +114,16 @@ export async function ensureRemoteFile(options: {
     await removeInvalidRemoteFile(filePath);
   }
   await downloadToFile({
-    url: options.url,
+    ...options,
     outputPath: filePath,
-    signal: options.signal,
-    progressPhase: options.progressPhase,
     progressText: tMain("downloads.downloading", { label: options.label }),
-    label: options.fileName,
-    expectedSha256: options.expectedSha256,
-    minimumBytes: options.minimumBytes,
-    maximumBytes: options.maximumBytes,
-    expectedTotalBytes: options.expectedTotalBytes,
-    onProgress: options.onProgress,
   });
   return filePath;
 }
 
-export async function downloadToFile(options: {
-  url: string;
-  outputPath: string;
-  signal?: AbortSignal;
-  progressPhase?: string;
-  progressText: string;
-  label: string;
-  expectedSha256?: string;
-  minimumBytes?: number;
-  maximumBytes: number;
-  expectedTotalBytes?: number;
-  onProgress?: (progress: RuntimeAssetProgress) => void;
-}): Promise<void> {
+export async function downloadToFile(
+  options: DownloadOptions & { outputPath: string; progressText: string },
+): Promise<void> {
   assertDownloadOptions(options);
   if (
     (await isFileWithinMaximum(options.outputPath, options.maximumBytes)) &&
@@ -155,7 +156,7 @@ export async function downloadToFile(options: {
       minimumBytes: options.minimumBytes,
       expectedTotalBytes: options.expectedTotalBytes,
       expectedSha256: options.expectedSha256,
-      progressPhase: options.progressPhase ?? "inpainting_downloading",
+      progressPhase: options.progressPhase ?? "model_downloading",
       progressTitle: options.progressText,
       completeTitle: tMain("downloads.completed", { label: options.label }),
     },

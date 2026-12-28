@@ -183,9 +183,7 @@ function StyleMatchingControls({
               }
               onCheckedChange={(checked) =>
                 form.update(value.regionId, {
-                  styleGroupId: checked
-                    ? selected.styleGroupId
-                    : crypto.randomUUID(),
+                  styleGroupId: checked ? selected.regionId : value.regionId,
                 })
               }
             />

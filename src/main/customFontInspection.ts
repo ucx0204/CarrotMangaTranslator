@@ -2,8 +2,8 @@ import type {
   AutomaticFontUnicodeRange,
   AutomaticFontCandidate,
 } from "../shared/fontMatchingTypes";
-import type { UiLocale } from "../shared/uiLocales";
-import { rangesContainCodePoint } from "./fontCoverage";
+import { resolveSupportedLocales } from "./fontCoverage";
+import { trueTypeInkProbe } from "./trueTypeInk";
 
 type SfntTable = {
   offset: number;
@@ -14,16 +14,14 @@ const EMPTY_SFNT_TABLE: SfntTable = { offset: 0, length: 0 };
 
 export type CustomFontInspection = Pick<
   AutomaticFontCandidate,
-  "italic" | "serif" | "supportedLocales" | "unicodeRanges" | "weight" | "width"
+  | "italic"
+  | "serif"
+  | "supportedLocales"
+  | "unicodeRanges"
+  | "weight"
+  | "width"
+  | "emptyGlyphs"
 >;
-
-const LOCALE_PROBES: Readonly<Record<UiLocale, readonly number[]>> = {
-  ko: [0xac00, 0xb098, 0xd55c],
-  en: [0x41, 0x61, 0x30],
-  ja: [0x3042, 0x30a2, 0x65e5],
-  "zh-Hans": [0x4e2d, 0x56fd],
-  "zh-Hant": [0x4e2d, 0x570b],
-};
 
 const MAX_FORMAT_4_GLYPH_READS = 1_200_000;
 const MAX_CMAP_GROUPS = 250_000;
@@ -31,6 +29,7 @@ const MAX_CMAP_RECORDS = 4096;
 const MAX_CMAP_RANGES = 250_000;
 
 type CmapWorkBudget = {
+  record: NonNullable<ReturnType<typeof trueTypeInkProbe>>["record"];
   format4GlyphReads: number;
   groups: number;
   ranges: number;
@@ -38,15 +37,22 @@ type CmapWorkBudget = {
 
 export function inspectCustomFontBuffer(buffer: Buffer): CustomFontInspection {
   const tables = readSfntTables(buffer);
-  const unicodeRanges = readUnicodeRanges(buffer, requireTable(tables, "cmap"));
+  const ink = trueTypeInkProbe(buffer, tables);
+  const unicodeRanges = readUnicodeRanges(
+    buffer,
+    requireTable(tables, "cmap"),
+    ink,
+  );
   if (unicodeRanges.length === 0) {
     throw new Error("Font has no usable Unicode cmap.");
   }
   const os2 = tables.get("OS/2");
   const head = tables.get("head");
   const metrics = readFontMetrics(buffer, os2, head);
+  const emptyGlyphs = ink?.emptyGlyphs();
   return {
     ...metrics,
+    ...(emptyGlyphs ? { emptyGlyphs } : {}),
     supportedLocales: resolveSupportedLocales(unicodeRanges),
     unicodeRanges,
   };
@@ -94,6 +100,7 @@ function requireTable(tables: Map<string, SfntTable>, tag: string): SfntTable {
 function readUnicodeRanges(
   buffer: Buffer,
   cmap: SfntTable,
+  ink: ReturnType<typeof trueTypeInkProbe>,
 ): AutomaticFontUnicodeRange[] {
   requireTableBytes(buffer, cmap, 0, 4);
   const numTables = buffer.readUInt16BE(cmap.offset + 2);
@@ -104,6 +111,7 @@ function readUnicodeRanges(
   const collected: Array<[number, number]> = [];
   const visitedSubtables = new Set<number>();
   const budget: CmapWorkBudget = {
+    record: ink?.record ?? (() => undefined),
     format4GlyphReads: 0,
     groups: 0,
     ranges: 0,
@@ -188,6 +196,7 @@ function readFormat4Ranges(
     const rangeOffsetPosition = idRangeOffsetsOffset + segment * 2;
     const rangeOffset = buffer.readUInt16BE(rangeOffsetPosition);
     if (rangeOffset === 0) {
+      budget.record(start, end, start + delta);
       pushRangeExcept(ranges, start, end, -delta & 0xffff);
       continue;
     }
@@ -204,6 +213,7 @@ function readFormat4Ranges(
       const rawGlyphId = buffer.readUInt16BE(glyphOffset);
       const glyphId = rawGlyphId === 0 ? 0 : (rawGlyphId + delta) & 0xffff;
       if (glyphId !== 0) {
+        budget.record(codePoint, codePoint, glyphId);
         ranges.push([codePoint, codePoint]);
       }
     }
@@ -243,6 +253,12 @@ function readFormat12Or13Ranges(
       start += 1;
     }
     if (start <= end) {
+      budget.record(
+        start,
+        end,
+        Math.max(startGlyphId, 1),
+        format === 13 ? 0 : 1,
+      );
       ranges.push([start, Math.min(end, 0x10ffff)]);
     }
   }
@@ -290,20 +306,10 @@ function optionalTable(table: SfntTable | undefined): SfntTable {
   return table ?? EMPTY_SFNT_TABLE;
 }
 
-function resolveSupportedLocales(
-  ranges: readonly AutomaticFontUnicodeRange[],
-): UiLocale[] {
-  return (Object.entries(LOCALE_PROBES) as Array<[UiLocale, readonly number[]]>)
-    .filter(([, probes]) =>
-      probes.every((codePoint) => rangesContainCodePoint(ranges, codePoint)),
-    )
-    .map(([locale]) => locale);
-}
-
 function mergeUnicodeRanges(
   ranges: Array<[number, number]>,
 ): AutomaticFontUnicodeRange[] {
-  const sorted = [...ranges].sort(
+  const sorted = ranges.sort(
     (left, right) => left[0] - right[0] || left[1] - right[1],
   );
   const merged: Array<[number, number]> = [];
@@ -312,7 +318,7 @@ function mergeUnicodeRanges(
     if (previous && range[0] <= previous[1] + 1) {
       previous[1] = Math.max(previous[1], range[1]);
     } else {
-      merged.push([...range]);
+      merged.push(range);
     }
   }
   return merged;

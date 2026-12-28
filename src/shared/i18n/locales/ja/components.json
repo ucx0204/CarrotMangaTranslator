@@ -1,4 +1,84 @@
 {
+  "ideogram": {
+    "name": "Ideogram 4.6",
+    "description": "絵に重なる効果音や、線やトーンの上にある文字を消すときにおすすめです。",
+    "version": "バージョン (VRAM)",
+    "versions": {
+      "q4": "Q4(12GB)",
+      "lowMemory": "Q4(8GB)",
+      "q8": "Q8(16GB)"
+    },
+    "title": "Ideogram で文字を生成",
+    "keywords": "ハングル 台詞 効果音 書体 ローカル",
+    "backend": "Ideogram の実行方法",
+    "lowMemory": {
+      "warning": "RAM の使用量が増え、処理が遅くなる場合があります。",
+      "unavailable": "現在の設定では Q4(8GB) を使用できません。",
+      "unsupportedDevice": "このデバイスでは Q4(8GB) を使用できません。"
+    },
+    "chooseBackend": "GPU の使用方法を選んでください。",
+    "unsupported": "Windows の NVIDIA CUDA、Radeon Vulkan、または macOS 26 以降の Apple Silicon Metal が必要です。",
+    "compare": "比較する画像",
+    "zoom": "プレビュー範囲",
+    "page": "ページ全体",
+    "block": "ブロック拡大",
+    "views": {
+      "original": "原稿",
+      "current": "現在",
+      "guide": "ガイド",
+      "generated": "生成結果"
+    },
+    "imagePending": "ページ画像を待っています…",
+    "previous": "前のブロック",
+    "next": "次のブロック",
+    "blocks": "確認するブロック",
+    "source": "原文",
+    "target": "訳文",
+    "noSource": "原文なし",
+    "choice": "このブロックに使う文字",
+    "keep": "現状維持",
+    "held": "再生成するには「現状維持」を選択してください。",
+    "hollow": "線の内側が空白の可能性があります。拡大してガイドと比べてください。",
+    "method": "生成方法",
+    "guideOnly": "ガイドのみ",
+    "style": "ガイドの書体",
+    "currentStyle": "現在の書式",
+    "myeongjo": "ナヌム明朝 太字",
+    "seed": "シード",
+    "regenerateRemaining": "選択を保留し残り {{count}} 件を生成",
+    "generateGuide": "ガイドを作成",
+    "newSeed": "別のシードで再生成",
+    "generate": "文字を生成",
+    "apply": "選択した {{count}} 件を適用",
+    "stop": "処理を中止",
+    "rendering": "文字を準備中 {{done}} / {{total}}",
+    "downloading": "ダウンロード中 {{percent}}",
+    "stage": {
+      "saving": "ページの編集を保存中…",
+      "approving": "選択を確認中…",
+      "preview": "プレビューを準備中…",
+      "applying": "選択を適用中…",
+      "stopping": "中止中…"
+    },
+    "issue": {
+      "blocked": "このブロックの画像生成は制限されています。",
+      "empty": "先に訳文を入力してください。",
+      "guide": "ガイドを作成できません。書体とサイズを確認してください。",
+      "generation": "生成できません。ガイドを使うか再試行してください。",
+      "matte": "背景を分離できず、生成結果を除外しました。",
+      "edge": "文字が切れている可能性があり、生成結果を除外しました。",
+      "coverage": "文字の面積がガイドと大きく異なるため生成結果を除外しました。",
+      "storage": "プレビューの容量が不足しています。選択数を減らしてください。"
+    },
+    "error": {
+      "changed": "ページが変わりました。閉じて選び直してください。",
+      "saving": "ページを保存できません。編集内容を確認し再試行してください。",
+      "approving": "プレビューが期限切れか選択を確認できません。再生成してください。",
+      "preview": "プレビューを作成できません。履歴と画像設定を確認して再試行してください。",
+      "applying": "文字を適用できません。ページの編集ロックを確認してください。",
+      "stopping": "中止を確認できません。履歴を確認してください。"
+    }
+  },
   "common": {
     "add": "追加",
     "all": "すべて",
@@ -17,7 +97,7 @@
     "collapseSection": "{{title}}を折りたたむ",
     "expandSection": "{{title}}を展開",
     "import": "インポート",
-    "inpainting": "インペインティング",
+    "inpainting": "原文を消去",
     "inProgress": "進行中",
     "loading": "読み込み中…",
     "original": "元画像",
@@ -63,7 +143,7 @@
     }
   },
   "sidebar": {
-    "exitInpainting": "インペインティングを終了",
+    "exitInpainting": "原文消去を終了",
     "noCurrentChapter": "話が開かれていません",
     "translate": "新しい原稿を追加",
     "batchTranslate": "複数話を追加",
@@ -92,9 +172,9 @@
       "ellipsisHelp": "翻訳文の ... を … に変更し、連続する空白を1つにまとめます。",
       "unsaved": "未保存の新規ルール",
       "new": "新規ルール",
-      "save": "YAMLに保存",
+      "save": "ルールを保存",
       "delete": "保存ルールを削除",
-      "yamlHint": "保存したルールは batch-edit-schemes.yaml に保管されます。",
+      "yamlHint": "保存したルールは次回も使えます。",
       "name": "ルール名",
       "descriptionOptional": "説明（任意）"
     },
@@ -114,7 +194,7 @@
       "all": "すべて一致",
       "any": "いずれか一致",
       "allBlocks": "すべての吹き出し",
-      "allBlocksHelp": "条件を確認せず範囲内の全ブロックを対象にします。",
+      "allBlocksHelp": "選択範囲のすべてのブロックに適用します。",
       "allBlocksWarning": "すべての吹き出しが選択されています。",
       "allBlocksDetail": "適用前にプレビューと件数を必ず確認してください。",
       "add": "条件を追加",
@@ -134,7 +214,7 @@
     },
     "then": {
       "title": "置換",
-      "target": "置換するテキスト",
+      "target": "変更するテキスト",
       "targets": {
         "translatedText": "翻訳文",
         "sourceText": "原文",
@@ -197,9 +277,9 @@
       "import": "読み込む",
       "yamlLabel": "一括編集 YAML",
       "yamlError": "YAML エラー",
-      "reflect": "ルールに反映",
+      "reflect": "編集画面に反映",
       "importNew": "新規ルールとして読み込む",
-      "overwrite": "同じ ID を上書き",
+      "overwrite": "同じIDのルールを上書き",
       "close": "閉じる",
       "rules": "一括編集ルール",
       "scope": "範囲",
@@ -232,7 +312,7 @@
       "original": "元画像",
       "showControl": "元画像の不透明度調整を開く",
       "hideControl": "元画像の不透明度調整を閉じる",
-      "unavailable": "インペイント結果があるページで元画像の不透明度を調整できます。"
+      "unavailable": "原文を消去すると元画像の不透明度を調整できます。"
     },
     "quickRail": {
       "hideTop": "上のツールを隠す",
@@ -242,7 +322,7 @@
     },
     "empty": {
       "title": "マンガ翻訳を始めましょう",
-      "description": "画像・フォルダー・ZIPを取り込み、作品と話ごとに保存して、ページ単位で翻訳・インペインティング・編集できます。",
+      "description": "画像やフォルダー、ZIPファイルを読み込んで、ページごとに翻訳・編集できます。",
       "startTranslation": "新しい原稿を追加",
       "importSharedCopy": "作業を読み込む",
       "openSettings": "設定を開く",
@@ -253,8 +333,8 @@
       },
       "steps": {
         "engine": {
-          "title": "翻訳エンジンの設定",
-          "description": "先にモデル・OCR・ハードウェアを確認してください。"
+          "title": "翻訳方法を設定",
+          "description": "原文の読み取り方法と翻訳方法を選んでください。"
         },
         "import": {
           "title": "原稿を取り込む",
@@ -321,7 +401,7 @@
     "fontSizeIncrease": "文字サイズを大きくする",
     "decreaseValue": "{{label}}を小さくする",
     "increaseValue": "{{label}}を大きくする",
-    "autoFitTitle": "テキストボックスに合わせて自動調整",
+    "autoFitTitle": "枠に合わせて文字サイズを自動調整",
     "auto": "自動",
     "rotation": "回転",
     "textOpacity": "文字の不透明度",
@@ -388,14 +468,14 @@
       },
       "selectAll": "すべて選択",
       "selectAllTitle": "翻訳文全体を選択して文字単位で書式を適用",
-      "selectOutputLine": "出力行を選択",
-      "selectOutputLineTitle": "キャンバスに出力された現在の行全体を選択",
+      "selectOutputLine": "現在の行を選択",
+      "selectOutputLineTitle": "ページに表示されている行全体を選択します。",
       "finishEditing": "編集を終了",
       "finishEditingTitle": "テキスト編集を終了してブロック全体に書式を適用"
     },
     "blockSettings": {
       "title": "ブロック全体の設定",
-      "description": "文字の選択に関係なく、常にブロック全体に適用されます。",
+      "description": "文字を一部だけ選んでもブロック全体に適用されます。",
       "descriptionMultiple": "選択した{{count}}個のブロック全体に適用されます。"
     },
     "bubblePadding": {
@@ -523,7 +603,7 @@
       }
     },
     "warp": {
-      "disabledDescription": "フォント、輪郭線、部分強調、曲線を保ったまま、テキスト全体を滑らかなメッシュで変形します。",
+      "disabledDescription": "格子をドラッグして文字を変形します。フォント、縁取り、強調、曲線は維持されます。",
       "start": "ワープを開始",
       "remove": "ワープを解除",
       "gridSize": "グリッド",
@@ -540,7 +620,7 @@
         "archDown": "下アーチ",
         "archLeft": "左アーチ",
         "archRight": "右アーチ",
-        "bulge": "膨張",
+        "bulge": "ふくらませる",
         "squeeze": "圧縮",
         "flag": "旗",
         "wave": "波"
@@ -550,11 +630,11 @@
   "editor": {
     "text": "テキスト",
     "translatedText": "翻訳文",
-    "sourceText": "原文OCR",
+    "sourceText": "原文",
     "eraseOriginal": "原文を消去",
     "fitBubble": "吹き出し合わせ",
     "moreActions": "ブロック操作を表示",
-    "sourceEmpty": "OCRテキストなし",
+    "sourceEmpty": "読み取った原文がありません。",
     "tabs": {
       "label": "ブロック編集セクション",
       "text": "テキスト",
@@ -572,12 +652,12 @@
     "inpainting": {
       "title": "自動消去",
       "exclude": "自動消去から除外",
-      "excludeHint": "自動インペインティングでこのブロック内の文字を消去しません。"
+      "excludeHint": "自動消去時にこのブロックの原文を残します。"
     },
     "bubbleLayout": {
       "active": "吹き出し合わせ適用済み",
       "remove": "吹き出し合わせを解除",
-      "removeHint": "自動または手動で設定した吹き出し領域を削除し、元のOCRテキスト領域に戻します。"
+      "removeHint": "吹き出し合わせを解除し、元の文字領域に戻します。"
     },
     "markupHint": {
       "emphasis": "部分強調:",
@@ -653,6 +733,15 @@
     "manageFonts": "フォント管理"
   },
   "fontManager": {
+    "match": "自動選択",
+    "matchNamedFont": "{{label}} を自動選択の候補に追加",
+    "checking": "比較中…",
+    "matchHint": "日本語の漫画を韓国語に翻訳するとき、このフォントも自動選択の候補にします。",
+    "matchedFace": "{{label}} {{weight}} に似た文字に使用します。",
+    "emphasisOnly": "強調・見出しのみ",
+    "emphasisNamedFont": "{{label}} を強調・見出しのみで自動選択",
+    "emphasisMatch": "{{label}} {{weight}} と線の形が異なるため、強調するセリフと見出しにだけ自動で使います。",
+    "matchUnavailable": "このフォントは自動選択に使えません。別の韓国語フォントを選んでください。",
     "title": "フォント管理",
     "favorites": "お気に入り",
     "otherFonts": "その他のフォント",
@@ -693,16 +782,16 @@
     "approximately": "約",
     "selectionSummary": "{{chapterCount}}話・{{approximate}}{{pageCount}}ページ",
     "resumeTooltip": {
-      "translation": "翻訳結果を再利用・フォント調整から続行",
-      "typography": "翻訳とフォント設定を再利用・原文消去から続行",
-      "erasePartial": "完了した消去結果を再利用・残りから続行"
+      "translation": "翻訳を残し、フォント調整から再開します。",
+      "typography": "翻訳とフォントを残し、原文消去から再開します。",
+      "erasePartial": "残っている原文だけを消去します。"
     },
     "resumeSummary": {
-      "contiguous": "{{resumeStart}}–{{resumeEnd}}ページの翻訳を再利用・{{restartStart}}ページから新規翻訳",
-      "contiguousSingle": "{{resumePage}}ページの翻訳を再利用・{{restartStart}}ページから新規翻訳",
-      "postprocess": "{{resumeStart}}–{{resumeEnd}}ページの翻訳とフォントを再利用・原文消去から続行",
-      "postprocessSingle": "{{resumePage}}ページの翻訳とフォントを再利用・原文消去から続行",
-      "mixed": "{{resumeCount}}ページ再利用・{{restartCount}}ページ新規翻訳",
+      "contiguous": "{{resumeStart}}～{{resumeEnd}}ページの翻訳を保持・{{restartStart}}ページから翻訳",
+      "contiguousSingle": "{{resumePage}}ページの翻訳を保持・{{restartStart}}ページから翻訳",
+      "postprocess": "{{resumeStart}}～{{resumeEnd}}ページの翻訳とフォントを保持・原文消去から再開",
+      "postprocessSingle": "{{resumePage}}ページの翻訳とフォントを保持・原文消去から再開",
+      "mixed": "{{resumeCount}}ページ再開・{{restartCount}}ページ新規翻訳",
       "resumeOnly": "{{resumeCount}}ページを続行",
       "restartOnly": "{{restartCount}}ページを新規翻訳"
     }
@@ -720,7 +809,7 @@
     "starting": "出力を準備中…",
     "omitText": "文字なしで出力",
     "omitTextHint": "翻訳文字を合成せず、インペイント済みの背景だけをPNGで出力します。",
-    "omitTextHintPsd": "テキストレイヤーを除き、原本と補正済み背景レイヤーのみをPSDで出力します。",
+    "omitTextHintPsd": "元画像と文字を消した背景だけをPSDのレイヤーに保存します。",
     "outputFormat": "ファイル形式",
     "formats": {
       "source": "元の形式",
@@ -730,9 +819,9 @@
       "psd": "レイヤー文書 (PSD)"
     },
     "quality": "品質",
-    "destination": "保存先の形式",
+    "destination": "保存先",
     "destinations": {
-      "timestamped": "新しい日時フォルダー",
+      "timestamped": "日時を名前にした新規フォルダー",
       "fixed": "選択したフォルダーに直接保存"
     },
     "collision": "同名ファイル",
@@ -750,7 +839,7 @@
       "title": "出力前の確認",
       "nextStep": "確認後、保存先フォルダーを選択します。",
       "checking": "選択したページを確認中…",
-      "failed": "事前確認に失敗しました。範囲を選び直してください。",
+      "failed": "ページを確認できませんでした。出力範囲を選び直してください。",
       "ready": "出力可能",
       "warningCount": "警告 {{count}}件",
       "chapterCount": "{{count}}話",
@@ -768,10 +857,10 @@
       "moreIssues": "ほか {{count}}件",
       "issues": {
         "job-running": "現在処理中のページです。",
-        "translation-failed": "翻訳または後処理に失敗しました。",
+        "translation-failed": "翻訳または仕上げに失敗しました。",
         "translation-pending": "翻訳が完了していません。",
-        "postprocess-pending": "翻訳は完了しましたが、消去・後処理が残っています。",
-        "inpainted-image-missing": "インペイント結果がないため、文字なし出力を作成できません。",
+        "postprocess-pending": "翻訳完了・原文消去などの仕上げ待ち",
+        "inpainted-image-missing": "文字なしで出力するには、先に原文を消去してください。",
         "empty-translation": "翻訳文が空のブロックがあります。"
       }
     },
@@ -780,18 +869,18 @@
     "preferencesSaveFailed": "出力設定を保存できませんでした。"
   },
   "autoInpaintingOptions": {
-    "title": "消去するページを選択",
-    "prompt": "自動消去するページを選択してください。",
+    "title": "原文を消去するページを選択",
+    "prompt": "原文を自動消去するページを選んでください。",
     "currentChapter": "現在の話",
     "chapterSummary": "{{count}}ページ",
     "noSelectedPages": "ページが選択されていません。",
     "selectionSummary": "{{chapterCount}}話・{{pageCount}}ページ",
     "start": "自動消去を開始",
     "workUnavailable": "作品情報を読み込めませんでした。現在のページだけを処理します。",
-    "currentPageSummary": "現在のページだけを消去します。",
-    "allPagesSummary": "現在の話の全{{count}}ページを消去します。",
-    "bubbleLayout": "インペインティング後に吹き出し合わせ",
-    "bubbleLayoutHint": "消去後の画像から吹き出し領域を検出し、翻訳文の配置も自動調整します。"
+    "currentPageSummary": "このページだけ原文を消去します。",
+    "allPagesSummary": "この話の全{{count}}ページで原文を消去します。",
+    "bubbleLayout": "原文消去後に吹き出しに合わせる",
+    "bubbleLayoutHint": "原文を消去した後、訳文を吹き出しに収めます。"
   },
   "translationOptions": {
     "codexErasure": "Codexで消去",
@@ -823,27 +912,27 @@
     "workflowOptions": {
       "standard": {
         "label": "高速1回翻訳",
-        "description": "各ページを1回だけ翻訳し、直近の簡単な文脈だけを参照します。最も高速です。"
+        "description": "直前の内容だけを参考に、ページごとに素早く翻訳します。"
       },
       "cumulative": {
-        "label": "累積コンテキスト（推奨）",
-        "description": "翻訳しながらページの場面要約・用語・キャラクター情報を蓄積し、次のページから参照します。"
+        "label": "前の内容を引き継ぐ（推奨）",
+        "description": "前のページの場面や人物、用語を参考に、続きを翻訳します。"
       }
     },
     "cumulativeDetail": {
-      "label": "コンテキスト記録範囲",
+      "label": "引き継ぐ内容",
       "options": {
         "detailed": {
-          "label": "詳細記録（従来）",
-          "description": "現在の方式のまま、場面・人物・用語を幅広く記録します。"
+          "label": "詳細",
+          "description": "場面、人物、用語を詳しく記録します。"
         },
         "balanced": {
           "label": "バランス記録",
-          "description": "人物・場所と、複数ページで重要になりそうな用語を中心に記録します。"
+          "description": "人物や場所、複数のページに出てくる重要な用語を記録します。"
         },
         "essential": {
           "label": "必須用語のみ",
-          "description": "人物名・別名・場所名と、繰り返し確認された作品固有用語だけを記録します。"
+          "description": "名前、別名、地名、繰り返し出てくる作品独自の用語だけを記録します。"
         }
       }
     },
@@ -856,13 +945,13 @@
     "naturalTextLayoutOn": "使用する",
     "naturalTextLayoutHint": "テキストブロックの大きさに合わせて翻訳文自体に改行を入れます。非常に細長い新規ブロックは、1列に収まる場合だけ縦書きにします。ブロックの折り返し設定は変更しません。",
     "naturalTextLayoutSummaries": {
-      "off": "翻訳文の折り返しはブロックに任せます。",
+      "off": "ブロックの折り返し設定に従います。",
       "on": "ブロックの大きさに合わせて翻訳文の改行を整えます。"
     },
     "autoFontMatching": "フォント自動調整",
-    "autoFontMatchingSummary": "原文の雰囲気に合う韓国語フォントをブロックごとに自動適用します。",
+    "autoFontMatchingSummary": "原文の雰囲気に合う韓国語フォントをブロックごとに選びます。",
     "fontSizeAutoFit": "AI文字サイズ合わせ",
-    "fontSizeAutoFitSummary": "AIが原文の字形から文字サイズを推定します。",
+    "fontSizeAutoFitSummary": "原文に合わせて訳文の文字サイズを調整します。",
     "completionMode": "完了方法",
     "completionModeTranslate": "翻訳のみ",
     "completionModeErase": "原文を消去",
@@ -886,8 +975,8 @@
     "start": "このページを再翻訳",
     "context": "ページ: {{pageName}}（{{count}}ブロック）",
     "keepBlocksHint": "現在のブロック領域と書式を保ち、各領域のテキストだけを入れ直します。",
-    "autoBlocksHint": "既存のブロックをすべて削除し、自動検出で新しいブロックを作成します。",
-    "overwriteTitle": "既存結果をチェックポイントとして保存します"
+    "autoBlocksHint": "既存のブロックをすべて削除し、原文から探し直します。",
+    "overwriteTitle": "再翻訳の前に今の結果を別に保存します"
   },
   "translateSource": {
     "title": "新しい原稿を追加",
@@ -923,7 +1012,7 @@
     "clearAll": "すべて解除",
     "selectedSummary": "{{visible}}件中{{selected}}件を選択",
     "noMatchingImages": "このサイズの画像はありません",
-    "tryAnotherFilter": "すべて、または中以上に範囲を広げてください。",
+    "tryAnotherFilter": "「すべて」か「中以上」を選んでください。",
     "skippedResult": "未対応・重複・破損画像を{{skipped}}件除外しました。",
     "partialResult": "上限に達したため一部のみ表示します。除外は{{skipped}}件です。",
     "skipReasons": {
@@ -935,10 +1024,10 @@
     "imageSelectionLabel": "画像{{index}}、{{width}}×{{height}}を選択",
     "progress": {
       "starting": "ページを準備しています。",
-      "validating": "リンクを安全に確認しています。",
+      "validating": "リンクの安全性を確認中…",
       "loading": "Webページを開いています。",
       "scrolling": "ページ下部の画像を探しています。",
-      "discovering": "画像の位置を確認しています。",
+      "discovering": "ページ内の画像を検索中…",
       "downloading": "画像を確認中 {{completed}}/{{total}}"
     },
     "errors": {
@@ -950,7 +1039,7 @@
       "busy": "別の処理が実行中です。完了後にお試しください。",
       "cancelled": "画像の読み込みをキャンセルしました。",
       "scanFailed": "Webページの画像を読み込めませんでした。",
-      "prepareFailed": "選択した画像を読み込み画面へ渡せませんでした。"
+      "prepareFailed": "選択した画像を取り込めませんでした。"
     }
   },
   "libraryDrop": {
@@ -970,7 +1059,7 @@
     "selectWork": "作品を選択",
     "chaptersToCreate": "作成する話",
     "chapterTitle": "話のタイトル",
-    "excludedImagesTitle": "読み込み前の検査で画像{{count}}件を除外しました",
+    "excludedImagesTitle": "画像{{count}}枚を読み込み対象から除外しました",
     "excludedImagesDetail": "破損しているか、実際の形式がPNG・JPEG・WebPではないファイルです：{{files}}{{more}}",
     "excludedImagesMore": "、ほか{{count}}件",
     "liveResults": {
@@ -998,7 +1087,7 @@
       "openTranslation": "取り込み後に翻訳設定を開く",
       "openTranslationHint": "翻訳は自動では始まりません。設定を確認してから開始してください。",
       "skipDuplicates": "同じタイトルの話はスキップ",
-      "skipDuplicatesHint": "前後の空白を除いたタイトルが、この作品の既存の話と大文字・小文字まで完全に一致する場合は取り込みません。選択した話同士でタイトルが同じ場合は、一覧で先にある話だけを取り込みます。",
+      "skipDuplicatesHint": "既存の話と同じタイトルは飛ばし、新しい話同士で重複した場合は先頭だけ取り込みます。前後の空白は無視し、大文字と小文字は区別します。",
       "noDuplicates": "重複なし",
       "allDuplicates": "{{count}}件すべてスキップ",
       "duplicateCounts": "{{skipped}}件スキップ · {{remaining}}件追加"
@@ -1118,22 +1207,22 @@
       "grandTotal": "全体の合計時間",
       "recordedPages": "計測済み {{count}}ページ",
       "emptyTitle": "計測記録はまだありません。",
-      "emptyDescription": "新しい翻訳が完了すると、ページ別の詳細時間がここに保存されます。",
+      "emptyDescription": "翻訳が終わるとページごとの所要時間が表示されます。",
       "page": "ページ",
       "total": "ページ合計",
-      "preparingHelp": "実行前の保存、設定・出力準備、モデル/APIエンドポイント、フォント・インペイント実行環境の準備、工程切替、結果保存などの共通時間を含みます。",
+      "preparingHelp": "作業の準備、工程の切り替え、結果の保存にかかった時間です。",
       "states": {
         "running": "進行中",
         "interrupted": "中断",
         "completed": "完了"
       },
       "stages": {
-        "preparing": "準備・モデル読込",
-        "ocr": "OCR",
+        "preparing": "作業準備",
+        "ocr": "原文の読み取り",
         "translation": "AI翻訳",
         "postprocessing": "結果整理",
         "typography": "文字・フォント",
-        "inpainting": "インペイント",
+        "inpainting": "原文消去",
         "bubbleLayout": "吹き出し"
       },
       "duration": {
@@ -1158,11 +1247,11 @@
         "notFinished": "未終了",
         "coverage": "実行範囲",
         "coverageValue": "{{chapters}}話 · {{pages}}ページ",
-        "runningNote": "実行中です。最後に保存された時点の時間で、このウィンドウを開いている間は更新されます。",
-        "interruptedNote": "実行が終わる前にアプリが終了しました。それまでに保存された時間のみ表示します。",
+        "runningNote": "作業中は記録された時間が自動で更新されます。",
+        "interruptedNote": "作業中にアプリが終了したため、最後に保存された時点までの時間を表示します。",
         "multiChapterNote": "この実行には他の話も含まれます。実行全体の列はすべての話を含み、ページの列はこの話のページを表示します。",
         "pageSelect": "この話のページ",
-        "noChapterPages": "この実行には、この話のページ記録がありません。",
+        "noChapterPages": "この作業には現在の話のページ記録がありません。",
         "stage": "工程",
         "wholeRun": "実行全体",
         "selectedPage": "選択したページ",
@@ -1179,8 +1268,8 @@
           "interrupted": "中断"
         },
         "stages": {
-          "detect": "ブロック検出",
-          "ocr": "原文読み取り · OCR",
+          "detect": "ブロックの検出",
+          "ocr": "原文の読み取り",
           "source-rules": "原文の一括編集",
           "translate": "翻訳",
           "translation-rules": "訳文の一括編集",
@@ -1189,7 +1278,7 @@
           "erase": "原文除去",
           "layout": "吹き出し・行配置",
           "review": "自動レビュー",
-          "preparing": "準備・モデル読込"
+          "preparing": "作業準備"
         },
         "measuredTotal": "記録された工程の合計",
         "recorded": "記録日時",
@@ -1363,12 +1452,12 @@
     "styleGuide": "用語/記憶"
   },
   "overlay": {
-    "sexualImageBlocked": "sexualと判定されました",
+    "sexualImageBlocked": "性的な内容と判定され生成不可",
     "exclude": "除外",
     "excluded": "除外済み",
     "resize": "サイズ変更",
-    "includeInInpainting": "インペインティングに再度含める",
-    "excludeFromInpainting": "インペインティングから除外",
+    "includeInInpainting": "自動消去の対象に戻す",
+    "excludeFromInpainting": "自動消去から除外",
     "excludedFromInpainting": "自動消去から除外されたブロック"
   },
   "imageStage": {
@@ -1378,7 +1467,7 @@
     "logLabel": "インストールログ",
     "checkingLogs": "ログを確認中",
     "preparingModel": "Gemma 4モデルを準備",
-    "installingOcr": "OCRをインストール"
+    "installingOcr": "原文読み取りツールをインストール中"
   },
   "toast": {
     "close": "通知を閉じる",
@@ -1386,7 +1475,7 @@
   },
   "errorBoundary": {
     "title": "問題が発生しました",
-    "description": "画面の描画中にエラーが発生しました。作業内容はライブラリに保存されている可能性があります。再起動すると通常は復旧します。",
+    "description": "画面を表示できませんでした。アプリを再起動し、ライブラリに作業内容が保存されているか確認してください。",
     "report": "エラーを報告",
     "restart": "再起動",
     "openLogs": "ログフォルダーを開く",
@@ -1413,7 +1502,7 @@
     "retry": "再試行",
     "preparing": "診断情報を準備中…",
     "copySuccess": "診断プレビューをコピーしました。",
-    "clipboardFallback": "ブラウザーのURL上限に合わせて本文を短縮しました。詳しい報告をクリップボードにコピーしたので、必要なら貼り付けられます。",
+    "clipboardFallback": "報告文を短くしました。詳細はクリップボードから貼り付けてください。",
     "githubOpened": "GitHubのIssue作成画面を開きました。内容を確認してから送信してください。",
     "openLogs": "ログフォルダーを開く",
     "openingLogs": "ログフォルダーを開いています…",
@@ -1445,7 +1534,7 @@
     "deviceReopen": "ブラウザーを再度開く",
     "retrySubmit": "報告を再試行",
     "openSubmittedIssue": "登録したIssueを開く",
-    "accountUnconfigured": "このビルドにはGitHubログインの設定がありません。最新版に更新してください。",
+    "accountUnconfigured": "このバージョンではGitHubにログインできません。アプリを更新してください。",
     "accountError": "GitHubログインに失敗しました。再度ログインしてください。",
     "submitted": "報告しました。{{url}}",
     "submittedBrowserFailed": "Issueを作成しました。ブラウザーでこのアドレスを開いてください：{{url}}"
@@ -1458,7 +1547,7 @@
       "chapterSelection": "話の選択リストで選択した話を移動",
       "previousNextPage": "前 / 次のページ",
       "previousNextPageCenter": "前 / 次のページ（中央パネル）",
-      "escape": "モーダルを閉じる・ドラッグ / 範囲選択をキャンセル",
+      "escape": "ダイアログを閉じる・ドラッグや範囲選択を取り消す",
       "wheelPages": "上下端でページを移動",
       "fitHeight": "作業領域の高さにページを合わせる",
       "toggleSelection": "ブロックを選択に追加・解除",
@@ -1478,9 +1567,9 @@
     "entireChapter": "話全体",
     "display": "表示",
     "fields": {
-      "both": "翻訳文 + OCR",
+      "both": "訳文＋原文",
       "translated": "翻訳文のみ",
-      "source": "OCRのみ"
+      "source": "原文のみ"
     },
     "reviewWarnings": "校正表の警告 {{count}}件",
     "copySuccess": "テキストをクリップボードにコピーしました。",
@@ -1525,10 +1614,10 @@
     "toggleOff": "オフ",
     "importTxt": {
       "button": "翻訳文TXTを読み込む",
-      "title": "新しいTXTは保存した識別情報を使用します。旧形式は内容に合う形式を選んでください。",
+      "title": "新形式のTXTではブロックを自動で照合します。旧形式では訳文だけのファイルを選んでください。",
       "noChanges": "変更された翻訳文はありません。",
       "noApplicableText": "適用できるテキストがありません。警告を確認してください。",
-      "confirm": "{{count}}件の翻訳をTXTの内容に置き換えますか？OCR原文は保持されます。",
+      "confirm": "訳文{{count}}件をTXTの内容に置き換えますか？原文はそのまま残ります。",
       "updated": "{{count}}ブロックの翻訳文を更新しました。",
       "warnings": "TXTの読み込みに{{count}}件の警告があります。",
       "failed": "TXTファイルを読み込めませんでした。",
@@ -1538,7 +1627,7 @@
       "title": "校正表",
       "saveSuccess": "校正表を保存しました。",
       "saveFailed": "校正表を保存できませんでした。",
-      "importConfirm": "校正表を読み込むと、翻訳文・校正状態・メモのみ更新します。\nOCR原文は変更せず、block_idが一致する行だけを適用します。",
+      "importConfirm": "ブロックIDが一致する行の訳文、確認状況、メモだけを更新します。\n原文はそのまま残ります。",
       "updated": "{{count}}ブロックを更新しました。",
       "warnings": "校正表に{{count}}件の警告があります。",
       "importFailed": "校正表を読み込めませんでした。",
@@ -1602,32 +1691,32 @@
           "preparing": {
             "short": "資料準備",
             "title": "調査資料を準備しています",
-            "description": "保存済みの用語、キャラクター、利用可能なOCRテキストを整理します。"
+            "description": "保存した用語や人物、読み取った原文を整理します。"
           },
           "planning": {
             "short": "検索計画",
-            "title": "検索順を組み立てています",
-            "description": "登場人物と翻訳の一貫性に重要な項目を優先します。"
+            "title": "調べる順番を決めています",
+            "description": "人物名や訳を統一したい用語から調べます。"
           },
           "searching": {
             "short": "根拠収集",
-            "title": "ウェブから根拠を収集しています",
-            "description": "作品に直接関係する情報を探し、無関係な結果を除外します。"
+            "title": "関連資料を探しています",
+            "description": "この作品の情報をウェブで探します。"
           },
           "synthesizing": {
             "short": "項目整理",
             "title": "用語とキャラクターを整理しています",
-            "description": "収集した根拠から追加・修正候補を構成します。"
+            "description": "見つけた資料から追加・修正する項目を選びます。"
           },
           "auditing": {
-            "short": "照合確認",
-            "title": "変更案を照合しています",
-            "description": "誤検出と重複を除き、手動項目が保護されているか確認します。"
+            "short": "内容確認",
+            "title": "変更案を確認しています",
+            "description": "誤りや重複を除き、手入力した項目は残します。"
           },
           "finalizing": {
             "short": "仕上げ",
             "title": "確認用の変更案を仕上げています",
-            "description": "ウェブの根拠とローカルの登場情報を照合して最終案を整理します。"
+            "description": "検索結果と作品内の記述を照らし合わせます。"
           }
         }
       },
@@ -1646,7 +1735,7 @@
         "high": "高信頼度",
         "medium": "要確認"
       },
-      "localEvidence": "ローカル出現 {{pages}}ページ・{{mentions}}回",
+      "localEvidence": "作品内の{{pages}}ページに計{{mentions}}回登場",
       "previewReady": "未保存の変更案を{{count}}件作成しました。",
       "failed": "インターネット調査に失敗しました。",
       "cancelled": "インターネット調査をキャンセルしました。",
@@ -1701,7 +1790,7 @@
     },
     "budget": {
       "total": "用語/記憶 {{tokens}}",
-      "outputHeadroom": "出力余裕 {{percent}}%",
+      "outputHeadroom": "翻訳に使える残り容量 {{percent}}%",
       "breakdown": "ストーリー {{story}}・用語集 {{glossary}}・キャラクター {{characters}}",
       "tokenCount": "{{count}}トークン",
       "effectiveHeadroom": "{{tokens}}・{{percent}}%",
@@ -1710,12 +1799,12 @@
         "glossary": "用語集",
         "characters": "キャラクター記憶"
       },
-      "warningInsufficient": "出力余裕が{{minimum}}未満の場合、ストーリー記憶、用語集、キャラクター記憶の順に除外します。{{omitted}}を除いても予想余裕が{{effective}}しかないため、応答が途中で切れる可能性があります。",
-      "warningAdjusted": "出力余裕が{{minimum}}未満の場合、ストーリー記憶、用語集、キャラクター記憶の順に除外します。{{omitted}}を除いて予想余裕を{{effective}}まで確保します。"
+      "warningInsufficient": "{{omitted}}を除いても、翻訳に使えるのは{{effective}}です。目安の{{minimum}}を下回るため、翻訳が途中で切れることがあります。",
+      "warningAdjusted": "翻訳に使える容量が{{minimum}}未満です。今回は{{omitted}}を除き、{{effective}}を確保できる見込みです。"
     },
     "glossary": {
       "empty": "登録された用語がありません。「現在の話を分析」「作品全体」または「行を追加」から始めてください。",
-      "omissionHint": "有効な項目の翻訳を空欄にすると、その原文と別名を翻訳の入力・出力から除外します。",
+      "omissionHint": "有効な項目の訳を空欄にすると、その用語と別名を翻訳対象から外し、結果にも表示しません。",
       "source": "原文",
       "translation": "翻訳",
       "category": "分類",
@@ -1781,14 +1870,14 @@
       "groupLabel": "用語ファイル",
       "import": "読み込む",
       "export": "書き出す",
-      "importHint": "JSON用語ファイルの用語集・キャラクターを現在の下書きに追加します。既存の項目は削除しません。",
-      "exportHint": "表示中の用語集・キャラクターをJSONファイルに保存します。バックアップや別の作品への読み込みに使えます。",
+      "importHint": "既存の項目を残し、ファイルの用語と人物を下書きに追加します。",
+      "exportHint": "ほかの作品でも使えるよう、用語集と人物情報をファイルに保存します。",
       "fileName": "{{title}} 用語集",
       "exported": "用語{{glossary}}件とキャラクター{{characters}}件を書き出しました。",
       "exportFailed": "用語ファイルを保存できませんでした。",
       "openFailed": "用語ファイルを開けませんでした。",
       "errors": {
-        "invalid-json": "JSON形式のファイルではありません。書き出しで作成した用語ファイルを選んでください。",
+        "invalid-json": "ファイル形式が違います。このアプリから書き出した用語ファイルを選んでください。",
         "unrecognized": "用語集やキャラクター一覧が見つかりません。このアプリで書き出した用語ファイルか確認してください。",
         "unsupported-version": "このバージョンのアプリでは読み込めない用語ファイルです。アプリを更新してから再試行してください。",
         "empty": "ファイルに読み込める用語やキャラクターがありません。",
@@ -1835,12 +1924,12 @@
       "completed": "完了 {{count}}"
     },
     "guide": {
-      "title": "インペインティングガイド",
+      "title": "原文消去ガイド",
       "hideNextTime": "今後表示しない",
-      "imageAlt": "インペインティングガイド。ステップ1で背景を自動消去し、ステップ2で残った跡を補正して、最後に出力します。"
+      "imageAlt": "原文消去ガイド。原文を自動で消し、残った跡を補正してから出力します。"
     },
     "steps": {
-      "label": "インペインティング手順",
+      "label": "原文消去の手順",
       "auto": "自動",
       "retouch": "補正",
       "export": "出力",
@@ -1848,7 +1937,7 @@
       "toggleBorders": "背景/枠線表示を切り替え",
       "borders": "枠線",
       "guide": "ガイド",
-      "guideTitle": "インペインティングの使い方"
+      "guideTitle": "原文の消し方"
     },
     "tools": {
       "brush": "ブラシ",
@@ -1863,23 +1952,23 @@
       "heal": "修復ブラシ"
     },
     "auto": {
-      "description": "まず原文の文字を自動で消します。1ページずつ、または残りのページをまとめて処理できます。",
+      "description": "原文は1ページずつ、または残りのページをまとめて消去できます。",
       "currentPageAction": "現在のページの原文を消去",
       "eraseShort": "原文を消去",
       "bubbleLayoutAction": "現在のページの吹き出しを自動検出",
       "bubbleLayoutShort": "吹き出し合わせ",
-      "bubbleLayoutRequiresBlocks": "先に現在のページを消去してください。",
+      "bubbleLayoutRequiresBlocks": "ブロックのあるページで先に原文を消去してください。",
       "nextRetouch": "次へ: 補正 →",
       "noOpenChapter": "話が開かれていません。",
       "remainingSummary": "残り {{pendingPages}} / {{totalPages}}ページ・{{blockCount}}ブロック",
       "remainingPages": "残りのページ",
       "showingOriginal": "元画像を表示中（押すとオフ）",
       "compareOriginal": "元画像と比較",
-      "excludeHint": "ブロック隅の「除外」ボタンで、そのブロックをインペインティングから外したり戻したりできます。",
-      "revert": "インペインティングを元に戻す"
+      "excludeHint": "ブロックの隅にある「除外」を押すと自動消去の対象から外れます。もう一度押すと戻ります。",
+      "revert": "原文消去を元に戻す"
     },
     "retouch": {
-      "description": "効果音はマスクブラシで塗って消し、小さな跡はブラシと復元ツールで整えてください。",
+      "description": "消したい効果音をブラシで塗ります。小さな跡はブラシや復元ツールで整えます。",
       "undoLabel": "元に戻す（Ctrl+Z）",
       "redoLabel": "やり直す（Ctrl+Y）",
       "redoTitle": "やり直す（Ctrl+Y / Ctrl+Shift+Z）",
@@ -1905,7 +1994,7 @@
       "syncFailed": "自動保存に失敗",
       "syncDisabled": "結果の自動保存はオフです",
       "synced": "最新の結果を保存済み",
-      "description": "ブロックのフォント・色・位置を整え、完成PNGまたはレイヤーPSDとして書き出します。",
+      "description": "フォント、色、位置を整え、画像またはレイヤー付きPSDで保存します。",
       "result": "結果を出力",
       "pagesSaved": "{{count}}ページ保存済み",
       "allPages": "全ページ",
@@ -1913,16 +2002,16 @@
     },
     "progress": {
       "processingPages": "{{count}}ページを処理中",
-      "inProgress": "インペインティング処理中"
+      "inProgress": "原文を消去中"
     },
     "stamp": {
       "source": "サンプル",
       "current": "現在の結果",
       "original": "ページ原本",
-      "currentTooltip": "いま表示されている補正結果からコピーします。テキストレイヤーは含みません。",
+      "currentTooltip": "補正済みの画像から訳文を除いてコピーします。",
       "originalTooltip": "補正前の元のページからコピーします。",
       "aligned": "調整あり",
-      "alignedTooltip": "オン：ソース位置がブラシに合わせて移動し続けます。オフ：ストロークごとに最初に指定した位置からコピーし直します。",
+      "alignedTooltip": "オンにするとコピー元がブラシに合わせて移動します。オフでは、ひと筆ごとに最初の位置からコピーします。",
       "opacity": "不透明度",
       "hardness": "硬さ",
       "pick": "ソースを指定",
@@ -1940,6 +2029,107 @@
   },
   "settings": {
     "title": "設定",
+    "models": {
+      "summary": "モデルファイル {{amount}} 件 · {{size}}",
+      "available": "削除可能 {{size}} · 使用設定中のモデルと共有ファイルは保護されます。",
+      "refresh": "更新",
+      "search": "名前、用途、パスを検索",
+      "filter": "モデルの絞り込み",
+      "sort": "並べ替え",
+      "filters": {
+        "all": "すべて",
+        "removable": "削除可能",
+        "legacy": "旧バージョン",
+        "selected": "使用設定中",
+        "protected": "保護中",
+        "translation": "翻訳",
+        "ocr": "文字認識",
+        "erase": "原文の除去",
+        "font": "フォントの自動調整"
+      },
+      "sorts": {
+        "largest": "サイズが大きい順",
+        "smallest": "サイズが小さい順",
+        "name": "名前順",
+        "role": "用途順"
+      },
+      "roles": {
+        "translation": "テキスト翻訳",
+        "vision": "翻訳用の画像解析",
+        "speed": "翻訳の高速化",
+        "ocr": "文字認識",
+        "detection": "原文の位置を検出",
+        "layout": "ページ構成の解析",
+        "erase": "原文の消去と背景の復元",
+        "eraseText": "原文消去の指示の読み取り",
+        "eraseSharedInstructions": "Qwen・Ideogram 共通の指示の読み取り",
+        "eraseLettering": "原文の消去とハングルの生成",
+        "eraseLetteringDecoder": "背景の復元とハングル画像の作成",
+        "eraseVision": "原文を消す画像の分析",
+        "eraseDecoder": "復元した背景画像の作成",
+        "eraseDetection": "原文の消し残しを確認",
+        "eraseControl": "原文を消す範囲の調整",
+        "font": "フォントの自動調整",
+        "glyph": "字形の比較",
+        "unknown": "用途不明"
+      },
+      "selected": "使用設定中",
+      "research": "インターネット調査用",
+      "legacy": "旧バージョン",
+      "locks": {
+        "shared": "共有ファイル",
+        "custom": "ユーザー指定",
+        "unverified": "未確認",
+        "download": "ダウンロード中",
+        "required": "必須ファイル"
+      },
+      "explain": {
+        "shared": "他のアプリやモデルもこのファイルを使用する場合があります。",
+        "custom": "手動で指定したファイルはここで削除できません。",
+        "unverified": "アプリでダウンロードしたファイルか確認できないため、削除しません。",
+        "download": "ダウンロードが終わったら一覧を更新してください。",
+        "required": "アプリに必要なファイルです。",
+        "selected": "別のモデルを選択し、設定を保存すると削除できます。"
+      },
+      "details": "{{name}} の詳細",
+      "reveal": "フォルダーで表示",
+      "restore": "配布が続いている間は、アプリで再ダウンロードできます。",
+      "retired": "このファイルは削除後にアプリで再ダウンロードできない場合があります。",
+      "shown": "{{amount}} 件を表示",
+      "checkAll": "削除可能な {{amount}} 件をすべて選択",
+      "estimate": "{{amount}} 件選択 · 約 {{size}} を解放",
+      "hidden": "絞り込みで非表示の {{amount}} 件を含む",
+      "clear": "選択を解除",
+      "remove": "選択した項目を削除",
+      "review": "選択したモデルを削除しますか？",
+      "confirm": "完全に削除",
+      "warning": "選択したモデルファイルを確認後、すぐに完全に削除します。ライブラリ、原本、出力ファイルは残ります。次回使用時に再ダウンロードが必要になる場合があります。",
+      "verifying": "ファイルを確認中",
+      "stop": "確認を中止",
+      "removing": "削除中",
+      "removed": "{{amount}} 件を削除 · {{size}}",
+      "notRemoved": "削除したファイルはありません。",
+      "cancelled": "削除を取り消しました。",
+      "reasons": {
+        "busy": "処理が終わってから再試行してください。",
+        "changed": "ファイルまたは設定が変更されました。一覧を確認してください。",
+        "verification": "元のファイルと一致しないため残しました。",
+        "access": "ファイルの権限と使用状況を確認してください。",
+        "metadata": "モデルを削除しましたが確認記録が残っています。",
+        "cancelled": "確認を中止したため、削除しませんでした。"
+      },
+      "revealFailed": "ファイルが見つかりません。一覧を更新してください。",
+      "removeFailed": "削除結果を確認できません。一覧を更新してください。",
+      "cancelFailed": "確認を中止できません。再試行してください。",
+      "listFailed": "モデル一覧を読み込めませんでした。更新してください。",
+      "incomplete": "確認できなかったフォルダーは一覧と容量の合計から除外しました。",
+      "busy": "モデルを使用中です。処理終了後に削除できます。",
+      "dirty": "選択中の表示は保存済みの設定に基づきます。ファイルは設定を保存しなくてもすぐに削除されます。",
+      "loading": "モデルファイルを確認中",
+      "empty": "ダウンロード済みのモデルはありません。",
+      "noMatches": "条件に一致するモデルがありません。",
+      "reset": "検索と絞り込みを解除"
+    },
     "tabs": {
       "ariaLabel": "設定項目",
       "llmAriaLabel": "AI",
@@ -1949,6 +2139,7 @@
       "translation": "翻訳",
       "research": "インターネット調査",
       "hardware": "ハードウェア",
+      "models": "ダウンロード済みモデル",
       "format": "既定の書式",
       "results": "結果の自動保存",
       "shortcuts": "ショートカット",
@@ -1966,7 +2157,7 @@
       "languageDescription": "アプリ全体で使用する表示言語を変更します。",
       "wheelZoom": {
         "title": "ホイールズーム",
-        "description": "マウスホイール1段あたりの拡大・縮小幅です。数値が低いほど細かく調整できます。",
+        "description": "値を小さくすると、ホイールで拡大・縮小を細かく調整できます。",
         "label": "ホイールズーム感度"
       }
     },
@@ -2014,34 +2205,34 @@
       "limits": {
         "title": "生成上限",
         "recommendedFor": "{{model}} の推奨値",
-        "recommendedValuesGemma": "最大出力 {{maxTokens}}・コンテキスト長 {{contextTokens}}",
-        "recommendedValuesRemote": "最大出力 {{maxTokens}}・作品情報予算 {{contextTokens}}",
-        "publicLimits": "公開モデル上限：出力 {{maxOutput}}・コンテキスト {{contextWindow}}",
-        "publicContextOnly": "公開コンテキスト：{{contextWindow}}・最大出力は未公開",
-        "unknownLimits": "公開されたモデル上限がないため、安全な共通推奨値を使用します。",
+        "recommendedValuesGemma": "最大出力 {{maxTokens}}・入出力の合計 {{contextTokens}}",
+        "recommendedValuesRemote": "最大出力 {{maxTokens}}・作品情報の上限 {{contextTokens}}",
+        "publicLimits": "モデルの上限・出力 {{maxOutput}}・入出力の合計 {{contextWindow}}",
+        "publicContextOnly": "入出力の合計 {{contextWindow}}・出力上限は非公開",
+        "unknownLimits": "モデルの上限が非公開のため、初期値を使います。",
         "applyRecommended": "推奨値を適用",
         "recommendedApplied": "推奨値を使用中"
       },
       "provider": {
-        "label": "翻訳エンジン"
+        "label": "翻訳方法"
       },
       "maxTokens": {
         "label": "最大出力トークン",
-        "remoteDescription": "表示テキストと推論を含む応答全体の上限です。モデル上限より作業向け推奨値の方が安定します。",
-        "gemmaDescription": "ローカルモデルが一度に生成する上限です。高くすると処理時間とメモリ使用量が増える場合があります。"
+        "remoteDescription": "推論を含む 1 回の回答の上限です。安定して使うには推奨値を選んでください。",
+        "gemmaDescription": "1 回の回答の長さの上限です。大きくすると、処理時間とメモリ使用量が増える場合があります。"
       },
       "contextTokens": {
-        "remoteLabel": "作品情報予算",
-        "remoteDescription": "作品メモ・用語集・キャラクター情報に使用する最大トークン数です。",
+        "remoteLabel": "作品情報の上限",
+        "remoteDescription": "作品メモ、用語集、キャラクター情報を合わせて参照できるトークン数の上限です。",
         "gemmaLabel": "コンテキスト長",
-        "gemmaDescription": "ローカル Gemma の実際のコンテキスト長です。高くすると VRAM 使用量が増える場合があります。",
+        "gemmaDescription": "Gemma が一度に読み書きできるトークン数です。増やすと VRAM の使用量が増える場合があります。",
         "modelLabel": "コンテキスト長",
-        "modelDescription": "インターネット調査の入力と出力に使用する合計コンテキスト長です。"
+        "modelDescription": "調査で一度に読む資料と作成する回答を合わせた長さの上限です。"
       }
     },
     "research": {
       "analyzer": {
-        "label": "Tavily 検索結果の分析 LLM",
+        "label": "Tavily の検索結果を分析する AI",
         "gemma": "Gemma",
         "api": "API"
       },
@@ -2061,11 +2252,11 @@
       },
       "codex": {
         "title": "Codex",
-        "description": "内蔵ウェブ検索で資料を探し、変更案を作成します。"
+        "description": "Codex がウェブで作品情報を調べ、修正案を提示します。"
       },
       "tavily": {
         "title": "Tavily",
-        "description": "ウェブ検索を収集し、Gemma または API で分析します。",
+        "description": "Tavily の検索結果を Gemma または API モデルが分析します。",
         "connection": "検索 API",
         "apiKey": "Tavily API キー",
         "apiKeyPlaceholder": "API キーを入力",
@@ -2080,7 +2271,7 @@
         "checking": "確認中…",
         "checkFailed": "Tavily の接続を確認できませんでした。しばらくしてから再試行してください。",
         "invalidKey": "Tavily API キーが正しくありません。",
-        "quotaReached": "Tavily の付属クレジットを使い切りました。",
+        "quotaReached": "プランに含まれる Tavily クレジットを使い切りました。",
         "rateLimited": "Tavily へのリクエストが多すぎます。しばらくしてから再試行してください。",
         "invalidResponse": "Tavily の使用量応答を読み取れませんでした。",
         "networkFailed": "Tavily に接続できませんでした。ネットワークを確認してください。"
@@ -2097,51 +2288,51 @@
         },
         "minimum12b": {
           "label": "12B (8GB)",
-          "description": "8GB VRAM向けの従来版12Bモデルです。以前のバージョンと同じ構成が必要な場合に選択してください。"
+          "description": "VRAM 8GB で従来の 12B モデルを使い続けたい場合に選んでください。"
         },
         "qat12b": {
           "label": "12B (8GB)",
-          "description": "8GB VRAM向けです。最も高速で軽く、多くの作業に適しています。"
+          "description": "VRAM 8GB 向けです。最も軽くて速く、普段の翻訳におすすめです。"
         },
         "economy26b": {
           "label": "26B (16GB)",
-          "description": "16GB VRAM向けの従来版26Bモデルです。12Bより高品質ですが、処理は遅くなります。"
+          "description": "VRAM 16GB 向けの従来モデルです。12B より時間がかかりますが、翻訳品質に優れます。"
         },
         "qat26b": {
           "label": "26B (16GB)",
-          "description": "16GB VRAM向けです。12Bより翻訳品質を高めつつ、速度とメモリ使用量のバランスを取ります。"
+          "description": "VRAM 16GB 向けです。12B より翻訳品質が高く、速度とメモリ使用量のバランスも良好です。"
         },
         "full31b": {
           "label": "31B (24GB)",
-          "description": "24GB VRAM向けの従来版31Bモデルです。最高品質を目指しますが、最も重い選択肢です。"
+          "description": "VRAM 24GB 向けの従来モデルです。翻訳品質を優先し、最も多くのメモリを使います。"
         },
         "qat31b": {
           "label": "31B (24GB)",
-          "description": "24GB VRAM向けです。最高の翻訳品質を目指し、12Bや26Bより多くのメモリを使用します。"
+          "description": "VRAM 24GB 向けです。翻訳品質を優先し、12B・26B より多くのメモリを使います。"
         }
       },
       "modelSources": {
         "huggingface": {
           "label": "Hugging Face",
-          "description": "Hugging Faceリポジトリからモデルを自動取得します。"
+          "description": "Hugging Face からモデルを自動でダウンロードします。"
         },
         "local": {
           "label": "ローカルファイル",
-          "description": "用意したGGUFとmmprojファイルを使用します。"
+          "description": "パソコンに保存した GGUF ファイルと mmproj ファイルを選んでください。"
         }
       },
       "providers": {
         "gemma": {
           "label": "ローカルGemma",
-          "description": "このPCでGemmaモデルを直接実行します。"
+          "description": "このパソコンで Gemma を使って翻訳します。"
         },
         "codex": {
           "label": "Codex",
-          "description": "アプリ内蔵の公式Codex App ServerとChatGPTアカウントで翻訳します。"
+          "description": "ChatGPT アカウントでログインして翻訳します。"
         },
         "api": {
           "label": "API",
-          "description": "OpenAI互換APIエンドポイントを使用します。"
+          "description": "OpenAI 互換 API に接続して翻訳します。"
         },
         "claude": {
           "label": "Claude Code",
@@ -2155,7 +2346,7 @@
         },
         "low": {
           "label": "低",
-          "description": "高速で軽量な推論です。"
+          "description": "短くわかりやすいセリフをすばやく訳すときに向いています。"
         },
         "medium": {
           "label": "中",
@@ -2163,11 +2354,11 @@
         },
         "high": {
           "label": "高",
-          "description": "より多く推論して品質を高めます。"
+          "description": "複雑なセリフをより丁寧に検討します。時間がかかる場合があります。"
         },
         "xhigh": {
           "label": "非常に高い",
-          "description": "複雑な翻訳に多くの推論を使います。"
+          "description": "文脈がわかりにくいセリフに向いています。処理に時間がかかる場合があります。"
         },
         "max": {
           "label": "最大",
@@ -2190,98 +2381,104 @@
       "ocrDevices": {
         "xpu": {
           "label": "Intel XPU",
-          "description": "Intel ArcでHayaiOCRを実行します。初回起動時にPyTorchがデバイスを確認します。"
+          "description": "Intel Arc で HayaiOCR を使います。初回に対応状況を確認します。"
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "NVIDIA GPUでOCRを実行します。"
+          "description": "NVIDIA GPU で原文を読み取ります。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD GPU向けの実験的OCRエンジンを使用します。"
+          "description": "AMD GPU での読み取りは試験機能です。うまくいかない場合は CPU を選んでください。"
         },
         "cpu": {
           "label": "CPU",
-          "description": "GPUを使わずCPUでOCRを実行します。"
+          "description": "GPU なしで原文を読み取ります。GPU 使用時より遅くなる場合があります。"
         }
       },
       "ocrQuality": {
         "economy": {
           "label": "省メモリ",
-          "description": "速度と精度のバランスを取ります。"
+          "description": "小さなモデルでメモリを節約します。CPU で原文を読み取る場合もこのモードを使います。"
         },
         "full": {
           "label": "フル",
-          "description": "高品質OCRの断片と座標をGemma 4が意味単位にまとめます。"
+          "description": "省メモリモードより大きなモデルで原文を読み取ります。選ぶと GPU に切り替わります。"
         }
       },
       "llamaRuntimes": {
         "cpu": {
-          "description": "システムメモリを使用してローカルモデルをCPUで実行します。"
+          "description": "CPU とシステムメモリでモデルを動かします。"
         },
         "metal": {
           "label": "Apple Metal",
-          "description": "Apple Silicon向けMetal llama.cppランタイムです。"
+          "description": "Apple シリコン搭載の Mac 向けです。"
         },
         "cuda12": {
           "label": "CUDA 12",
-          "description": "NVIDIA CUDA 12向けllama.cppランタイムです。"
+          "description": "CUDA 12 対応の NVIDIA GPU 向けです。RTX 50 シリーズは RTX 50 を選んでください。"
         },
         "rtx50": {
           "label": "RTX 50",
-          "description": "RTX 50シリーズ向けCUDAランタイムです。"
+          "description": "NVIDIA RTX 50 シリーズにおすすめです。"
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "Vulkan GPUランタイムです。"
+          "description": "Vulkan 対応 GPU 向けです。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD ROCm/HIP llama.cppランタイムです。"
+          "description": "ROCm 対応の AMD GPU 向けです。"
         }
       },
       "fluxBackends": {
         "metal": {
           "label": "Apple Metal",
-          "description": "Apple SiliconでFlux Kleinを実行するために必須のMetalネイティブランタイムです。"
+          "description": "Apple シリコン搭載の Mac で Flux を使うには Metal が必要です。"
         },
         "cuda": {
           "label": "NVIDIA CUDA",
-          "description": "RTX GPUで最速のFluxネイティブランタイムです。"
+          "description": "NVIDIA RTX で Flux を最も高速に実行できます。"
         },
         "sm75": {
           "label": "SM75 CUDA",
-          "description": "RTX 20シリーズ（SM 7.5）向けのFP16 CUDA互換パスです。"
+          "description": "RTX 20・GTX 16 シリーズ（SM 7.5）向けです。"
         },
         "cpu": {
           "label": "CPU",
-          "description": "PythonやDiffusersを使わないCPU専用Flux互換モードです。1ページに数分以上かかる場合があるため、実用的なCPU修復にはLaMaまたはAOTを推奨します。"
+          "description": "GPU なしでは 1 ページに数分以上かかることがあります。CPU で原文を消すなら LaMa または AOT がおすすめです。"
         },
         "rocm": {
           "label": "AMD ROCm",
-          "description": "AMD GPUでROCm 10ネイティブエンジンを実行します。必要なランタイムはアプリが自動で準備します。"
+          "description": "AMD GPU で ROCm 10 を使います。必要なファイルは自動でダウンロードします。"
         },
         "vulkan": {
           "label": "Vulkan",
-          "description": "最新のグラフィックスドライバーでIntelまたはAMD GPUのVulkanを使用します。"
+          "description": "Intel・AMD GPU 向けです。グラフィックドライバーを最新にしてください。"
         }
       },
       "inpaintingModels": {
+        "q8": {
+          "label": "Ideogram 4.6 Dev Q8"
+        },
+        "q4": {
+          "label": "Ideogram 4.6 Dev Q4"
+        },
         "qwen": {
           "label": "Qwen Image 2.1",
-          "description": "NVIDIA CUDA、AMD ROCm、Intel・AMD Vulkan、Apple Silicon Metal（macOS 26以降）で選択範囲の原文を除去します。"
+          "description": "通常翻訳で、吹き出しの中の文字と絵に重なる文字をまとめて消したいときにおすすめです。"
         },
         "aot": {
-          "label": "AOT 最小",
-          "description": "最も軽量なKoharu AOTインペインティングです。"
+          "label": "AOT",
+          "description": "メモリが少ないときやGPUを使わないときにおすすめです。複雑な背景には消し跡が残ることがあります。"
         },
         "lama": {
-          "label": "LaMa 省メモリ",
-          "description": "マンガ向けの軽量で高速なLaMaモデルです。"
+          "label": "LaMa",
+          "description": "少ないメモリで、白い吹き出しやシンプルな背景の文字をすばやく消せます。"
         },
         "flux": {
-          "label": "Flux フル",
-          "description": "品質を優先する標準のFluxモデルです。"
+          "label": "Flux",
+          "description": "文字の下にある絵を描き直します。他のモデルで背景が不自然になったときにお試しください。"
         }
       }
     },
@@ -2318,32 +2515,32 @@
       "hfRepo": "Hugging Faceリポジトリ",
       "ggufFile": "GGUFファイル",
       "runtime": {
-        "label": "llama.cppランタイム",
-        "appleNote": "Apple SiliconではMetalランタイムのみ表示されます。",
-        "mismatchTitle": "検出されたGPUとランタイムが一致しません",
-        "rtx50UsingCuda12Warning": "{{gpu}}はRTX 50シリーズです。CUDA 12ではなくRTX 50ランタイムを推奨します。",
-        "nonRtx50UsingRtx50Warning": "{{gpu}}はRTX 50シリーズではありません。RTX 50ランタイムが起動しない可能性があるため、CUDA 12を推奨します。"
+        "label": "Gemma の実行方法",
+        "appleNote": "Apple シリコン搭載の Mac では Metal のみ使えます。",
+        "mismatchTitle": "選択した実行方法が GPU に合っていません",
+        "rtx50UsingCuda12Warning": "{{gpu}} には RTX 50 がおすすめです。",
+        "nonRtx50UsingRtx50Warning": "{{gpu}} には CUDA 12 がおすすめです。RTX 50 を選ぶと起動できない場合があります。"
       },
       "vramTuning": {
         "reserveLabel": "空きVRAM",
         "reserveOption": "{{value}} MiB",
         "reserveInputAria": "空きVRAM（MiB）",
         "reserveAddAria": "空きVRAMに{{value}} MiB追加",
-        "reserveDescription": "モデル読み込み後に残すVRAMです。下げると速くなる場合がありますが、下げすぎると共有メモリにあふれ、翻訳もPC全体も極端に遅くなります。他のGPUアプリを併用する場合だけ上げてください。",
-        "mmprojLabel": "mmprojの処理場所",
+        "reserveDescription": "空けておく VRAM の量です。減らすと速くなる場合がありますが、減らしすぎるとパソコンが極端に遅くなります。他のアプリでも GPU を使う場合だけ増やしてください。",
+        "mmprojLabel": "画像処理に使うデバイス（mmproj）",
         "mmprojGpu": "GPU（速度優先）",
         "mmprojCpu": "CPU（VRAM節約）",
-        "mmprojGpuDescription": "mmprojをGPUに置き、画像入力の速度を優先します。",
-        "mmprojCpuDescription": "mmprojをCPUで処理してVRAMを節約します。画像入力が遅くなる場合があり、MTPは自動的に無効になります。"
+        "mmprojGpuDescription": "GPU で画像をすばやく読み取ります。",
+        "mmprojCpuDescription": "VRAM を節約できますが、画像の読み取りが遅くなる場合があります。翻訳の高速化（MTP）は自動でオフになります。"
       },
       "memory": {
-        "summary": "ユニファイドメモリ {{available}}・推奨 {{required}}・初回ダウンロード約 {{download}}",
-        "sufficient": "このメモリ構成の推奨モデルです。",
-        "insufficient": "推奨量より {{shortage}} 不足しています。モデルを選択すると、危険実行を確認して試せます。",
-        "unsafeAllowed": "{{shortage}} 不足した危険実行をこの設定で許可しました。",
-        "unsafeConfirm": "このMacのユニファイドメモリは{{available}}で、選択したモデルの推奨量は{{required}}です。初回ダウンロードは約{{download}}で、時間がかかる場合があります。アプリが終了するかシステムが非常に遅くなる可能性があります。この危険な実行を許可しますか？",
+        "summary": "ユニファイドメモリ {{available}}・推奨 {{required}}・新規ダウンロード約 {{download}}",
+        "sufficient": "このモデルの推奨メモリ容量を満たしています。",
+        "insufficient": "推奨メモリ容量に {{shortage}} 足りません。実行前に注意事項を確認してください。",
+        "unsafeAllowed": "メモリが {{shortage}} 不足した状態での実行を許可しています。",
+        "unsafeConfirm": "この Mac のユニファイドメモリは {{available}} で、推奨容量（{{required}}）を下回ります。アプリが終了したり Mac が極端に遅くなったりする場合があります。全体のダウンロード容量は約 {{download}} です。実行を許可しますか？",
         "vramInsufficientTitle": "選択したモデルに対してVRAMが不足しています。",
-        "vramInsufficientDescription": "検出されたVRAMは{{available}}ですが、このモデルは{{required}}級GPU向けです。モデルの一部がシステムメモリへ移り、極端に遅くなるか、読み込みに失敗する場合があります。"
+        "vramInsufficientDescription": "現在の VRAM は {{available}} です。このモデルは {{required}} クラスの GPU 向けです。システムメモリを使うと、動作が極端に遅くなったりモデルを読み込めなかったりする場合があります。"
       },
       "local": {
         "modelFile": "ローカルモデルファイル",
@@ -2354,10 +2551,10 @@
       },
       "sampling": {
         "title": "翻訳の生成設定",
-        "description": "翻訳文の生成に適用します。吹き出しのグループ判定は既存の固定値を維持します。環境変数が指定されている場合はそちらを優先します。",
-        "temperature": "低い値ほど確率の高い表現が選ばれやすくなります。高い値は表現の変動を増やしますが、翻訳の正確さを保証しません。",
-        "topP": "累積確率で次のトークン候補を制限します。まずは既定値の0.95を推奨します。",
-        "topK": "確率の高い上位K個のトークンに候補を制限します。まずは既定値の64を推奨します。",
+        "description": "翻訳の言い回しだけに適用されます。吹き出しのまとめ方は変わりません。",
+        "temperature": "低くすると表現が安定し、高くすると多彩になります。正確さとは別の設定です。",
+        "topP": "低くすると、より選ばれやすい表現に絞ります。推奨値は 0.95 です。",
+        "topK": "一度に検討する表現の候補数です。推奨値は 64 です。",
         "reset": "既定値に戻す"
       }
     },
@@ -2388,10 +2585,10 @@
       "reviewReasoning": "Codex 確認専用の推論強度",
       "imageGenerationModel": "画像モデル",
       "imageGenerationAuto": "Codex の既定",
-      "imageGenerationAutoHint": "Codex 内蔵の画像ツールを使用します。",
+      "imageGenerationAutoHint": "Codex の標準画像モデルで画像を生成・編集します。",
       "imageGenerationFlareHint": "高速な画像生成と編集に適しています。",
       "imageGenerationSunburstHint": "精密な画像編集に適しています。",
-      "imageModelWarning": "このモデルでは画像処理が正しく動作しない場合があります。Astraの使用を強く推奨します。",
+      "imageModelWarning": "このモデルでは画像処理に失敗する場合があります。Astra をおすすめします。",
       "modelUnavailable": "選択したモデルが現在のアカウント一覧にありません。選択は維持されます。再ログインするか、利用可能なモデルを選択してください。"
     },
     "api": {
@@ -2411,8 +2608,8 @@
         "ollama": "Ollama（ローカル）",
         "openCodeGo": "OpenCode GO"
       },
-      "providerHintCustom": "Base URLとモデルIDを直接入力します。キー・モデル・生成上限はプロバイダーごとに個別保存されます。",
-      "providerHintVerified": "画像入力を確認できたモデルだけを読み込みます。キー・モデル・生成上限はプロバイダーごとに個別保存されます。",
+      "providerHintCustom": "Base URL とモデル ID を入力してください。API キー、モデル、生成上限は提供元ごとに保存します。",
+      "providerHintVerified": "画像を読み取れることを確認したモデルだけを表示します。API キー、モデル、生成上限は提供元ごとに保存します。",
       "vertexProject": "Google CloudプロジェクトID",
       "vertexLocation": "Vertexリージョン",
       "vertexAuthMode": "Vertex認証方式",
@@ -2423,16 +2620,16 @@
       "vertexServiceAccountSelect": "JSONを選択",
       "vertexServiceAccountChange": "変更",
       "vertexServiceAccountClear": "解除",
-      "vertexServiceAccountDescription": "JSONキーの内容はアプリ設定にコピーせず、このPCで選択したファイルからのみ読み取ります。サービスアカウントには対象プロジェクトのVertex AIユーザーロールが必要です。キーファイルを共有したりリポジトリへ追加したりしないでください。",
+      "vertexServiceAccountDescription": "キーはこのパソコンの JSON ファイルから読み取り、アプリの設定には保存しません。対象プロジェクトでサービスアカウントに「Vertex AI ユーザー」ロールを付与してください。キーファイルは共有したりリポジトリにアップロードしたりしないでください。",
       "availableModel": "利用可能なモデル",
       "modelListLoaded": "{{count}}件のモデルを読み込みました。",
       "providerHintCatalog": "プロバイダーのモデル一覧を読み込みます。",
-      "discoveredModel": "確認済み画像入力モデル",
+      "discoveredModel": "画像入力に対応するモデル",
       "chooseModel": "モデルを選択…",
       "loadModels": "モデルを読み込む",
       "loadingModels": "確認中…",
       "modelLoadError": "モデルを読み込めませんでした: {{message}}",
-      "modelLoadSuccess": "{{checked}}件を確認し、画像入力モデル{{count}}件を見つけました。確認できなかった{{excluded}}件は安全のため除外しました。",
+      "modelLoadSuccess": "{{checked}} 件を確認・画像対応 {{count}} 件・対応不明で除外 {{excluded}} 件",
       "baseUrl": "API Base URL",
       "model": "APIモデル",
       "key": "APIキー",
@@ -2444,7 +2641,7 @@
       "openVertexAuth": "Vertex認証設定ガイドを開く",
       "vertexGuide": {
         "title": "VertexサービスアカウントJSONの設定",
-        "intro": "サービスアカウントJSONを一度接続すると、1時間ごとにアクセストークンを入力し直す代わりに、アプリが必要なトークンを自動更新します。",
+        "intro": "サービスアカウントの JSON ファイルを指定するとアクセストークンが自動更新され、1 時間ごとの再入力が不要になります。",
         "project": {
           "title": "Google Cloudプロジェクトを作成",
           "description": "<highlight>Vertex AIの利用量とクレジット</highlight>を紐付けるプロジェクトを作成するか、既存のプロジェクトを使用します。",
@@ -2489,11 +2686,11 @@
         "extraBody": "Extra body JSON",
         "customHeaders": "Custom headers JSON",
         "help": {
-          "temperature": "出力のランダム性です。値が高いほど表現が多様になります。",
-          "topP": "累積確率で単語の候補を制限します。",
-          "topK": "確率の高い単語候補の数を制限します。",
-          "reasoningEffort": "推論量を指定します。対応する値はプロバイダーとモデルによって異なります。",
-          "extraBody": "リクエスト本文に追加するJSONオブジェクトです。対応する項目のみ指定してください。",
+          "temperature": "高くすると表現が多彩になり、低くすると安定します。",
+          "topP": "低くすると、より選ばれやすい表現に絞ります。",
+          "topK": "一度に検討する表現の候補数です。低くすると候補が減ります。",
+          "reasoningEffort": "AI が回答をどの程度じっくり検討するかを選びます。選べる段階は提供元によって異なります。",
+          "extraBody": "リクエストに追加する設定を JSON オブジェクトで入力してください。提供元が対応している項目だけ使えます。",
           "customHeaders": "追加するHTTPヘッダーをJSONオブジェクトで指定します。"
         }
       },
@@ -2501,51 +2698,51 @@
       "customProfiles": {
         "session": "会話ごとのセッションヘッダーを送信",
         "header": "セッションヘッダー名",
-        "invalidHeader": "予約済みの名前やカスタムヘッダーと重複しない、有効な名前を入力してください。",
+        "invalidHeader": "認証や通信制御に使われていない有効なヘッダー名を入力してください。追加済みの名前は使えません。",
         "client": "クライアント識別"
       }
     },
     "hardware": {
-      "summaryTitle": "自動検出GPUと現在の経路",
-      "intelVulkan": "このIntel GPUでは、Gemma、HunyuanOCR、FLUX、QwenでVulkanを使用できます。",
-      "intelCpu": "Vulkanデバイスが見つかりません。OCRと原文除去にはCPUを推奨します。",
-      "detectedTitle": "自動検出の基準GPU",
+      "summaryTitle": "検出した GPU と現在の設定",
+      "intelVulkan": "この Intel GPU では Vulkan で Gemma、HunyuanOCR、Flux、Qwen を使えます。",
+      "intelCpu": "Vulkan 対応の GPU が見つかりません。原文の読み取りと消去には CPU をおすすめします。",
+      "detectedTitle": "検出した GPU",
       "detectedUnknown": "GPU情報を取得できません",
-      "memoryValue": "検出メモリ {{memory}}",
-      "computeRoute": "ローカルAI演算デバイス",
+      "memoryValue": "メモリ {{memory}}",
+      "computeRoute": "ローカル AI の実行デバイス",
       "computeRouteAuto": "自動選択",
       "computeRouteManual": "デバイス {{index}}（手動）",
-      "ocrRoute": "現在のOCR",
-      "inpaintingRoute": "現在のインペインティング",
-      "recommendedMatch": "このハードウェアの推奨設定を使用中です。",
-      "recommendedDifferent": "一部の詳細設定が推奨値と異なります。",
+      "ocrRoute": "原文の読み取り",
+      "inpaintingRoute": "原文の消去",
+      "recommendedMatch": "この端末の推奨設定を使用中です。",
+      "recommendedDifferent": "一部の設定がこの端末の推奨値と異なります。",
       "applyRecommended": "推奨値を適用",
       "gpuAdvanced": "GPU割り当ての詳細設定",
       "ocrAdvanced": "OCR実行デバイスの詳細設定",
       "inpaintingBackendAdvanced": "インペインティングバックエンドの詳細設定",
-      "gpuSection": "GPUの割り当て",
-      "graphicsGpu": "アプリ描画GPU",
+      "gpuSection": "GPU の選択",
+      "graphicsGpu": "画面表示用 GPU",
       "graphicsGpuAuto": "自動（OS設定を使用）",
       "graphicsGpuHighPerformance": "高性能GPUを優先（RTX／外付け）",
-      "computeGpu": "ローカルAI演算GPU",
+      "computeGpu": "ローカル AI 用 GPU",
       "computeGpuAuto": "自動（推奨）",
-      "computeGpuOption": "演算デバイス {{index}}（CUDA/HIP/Vulkan）",
-      "graphicsGpuRestartNote": "描画GPUの変更後は、保存してアプリを再起動してください。",
+      "computeGpuOption": "GPU {{index}}（CUDA/HIP/Vulkan）",
+      "graphicsGpuRestartNote": "画面表示用 GPU を変更したら、保存してアプリを再起動してください。",
       "ocrSection": "OCR",
       "inpaintingSection": "インペインティング",
-      "ocrPipeline": "テキスト領域の検出方式",
+      "ocrPipeline": "原文の読み取り方法",
       "ocrPipelines": {
         "hayai": {
           "label": "HayaiOCR",
-          "description": "テキスト検出器が本文と効果音の領域を分離し、Hayai OCRが固定された各領域を読み取ります。効果音は通常翻訳から除外して確認対象として保存します。"
+          "description": "日本語のマンガにおすすめです。効果音は通常の翻訳から外し、あとで個別に確認できます。"
         },
         "paddle-legacy": {
           "label": "PaddleOCR（レガシー）",
-          "description": "従来のPaddle OCR断片とGemmaのグループ化をそのまま使用します。"
+          "description": "従来の方法で、PaddleOCR が読み取った文字を Gemma がセリフごとにまとめます。"
         },
         "hunyuan": {
           "label": "HunyuanOCR 1.5",
-          "description": "固定領域を一つずつ読む多言語OCR。標準F16、任意Q4。"
+          "description": "多言語の原文におすすめです。VRAM が少ない場合は Q4 を選んでください。"
         }
       },
       "ocrQuality": "Paddle OCR品質",
@@ -2555,28 +2752,30 @@
         "rocm-transformers": "AMD ROCmでHayaiOCRを実行します。",
         "cpu": "CPUでHayaiOCRを実行します。GPUより遅くなる場合があります。"
       },
-      "fluxMode": "FLUXインペインティングモード",
+      "fluxMode": "Flux モード",
       "fluxModeNormal": "通常",
       "fluxModeLight": "軽量",
-      "qwenBackend": "Qwen 実行バックエンド",
-      "fluxBackend": "Fluxインペインティングのバックエンド",
-      "inpaintingModel": "インペインティングモデル",
+      "qwenBackend": "Qwen の実行方法",
+      "qwenAutoGpu": "Qwen は GPU を自動で選びます。Ideogram で文字を作る場合は GPU を選んでください。",
+      "fluxBackend": "Flux の実行方法",
+      "inpaintingModel": "原文を消すモデル",
+      "inpaintingRecommendation": "おすすめ順 {{order}}",
       "amdOcrExperimental": "AMD GPU OCRは実験機能です。失敗した場合はOCRだけをCPUに切り替えられます。",
-      "fluxAppleNote": "Apple SiliconではMetalネイティブのみ使用します。Fluxは16GB以上のユニファイドメモリを推奨します。",
+      "fluxAppleNote": "Apple Silicon では Metal のみ使えます。Flux には 16GB 以上のユニファイドメモリをおすすめします。",
       "fluxOnlyNote": "この設定はFlux Kleinモデルにのみ適用されます。",
-      "fluxLowMemoryConfirm": "ユニファイドメモリ{{available}}はFlux推奨の16GB未満です。アプリが終了したり、システムが非常に遅くなったりする可能性があります。この危険な実行を許可しますか？",
+      "fluxLowMemoryConfirm": "この Mac のユニファイドメモリは {{available}} で、Flux の推奨容量 16GB を下回ります。アプリが終了したり、Mac の動作が大幅に遅くなったりする場合があります。実行を許可しますか？",
       "fluxLowMemoryOverride": "ユニファイドメモリ{{available}}で危険なFlux実行を許可",
       "sm75FluxWarningTitle": "RTX 20シリーズ専用",
       "sm75FluxWarningDetail": "通常のNVIDIA CUDAとは動作や結果が少し異なる場合があります。",
-      "fluxAmdUnsupportedTitle": "AMD GPU ランタイムの互換性を確認してください",
-      "fluxAmdUnsupportedDetail": "{{gpu}}に対応するROCmランタイムを確認できませんでした。実行時にGPU互換性を再確認します。",
-      "fluxAmdUseCpu": "CPUバックエンドに切り替える",
+      "fluxAmdUnsupportedTitle": "AMD GPU の互換性を確認してください",
+      "fluxAmdUnsupportedDetail": "実行時に {{gpu}} が ROCm に対応しているか再確認します。失敗したら CPU に切り替えてください。",
+      "fluxAmdUseCpu": "CPU に切り替え",
       "downloadHipSdk": "AMD HIP SDKをダウンロード",
       "openLinkFailed": "リンクを開けませんでした。既定のブラウザーを確認してください。",
-      "resetGemmaHint": "翻訳・調査用のローカル Gemma 設定も推奨値に戻します。",
+      "resetGemmaHint": "翻訳とウェブ調査に使う Gemma の設定も推奨値に戻ります。",
       "resetFailed": "推奨設定を読み込めませんでした。再試行してください。",
       "fluxRequirements": {
-        "cuda-native": "SM75 以外の NVIDIA GPU が必要",
+        "cuda-native": "NVIDIA GPU が必要です。RTX 20・GTX 16 は SM75 CUDA を選んでください。",
         "cuda-sm75-experimental": "RTX 20 / GTX 16 (SM75) 専用",
         "cpu-native": "GPU 不要 · 低速",
         "metal-native": "Apple Silicon が必要",
@@ -2596,10 +2795,10 @@
         "apply": "推奨を適用",
         "model": "Hunyuanモデル",
         "autoModel": "自動 (F16)",
-        "modelHelp": "F16が標準です。Q4はVRAM節約用で、画像モデルは共通です。",
+        "modelHelp": "標準は F16 です。VRAM を節約するには Q4 を選んでください。",
         "device": "実行デバイス",
         "autoDevice": "自動",
-        "deviceHelp": "GPU初期化やメモリ不足時は同じモデルでCPUを一度再試行します。"
+        "deviceHelp": "GPU を起動できない場合やメモリ不足の場合は、同じモデルで CPU を使って一度だけ再試行します。"
       }
     },
     "format": {
@@ -2633,7 +2832,7 @@
       },
       "bubbleLayout": {
         "title": "吹き出し合わせ",
-        "description": "検出した吹き出しの境界から内側に確保する余白",
+        "description": "吹き出しの縁と文字の間の余白です。",
         "padding": "内側の余白"
       },
       "color": {
@@ -2661,7 +2860,7 @@
         "view": "表示 / ビュー",
         "tool": "ツール",
         "translate": "翻訳",
-        "inpaint": "インペインティング",
+        "inpaint": "原文の消去",
         "edit": "ブロック編集",
         "global": "全般"
       },
@@ -2687,7 +2886,7 @@
         "retouch-redo": "補正をやり直す",
         "delete-block": "選択したブロックを削除",
         "duplicate-block": "選択したブロックを複製",
-        "toggle-block-excluded": "ブロックの除外を切り替え",
+        "toggle-block-excluded": "選択したブロックを原文消去の対象から外す・戻す",
         "toggle-command-palette": "コマンドパレット",
         "toggle-shortcut-help": "ショートカットヘルプ",
         "open-settings": "設定を開く"
@@ -2695,7 +2894,7 @@
     },
     "test": {
       "title": "インストール/動作確認",
-      "run": "OCR/モデルを確認",
+      "run": "原文の読み取りと翻訳を確認",
       "running": "確認中…",
       "description": "選択したOCRと翻訳エンジンが正しく準備・起動するかを確認します。",
       "logAria": "インストール/動作確認ログ",
@@ -2705,7 +2904,7 @@
         "endpoint": "エンドポイント: {{endpoint}}"
       },
       "status": {
-        "running": "OCR、モデルランタイム、簡単なテキスト応答を順に確認しています…",
+        "running": "原文の読み取りと翻訳を確認中…",
         "gemmaDetail": "選択したOCRとGemmaランタイムの準備ログを表示します。",
         "codexDetail": "選択したOCRとCodexエンドポイントをまとめて確認します。",
         "apiDetail": "選択したOCRとAPIエンドポイントの応答をまとめて確認します。"
@@ -2755,17 +2954,17 @@
       "preferenceError": "設定を保存できませんでした。"
     },
     "validation": {
-      "languageCode": "翻訳言語コードは en、ja、zh-Hans、pt-BR のような形式で入力してください。",
-      "apiBaseUrl": "API Base URLはhttpまたはhttpsのURLで入力してください。",
+      "languageCode": "言語コードは en、ja、zh-Hans、pt-BR のように入力してください。",
+      "apiBaseUrl": "API の Base URL は http:// または https:// で始めてください。",
       "apiAdvanced": "API詳細設定を確認してください。",
-      "maxTokens": "最大出力トークンは{{min}}～{{max}}の整数で入力してください。",
-      "contextTokens": "コンテキスト長は{{min}}以上の整数で入力してください。",
-      "apiNumberRange": "APIの数値設定は{{min}}～{{max}}で入力してください。",
-      "apiIntegerRange": "APIの整数設定は{{min}}～{{max}}の整数で入力してください。",
-      "apiJsonInvalid": "API JSON設定には有効なJSONオブジェクトを入力してください。",
-      "apiJsonObject": "API JSON設定はオブジェクトである必要があります。",
+      "maxTokens": "最大出力トークン数は {{min}} から {{max}} までの整数で入力してください。",
+      "contextTokens": "コンテキスト長は {{min}} 以上の整数で入力してください。",
+      "apiNumberRange": "API 設定には {{min}} から {{max}} までの数値を入力してください。",
+      "apiIntegerRange": "API 設定には {{min}} から {{max}} までの整数を入力してください。",
+      "apiJsonInvalid": "API 設定の JSON の書式を確認してください。",
+      "apiJsonObject": "API 設定には JSON オブジェクトを入力してください。",
       "customHeaderBlocked": "{{name}}ヘッダーはCustom headersで上書きできません。",
-      "customHeaderValue": "Custom headerの値には文字列、数値、booleanのみ使用できます。",
+      "customHeaderValue": "カスタムヘッダーの値には文字列、数値、true、false だけを使ってください。",
       "apiKeyCount": "APIキーは最大{{max}}個まで入力できます。",
       "reviewField": "{{field}} の入力値を確認してください。",
       "modelLocation": "モデルファイル / リポジトリ",
@@ -2794,27 +2993,27 @@
       "includes": "ライブラリの原本と編集データ、設定、追加フォント、プリセット、マスクの下書きを含みます。",
       "excludes": "認証情報・モデル・実行ツール・外部フォルダーのファイルは含みません。",
       "counts": "作品 {{works}}件 · ページ {{pages}}枚",
-      "dirty": "変更した設定を保存または取り消してから移行してください。",
+      "dirty": "先に設定の変更を保存するか、取り消してください。",
       "export": "バックアップを書き出す",
       "import": "バックアップを読み込む",
       "recover": "以前の環境を開く",
       "confirmTitle": "環境の復元を確認",
-      "confirmDescription": "ライブラリと設定をバックアップで置き換えます。現在の環境は別に保存します。",
+      "confirmDescription": "現在のライブラリと設定をバックアップの内容に置き換えます。置き換え前のライブラリと設定は別に保管します。",
       "details": "詳細",
       "previousLocation": "現在の環境の保存先",
       "restoreFrom": "復元元",
       "reconnectFolders": "再接続するフォルダー",
       "apply": "復元してアプリを再起動",
       "close": "閉じる",
-      "progress": "作業環境を処理中です。完了するまで編集を一時停止します。",
+      "progress": "バックアップの処理が終わると、編集を再開できます。",
       "cancel": "処理をキャンセル",
       "saved": "バックアップを保存しました: {{path}}",
-      "restored": "環境を復元しました。APIキー、ログイン、外部フォルダー、カスタムモデルのパスを確認してください。APIのカスタムヘッダーと追加リクエスト本文も再設定してください。",
+      "restored": "復元しました。ログイン状態、API キー、外部フォルダーの接続、指定したモデルの保存先を確認してください。API のカスタムヘッダーと追加のリクエスト本文は再設定してください。",
       "excludesHelp": "認証情報、モデル、実行ツール、外部フォルダーは含みません。移行先でログインし、必要なモデルを再取得してください。",
       "mode": "復元方法",
       "addMode": "現在のライブラリに追加",
       "replaceMode": "すべて置き換える",
-      "addDescription": "現在の設定を保持し、同名の作品は別のコピーとして追加します。",
+      "addDescription": "現在の設定はそのままです。同じ名前の作品は上書きせず、コピーとして追加します。",
       "empty": "追加できる作品がありません。",
       "selectedWorks": "追加する作品 {{selected}} / {{total}}",
       "selectAll": "すべて選択",
@@ -2832,7 +3031,7 @@
       "testing": "Claude Code の接続とモデルの応答を確認します。"
     },
     "accountRuntime": {
-      "missingTitle": "{{name}} ランタイムがまだありません",
+      "missingTitle": "{{name}} の初回利用に必要なファイルをダウンロードしてください",
       "missingDetail": "初回接続時に公式の {{name}} ランタイムを一度だけダウンロードし、この PC に保存します。以降の接続や作業では保存したものをそのまま使います。",
       "downloading": "ダウンロード中…",
       "downloadFailed": "{{name}} ランタイムをダウンロードできませんでした",
@@ -2867,14 +3066,14 @@
       "logs": "ログフォルダーを開く",
       "retry": "設定を再読み込み",
       "credentialsTitle": "保存済みの認証情報を読み取れません",
-      "credentialsDetail": "現在のアプリの暗号化キーで保存済みのAPI認証情報を復号できませんでした。一時的な問題の場合は再読み込みをお試しください。",
+      "credentialsDetail": "保存済みの API 認証情報を読み取れませんでした。まず再読み込みをお試しください。",
       "loadTitle": "設定を読み込めません",
-      "loadDetail": "設定を再読み込みしてください。解決しない場合はログフォルダーで詳細を確認できます。",
+      "loadDetail": "再読み込みしてください。解決しない場合はログフォルダーでエラーを確認してください。",
       "preserve": "復旧では暗号化された設定をバックアップし、APIキーと認証ヘッダーを初期化します。翻訳・フォント・表示設定と作品データは保持されます。",
       "confirm": "復旧後にAPI認証情報の再入力が必要なことを確認しました",
       "recover": "バックアップして認証情報を初期化",
       "busy": "設定を処理しています…",
-      "waitForJob": "実行中の処理が終了してから認証情報を復旧できます。"
+      "waitForJob": "進行中の処理が終わってから認証情報を初期化してください。"
     }
   },
   "pageBlocks": {
@@ -2946,7 +3145,7 @@
         "gemma-analysis": "翻訳",
         "mcp-edit": "MCP編集",
         "internet-research": "インターネット調査",
-        "inpainting": "消去・インペイント",
+        "inpainting": "消去・補正",
         "page-export": "書き出し",
         "library-import": "ライブラリに追加",
         "library-import-preview": "読み込み準備",
@@ -2956,6 +3155,8 @@
         "environment-backup": "環境のバックアップ",
         "environment-backup-preview": "バックアップ ZIP の検証",
         "environment-restore": "バックアップ復元の予約",
+        "model-removal": "モデル削除",
+        "ideogram-lettering": "ローカル文字プレビュー",
         "model-test": "モデル確認",
         "codex-auth": "ChatGPTアカウント",
         "grok-auth": "Grok Build",
@@ -2977,7 +3178,7 @@
       "summary": "{{kind}} · {{state}}",
       "replacePrefix": "{{kind}}",
       "cancelFailed": "処理のキャンセルを要求できませんでした。",
-      "waitingForUser": "ブラウザーでの操作を待機中",
+      "waitingForUser": "ブラウザーで操作を続けてください",
       "progressLabel": "処理の進行状況",
       "percent": "{{value}}%",
       "kind": {
@@ -3052,6 +3253,21 @@
     "deleteFailed": "ブロックを削除できませんでした。"
   },
   "soundEffectReview": {
+    "letteringEngine": "文字生成",
+    "resumeImages": "画像作成を再開 · {{engine}} · {{pages}}ページ",
+    "resumeImagesHint": "保存済みの範囲で再開します。今回の変更は新しい作業にのみ反映されます。",
+    "resumeReadFailed": "前回の画像作業を読み込めませんでした。{{error}}",
+    "nudge": "方向キーで範囲やハンドルを原寸で1ピクセルずつ移動します。",
+    "zoomSelection": "選択範囲を拡大",
+    "textEntry": "手入力",
+    "textHint": "手入力する領域を1つ選択してください。",
+    "textTranslation": "翻訳文",
+    "textOnly": "{{page}}ページの領域{{number}}の文言だけを保存します。画像は変更しません。",
+    "textSave": "文言を保存",
+    "textSaved": "選択した効果音の文言を保存しました。",
+    "textDirty": "編集中のページを先に保存してください。",
+    "textStale": "確認中の話が変更されました。確認画面を開き直してください。",
+    "textError": "文言を保存できませんでした。もう一度お試しください。",
     "reset": "リセット",
     "resetting": "リセット中…",
     "resetHint": "この話で削除・除外した効果音候補を再表示します。領域の編集と翻訳結果は保持されます。",
@@ -3064,7 +3280,7 @@
     "unreadable": "読み取り不確実",
     "boxTag": "効果音？",
     "reviewTitle": "要確認の効果音",
-    "inpaintHint": "単一範囲の翻訳では原文を残します。原文消去は効果音の一括翻訳画面で選択できます。",
+    "inpaintHint": "この範囲だけ翻訳すると原文が残ります。原文も消すには「効果音をすべて翻訳」を開いてください。",
     "runAll": "効果音をすべて翻訳",
     "translateOne": "この範囲だけ翻訳",
     "modalTitle": "効果音翻訳を実行",
@@ -3078,11 +3294,13 @@
     "included": "含める",
     "excluded": "除外",
     "candidateToggleLabel": "効果音候補{{index}}、{{state}}：{{text}}",
-    "inpaintAfterTranslation": "翻訳後に原文を消去（インペイント）",
+    "inpaintAfterTranslation": "翻訳後に原文を消す",
     "startSelected": "選択した効果音{{count}}件を翻訳",
     "allComplete": "保留中の効果音候補はありません。",
-    "allCompleteHint": "検出・翻訳履歴は保持され、新しい候補があればここに表示されます。",
+    "allCompleteHint": "新たに見つかった効果音がここに表示されます。",
     "dismiss": "確認対象から除外",
+    "drawingHints": "追加候補 ({{count}})",
+    "addDrawingHint": "候補 {{number}} を手動領域として追加",
     "showAllPages": "全ページを表示",
     "showTranslations": "翻訳文を表示",
     "saveAsDefault": "次回翻訳の既定値として保存",
@@ -3120,7 +3338,7 @@
     "editorTitle": "プリセット · {{name}}",
     "includedGroups": "プリセット適用項目",
     "includedGroupsHint": "現在{{count}}項目を適用",
-    "disabledGroupTooltip": "この項目はプリセットから除外されています。下へスクロールし、「プリセット適用項目」で有効にしてください。",
+    "disabledGroupTooltip": "下の「プリセット適用項目」でこの項目をオンにしてください。",
     "minimumGroupRequired": "プリセットには少なくとも1つの書式項目を適用する必要があります。",
     "createQuick": "プリセットを追加",
     "backToEditor": "編集画面へ",
@@ -3133,28 +3351,28 @@
     "emptyGroup": "このグループにプリセットはありません。"
   },
   "codexTypesetting": {
-    "title": "Astra translation & lettering",
-    "description": "Use Astra with your ChatGPT account to read, translate and choose fonts, sizes and line breaks.",
-    "process": "Compare source crops → group font families → translate and typeset → inspect the rendered page. Preserve weight and effects within each family.",
-    "engine": "Translation method",
-    "preset": "Font preset",
-    "copyPreset": "Duplicate preset",
-    "presetName": "Preset name",
-    "fontCount": "Selected fonts: {{count}} / 10",
-    "font": "Font {{index}}",
-    "removeFont": "Remove font {{index}}",
-    "remove": "Remove",
-    "purpose": "Intended use",
-    "purposeHint": "For example: calm dialogue; keep the same family for bold emphasis.",
-    "addFont": "Add font",
-    "imageActive": "画像の効果音。文言を編集すると編集可能なテキストに切り替わります。",
-    "imageEdited": "編集可能なテキスト。原文を消去した背景は保持されます。",
+    "title": "Astra 翻訳・組版",
+    "description": "Astra が ChatGPT アカウントを使って原文を読み取り、翻訳してフォント、サイズ、改行を調整します。",
+    "process": "話ごとにフォントや太さをそろえ、仕上がったページを確認します。",
+    "engine": "翻訳方法",
+    "preset": "フォントプリセット",
+    "copyPreset": "プリセットを複製",
+    "presetName": "プリセット名",
+    "fontCount": "選択したフォント {{count}} / 10",
+    "font": "フォント {{index}}",
+    "removeFont": "フォント {{index}} を外す",
+    "remove": "削除",
+    "purpose": "フォントの用途",
+    "purposeHint": "落ち着いたセリフに使い、強調するときは同じフォントを太字にします。",
+    "addFont": "フォントを追加",
+    "imageActive": "文言を変えると効果音の画像が編集可能なテキストに切り替わります。",
+    "imageEdited": "テキストを編集しても原文を消した背景はそのままです。",
     "editableText": "テキストに切り替え",
     "restoreImage": "画像の効果音を使用",
     "sfxRendering": "効果音の表現方法",
     "sfxImage": "画像生成",
     "sfxFont": "フォント",
-    "sfxImageDescription": "効果音の線や質感を再現した画像を別レイヤーにします。文言を変更すると編集可能なテキストに切り替わります。",
+    "sfxImageDescription": "元の線や質感を生かした効果音の画像を作ります。文言を変えると編集可能なテキストに切り替わります。",
     "sfxFontDescription": "効果音も選択したフォントで配置します。文言・サイズ・太さを直接編集できます。"
   },
   "codexDelegation": {
@@ -3173,7 +3391,7 @@
     "image": "効果音画像",
     "erase": "原文を消去",
     "invertColors": "反転して処理",
-    "invertColorsHint": "効果音の原文の色を反転して画像生成に送り、生成結果を再反転して合成します。",
+    "invertColorsHint": "効果音の色を反転して送り、結果はもう一度反転して表示します。",
     "cancel": "キャンセル",
     "run": "実行",
     "unavailable": "Codexの接続を確認してください。",
@@ -3273,7 +3491,7 @@
   },
   "imageOptions": {
     "default": "標準",
-    "connect": "Codex 接続：設定 → AI → 画像"
+    "connect": "Codex を接続するには、設定 → 画像で「ChatGPTでログイン」を選んでください。"
   },
   "imageRedaction": {
     "enabled": "送信画像を隠す",
@@ -3349,10 +3567,10 @@
     "replaceExisting": "既存のマスクを置き換える",
     "copyReviewHint": "適用後に位置を確認してください。一括で元に戻せます。",
     "examplePreview": "適用例 · {{name}}",
-    "chooseScaling": "サイズの処理方法を選ぶと適用結果が表示されます。",
+    "chooseScaling": "サイズの調整方法を選ぶと仕上がりを確認できます。",
     "close": "閉じる",
     "usePreset": "プリセットを適用",
-    "presetHint": "選択したマスクを保存します。未選択ならこのページ全体を保存します。最大30件。",
+    "presetHint": "選択したマスクを保存します。未選択の場合はこのページのマスクをすべて保存します。プリセットは最大30件です。",
     "presetName": "プリセット名",
     "presetNameHint": "例: 上部の透かし",
     "savePreset": "プリセットを保存",
@@ -3402,7 +3620,7 @@
   },
   "soundEffectTextReview": {
     "title": "効果音の翻訳文を確認",
-    "hint": "全ページを確定すると原文除去と画像生成を開始します。",
+    "hint": "全ページの文言を確認してください。確定すると、選んだ設定で効果音の画像を作ります。",
     "generate": "すべて確定して生成",
     "pages": "翻訳済みページ",
     "count": "効果音 {{count}}個",
@@ -3583,7 +3801,7 @@
       "pages": "{{count}}ページ"
     },
     "redo": "再適用の可否を確認",
-    "redoRequest": "{{tool}} の復元記録と現在のリビジョンを確認し、後から加えた手動編集を上書きせずに再適用できる場合だけ実行してください。結果: {{result}}",
+    "redoRequest": "{{tool}} の復元記録と現在の状態を比較し、安全に再適用できる場合だけ実行してください。その後の手作業による編集は上書きしないでください。前回の結果は {{result}}",
     "runtime": "AI",
     "claudeLoginHint": "Claude アカウントでログインしてください。",
     "claudeLogin": "Claude でログイン",
@@ -3618,7 +3836,7 @@
   },
   "mcp": {
     "title": "AI 接続",
-    "description": "MCP アプリから閲覧・翻訳・編集できます。",
+    "description": "接続した AI アプリからライブラリを開き、作品を翻訳・編集できます。",
     "checking": "状態を確認中…",
     "copy": "アドレスをコピー",
     "connectedApps": "接続済みアプリ",
@@ -3633,15 +3851,15 @@
     "permissionLabel": "MCP の権限",
     "images": "画像・出力ファイルの送信",
     "editing": "テキスト・書式・文脈の編集",
-    "processing": "ブロック・ライブラリ管理と OCR・翻訳",
+    "processing": "ブロック・ライブラリの管理、原文の読み取りと翻訳",
     "cost": "外部 AI にはテキスト・画像が送信され、料金が発生する場合があります。",
     "help": "接続方法・ヘルプ",
     "diagnose": "接続を診断",
     "lifecycle": "アプリ終了で接続が停止します。接続解除で相手のアクセス権が取り消されます。",
-    "processingHelp": "画像を含むファイルも画像権限に従います。設定済みエンジンを使用し、接続承認だけでは処理を開始しません。",
+    "processingHelp": "画像を含むファイルにも画像の送信許可が適用されます。接続した AI アプリから依頼があったときだけ、設定に従って作業を開始します。",
     "passed": "接続診断に成功",
     "needsAttention": "接続の確認が必要",
-    "diagnosticNote": "公開接続設定のみ確認します。AI のログイン・ツール実行は対象外です。",
+    "diagnosticNote": "公開接続の設定のみ確認します。AI アプリへのログインとツールの実行は別途確認してください。",
     "pass": "成功",
     "fail": "失敗",
     "off": "オフ",
@@ -3706,7 +3924,7 @@
     "addConditionGroup": "条件グループを追加",
     "speakerConditionValue": "話者条件の値",
     "fontConditionValue": "フォント条件の値",
-    "comparesSavedRuleIdsAsTextToSelectBy": "保存済みルールのIDを文字列として比較します。名前で選ぶには「等しい」か「等しくない」に変更してください。",
+    "comparesSavedRuleIdsAsTextToSelectBy": "話者の ID で比較します。名前で選ぶには「等しい」か「等しくない」を選択してください。",
     "valueToCompare": "比較する値",
     "conditionValue": "条件値",
     "minimum": "最小値",
@@ -3783,7 +4001,7 @@
     "on": "オン",
     "off": "オフ",
     "useNewValue": "新しい値を使用",
-    "clearsThisPropertySSavedValueInTheSelected": "選択した吹き出しからこの属性の保存値を削除します。",
+    "clearsThisPropertySSavedValueInTheSelected": "選択した吹き出しからこの設定を削除します。",
     "speakerToApply": "適用する話者",
     "fontToApply": "適用するフォント",
     "valueToApply": "適用する値",
@@ -3828,7 +4046,7 @@
     "sourceDirection": "原文の方向",
     "outputDirection": "出力方向",
     "reviewStatus": "確認状態",
-    "ocrConfidence": "OCR信頼度",
+    "ocrConfidence": "原文の読み取り精度の目安",
     "fontConfidence": "フォント信頼度",
     "outlineScale": "縁取りの倍率",
     "pageIndex": "ページ順番",
@@ -3840,7 +4058,7 @@
     "balloonHeight": "吹き出しの高さ",
     "balloonAspectRatio": "吹き出しの縦横比",
     "textAreaBackgroundColor": "文字領域の背景色",
-    "excludedFromInpainting": "インペイント対象外",
+    "excludedFromInpainting": "自動消去の対象外",
     "hasInlineFormatting": "部分書式あり",
     "hasSpeaker": "話者あり",
     "hasGlossaryLink": "用語リンクあり",
@@ -3901,38 +4119,38 @@
     "workflowConfiguration": "処理の構成",
     "resumePreviousPageWorkflow": "前のページ処理を再開",
     "resumePreviousRun": "前の実行を再開",
-    "resumeSavedRunChangedSettingsStartANewRun": "保存済みの実行を再開 · 設定変更時は新規実行",
-    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "現在のページに紐づかない過去の処理です。現在の対象で新しい処理を開始してください。",
+    "resumeSavedRunChangedSettingsStartANewRun": "前回の作業を再開します。設定を変えると新しい作業になります。",
+    "thisPreviousWorkflowIsNotLinkedToTheCurrent": "現在のページでは前回の作業を再開できません。新しい作業を始めてください。",
     "saveChanges": "変更を保存",
     "saveAsNew": "新規保存",
     "customPresetName": "カスタムプリセット名",
     "workflowPreset": "処理プリセット",
     "customConfiguration": "カスタム設定",
-    "findTextBlocksAndReadingOrderInTheSource": "原画像から文字ブロックと読み順を検出します。",
-    "fillEmptySourceTextInExistingBlocksWithOcr": "既存ブロックの空の原文をOCRで補います。",
+    "findTextBlocksAndReadingOrderInTheSource": "原稿から文字の位置と読む順番を調べます。",
+    "fillEmptySourceTextInExistingBlocksWithOcr": "原文欄が空のブロックだけ文字を読み取ります。",
     "correctSourceTextWithSelectedRulesBeforeTranslation": "選択したルールで翻訳前の原文を修正します。",
-    "fillEmptyTranslationsUsingSavedSourceText": "保存された原文を使って空の翻訳を補います。",
+    "fillEmptyTranslationsUsingSavedSourceText": "翻訳欄が空のブロックだけ、保存済みの原文を翻訳します。",
     "cleanUpTranslationsWithSelectedRules": "選択したルールで翻訳文を整理します。",
     "matchTranslatedTextFontsAndSizesToTheSource": "翻訳文のフォントと文字サイズを原文に合わせます。",
     "applyFontSizeAndEmphasisRulesAfterAutomaticFormatting": "自動書式設定後にフォント・サイズ・強調ルールを適用します。",
     "eraseSourceTextWithinBlockAreas": "ブロック領域の原文を消去します。",
     "fitTranslationsIntoBalloonsAndAdjustLineBreaks": "翻訳文を吹き出しに合わせて配置し、改行を調整します。",
-    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "空の翻訳、数字、括弧、空白、用語集の不一致を検査します。",
+    "checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches": "翻訳の抜けや、数字、括弧、空白、用語集との不一致を確認します。",
     "automaticallyChooseAFontThatMatchesTheSource": "原文に合うフォントを自動選択します。",
     "matchTranslationTextSizeToTheSourceTextSize": "翻訳文の文字サイズを原文に合わせます。",
     "fitTranslationsInsideTheirBalloons": "翻訳文を吹き出しの中に収めます。",
     "breakTranslatedTextAtNaturalReadingBoundaries": "翻訳文を自然に読める位置で改行します。",
-    "carryTranslationContextFromPreviousPagesToTheNext": "前のページの翻訳文脈を次のページに引き継ぎます。",
+    "carryTranslationContextFromPreviousPagesToTheNext": "前のページの訳を参考にして翻訳を続けます。",
     "showIssuesOnly": "問題のみ表示",
-    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "既存のブロック・原文・翻訳・手動書式を新しい検出結果に置き換えます。",
-    "reapplyToCompletedItemsAndManualSettingsToo": "完了済みの項目や手動設定にも再適用します。",
+    "replaceExistingBlocksSourceTextTranslationsAndManualFormatting": "既存のブロック、原文、翻訳文、手動で設定した書式をすべて削除し、ブロックを探し直します。",
+    "reapplyToCompletedItemsAndManualSettingsToo": "完了済みの項目や手動で変更した設定も上書きします。",
     "replaceExistingBlocksDeletesSourceTranslationAndManualFormatting": "既存ブロックを置換（原文・翻訳・手動書式を削除）",
     "reapplyToExistingValues": "既存の値にも再適用",
     "ruleSelected": "ルール選択済み",
     "selectRule": "ルールを選択",
     "overwrite": "上書き",
     "cumulativeTranslation": "累積翻訳",
-    "localEngine": "ローカルエンジン",
+    "localEngine": "この端末",
     "preserveExistingBlocks": "既存ブロックを保持",
     "emptySourceTextOnly": "空の原文のみ",
     "configurationRequired": "設定が必要",
@@ -3940,11 +4158,11 @@
     "matchFont": "フォントを合わせる",
     "matchSourceTextSize": "原文の文字サイズに合わせる",
     "naturalLineBreaks": "自然な改行",
-    "chooseTheEngineUsedToEraseSourceText": "原文の消去に使用するエンジンを選択します。",
-    "sourceErasureEngine": "原文消去エンジン",
-    "configuredLocalErasureEngine": "設定済みのローカル消去エンジン",
-    "setHowMuchTranslationMemoryToCarryToThe": "次のページに引き継ぐ翻訳記憶の量を設定します。",
-    "cumulativeMemoryDetail": "累積記憶の詳しさ",
+    "chooseTheEngineUsedToEraseSourceText": "この端末と Codex のどちらで原文を消すか選んでください。",
+    "sourceErasureEngine": "原文の消去方法",
+    "configuredLocalErasureEngine": "この端末の既定の消去ツール",
+    "setHowMuchTranslationMemoryToCarryToThe": "前のページの内容をどこまで詳しく引き継ぐか選んでください。",
+    "cumulativeMemoryDetail": "引き継ぐ内容",
     "detailed": "詳細",
     "balanced": "バランス",
     "essential": "要点",
@@ -3952,7 +4170,7 @@
     "preserveExistingResultsProcessEmptyItemsOnly": "既存の結果を保持 · 空の項目のみ処理",
     "hideDetails": "詳細を閉じる",
     "processingDetails": "処理内容",
-    "ocrRequiredForFontAnalysis": "フォント解析にOCRが必要",
+    "ocrRequiredForFontAnalysis": "フォント自動調整を使うには「原文の読み取り」をオンにしてください。",
     "workflowOrder": "処理順序",
     "process": "処理",
     "preserve": "保持",
@@ -3998,7 +4216,7 @@
     "applyPreset": "プリセット「{{p0}}」を適用",
     "applyPartialFormattingTo": "{{p0}}に部分書式を適用",
     "clearOverride": "{{p0}}の指定を解除",
-    "savedSnapshot": "{{p0}}（保存済みスナップショット）",
+    "savedSnapshot": "{{p0}}（保存時の書式）",
     "matches": "条件一致 {{p0}}",
     "applyTo": "適用対象 {{p0}}/{{p1}}",
     "itemsMatchedButNoValuesWouldChange": "{{p0}}件が条件に一致しましたが、変更される値はありません。",
@@ -4019,7 +4237,7 @@
     "resultFor": "{{p0}}の適用結果",
     "enableForAllSelectedBalloons": "選択したすべての吹き出しで{{p0}}を有効にします。",
     "disableForAllSelectedBalloons": "選択したすべての吹き出しで{{p0}}を無効にします。",
-    "clearTheSavedValueAndUseTheApp": "{{p0}}の保存値を消去してアプリの既定動作を使います。",
+    "clearTheSavedValueAndUseTheApp": "{{p0}}の設定を削除してアプリの初期値に戻します。",
     "setToTheValueBelow": "{{p0}}を下の値に変更します。",
     "valueFor": "{{p0}}に適用する値",
     "colorFor": "{{p0}}に適用する色",

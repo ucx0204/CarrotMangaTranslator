@@ -27,6 +27,7 @@ type SoundEffectActionContext = Pick<
   | "currentChapter"
   | "currentChapterRef"
   | "jobActive"
+  | "modelResourceBusy"
   | "mergeLiveChapter"
   | "pushStatus"
   | "refreshLibrary"
@@ -36,6 +37,7 @@ type SoundEffectActionContext = Pick<
   | "syncSavedPageVersion"
 > & {
   resumeImageRunId?: string;
+  ideogramLettering?: StartSoundEffectTranslationRequest["ideogramLettering"];
   codexTypesetting?: StartSoundEffectTranslationRequest["codexTypesetting"];
   notificationPort: NotificationPort;
   t: TFunction<"renderer">;
@@ -52,6 +54,7 @@ export function useTranslateSoundEffectsAction(
       currentChapter: options.currentChapter,
       currentChapterRef: options.currentChapterRef,
       jobActive: options.jobActive,
+      modelResourceBusy: options.modelResourceBusy,
       mergeLiveChapter: options.mergeLiveChapter,
       notificationPort,
       pushStatus: options.pushStatus,
@@ -81,15 +84,16 @@ export function useTranslateSoundEffectsAction(
         {
           ...context,
           resumeImageRunId,
+          ideogramLettering:
+            typeof sfxRendering === "object" ? sfxRendering : undefined,
           codexTypesetting:
-            context.codexTypesetting || sfxRendering
+            typeof sfxRendering === "string"
               ? {
-                  ...(context.codexTypesetting ??
-                    resolveCodexTypesettingOptions(
-                      options.settings?.ui?.codexTypesettingPreferences,
-                      options.settings?.translation?.targetLanguage ?? "ko",
-                    )),
-                  ...(sfxRendering ? { sfxRendering } : {}),
+                  ...resolveCodexTypesettingOptions(
+                    options.settings?.ui?.codexTypesettingPreferences,
+                    options.settings?.translation?.targetLanguage ?? "ko",
+                  ),
+                  sfxRendering,
                 }
               : undefined,
         },
@@ -109,6 +113,7 @@ async function translateSoundEffects(
   if (
     !chapter ||
     (context.jobActive && !context.resumeImageRunId) ||
+    (context.ideogramLettering && context.modelResourceBusy) ||
     (targets.length === 0 && !prepareRequest)
   ) {
     return null;
@@ -176,6 +181,9 @@ async function runSoundEffectTranslation({
     targets: prepared.targets,
     ...(context.codexTypesetting
       ? { codexTypesetting: context.codexTypesetting }
+      : {}),
+    ...(context.ideogramLettering
+      ? { ideogramLettering: context.ideogramLettering }
       : {}),
     inpaintAfterTranslation,
     autoFontMatching,

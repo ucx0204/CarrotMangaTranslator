@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { useCodexConnection } from "../../hooks/useCodexConnection";
 import { canUseCodexImages } from "../../../../shared/codexCapabilities";
 import { useAppSessionCommandController } from "./useAppSessionCommandController";
@@ -51,6 +52,7 @@ function useSessionCommands(
   inpainting: ReturnType<typeof useAppSessionInpaintingController>,
 ) {
   return useAppSessionCommandController({
+    generateIdeogramLettering: useLetteringSelection(chapter, translation),
     selectSampledTool: (tool) => {
       chapter.core.setRegionSelection(null);
       chapter.uiState.selectWorkspaceTool(tool);
@@ -121,6 +123,36 @@ function useSessionCommands(
 }
 
 export type InpaintingController = ReturnType<typeof useInpaintingController>;
+
+function useLetteringSelection(
+  chapter: ChapterSessionController,
+  translation: TranslationController,
+) {
+  const { letteringSelection, setLetteringSelection } = chapter.uiState;
+  const { selectedPage, selectedPageEditLocked, selectedBlockIds } =
+    chapter.derivedState;
+  const chapterId = chapter.core.currentChapter?.id;
+  const pageId = selectedPage?.id;
+  useLayoutEffect(() => {
+    if (
+      letteringSelection &&
+      (letteringSelection.chapterId !== chapterId ||
+        letteringSelection.pageId !== pageId)
+    ) {
+      setLetteringSelection(null);
+    }
+  }, [letteringSelection, setLetteringSelection, chapterId, pageId]);
+  if (
+    !chapterId ||
+    !pageId ||
+    !selectedBlockIds.length ||
+    selectedPageEditLocked ||
+    translation.workspaceHistory.busy
+  )
+    return;
+  return () =>
+    setLetteringSelection({ chapterId, pageId, blockIds: selectedBlockIds });
+}
 
 function isCodexErasureBusy(
   chapter: ChapterSessionController,

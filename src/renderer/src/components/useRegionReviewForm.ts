@@ -237,12 +237,16 @@ function useInitializeReview(
   setError: (error: string) => void,
 ) {
   React.useEffect(() => {
-    setValues(initialReviewValues(review));
+    const initial = initialReviewValues(review);
+    setValues(initial);
     setFocused(review?.regions[0]?.id);
     dispatch({
       type: "reset",
       boxes: Object.fromEntries(
-        review?.regions.map((region) => [region.id, region.sourceBbox]) ?? [],
+        initial.map((value) => [value.regionId, value.sourceBbox]),
+      ),
+      groups: Object.fromEntries(
+        initial.map((value) => [value.regionId, value.styleGroupId]),
       ),
     });
     setError("");
@@ -256,7 +260,7 @@ function reviewUpdater(
   return (id: string, patch: Partial<RegionReviewValue>) => {
     if (patch.sourceBbox) dispatch({ type: "box", id, box: patch.sourceBbox });
     if (patch.styleGroupId)
-      dispatch({ type: "group", id, group: patch.styleGroupId });
+      dispatch({ type: "group", id, targetId: patch.styleGroupId });
     if (patch.text !== undefined || patch.sourceText !== undefined)
       setValues((previous) =>
         previous.map((value) =>

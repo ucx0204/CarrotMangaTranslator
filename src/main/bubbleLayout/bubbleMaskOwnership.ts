@@ -1,5 +1,5 @@
 import type { BBox } from "../../shared/textTypes";
-import type { KoharuInstanceMask } from "./contracts";
+import { restoreStripMask, type KoharuInstanceMask } from "./contracts";
 import { distanceFromMaskBoundary } from "./bubbleDistanceTransform";
 
 const PATH_NEIGHBORS = [
@@ -18,6 +18,7 @@ export type BubbleMaskOwnership = {
   height: number;
   scaleX: number;
   scaleY: number;
+  originY: number;
   costs: Float32Array;
   distances: readonly Float64Array[];
   ownerIndex: number;
@@ -58,7 +59,7 @@ export function isMaskOwnedPoint(
   gapPx: number,
 ): boolean | null {
   const x = Math.floor(pageX * field.scaleX);
-  const y = Math.floor(pageY * field.scaleY);
+  const y = Math.floor((pageY - field.originY) * field.scaleY);
   if (x < 0 || y < 0 || x >= field.width || y >= field.height) return null;
   const index = y * field.width + x;
   const own = field.distances[field.ownerIndex][index];
@@ -77,12 +78,22 @@ function buildField(
   imageWidth: number,
   imageHeight: number,
 ): Omit<BubbleMaskOwnership, "ownerIndex"> | null {
-  if (mask.width * mask.height > 1_000_000) return null;
+  const originY = mask.strip?.y ?? 0;
+  const extent = mask.strip?.height ?? imageHeight;
+  if (mask.width * (mask.strip?.rows ?? mask.height) > 1_000_000) return null;
+  mask = restoreStripMask(mask);
   const binary = Uint8Array.from(mask.logits, (value) => (value > 0 ? 1 : 0));
   const scaleX = mask.width / imageWidth;
-  const scaleY = mask.height / imageHeight;
+  const scaleY = mask.height / extent;
   const seeds = owners.map((box) =>
-    findSeed(box, binary, mask.width, mask.height, scaleX, scaleY),
+    findSeed(
+      { ...box, y: box.y - originY },
+      binary,
+      mask.width,
+      mask.height,
+      scaleX,
+      scaleY,
+    ),
   );
   if (seeds.some((seed) => seed < 0) || new Set(seeds).size !== seeds.length)
     return null;
@@ -109,6 +120,7 @@ function buildField(
     height: mask.height,
     scaleX,
     scaleY,
+    originY,
     costs,
     distances,
   };

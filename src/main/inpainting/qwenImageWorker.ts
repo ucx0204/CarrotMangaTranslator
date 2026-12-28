@@ -38,7 +38,11 @@ import { readNativeCropInputs, writeNativeCrop } from "./fluxCropIO";
 import { readGeneratedBitmap } from "./imageRaster";
 import { refineQwenPrintedContours } from "./qwenPrintedContours";
 import { compositeQwenArtwork } from "./qwenTextArtwork";
-import { restoreQwenDialogue, writeVerifiedQwenEdit } from "./qwenVerifiedEdit";
+import {
+  restoreQwenDialogue,
+  writeVerifiedQwenEdit,
+  writeReviewedSound,
+} from "./qwenVerifiedEdit";
 
 type Launch = QwenSessionLaunch & {
   platformGpu?: QwenSessionLaunch["platformGpu"] & { device: string };
@@ -65,9 +69,16 @@ export class QwenImageWorker {
       );
   }
 
+  // Keep the review decision local to a single queued crop on a warm worker.
+  readonly reviewedSound = {
+    inpaint: (request: FluxWorkerRequest, signal?: AbortSignal) =>
+      this.inpaint(request, signal, true),
+  };
+
   async inpaint(
     request: FluxWorkerRequest,
     signal?: AbortSignal,
+    verifySoundLettering?: boolean,
   ): Promise<FluxWorkerCropResult> {
     const active = signal
       ? AbortSignal.any([signal, this.lifetime.signal])
@@ -75,7 +86,7 @@ export class QwenImageWorker {
     active.throwIfAborted();
     const operation = this.queue.then(() => {
       active.throwIfAborted();
-      return this.editCrop(request, active);
+      return this.editCrop(request, active, verifySoundLettering);
     });
     // The caller receives this crop's error. Later crops wait for settlement.
     this.queue = Promise.allSettled([operation]);
@@ -92,7 +103,11 @@ export class QwenImageWorker {
     ]);
   }
 
-  private async editCrop(request: FluxWorkerRequest, signal: AbortSignal) {
+  private async editCrop(
+    request: FluxWorkerRequest,
+    signal: AbortSignal,
+    verifySoundLettering?: boolean,
+  ) {
     const inputs = await readNativeCropInputs(request.input, request.mask);
     const substrate = this.control?.substrate ?? this.nativeReference;
     const screen = substrate?.uniformPrint(inputs);
@@ -123,6 +138,14 @@ export class QwenImageWorker {
         await restored,
         inputs.original,
         signal,
+      );
+    if (verifySoundLettering && this.control)
+      return writeReviewedSound(
+        request,
+        inputs,
+        signal,
+        (candidate) => this.editTextOrEffect(candidate, inputs, signal),
+        (path) => readGeneratedBitmap(path, inputs.width, inputs.height),
       );
     return this.editTextOrEffect(request, inputs, signal);
   }
@@ -331,6 +354,7 @@ export class QwenImageWorker {
         width,
         height,
         weights,
+        { request, signal },
       );
     return writeScreenedQwenCrop(
       request,

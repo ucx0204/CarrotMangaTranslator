@@ -9,6 +9,7 @@ import type { MangaPage } from "../../shared/libraryTypes";
 import { parseApiKeys } from "../../shared/apiKeySettings";
 import type { AutomaticFontCandidate } from "../../shared/fontMatchingTypes";
 import type { WorkTypographyProfileV2 } from "../../shared/fontMatchingProfileTypes";
+import { snapshotFontMatchingCandidates } from "./automaticFontMatchingV2Catalog";
 import { tMain } from "./localization";
 
 export function buildBaseOptions(
@@ -74,7 +75,7 @@ export function applyOutputOptions(
     ? (context.profile ?? null)
     : undefined;
   options.fontMatchingCandidates = autoFontMatching
-    ? [...fontMatchingCandidates]
+    ? snapshotFontMatchingCandidates(fontMatchingCandidates)
     : undefined;
 }
 

@@ -1,14 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TranslationOptions } from "../appSettings";
+import { isJapaneseLanguageCode } from "../../shared/translationLanguages";
 import {
   isRegionOcrPipeline,
   resolveOcrEngineDisplayName,
 } from "../../shared/ocrEngines";
-import {
-  buildHayaiRegionManifest,
-  type HayaiRegionManifest,
-} from "./hayaiRegionGeometry";
+import { buildHayaiRegionManifest } from "./hayaiRegionGeometry";
+import { panelReadingOrder } from "./panelReadingOrder";
+import type { HayaiRegion, HayaiRegionManifest } from "./hayaiRegionManifest";
 import { detectPageTextRegions } from "./pageTextRegionDetector";
 import { runLocalInference } from "../runtimeSupport/localInferenceSection";
 import { layoutDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
@@ -16,15 +16,64 @@ import { layoutDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 type PreparedHayaiRegions = {
   manifest: HayaiRegionManifest;
   manifestPath: string;
+  panelOrder?: number[];
+  drawingHints?: HayaiRegion["bbox"][];
 };
+
+/** A tall detector box alone cannot establish the writing system in auto mode. */
+export function isVerticalJapaneseRegion(
+  options: TranslationOptions,
+  region: HayaiRegion,
+  hint: {
+    ocrText: string;
+    recognitionSegments?: { x1: number; y1: number; x2: number; y2: number }[];
+  },
+): boolean {
+  const { sourceLanguage } = options;
+  if (
+    options.regionCropMode ||
+    options.ocrInputKind === "known-block-crop" ||
+    (sourceLanguage !== "auto" && !isJapaneseLanguageCode(sourceLanguage))
+  )
+    return false;
+  const text = hint.ocrText.normalize("NFKC");
+  if (
+    /[\p{Script=Hangul}\p{Script=Latin}]/u.test(text) ||
+    (sourceLanguage === "auto" &&
+      !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) ||
+    (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)
+      ?.length ?? 0) < 2
+  )
+    return false;
+
+  return verticalRegionGeometry(region, hint.recognitionSegments);
+}
+
+// Keep the semantic OCR candidate vote (including ties) in pixel space.
+function verticalRegionGeometry(
+  region: HayaiRegion,
+  segments?: { x1: number; y1: number; x2: number; y2: number }[],
+): boolean {
+  if (segments && segments.length >= 2) {
+    if (segments.some(({ x1, y1, x2, y2 }) => x2 <= x1 || y2 <= y1))
+      return false;
+    const votes = segments.filter(
+      ({ x1, y1, x2, y2 }) => y2 - y1 > (x2 - x1) * 1.25,
+    ).length;
+    if (votes * 2 !== segments.length) return votes * 2 > segments.length;
+  }
+  const [x1, y1, x2, y2] = region.bbox;
+  return x2 > x1 && y2 - y1 > (x2 - x1) * 1.25;
+}
 
 /** Region detection is a local GPU stage shared in turn with other model jobs. */
 export function prepareHayaiRegions(
   options: TranslationOptions,
   detect: typeof detectPageTextRegions = detectPageTextRegions,
+  reviewLettering = false,
 ): Promise<PreparedHayaiRegions> {
   return runLocalInference(
-    () => prepareHayaiRegionsNow(options, detect),
+    () => prepareHayaiRegionsNow(options, detect, reviewLettering),
     options.abortSignal,
   );
 }
@@ -32,24 +81,31 @@ export function prepareHayaiRegions(
 async function prepareHayaiRegionsNow(
   options: TranslationOptions,
   detect: typeof detectPageTextRegions,
+  reviewLettering: boolean,
 ): Promise<PreparedHayaiRegions> {
   if (!isRegionOcrPipeline(options.ocrPipeline)) {
     throw new Error("HayaiOCR 영역 전처리는 최신 OCR 경로에서만 실행됩니다.");
   }
   options.abortSignal?.throwIfAborted();
-  options.onProgress?.({
+  const preparing = {
     phase: "ocr_preparing",
-    progressText: `${resolveOcrEngineDisplayName(options.ocrPipeline)} 텍스트 영역 준비 중`,
+    progressText: `${resolveOcrEngineDisplayName(options.ocrPipeline)} 글자 인식 준비 중`,
     detail:
       options.ocrInputKind === "known-block-crop"
-        ? "선택한 원문 영역을 다시 탐지하지 않고 그대로 판독합니다."
-        : "일반 텍스트와 검토 대상 효과음을 서로 다른 영역으로 검출합니다.",
+        ? "선택한 영역만 읽습니다."
+        : "일반 글자와 효과음을 구분합니다.",
     progressMode: "indeterminate",
-  });
-  const manifest =
+  } as const;
+  options.onProgress?.(preparing);
+  const prepared =
     options.ocrInputKind === "known-block-crop"
-      ? buildKnownBlockManifest(options)
-      : await detectHayaiManifest(options, detect);
+      ? { manifest: buildKnownBlockManifest(options) }
+      : await detectHayaiManifest(options, detect, reviewLettering, (event) =>
+          options.onProgress?.(
+            event ? { ...event, phase: "ocr_downloading" } : preparing,
+          ),
+        );
+  const { manifest } = prepared;
   options.abortSignal?.throwIfAborted();
   const manifestPath = join(options.outputDir, "hayai-regions.json");
   await mkdir(options.outputDir, { recursive: true });
@@ -59,28 +115,55 @@ async function prepareHayaiRegionsNow(
   });
   options.onProgress?.({
     phase: "ocr_running",
-    progressText: `일반 텍스트 ${manifest.dialogueRegions.length}개 · 효과음 검토 ${manifest.effectRegions.length}개`,
-    detail: `${resolveOcrEngineDisplayName(options.ocrPipeline)}가 고정 영역을 판독합니다.`,
+    progressText: `${resolveOcrEngineDisplayName(options.ocrPipeline)} 글자 인식 중`,
+    detail: `일반 글자 ${manifest.dialogueRegions.length}개 · 검토할 효과음 ${manifest.effectRegions.length}개`,
     progressMode: "log-only",
   });
-  return { manifest, manifestPath };
+  return { ...prepared, manifestPath };
+}
+
+function canSuggest(options: TranslationOptions) {
+  return (
+    options.ocrPipeline === "hayai" &&
+    !options.regionCropMode &&
+    !options.soundEffectTranslationMode &&
+    (options.sourceLanguage === "auto" ||
+      isJapaneseLanguageCode(options.sourceLanguage))
+  );
 }
 
 async function detectHayaiManifest(
   options: TranslationOptions,
   detect: typeof detectPageTextRegions,
-): Promise<HayaiRegionManifest> {
+  requested: boolean,
+  onAssetProgress: Parameters<
+    typeof detectPageTextRegions
+  >[0]["onAssetProgress"],
+): Promise<Omit<PreparedHayaiRegions, "manifestPath">> {
+  const reviewLettering = requested && canSuggest(options);
   const detection = await detect({
     dataRoot: options.workingDir,
     imagePath: options.imagePath,
+    ...(reviewLettering ? { reviewLettering: true } : {}),
     signal: options.abortSignal,
+    onAssetProgress,
     directMl: layoutDeviceRequest(options, {
       device: options.ocrDevice,
       gpuBackend: options.ocrGpuBackend,
       gpuCudaTag: options.ocrGpuCudaTag,
     }),
   });
-  return buildHayaiRegionManifest(detection);
+  const manifest = buildHayaiRegionManifest(detection);
+  const result =
+    reviewLettering && detection.letteringHints?.length
+      ? { manifest, drawingHints: detection.letteringHints }
+      : { manifest };
+  if (!isJapaneseLanguageCode(options.sourceLanguage) || options.regionCropMode)
+    return result;
+  // Keep the OCR file and its batch schedule identical. Only a later, new
+  // whole-page translation may use the proposed permutation of existing IDs.
+  const panelOrder = panelReadingOrder(manifest, detection.detections);
+  return panelOrder ? { ...result, panelOrder } : result;
 }
 
 /** The app already selected this crop. Page detection must not veto it. */

@@ -147,7 +147,7 @@ describeWindows("runtime model support helpers: OCR pipeline execution", () => {
     expect(runtimeSetupOptions[0]).not.toHaveProperty("pageTotal");
     expect(progressEvents[0]).toMatchObject({
       phase: "ocr_running",
-      progressText: "PaddleOCR(레거시) 배치 위치 분석 중",
+      progressText: "PaddleOCR(레거시) 글자 인식 중",
       pageIndex: null,
       pageTotal: null,
       progressCurrent: 6,

@@ -264,7 +264,11 @@ function applyPageUpdates(
       blocks,
       blockOrder: preserveBlockOrder
         ? update.blockOrder
-        : normalizeSavedBlockOrder(update.blockOrder, blocks),
+        : normalizeSavedBlockOrder(
+            update.blockOrder,
+            blocks,
+            page.soundEffectReview,
+          ),
       translationCompletion: resolveCompletionAfterBlockMutation(
         page.translationCompletion,
         page.blocks,
@@ -283,7 +287,8 @@ function applyPageUpdates(
 
 function normalizeSavedBlockOrder(
   requestedOrder: readonly string[] | undefined,
-  blocks: readonly { id: string }[],
+  blocks: LibraryPageRecord["blocks"],
+  review: LibraryPageRecord["soundEffectReview"],
 ): string[] | undefined {
   if (!requestedOrder) return undefined;
   const knownIds = new Set(blocks.map((block) => block.id));
@@ -293,6 +298,21 @@ function normalizeSavedBlockOrder(
     seen.add(id);
     return true;
   });
+  // Review appends a primary sound and may split it into several blocks.
+  // Keep that inferred tail dynamic on save and undo. A complete order
+  // from the editor still wins, and malformed requests still get repaired.
+  const first = blocks[order.length];
+  if (
+    first &&
+    order.length === requestedOrder.length &&
+    knownIds.size === blocks.length &&
+    review?.resolvedRegions.some(({ blockId }) => blockId === first.id) &&
+    blocks
+      .slice(order.length)
+      .every((block) => block.textRole === "sound" && !seen.has(block.id))
+  ) {
+    return order;
+  }
   for (const block of blocks) {
     if (!seen.has(block.id)) order.push(block.id);
   }

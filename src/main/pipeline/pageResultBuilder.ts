@@ -41,7 +41,10 @@ import {
   attachEffectReviewToPage,
   parsePageResponse,
 } from "./pageResponseParser";
-import { buildTranslatedPageResult } from "./translatedPageResult";
+import {
+  applyPageReadingOrder,
+  buildTranslatedPageResult,
+} from "./translatedPageResult";
 import { runPageTypographyStages } from "./pageTypographyStages";
 import { attachFontMatchingFixedBlockCandidateMembership } from "./fontMatchingOcrGeometryDirection";
 import type { FontMatchingPageInferencePort } from "./fontMatchingPagePixelInferenceTypes";
@@ -130,6 +133,17 @@ export function buildRequestPageOptions({
     regionContext,
     skipOcrPrepass,
   });
+  applyStrictRefineOptions(
+    pageOptions,
+    page,
+    shouldKeepExistingBlocks(blockMode, page),
+  );
+  applyPageReadingOrder(
+    pageOptions,
+    page,
+    ocrHintsByPageId.get(page.id)?.panelOrder,
+    workContext?.readingDirection,
+  );
   applyWorkContextPageOptions({
     page,
     pageIndex,
@@ -137,11 +151,6 @@ export function buildRequestPageOptions({
     regionContext,
     workContext,
   });
-  applyStrictRefineOptions(
-    pageOptions,
-    page,
-    shouldKeepExistingBlocks(blockMode, page),
-  );
   pageOptions.abortSignal = signal;
   attachPageProgress(
     context,
@@ -180,6 +189,16 @@ function applyWorkContextPageOptions({
     recentPageCount: workContext.recentPageCount,
     previousStoryPages: workContext.previousStoryPages,
     ocrHints: pageOptions.ocrBboxHints,
+    dialogue:
+      !regionContext && workContext.dialoguePages
+        ? {
+            pages: workContext.dialoguePages,
+            fixedBlocks: pageOptions.keepBlocksMode ? page.blocks : undefined,
+            sourceLanguage: pageOptions.sourceLanguage,
+            targetLanguage: pageOptions.targetLanguage,
+            omissionTerms,
+          }
+        : undefined,
   });
   const budgetedWorkContext = prunePromptWorkContextForBudget(
     promptWorkContext,
@@ -332,6 +351,10 @@ async function prepareTranslatedPageResult({
     dropUncertainSound:
       !pageOptions.regionCropMode && !pageOptions.keepBlocksMode,
   });
+  // Fixed, locked regions have sequential detector IDs. Preserve the original
+  // overlay indexes used for block IDs and typography, even after omissions.
+  // Reading order is applied separately, after the page has been built.
+  if (pageOptions.panelOrder) soundFiltered.items.sort((a, b) => a.id - b.id);
   const fontInferenceItems = attachFontMatchingFixedBlockCandidateMembership(
     soundFiltered.items,
     result.requestBody,
@@ -522,6 +545,7 @@ function buildEmptyItemsResult(
     tMain("translation.errors.bboxMissing", { page: page.name }),
   );
   Object.assign(bboxError, {
+    failureCategory: "empty-overlay-items",
     outputDir: pageOptions.outputDir,
     outputPreview: summarizePreview(result.outputText),
   });

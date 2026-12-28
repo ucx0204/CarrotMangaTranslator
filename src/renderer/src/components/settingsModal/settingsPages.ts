@@ -27,6 +27,7 @@ export const SETTINGS_PAGES: readonly {
   { page: "image", group: "ai", labelKey: "settings.tabs.image" },
   { page: "research", group: "ai", labelKey: "settings.tabs.research" },
   { page: "hardware", group: "ai", labelKey: "settings.tabs.hardware" },
+  { page: "models", group: "ai", labelKey: "settings.tabs.models" },
   { page: "results", group: "output", labelKey: "settings.tabs.results" },
   { page: "mcp", group: "output", labelKey: "settings.tabs.mcp" },
   { page: "test", group: "about", labelKey: "settings.tabs.test" },

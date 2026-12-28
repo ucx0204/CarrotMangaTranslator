@@ -296,6 +296,11 @@ function buildHardwarePanelProps({
     fluxMode: form.values.fluxMode,
     graphicsGpuPreference: form.values.graphicsGpuPreference,
     allowUnsafeLowMemoryFlux: form.values.allowUnsafeLowMemoryFlux,
+    ideogramQ4LowMemory: {
+      checked: form.values.ideogramQ4LowMemory,
+      supported: runtime.supportsIdeogramQ4LowMemory,
+      onChange: form.setters.setIdeogramQ4LowMemory,
+    },
     inpaintingModel: form.values.inpaintingModel,
     supportsQwenMetal: runtime.supportsQwenMetal,
     isFluxBackendOptionDisabled: runtime.isFluxBackendOptionDisabled,

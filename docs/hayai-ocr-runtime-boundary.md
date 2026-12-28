@@ -15,6 +15,10 @@ The two managed routes are fixed:
 | `hayai`         | `hayai-regions`  | `hayai-bboxes.py`     |
 | `paddle-legacy` | `paddleocr`      | `paddleocr-bboxes.py` |
 
+The [Supernova upgrade record](ocr-upgrade-20261226.md) specifies the pinned
+recognizer, local v2 compatibility path, device precision and measured limits.
+The provider name, region contract and explicit device choice stay the same.
+
 A stale managed-provider value is replaced by the provider owned by the selected pipeline. Delivery-only providers (`none`, `json-file`, and `external-command`) may bypass managed OCR, but they must never be converted into either managed engine. Managed batch command construction rejects them.
 
 ## Device and runtime matrix

@@ -120,9 +120,24 @@ const bridgeTemplate = `(() => {
   });
   __CHAT_BRIDGE__
   __WORK_CONTEXT_BRIDGE__
+  const ideogram = { preview: undefined, listeners: new Set() };
+  Object.defineProperty(window, "__mangaQaIdeogram", { value: ideogram });
   const implementations = {
     ...chatApi,
     ...workContextApi,
+    onIdeogramLetteringProgress: (listener) => {
+      ideogram.listeners.add(listener);
+      return () => ideogram.listeners.delete(listener);
+    },
+    previewIdeogramLettering: async (request) => {
+      if (!ideogram.preview) throw new Error("Set up the QA lettering samples first.");
+      return ideogram.preview.previewIdeogramLettering(request);
+    },
+    approveIdeogramLettering: async (request) => {
+      if (!ideogram.preview) throw new Error("No QA lettering preview.");
+      return ideogram.preview.approveIdeogramLettering(request);
+    },
+    cancelIdeogramLettering: async (request) => ideogram.preview?.cancelIdeogramLettering(request),
     getEnvironmentRestoreReceipt: async () => null,
     previewEnvironmentBackup: async (recoveryId) => ({ id: "11111111-1111-4111-8111-111111111111", createdAt: "2026-09-24T10:30:00.000Z", appVersion: "2.8.0", works: 12, pages: 842, bytes: 900000000, recoveryPath: "D:/CarrotData/.environment-backup/recovery/11111111-1111-4111-8111-111111111111", connections: ["E:/Manga/Originals"], previousEnvironment: recoveryId ? "D:/CarrotData/.environment-backup/recovery/" + recoveryId : undefined, libraryWorks: Array.from({ length: 12 }, (_, index) => ({ id: "11111111-1111-4111-8111-" + String(index + 1).padStart(12, "0"), title: "작품 " + (index + 1) })) }),
     discardEnvironmentBackup: async () => null,

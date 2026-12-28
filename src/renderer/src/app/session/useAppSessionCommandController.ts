@@ -34,6 +34,7 @@ type UseAppSessionCommandControllerArgs = {
   openTranslateOptions: () => void;
   openChat?: () => void;
   editBlockText?: () => void;
+  generateIdeogramLettering?: () => void;
   openWorkContext?: (workId: string) => void;
   linkedResults?: LinkedResultsController;
   setTranslationSourceOpen: Dispatch<SetStateAction<boolean>>;
@@ -68,6 +69,7 @@ export function useAppSessionCommandController({
   openTranslateOptions,
   openChat,
   editBlockText,
+  generateIdeogramLettering,
   openWorkContext,
   linkedResults,
   setTranslationSourceOpen,
@@ -102,6 +104,7 @@ export function useAppSessionCommandController({
     openTranslateOptions,
     openChat,
     editBlockText,
+    generateIdeogramLettering,
     openWorkContext,
     linkedResults,
     openTranslationSource: () => {

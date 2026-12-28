@@ -1,11 +1,15 @@
 import { acquireModelWorkload } from "../runtimeSupport/modelWorkload";
+import { isIdeogramModel } from "../../shared/ideogramModels";
+import { acquireIdeogramInpaintingEngine } from "./ideogramInpaintingEngine";
+import { tMain } from "./localization";
 import type { AppPaths } from "../appPaths";
 import { totalmem } from "node:os";
-import type {
-  FluxBackend,
-  FluxMode,
-  InpaintingModel,
-  KoharuInpaintingBackend,
+import {
+  isIdeogramCudaBackend,
+  type FluxBackend,
+  type FluxMode,
+  type InpaintingModel,
+  type KoharuInpaintingBackend,
 } from "../../shared/inpaintingSettingsTypes";
 import type {
   InpaintingEngine,
@@ -23,6 +27,7 @@ import { normalizeComputeGpuIndex } from "../../shared/gpuSettings";
 import { assertModelCleanupComplete } from "../runtimeSupport/modelCleanupBarrier";
 import {
   acquireQwenInpaintingEngine,
+  bindQwenProgress,
   disposeCachedQwenInpaintingEngine,
 } from "./qwenImageEngine";
 
@@ -31,6 +36,7 @@ export type InpaintingEngineLease = {
   release: () => void | Promise<void>;
 };
 export type InpaintingEnginePoolDependencies = {
+  acquireIdeogram?: typeof acquireIdeogramInpaintingEngine;
   qwen?: {
     acquire: typeof acquireQwenInpaintingEngine;
     dispose: typeof disposeCachedQwenInpaintingEngine;
@@ -46,6 +52,7 @@ export type InpaintingEnginePoolDependencies = {
   totalMemoryBytes: () => number;
 };
 const defaultDependencies: InpaintingEnginePoolDependencies = {
+  acquireIdeogram: acquireIdeogramInpaintingEngine,
   qwen: {
     acquire: acquireQwenInpaintingEngine,
     dispose: disposeCachedQwenInpaintingEngine,
@@ -58,12 +65,81 @@ const defaultDependencies: InpaintingEnginePoolDependencies = {
 };
 export const FLUX_RECOMMENDED_UNIFIED_MEMORY_MB = 16 * 1024;
 
+export type GpuWaitReporter = (detail: string | undefined) => void;
+
+export type ErasureProgressReporter = (
+  detail: string | undefined,
+  transfer?: Omit<
+    InpaintingRuntimeProgress,
+    "gpuStatus" | "assetsReady" | "detail"
+  > & { phase: "model_downloading" },
+) => void;
+
+/** Forward only user-visible setup events. Keep native logs and internal
+ * status fields out of the enclosing job, and restore its page after setup. */
+export function erasureRuntimeProgress(
+  model: InpaintingModel,
+  signal: AbortSignal,
+  report?: ErasureProgressReporter,
+) {
+  if (!report) return;
+  let preparing = false;
+  const wait = ideogramWaitProgress(model, signal, report);
+  return (event: InpaintingRuntimeProgress | undefined) => {
+    if (signal.aborted) return;
+    if (!event || event.assetsReady) {
+      if (preparing) report(undefined);
+      preparing = false;
+      return;
+    }
+    if (event.progressMode === "log-only") return wait?.(event);
+    preparing = true;
+    report(undefined, {
+      phase: "model_downloading",
+      progressText: event.progressText,
+      progressMode: event.progressMode,
+      progressPercent: event.progressPercent,
+      progressBytes: event.progressBytes,
+      progressTotalBytes: event.progressTotalBytes,
+      progressBytesPerSecond: event.progressBytesPerSecond,
+      installLogLine: event.installLogLine,
+    });
+  };
+}
+
+/** Nested jobs own their stage and counters. A ready signal only clears a
+ * previously reported wait, never announces an extra step on a fast launch. */
+export function ideogramWaitProgress(
+  model: InpaintingModel,
+  signal: AbortSignal,
+  report?: GpuWaitReporter,
+): ((event: InpaintingRuntimeProgress) => void) | undefined {
+  if (!report || !isIdeogramModel(model)) return;
+  let previous: InpaintingRuntimeProgress["gpuStatus"] = "ready";
+  return ({ progressMode, gpuStatus }) => {
+    if (
+      signal.aborted ||
+      progressMode !== "log-only" ||
+      !gpuStatus ||
+      gpuStatus === previous
+    )
+      return;
+    previous = gpuStatus;
+    report(
+      gpuStatus === "ready"
+        ? undefined
+        : tMain(`ideogram.waiting.${gpuStatus}`, { ns: "common" }),
+    );
+  };
+}
+
 export async function acquireInpaintingEngine(
   options: {
     appPaths: AppPaths;
     model: InpaintingModel;
     fluxBackend?: FluxBackend;
     fluxMode?: FluxMode;
+    ideogramQ4LowMemory?: boolean;
     koharuBackend?: KoharuInpaintingBackend;
     computeGpuIndex?: number;
     allowUnsafeLowMemoryFlux?: boolean;
@@ -72,14 +148,21 @@ export async function acquireInpaintingEngine(
   },
   dependencies: InpaintingEnginePoolDependencies = defaultDependencies,
 ): Promise<InpaintingEngineLease> {
-  const { signal, onProgress: _progress, ...identity } = options;
+  const { signal, onProgress, ...identity } = options;
+  // Only an effective profile change requires a different native context.
+  if (
+    identity.model !== "ideogram-4.6-q4" ||
+    !isIdeogramCudaBackend(identity.fluxBackend) ||
+    identity.ideogramQ4LowMemory !== true
+  )
+    delete identity.ideogramQ4LowMemory;
   const lease = await acquireModelWorkload(
     "inpainting",
     JSON.stringify(identity),
     signal,
     async (groupSignal) => {
       const value = await acquireNativeEngine(
-        { ...options, signal: groupSignal },
+        { ...identity, onProgress, signal: groupSignal },
         dependencies,
       );
       return {
@@ -90,7 +173,11 @@ export async function acquireInpaintingEngine(
       };
     },
   );
-  return { engine: lease.value, release: lease.release };
+  const engine =
+    options.model === "qwen-image-2.1"
+      ? bindQwenProgress(lease.value, options)
+      : lease.value;
+  return { engine, release: lease.release };
 }
 
 async function acquireNativeEngine(
@@ -103,6 +190,20 @@ async function acquireNativeEngine(
   if (options.model === "qwen-image-2.1")
     return switchToQwenEngine(options, computeGpuIndex, dependencies);
   await dependencies.qwen?.dispose("switch-from-qwen");
+  if (isIdeogramModel(options.model)) {
+    return switchToIdeogramEngine(
+      {
+        appPaths: options.appPaths,
+        model: options.model,
+        ideogramQ4LowMemory: options.ideogramQ4LowMemory,
+        fluxBackend: options.fluxBackend,
+        computeGpuIndex,
+        signal: options.signal,
+        onProgress: options.onProgress,
+      },
+      dependencies,
+    );
+  }
   if (options.model === "flux-klein") {
     assertFluxMemoryPolicy({
       backend:
@@ -140,6 +241,20 @@ async function acquireNativeEngine(
     }),
     dependencies.disposeKoharu,
   );
+}
+
+async function switchToIdeogramEngine(
+  options: Parameters<typeof acquireIdeogramInpaintingEngine>[0],
+  dependencies: InpaintingEnginePoolDependencies,
+) {
+  if (!dependencies.acquireIdeogram)
+    throw new Error("Ideogram 4.6 실행기를 찾을 수 없습니다.");
+  await Promise.all([
+    dependencies.disposeFlux("switch-to-ideogram"),
+    dependencies.disposeKoharu("switch-to-ideogram"),
+  ]);
+  options.signal?.throwIfAborted();
+  return dependencies.acquireIdeogram(options);
 }
 
 async function switchToQwenEngine(

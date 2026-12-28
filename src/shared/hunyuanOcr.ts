@@ -3,7 +3,10 @@ import type {
   OcrPipeline,
   HunyuanSettings,
 } from "./settingsTypes";
-import { isJapaneseLanguageCode } from "./translationLanguages";
+import {
+  isChineseLanguageCode,
+  isJapaneseLanguageCode,
+} from "./translationLanguages";
 
 export type HunyuanExecution = {
   model: "f16" | "q4";
@@ -14,6 +17,7 @@ export const HUNYUAN_DEFAULTS: HunyuanSettings = {
   model: "f16",
   device: "auto",
 };
+export const HUNYUAN_CROP_PADDING = 16;
 
 export function normalizeHunyuanSettings(value: unknown): HunyuanSettings {
   const record =
@@ -35,6 +39,11 @@ export function recommendedOcrPipeline(
 ): OcrPipeline | null {
   if (sourceLanguage === undefined || sourceLanguage === "auto") return null;
   return isJapaneseLanguageCode(sourceLanguage) ? "hayai" : "hunyuan";
+}
+
+/** Keep auto-detection and other languages on the original crop policy. */
+export function hunyuanColumnLayoutRevision(sourceLanguage?: string) {
+  return isChineseLanguageCode(sourceLanguage) ? "zh-vertical-v1" : undefined;
 }
 
 /** Recommendations are memory budgets, never hard limits on manual choices. */

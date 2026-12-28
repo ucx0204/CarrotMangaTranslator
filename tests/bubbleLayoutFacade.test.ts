@@ -119,9 +119,14 @@ describe("production bubble layout failure fallback", () => {
       );
     },
   );
-  it.each([false, true])(
-    "keeps the full-page Qwen text detection when a contextual crop fails (%s)",
-    async (cropFails) => {
+  it.each([
+    { prepared: false, cropFails: false, crops: ["cpu", "cpu"] },
+    { prepared: false, cropFails: true, crops: ["cpu"] },
+    { prepared: true, cropFails: false, crops: ["auto", "auto"] },
+    { prepared: true, cropFails: true, crops: ["auto", "cpu", "cpu"] },
+  ])(
+    "keeps the full-page Qwen text detection and reuses prepared crops (prepared=$prepared, failed=$cropFails)",
+    async ({ prepared, cropFails, crops }) => {
       const files = await createPageFiles();
       const page = {
         ...makePage(files.original, files.cleaned),
@@ -142,18 +147,22 @@ describe("production bubble layout failure fallback", () => {
         mask: { width: 64, height: 64, logits: new Float32Array(4096).fill(4) },
       });
       const original = text([83, 83, 99, 101], 0.32);
+      const providers: string[] = [];
       bubbleRuntimeMocks.ensureKoharuLayoutAssets.mockResolvedValue({
         modelPath: "test.onnx",
       });
       bubbleRuntimeMocks.detectKoharuPageLayout.mockImplementation(
-        async ({ originalCrop }) => {
+        async ({ originalCrop, providerPreference }) => {
           if (!originalCrop)
             return {
+              executionProvider: "cuda",
               imageWidth: 200,
               imageHeight: 200,
               detections: [original],
             };
-          if (cropFails) throw new Error("context unavailable");
+          providers.push(providerPreference?.[0] ?? "auto");
+          if (cropFails && providers.length === 1)
+            throw new Error("context unavailable");
           const { width, height } = originalCrop.getSize();
           const offset = Math.round(93 - width / 2);
           return {
@@ -169,28 +178,38 @@ describe("production bubble layout failure fallback", () => {
         await import("../src/main/bubbleLayout/bubbleLayoutFacade");
       const runner = createProductionBubbleLayoutRunner({
         dataRoot: files.root,
+        prepareQwenContext: prepared,
       });
-      const results = await runner.runPage({
-        imagePath: files.original,
-        page,
-        paddingRatio: 0,
-        policy: "balanced",
-        sourceEraseMask: true,
-        includeTypographySegmentation: "qwen-print",
-        signal: new AbortController().signal,
-      });
-      expect(results.typographySegmentation?.detections).toEqual([original]);
-      const refined = results.typographySegmentation?.contextualText?.get(
-        page.blocks[0].id,
-      );
-      if (cropFails) expect(refined).toBeUndefined();
-      else
-        expect(refined?.data.reduce((sum, px) => sum + px, 0)).toBeGreaterThan(
-          290,
+      const signal = new AbortController().signal;
+      const detect = bubbleRuntimeMocks.detectKoharuPageLayout;
+      try {
+        if (prepared) {
+          await runner.preparePages?.([page], signal);
+          expect(providers).toEqual(crops.filter((p) => p === "auto"));
+        }
+        const results = await runner.runPage({
+          imagePath: files.original,
+          page,
+          paddingRatio: 0,
+          policy: "balanced",
+          sourceEraseMask: true,
+          includeTypographySegmentation: "qwen-print",
+          signal,
+        });
+        expect(results.typographySegmentation?.detections).toEqual([original]);
+        const refined = results.typographySegmentation?.contextualText?.get(
+          page.blocks[0].id,
         );
-      expect(bubbleRuntimeMocks.detectKoharuPageLayout).toHaveBeenCalledTimes(
-        cropFails ? 2 : 3,
-      );
+        if (cropFails && !prepared) expect(refined).toBeUndefined();
+        else
+          expect(
+            refined?.data.reduce((sum, px) => sum + px, 0),
+          ).toBeGreaterThan(290);
+        expect(providers).toEqual(crops);
+        expect(detect).toHaveBeenCalledTimes(crops.length + 1);
+      } finally {
+        await runner.dispose?.();
+      }
     },
   );
   it("preserves mask and final layout results across the disk preparation boundary without reinference", async () => {
@@ -402,8 +421,10 @@ describe("production bubble layout failure fallback", () => {
     );
     const { createProductionBubbleLayoutRunner } =
       await import("../src/main/bubbleLayout/bubbleLayoutFacade");
+    const onAssetProgress = vi.fn();
     const runner = createProductionBubbleLayoutRunner({
       dataRoot: files.root,
+      onAssetProgress,
     });
     const signal = new AbortController().signal;
 
@@ -418,12 +439,14 @@ describe("production bubble layout failure fallback", () => {
     expect(bubbleRuntimeMocks.ensureKoharuLayoutAssets).toHaveBeenCalledWith({
       dataRoot: files.root,
       signal,
+      onAssetProgress,
     });
     expect(bubbleRuntimeMocks.detectKoharuPageLayout).toHaveBeenCalledWith(
       expect.objectContaining({
         imagePath: files.original,
         ...detectorAssets,
         signal,
+        onAssetProgress,
       }),
     );
   });

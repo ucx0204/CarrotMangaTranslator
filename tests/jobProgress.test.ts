@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 import { formatElapsedDuration } from "../src/renderer/src/lib/appHelpers";
+import { formatAppOperationProgress } from "../src/renderer/src/lib/appOperationPresentation";
 import {
   formatJobEventLine,
   formatJobLabel,
@@ -8,6 +9,7 @@ import {
 } from "../src/renderer/src/lib/jobProgress";
 import {
   formatBytes,
+  formatModelBytes,
   summarizeWarnings,
 } from "../src/renderer/src/lib/jobProgressFormatting";
 
@@ -15,6 +17,36 @@ const testTranslator = ((key: string) =>
   `translated:${key}`) as TFunction<"renderer">;
 
 describe("job progress helpers", () => {
+  it("reserves 100% for the end of a model transfer", () => {
+    const progress = (progressBytes: number) =>
+      resolveProgressSnapshot({
+        status: "running",
+        phase: "model_downloading",
+        progressBytes,
+        progressTotalBytes: 10_000,
+      });
+    expect(progress(9_999)).toMatchObject({ current: 99, total: 100 });
+    expect(progress(10_000)).toMatchObject({ current: 100, total: 100 });
+  });
+
+  it("uses consistent decimal model sizes for testing and removal while preserving backup units", () => {
+    expect(formatModelBytes(0)).toBe("0 B");
+    expect(formatModelBytes(336_211_292, "ko")).toBe("336.21 MB");
+    expect(formatModelBytes(17_990_843_296)).toBe("17.99 GB");
+    const progress = (
+      kind: "model-test" | "model-removal" | "environment-backup",
+    ) =>
+      formatAppOperationProgress(
+        { kind, progressUnit: "bytes" },
+        { current: 1_194_827_776, total: 17_990_843_296 },
+        "en",
+        String,
+      );
+    expect(progress("model-test")).toBe("1.19 GB / 17.99 GB");
+    expect(progress("model-removal")).toBe("1.19 GB / 17.99 GB");
+    expect(progress("environment-backup")).toBe("1.11 GB / 16.8 GB");
+  });
+
   it("shows font analysis and clears the implied completed-page progress outside workflows", () => {
     const job = {
       status: "running" as const,
@@ -69,7 +101,7 @@ describe("job progress helpers", () => {
         pageIndex: 3,
         pageTotal: 20,
       }),
-    ).toBe("3 / 20 페이지 Paddle OCR 분석 중");
+    ).toBe("3 / 20 페이지 Paddle OCR 원문 읽는 중");
 
     expect(
       formatJobLabel({
@@ -79,7 +111,7 @@ describe("job progress helpers", () => {
         pageIndex: 3,
         pageTotal: 20,
       }),
-    ).toBe("3 / 20 페이지 HayaiOCR 분석 중");
+    ).toBe("3 / 20 페이지 HayaiOCR 원문 읽는 중");
 
     expect(
       formatJobLabel({
@@ -104,7 +136,7 @@ describe("job progress helpers", () => {
         ocrPipeline: "hayai",
         progressText: "Paddle OCR 선분석 완료",
       }),
-    ).toBe("HayaiOCR 분석 중");
+    ).toBe("HayaiOCR 원문 읽는 중");
 
     expect(
       formatJobLabel({
@@ -259,7 +291,7 @@ describe("job progress helpers", () => {
         failureGuidance: "increase-max-output-tokens",
       }),
     ).toBe(
-      "최대 출력 토큰이 부족합니다. 설정 > LLM > 최대 출력 토큰을 늘려 주세요.",
+      "출력 한도에 도달해 모델 응답이 중간에 끊겼습니다. 설정 > 번역에서 ‘최대 출력 토큰’을 늘려 주세요.",
     );
     expect(
       formatJobLabel({
@@ -267,7 +299,7 @@ describe("job progress helpers", () => {
         phase: "failed",
         failureGuidance: "increase-work-context-budget",
       }),
-    ).toContain("작품 정보 예산");
+    ).toContain("작품 정보 한도");
     expect(
       formatJobLabel({
         status: "failed",

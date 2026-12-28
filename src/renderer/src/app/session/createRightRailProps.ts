@@ -5,6 +5,19 @@ import type { AppSessionViewProps } from "./AppSessionView";
 import type { AppSessionViewModel } from "./appSessionViewModel";
 import { openManualErrorReport } from "../../lib/errorReportStore";
 import { createPageRevision } from "../../../../shared/pageRevision";
+import { createLetteringReview } from "./createTranslationModalProps";
+
+export function createLetteringEditorProps(model: AppSessionViewModel) {
+  const selection = model.uiState.letteringSelection;
+  const page = model.derivedState.selectedPage;
+  if (
+    !selection ||
+    selection.pageId !== page?.id ||
+    selection.chapterId !== model.core.currentChapter?.id
+  )
+    return null;
+  return createLetteringReview(model, page, selection, createPageRevision);
+}
 
 type RightRailProps = AppSessionViewProps["rightRailProps"];
 type RightRailViewModel = {

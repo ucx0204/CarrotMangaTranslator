@@ -1,3 +1,4 @@
+import { IDEOGRAM_MODELS } from "./ideogramModels";
 import type {
   AmdRocmTarget,
   FluxBackend,
@@ -63,6 +64,7 @@ const FLUX_BACKEND_ALIASES = createAliasMap<FluxBackend>([
 
 const INPAINTING_MODEL_ALIASES = createAliasMap<InpaintingModel>([
   ["qwen-image-2.1", ["qwen-image-2.1", "qwen-2.1", "default"]],
+  ...IDEOGRAM_MODELS.map((model) => [model, [model]] as const),
   ["flux-klein", ["flux", "flux-klein", "klein"]],
   ["lama-manga", ["koharu", "lama", "lama-manga", "lama_manga"]],
   ["aot-inpainting", ["aot", "aot-inpainting", "aot_inpainting"]],

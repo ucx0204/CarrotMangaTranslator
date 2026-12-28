@@ -3,7 +3,10 @@ import { McpSettingsPanel } from "./McpSettingsPanel";
 import { useTranslation } from "react-i18next";
 import type { ModelProvider } from "../../../../shared/settingsTypes";
 import type { LibraryIndex } from "../../../../shared/libraryTypes";
-import { SettingsModalFooter } from "./SettingsModalFooter";
+import {
+  SettingsDefaultsNotice,
+  SettingsModalFooter,
+} from "./SettingsModalFooter";
 import { Modal } from "../ui/Modal";
 import { EngineSettingsPanel } from "./EngineSettingsPanel";
 import { FormatDefaultsPanel } from "./FormatDefaultsPanel";
@@ -19,13 +22,16 @@ import {
 } from "./settingsPages";
 import { SettingsValidationMessages } from "./SettingsValidationMessages";
 import { ShortcutsSettingsPanel } from "./ShortcutsSettingsPanel";
-import { TestSettingsPanel } from "./TestSettingsPanel";
+import { SettingsSupportActions, TestSettingsPanel } from "./TestSettingsPanel";
 import { GeneralSettingsPanel } from "./GeneralSettingsPanel";
 import type { SettingsTabId } from "../settingsModalTypes";
 import type { SettingsSubmissionIssue } from "./settingsSubmissionIssue";
-import { Button } from "../ui/Button";
-import { Section, SectionHeader } from "../ui/Section";
-import { InfoIcon } from "../ui/icons";
+import { SectionHeader } from "../ui/Section";
+import {
+  DownloadedModelsPanel,
+  ModelRemovalReview,
+} from "./DownloadedModelsPanel";
+import { useDownloadedModels } from "./useDownloadedModels";
 import { LinkedWorkspaceSettingsPanel } from "./LinkedWorkspaceSettingsPanel";
 import { InternetResearchSettingsPanel } from "./InternetResearchSettingsPanel";
 import { ImageSettingsPanel } from "./ImageSettingsPanel";
@@ -81,6 +87,8 @@ export function SettingsModalView(
     setActiveLlmTab,
   );
   const { t } = useTranslation("components");
+  const models = useDownloadedModels(activeTab === "models");
+  if (models.review) return <ModelRemovalReview model={models} />;
   return (
     <Modal
       width="min(920px, 100%)"
@@ -97,7 +105,7 @@ export function SettingsModalView(
           onRevealIssue={revealIssue}
           controlsBusy={controlsBusy}
           onCancel={onCancel}
-          immediate={["mcp", "results", "test"].includes(activeTab)}
+          immediate={["mcp", "results", "test", "models"].includes(activeTab)}
           isDirty={props.isDirty}
           onReset={props.onReset}
           submit={props.submit}
@@ -112,11 +120,19 @@ export function SettingsModalView(
           onSelectTab={setActiveTab}
           onSelectLlmTab={setActiveLlmTab}
         />
-        <SettingsModalTabPanel
-          {...props}
-          navigation={navigation}
-          supportActions={props}
-        />
+        {activeTab === "models" ? (
+          <DownloadedModelsPanel
+            model={models}
+            settingsDirty={props.isDirty}
+            disabled={controlsBusy}
+          />
+        ) : (
+          <SettingsModalTabPanel
+            {...props}
+            navigation={navigation}
+            supportActions={props}
+          />
+        )}
       </div>
     </Modal>
   );
@@ -193,30 +209,6 @@ function SettingsModalTabPanel({
         <SettingsSupportActions {...supportActions} />
       ) : null}
     </div>
-  );
-}
-
-function SettingsSupportActions(
-  props: Pick<
-    SettingsModalViewProps,
-    "onOpenErrorReport" | "onOpenLogFolder" | "onOpenModelFolder"
-  >,
-) {
-  const { t } = useTranslation("components");
-  return (
-    <Section title={t("settings.support.title")} density="compact" divided>
-      <div className="settings-inline-actions">
-        <Button onClick={props.onOpenLogFolder}>
-          {t("settings.footer.openLogs")}
-        </Button>
-        <Button onClick={props.onOpenModelFolder}>
-          {t("settings.footer.openModels")}
-        </Button>
-        <Button onClick={props.onOpenErrorReport}>
-          {t("settings.footer.reportProblem")}
-        </Button>
-      </div>
-    </Section>
   );
 }
 
@@ -345,17 +337,4 @@ function useRevealSettingsIssue(
     setActiveLlmTab(issue.tab);
     frame.current = requestAnimationFrame(() => focusSettingsIssue(issue));
   }, [issue, setActiveTab, setActiveLlmTab]);
-}
-
-function SettingsDefaultsNotice(): React.JSX.Element {
-  const { t } = useTranslation("components");
-  return (
-    <div className="settings-draft-notice" role="status">
-      <InfoIcon size={18} />
-      <div>
-        <strong>{t("settings.defaultsPreview.title")}</strong>
-        <span>{t("settings.defaultsPreview.description")}</span>
-      </div>
-    </div>
-  );
 }

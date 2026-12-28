@@ -11,6 +11,14 @@ const launchHeadroomMiB = 5000;
 const stopHeadroomMiB = 768;
 
 export type QwenGpuStatus = "ready" | "memory" | "inference" | "telemetry";
+export type NativeGpuPolicy = {
+  checkBoard(
+    totalMiB: number,
+    usedMiB: number,
+    running: boolean,
+  ): QwenGpuStatus;
+  checkDevice?(name: string): void;
+};
 
 export class QwenGpuBudget {
   private readonly pythonProcesses = new Map<number, boolean>();
@@ -19,6 +27,7 @@ export class QwenGpuBudget {
   constructor(
     private readonly gpuUuid: string,
     private readonly koffiPath?: string,
+    private readonly policy?: NativeGpuPolicy,
   ) {}
 
   private command(field: string, signal?: AbortSignal) {
@@ -30,7 +39,7 @@ export class QwenGpuBudget {
   }
 
   private async boardStatus(
-    headroom: number,
+    running: boolean,
     signal?: AbortSignal,
   ): Promise<QwenGpuStatus> {
     const memory = await this.command(
@@ -38,12 +47,22 @@ export class QwenGpuBudget {
       signal,
     );
     const [total, used] = memory.stdout.trim().split(",").map(Number);
-    return qwenBoardStatus(total, used, headroom);
+    return this.checkBoard(total, used, running);
+  }
+
+  private checkBoard(total: number, used: number, running: boolean) {
+    return this.policy
+      ? this.policy.checkBoard(total, used, running)
+      : qwenBoardStatus(
+          total,
+          used,
+          running ? stopHeadroomMiB : launchHeadroomMiB,
+        );
   }
 
   async status(ownPid?: number): Promise<QwenGpuStatus> {
     const [board, peers] = await Promise.all([
-      this.boardStatus(ownPid ? stopHeadroomMiB : launchHeadroomMiB),
+      this.boardStatus(Boolean(ownPid)),
       this.inferenceStatus(ownPid),
     ]);
     return peers === "inference" ? peers : board;
@@ -63,8 +82,8 @@ export class QwenGpuBudget {
         async () => {
           const reading = counter && counter.read();
           return reading
-            ? qwenBoardStatus(reading.total, reading.used, stopHeadroomMiB)
-            : this.boardStatus(stopHeadroomMiB, signal);
+            ? this.checkBoard(reading.total, reading.used, true)
+            : this.boardStatus(true, signal);
         },
         115,
         signal,

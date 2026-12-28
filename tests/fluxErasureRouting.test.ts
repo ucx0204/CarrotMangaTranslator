@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 describe("FLUX erasure independent of final typesetting", () => {
-  it.each(["flux-klein", "aot-inpainting"] as const)(
+  it.each(["flux-klein", "aot-inpainting", "ideogram-4.6-q4"] as const)(
     "erase-only %s preserves the exact stored blocks and source PNG",
     async (model) => {
       const root = await mkdtemp(join(tmpdir(), "flux-routing-"));
@@ -66,9 +66,12 @@ describe("FLUX erasure independent of final typesetting", () => {
       });
       const dispose = vi.fn(async () => {});
       const runtime = {
-        acquireInpaintingEngine: async () => {
+        acquireInpaintingEngine: async (options: {
+          ideogramQ4LowMemory?: boolean;
+        }) => {
+          expect(options.ideogramQ4LowMemory).toBe(model === "ideogram-4.6-q4");
           expect(preparePages).toHaveBeenCalledTimes(
-            model === "flux-klein" ? 1 : 0,
+            model === "aot-inpainting" ? 0 : 1,
           );
           return { engine, release };
         },
@@ -82,7 +85,11 @@ describe("FLUX erasure independent of final typesetting", () => {
         }),
       };
       const settings = resolveDefaultAppSettings();
-      settings.inpainting = { ...settings.inpainting, model };
+      settings.inpainting = {
+        ...settings.inpainting,
+        model,
+        ideogramQ4LowMemory: model === "ideogram-4.6-q4",
+      };
       const context: Partial<PageWorkflowRuntimeContext> = {
         paths: { dataRoot: root } as PageWorkflowRuntimeContext["paths"],
         settings,
@@ -110,7 +117,7 @@ describe("FLUX erasure independent of final typesetting", () => {
       expect(output.inpaintedImagePath).toBeTruthy();
       expect(engine.inpaint).toHaveBeenCalledTimes(2);
       expect(release).toHaveBeenCalledTimes(2);
-      if (model === "flux-klein")
+      if (model !== "aot-inpainting")
         expect(runPage).toHaveBeenCalledWith(
           expect.objectContaining({ sourceEraseMask: true, paddingRatio: 0 }),
         );

@@ -125,7 +125,7 @@ export async function editTranslatedPageWithCodex(
   }
 }
 
-async function checkpoint(
+export async function checkpointImageEdit(
   input: CodexImageEdit,
   page: MangaPage,
   erasedBlockId?: string,
@@ -137,7 +137,7 @@ async function checkpoint(
   }
 }
 
-function assertVisibleRegions(page: MangaPage): void {
+export function assertVisibleRegions(page: MangaPage): void {
   if (
     page.blocks.some((block) => externalImageRegionIsHidden(page, block.bbox))
   )
@@ -343,7 +343,7 @@ async function illustrateTranslatedPage(
         },
         onGenerated: async (updated) => {
           const previewPage = { ...updated, imagePath: originalPath };
-          await checkpoint(input, previewPage);
+          await checkpointImageEdit(input, previewPage);
           await previewFinishedPage(
             input,
             previewPage,
@@ -372,7 +372,8 @@ async function eraseWithPartialResults(
         page,
         {
           ...input,
-          onErased: (updated, blockId) => checkpoint(input, updated, blockId),
+          onErased: (updated, blockId) =>
+            checkpointImageEdit(input, updated, blockId),
         },
         client,
         directory,

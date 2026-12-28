@@ -1,4 +1,5 @@
 import { hashStableValue } from "./blockFingerprint";
+import { verticalStripRevision } from "./verticalStrip";
 import type { MangaPage, ChapterSnapshot } from "./libraryTypes";
 import {
   type PageWorkflowPlan,
@@ -74,7 +75,15 @@ export function workflowStageKey(
     block.id,
     workflowRegionKey(page, block),
   ]);
-  if (stage === "detect") return hashStableValue([page.imagePath, geometry]);
+  if (stage === "detect") {
+    const revision =
+      !geometry.length && verticalStripRevision(page.width, page.height);
+    return hashStableValue(
+      revision
+        ? [page.imagePath, geometry, revision]
+        : [page.imagePath, geometry],
+    );
+  }
   if (stage === "erase")
     return hashStableValue([
       geometry,

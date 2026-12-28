@@ -1,6 +1,7 @@
 import { DEFAULT_INPAINTING_MODEL } from "../../shared/inpaintingSettingsTypes";
 import {
   usesRegionInpainting,
+  usesTypographyInpainting,
   type InpaintingModel,
 } from "../../shared/inpaintingSettingsTypes";
 import type { InpaintingWindowMask } from "../inpainting/inpaintingEngine";
@@ -53,12 +54,14 @@ export function bubbleLayoutJobOptions(
 
 export async function prepareBubbleLayoutJob({
   completionWorkflow,
+  onAssetProgress,
   context,
   request,
   runtime,
   totalTargetBlocks,
 }: {
   completionWorkflow?: TranslationCompletionWorkflow;
+  onAssetProgress?: BubbleLayoutRunnerFactoryOptions["onAssetProgress"];
   context: InpaintingJobContext;
   request: StartInpaintingRequest;
   runtime: InpaintingJobRuntime;
@@ -84,8 +87,10 @@ export async function prepareBubbleLayoutJob({
     appSettings,
     config,
     runner: runtime.createBubbleLayoutRunner({
-      ...((appSettings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL) ===
-        "qwen-image-2.1" && { prepareQwenContext: true }),
+      onAssetProgress,
+      ...(usesTypographyInpainting(
+        appSettings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL,
+      ) && { prepareQwenContext: true }),
       ...bubbleLayoutJobOptions(
         appSettings,
         context.appPaths.dataRoot,
@@ -181,6 +186,12 @@ export async function runBubbleLayoutOnlyPage({
   };
 }
 
+function segmentationFor(
+  model?: InpaintingModel | "codex",
+): "qwen-print" | true {
+  return usesTypographyInpainting(model) ? "qwen-print" : true;
+}
+
 /**
  * Builds transient, unpadded Bubble geometry for the Flux mask only.
  *
@@ -247,8 +258,7 @@ export async function runBubbleLayoutMaskPrepass({
       overwriteManual: false,
     },
     failureMode: "best-effort",
-    includeTypographySegmentation:
-      model === "qwen-image-2.1" ? "qwen-print" : true,
+    includeTypographySegmentation: segmentationFor(model),
     sourceEraseMask: true,
     page: maskBaselinePage,
     runner,

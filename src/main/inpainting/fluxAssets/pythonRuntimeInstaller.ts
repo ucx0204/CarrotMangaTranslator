@@ -189,8 +189,7 @@ async function installPinnedFluxCpuPackages(
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
   options.onProgress?.({
-    progressText: "Flux Python 패키지 설치 중",
-    detail: "SHA-256 locked Windows CPU runtime",
+    progressText: tMain("inpainting.runtime.fluxCpuInstalling"),
     progressMode: "indeterminate",
     installLogLine: "해시가 고정된 Flux CPU Python 패키지를 설치합니다.",
   });
@@ -213,8 +212,7 @@ async function installBuildPackages(
     return;
   }
   options.onProgress?.({
-    progressText: "Flux 빌드 도구 설치 중",
-    detail: options.buildPackages.join(" "),
+    progressText: tMain("inpainting.runtime.pythonInstalling"),
     progressMode: "indeterminate",
     installLogLine:
       "stable-diffusion.cpp Python 바인딩 빌드 도구를 먼저 설치합니다.",
@@ -269,8 +267,7 @@ async function installFluxPackages(
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
   options.onProgress?.({
-    progressText: "Flux Python 패키지 설치 중",
-    detail: options.extraPackages.join(" "),
+    progressText: tMain("inpainting.runtime.pythonInstalling"),
     progressMode: "indeterminate",
     installLogLine:
       options.backend === "python-rocm"

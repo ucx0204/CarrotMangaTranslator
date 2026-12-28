@@ -207,6 +207,60 @@ describe("job event render scheduling", () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps download progress through installer logs and drops pending updates without animation frames", () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    vi.stubGlobal("cancelAnimationFrame", undefined);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let emit: ((event: JobEvent) => void) | undefined;
+      const appendStatusLine = vi.fn();
+      const api = React.createRef<JobHarnessApi>();
+      const view = render(
+        <JobHarness
+          appendStatusLine={appendStatusLine}
+          onReady={(value) => {
+            api.current = value;
+          }}
+          subscribeJobEvents={(listener) => {
+            emit = listener;
+            return () => {};
+          }}
+        />,
+      );
+      const transfer: JobEvent = {
+        ...makeStateEvent("running"),
+        phase: "ocr_downloading",
+        progressMode: "determinate",
+        progressBytes: 300,
+        progressTotalBytes: 800,
+      };
+      act(() => {
+        emit?.(transfer);
+        emit?.(makeLogEvent(1));
+      });
+      expect(appendStatusLine).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(0);
+      });
+      expect(api.current?.getJobState()).toMatchObject({
+        status: "running",
+        phase: "ocr_downloading",
+        progressMode: "determinate",
+        progressBytes: 300,
+        progressTotalBytes: 800,
+        installLogLines: ["line-1"],
+      });
+      expect(appendStatusLine).toHaveBeenCalledOnce();
+      act(() => emit?.({ ...transfer, progressBytes: 700 }));
+      expect(vi.getTimerCount()).toBe(1);
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(appendStatusLine).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("cancels a pending frame when the event subscriber unmounts", () => {
     const frames = installAnimationFrameController();
     const appendStatusLine = vi.fn();

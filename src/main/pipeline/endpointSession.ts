@@ -58,12 +58,7 @@ export async function startAnalysisEndpointSession({
       throw new DOMException("Aborted", "AbortError");
     }
 
-    emitEndpointReady(progressContext, {
-      server,
-      apiSelected,
-      baseOptions,
-      codexSelected,
-    });
+    emitEndpointReady(progressContext);
   } catch (error) {
     try {
       await disposeEndpointSession();

@@ -147,6 +147,7 @@ function buildBaseChildEnv(options, runtime, context) {
   const extraKeys = [
     ...NETWORK_CHILD_ENV_KEYS,
     ...HF_CHILD_ENV_KEYS,
+    ...(isHayaiOcrPipeline(options) ? ["HF_HUB_OFFLINE"] : []),
     ...(context.rocmGpuRequested ? rocmChildEnvKeys : []),
   ];
   return buildWhitelistedChildEnv({

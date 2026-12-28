@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PNG } from "pngjs";
 import type { MangaPage } from "../src/shared/libraryTypes";
 
 vi.mock("electron", () => ({
@@ -13,6 +14,7 @@ vi.mock("electron", () => ({
 
 import {
   buildMaskFromBitmapDifference,
+  encodeInpaintMaskPng,
   loadMaskArtifact,
   persistActualInpaintMask,
 } from "../src/main/inpainting/inpaintMaskArtifact";
@@ -28,6 +30,28 @@ afterEach(async () => {
 });
 
 describe("inpaint mask artifact", () => {
+  it("keeps persisted PNG bytes and the Koharu binary samples at both compression levels", () => {
+    const width = 73,
+      height = 91;
+    const mask = Uint8Array.from({ length: width * height }, (_, i) =>
+      i % 11 < 8 ? 0 : [1, 5, 255][i % 3],
+    );
+    const grayscale = Buffer.from(mask.map((v) => (v ? 255 : 0)));
+    const legacy = new PNG({ width, height });
+    legacy.data = grayscale;
+    const expected = PNG.sync.write(legacy, {
+      bitDepth: 8,
+      colorType: 0,
+      inputColorType: 0,
+      inputHasAlpha: false,
+    });
+    expect(encodeInpaintMaskPng(mask, width, height)).toEqual(expected);
+    const decoded = PNG.sync.read(encodeInpaintMaskPng(mask, width, height, 3));
+    expect(decoded).toMatchObject({ width, height, depth: 8, colorType: 0 });
+    const pixels = Buffer.alloc(4 * mask.length, 255);
+    grayscale.forEach((value, i) => pixels.fill(value, 4 * i, 4 * i + 3));
+    expect(decoded.data.equals(pixels)).toBe(true);
+  });
   it("uses a conservative per-pixel difference threshold", () => {
     const original = Buffer.from([
       10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255,

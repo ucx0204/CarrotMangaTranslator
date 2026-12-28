@@ -303,9 +303,9 @@ function initialProgressState(progress) {
     };
   }
   return {
-    progressMode: total ? "determinate" : "log-only",
+    progressMode: total ? "determinate" : "indeterminate",
     progressPercent: total ? 0 : undefined,
-    progressBytes: total ? 0 : undefined,
+    progressBytes: 0,
     progressTotalBytes: total || undefined,
   };
 }
@@ -395,7 +395,9 @@ function completeDownload(task, options, progress, receivedBytes, startedAt) {
   }
   emitHfDownloadProgress(options, task, {
     receivedBytes,
-    totalBytes: progress.totalBytes || 0,
+    // After verification and commit, the final size is known even for a
+    // chunked transfer or a server that did not answer the initial probe.
+    totalBytes: progress.totalBytes || receivedBytes,
     knownAggregateBytes: progress.knownAggregateBytes || 0,
     aggregateCompletedBytes: progress.completedBytes || 0,
     startedAt,
@@ -403,4 +405,9 @@ function completeDownload(task, options, progress, receivedBytes, startedAt) {
   });
 }
 
-module.exports = { downloadHfFileWithProgress };
+/** @param {string} destination */
+function isHfDownloadActive(destination) {
+  return activeDownloads.has(downloadKey(destination));
+}
+
+module.exports = { downloadHfFileWithProgress, isHfDownloadActive };

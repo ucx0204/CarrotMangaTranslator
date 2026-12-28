@@ -12,6 +12,7 @@ import {
 } from "../shared/region";
 import { logInfo, logWarn } from "./logger";
 import { throwIfAborted } from "./pipeline/failure";
+import { orientStripImage } from "./stripOrientation";
 
 export type ImageDecodeFallback = (
   filePath: string,
@@ -191,7 +192,7 @@ export async function loadImageForRegionCrop(
   const direct = nativeImage.createFromPath(imagePath);
   assertNotAborted(signal);
   if (!direct.isEmpty()) {
-    return direct;
+    return orientStripImage(direct, imagePath, nativeImage, undefined, signal);
   }
 
   const bytes = await readFile(imagePath).catch((error: unknown) => {
@@ -201,7 +202,8 @@ export async function loadImageForRegionCrop(
   });
   assertNotAborted(signal);
   const decoded = nativeImage.createFromBuffer(bytes);
-  if (!decoded.isEmpty()) return decoded;
+  if (!decoded.isEmpty())
+    return orientStripImage(decoded, imagePath, nativeImage, bytes, signal);
   throw new Error("선택한 페이지 이미지를 읽지 못했습니다.");
 }
 

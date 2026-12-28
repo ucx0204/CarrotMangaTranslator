@@ -25,6 +25,8 @@ import {
 } from "./qwenFramedScreen";
 import {
   buildKoharuTypographyCompositeMask,
+  nativeKoharuTextInstance,
+  readWindowMaskPixel,
   resolveKoharuTypographyFeatherPx,
   unionWindowMasks,
 } from "./koharuTypographyMask";
@@ -80,7 +82,25 @@ export function resolvePatternFluxCompositePlan(
   if (crossing) return crossing;
   if (isCompactReviewedSound(options, plan))
     plan.soundReading ??= options.block.sourceText.normalize("NFKC").trim();
+  if (isFluxArtwork(options, plan))
+    plan.modelMask = { ...plan.modelMask, selectedArtwork: options.sourceRect };
   return plan;
+}
+
+// The sampler sees a padded region. Only the final composite needs the
+// original selection to distinguish the next caption from this title.
+function isFluxArtwork(options: FluxPlanOptions, plan: FluxPlan) {
+  return (
+    !options.conditionOnTypography &&
+    !plan.speechBubble &&
+    options.block.textRole === "sound" &&
+    options.block.bboxSpace !== "pixels" &&
+    options.width === options.page.width &&
+    options.height === options.page.height &&
+    !options.block.bubbleLayout &&
+    !options.outlinedReading &&
+    !options.selectedBalloonConstraint
+  );
 }
 
 function isCompactReviewedSound(options: FluxPlanOptions, plan: FluxPlan) {
@@ -177,12 +197,13 @@ function detectedInkPlan(
   };
 }
 
+const sample = { mask: nativeKoharuTextInstance, read: readWindowMaskPixel };
 function selectedHandwrittenSound(options: FluxPlanOptions) {
   if (!canMeasureSelectedInk(options)) return;
   const { bitmap, sourceRect, block } = options;
   const text = block.sourceText.normalize("NFKC").trim();
   const selected =
-    measureHorizontalSound(bitmap, options, sourceRect, text) ??
+    measureHorizontalSound(bitmap, options, sourceRect, text, sample) ??
     measureLargeOutlinedSound(bitmap, options, sourceRect, text) ??
     measureSmallSelectedSound(
       bitmap,

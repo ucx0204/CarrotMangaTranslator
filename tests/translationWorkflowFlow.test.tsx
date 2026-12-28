@@ -663,12 +663,12 @@ describe("translation workflow modes", () => {
       expect.objectContaining({
         status: "failed",
         failureGuidance: "increase-work-context-budget",
-        progressText: expect.stringContaining("작품 정보 예산"),
+        progressText: expect.stringContaining("작품 정보 한도"),
       }),
     );
     expect(notificationMocks.error).toHaveBeenCalledWith(
       expect.stringContaining(
-        "설정 > 번역에서 ‘작품 정보 예산’을 늘려 주세요.",
+        "설정 > 번역에서 ‘작품 정보 한도’를 늘려 주세요.",
       ),
     );
   });

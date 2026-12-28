@@ -326,6 +326,38 @@ it("edits style groups and numeric bounds, and restores canvas tools after tempo
   expect(screen.getAllByRole("textbox")).toHaveLength(2);
 });
 
+it("keeps each group's reference stable when moving members and restores both groups in one undo", () => {
+  const input = reviewProps();
+  if (!input.review) throw Error("Missing review");
+  const original = input.review.regions[0];
+  const ids = ["x", "a", "b", "c", "d"];
+  const initial = ["x", "b", "b", "opaque", "opaque"];
+  input.review.regions = ids.map((id, index) => ({
+    ...original,
+    id,
+    styleGroupId: initial[index],
+  }));
+  const { result } = renderHook(() => useRegionReviewForm(input));
+  const groups = () => result.current.values.map((value) => value.styleGroupId);
+  const link = (id: string, target: string) =>
+    act(() => result.current.update(id, { styleGroupId: target }));
+  link("x", "a");
+  expect(groups()).toEqual(["b", "b", "b", "opaque", "opaque"]);
+  link("b", "b");
+  expect(groups()).toEqual(["x", "x", "b", "opaque", "opaque"]);
+  link("x", "d");
+  expect(groups()).toEqual(["c", "a", "b", "c", "c"]);
+  act(() => result.current.undo());
+  expect(groups()).toEqual(["x", "x", "b", "opaque", "opaque"]);
+  act(() => result.current.redo());
+  expect(groups()).toEqual(["c", "a", "b", "c", "c"]);
+  act(() => result.current.setFocused("c"));
+  act(() => result.current.removeRegion());
+  expect(groups()).toEqual(["x", "a", "b", "x"]);
+  act(() => result.current.undo());
+  expect(groups()).toEqual(["c", "a", "b", "c", "c"]);
+});
+
 it("keeps style choices identifiable when translations are cleared or a new region has no text", async () => {
   const input = reviewProps();
   if (!input.review) throw Error("Missing review");

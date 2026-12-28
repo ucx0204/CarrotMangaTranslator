@@ -11,6 +11,7 @@ import type { WholePagePipelineDependencies } from "../pipeline/wholePagePipelin
 import type { ImageDecodeFallback } from "../regionCrop";
 
 export type PageWorkflowRuntimeContext = {
+  initialErasurePages?: ReadonlyMap<string, string>;
   instructions?: Record<string, WorkInstructionSnapshot>;
   previousStoryPages?: import("../../shared/workContextTypes").PageStoryMemory[];
   runId: string;

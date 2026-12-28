@@ -14,15 +14,21 @@ import {
   applyWorkInstructions,
   type WorkInstructionSnapshot,
 } from "../../shared/workContextInstructions";
+import {
+  adaptDialogueContext,
+  type DialoguePageInput,
+} from "./dialogueContext";
 
 export function buildPromptWorkContextForPage({
   instructions,
   baseStyleGuide,
   storyMemory,
+  pageId,
   pageIndex,
   recentPageCount = 6,
   previousStoryPages = [],
   ocrHints,
+  dialogue,
 }: {
   instructions?: WorkInstructionSnapshot;
   baseStyleGuide: WorkStyleGuide;
@@ -32,20 +38,31 @@ export function buildPromptWorkContextForPage({
   recentPageCount?: number;
   previousStoryPages?: ChapterStoryMemory["pages"];
   ocrHints?: unknown;
+  dialogue?: DialoguePageInput;
 }): PromptWorkContext {
-  const contextPages = [...previousStoryPages, ...storyMemory.pages];
+  const contextPages = [...previousStoryPages, ...storyMemory.pages].filter(
+    (page) => {
+      if (page.pageIndex >= pageIndex || page.pageId === pageId) return false;
+      const live = dialogue?.pages[page.pageIndex];
+      // A deleted or reordered page can leave a perfectly valid summary under
+      // the old index. Do not treat it as the scene for the replacement page.
+      return live === undefined || live?.id === page.pageId;
+    },
+  );
   const recentPages = contextPages
-    .filter((page) => page.pageIndex < pageIndex)
+    .slice()
     .sort((left, right) => right.pageIndex - left.pageIndex)
     .slice(0, recentPageCount)
     .reverse();
-  return {
+  const sources = collectOcrTextEvidence(ocrHints);
+  const evidence = normalizeEvidenceSegments(sources);
+  const context = {
     styleGuide: rankStyleGuideForPage(
       instructions
         ? applyWorkInstructions(baseStyleGuide, instructions)
         : baseStyleGuide,
       { ...storyMemory, pages: contextPages },
-      normalizeEvidenceSegments(collectOcrTextEvidence(ocrHints)),
+      evidence,
     ),
     storyMemory: {
       ...storyMemory,
@@ -53,6 +70,15 @@ export function buildPromptWorkContextForPage({
     },
     recentPageCount,
   };
+  return dialogue
+    ? adaptDialogueContext(
+        context,
+        { ...dialogue, sources },
+        pageIndex,
+        pageId,
+        evidence,
+      )
+    : context;
 }
 
 function rankStyleGuideForPage(

@@ -25,9 +25,11 @@ const valid = JSON.stringify({
 function run(
   requestTranslation: SoundEffectTranslationPageDependencies["requestTranslation"],
   abortController = new AbortController(),
+  recognizedText?: string,
 ) {
   const region = {
     id: "FX001",
+    recognizedText,
     bbox: { x: 10, y: 10, w: 20, h: 20 },
     detectorConfidence: 0.9,
   };
@@ -93,6 +95,21 @@ it("retries unparseable model output once with JSON feedback", async () => {
   expect(result.items).toEqual([
     expect.objectContaining({ regionId: "FX001", translation: "쿵" }),
   ]);
+  expect(result.warnings).toEqual([]);
+});
+
+it("preserves a source discrepancy reported after a successful retry", async () => {
+  const result = await run(
+    async ({ pageOptions }) =>
+      ({
+        outputText: pageOptions.translationAttempt === 1 ? "{broken" : valid,
+      }) as never,
+    new AbortController(),
+    "キラキラ",
+  );
+  expect(result.warnings).toEqual([
+    expect.stringContaining("이미지에서 읽은 원문을 사용"),
+  ]);
 });
 
 it("keeps a repeatedly malformed candidate pending without inventing a translation", async () => {
@@ -100,7 +117,9 @@ it("keeps a repeatedly malformed candidate pending without inventing a translati
   const result = await run(request);
   expect(request).toHaveBeenCalledTimes(2);
   expect(result.items).toEqual([]);
-  expect(result.warnings.join(" ")).toContain("pending");
+  expect(result.warnings).toEqual([
+    "page.png / FX001: 번역을 확인할 수 없어 보류했습니다. 효과음 영역을 확인하고 다시 시도해 주세요.",
+  ]);
 });
 
 it("does not disguise transport or artifact-write failures as JSON retries", async () => {

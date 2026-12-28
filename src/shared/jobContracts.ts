@@ -65,6 +65,14 @@ const JOB_PHASE_VALUES = [
 export type JobPhase = (typeof JOB_PHASE_VALUES)[number];
 export const JobPhaseSchema = z.enum(JOB_PHASE_VALUES);
 
+export function isDownloadPhase(phase: JobPhase | undefined): boolean {
+  return (
+    phase === "model_downloading" ||
+    phase === "ocr_downloading" ||
+    phase === "font_matching_downloading"
+  );
+}
+
 const PROGRESS_MODE_VALUES = [
   "determinate",
   "indeterminate",
@@ -72,6 +80,19 @@ const PROGRESS_MODE_VALUES = [
 ] as const;
 export type ProgressMode = (typeof PROGRESS_MODE_VALUES)[number];
 export const ProgressModeSchema = z.enum(PROGRESS_MODE_VALUES);
+
+/** Installer output accompanies a running job without replacing its visible progress. */
+export function isLogOnlyEvent(event: {
+  status: JobStatus;
+  installLogLine?: string;
+  progressMode?: ProgressMode;
+}): boolean {
+  return (
+    (event.status === "starting" || event.status === "running") &&
+    event.progressMode === "log-only" &&
+    Boolean(event.installLogLine)
+  );
+}
 
 const RESEARCH_JOB_STAGE_VALUES = [
   "preparing",

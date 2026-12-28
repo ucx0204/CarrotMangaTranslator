@@ -210,7 +210,7 @@ export async function withKoharuSessionLease<T>(
       return await task();
     } catch (error) {
       throwIfAborted(signal);
-      await retireDeviceLostSession(session, error);
+      await retireFailedDirectMlSession(session, error);
       throw error;
     }
   } finally {
@@ -221,16 +221,18 @@ export async function withKoharuSessionLease<T>(
   }
 }
 
-async function retireDeviceLostSession(
+async function retireFailedDirectMlSession(
   session: Ort.InferenceSession,
   error: unknown,
 ): Promise<void> {
   const identity = sessionProviderKeys.get(session);
-  if (identity?.provider !== "dml" || !isKoharuDeviceLostError(error)) return;
+  if (identity?.provider !== "dml" || !isKoharuProviderFailure(error)) return;
   failedSessions.set(session, error);
   unavailableProviderKeys.add(identity.cacheKey);
   logWarn(
-    "Text Detector DirectML device lost; retrying the same model on CPU",
+    error instanceof StaleDirectMlReadbackError
+      ? "Text Detector DirectML repeated a previous result. Retrying the same model on CPU."
+      : "Text Detector DirectML device lost; retrying the same model on CPU",
     {
       error,
     },
@@ -267,7 +269,20 @@ function releaseNativeSessionOnce(
   return pending;
 }
 
-/** Only native GPU device-loss errors justify changing detector providers. */
+export class StaleDirectMlReadbackError extends Error {
+  constructor() {
+    super("DirectML returned identical detector outputs for different inputs.");
+    this.name = "StaleDirectMlReadbackError";
+  }
+}
+
+export function isKoharuProviderFailure(error: unknown): boolean {
+  return (
+    error instanceof StaleDirectMlReadbackError ||
+    isKoharuDeviceLostError(error)
+  );
+}
+
 export function isKoharuDeviceLostError(error: unknown): boolean {
   return (
     error instanceof Error &&

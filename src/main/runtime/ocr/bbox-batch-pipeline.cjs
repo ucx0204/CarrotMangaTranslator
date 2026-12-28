@@ -295,8 +295,8 @@ function emitBatchStarted(dependencies, context) {
   dependencies.emitRuntimeProgress(
     context.batchOptions,
     "ocr_running",
-    `${label} 배치 위치 분석 중`,
-    `${context.items.length}페이지, 장치: ${dependencies.resolveOcrDeviceLabel(context.batchOptions)}`,
+    `${label} 글자 인식 중`,
+    `${context.items.length}페이지 · ${dependencies.resolveOcrDeviceLabel(context.batchOptions)}`,
     {
       pageIndex: null,
       pageTotal: null,
@@ -318,7 +318,7 @@ function buildBatchProgressHandler(dependencies, context) {
     context.batchOptions,
     {
       engineLabel: label,
-      progressText: `${label} 배치 위치 분석 중`,
+      progressText: `${label} 글자 인식 중`,
       progressCurrent:
         dependencies.readPositiveInteger(
           context.firstOptions.ocrBatchCompletedBefore,

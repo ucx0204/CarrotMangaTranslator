@@ -1,3 +1,4 @@
+import type { StartSoundEffectTranslationRequest } from "../../shared/analysisTypes";
 import type { AppSettings } from "../../shared/settingsTypes";
 import type { ChapterSnapshot } from "../../shared/libraryTypes";
 import type { StartInpaintingRequest } from "../../shared/inpaintingTypes";
@@ -59,6 +60,22 @@ export function translationActivityResources(
       ? [{ kind: "codex-auth" as const, scope: "*", access: "read" as const }]
       : []),
   ];
+}
+
+export function soundEffectActivityResources(
+  settings: AppSettings | undefined,
+  request: StartSoundEffectTranslationRequest,
+): AppActivityResource[] | undefined {
+  if (!settings) return undefined;
+  if (request.resumeImageRunId)
+    return request.ideogramLettering
+      ? [modelRuntimeResource(true)]
+      : [{ kind: "codex-auth", scope: "*", access: "read" }];
+  return translationActivityResources(
+    settings,
+    Boolean(request.codexTypesetting),
+    request.inpaintAfterTranslation || Boolean(request.ideogramLettering),
+  );
 }
 
 export function reserveChapterTargets(

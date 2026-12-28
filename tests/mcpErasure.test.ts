@@ -58,11 +58,15 @@ function fixture(autoAcknowledge = true) {
   };
 }
 describe("MCP uses the existing app erasure job", () => {
-  it.each(["aot-inpainting", "flux-klein"] as const)(
+  it.each(["aot-inpainting", "flux-klein", "ideogram-4.6-q4"] as const)(
     "selects %s for just this job without changing saved settings",
     async (localModel) => {
       const f = fixture();
       const settings = await f.harness.runtime.getSettings(f.app.appPaths);
+      settings.inpainting = {
+        ...settings.inpainting,
+        ideogramQ4LowMemory: true,
+      };
       const before = structuredClone(settings);
       f.harness.runtime.getSettings = async () => settings;
       await eraseMcpPage(
@@ -73,7 +77,10 @@ describe("MCP uses the existing app erasure job", () => {
         f.harness.runtime,
       );
       expect(f.harness.acquireEngine).toHaveBeenCalledWith(
-        expect.objectContaining({ model: localModel }),
+        expect.objectContaining({
+          model: localModel,
+          ideogramQ4LowMemory: true,
+        }),
       );
       expect(settings).toEqual(before);
       expect(f.harness.releaseEngine).toHaveBeenCalledOnce();

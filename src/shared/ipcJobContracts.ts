@@ -1,4 +1,4 @@
-import { retouchIpcContracts } from "./ipcRetouchContracts";
+import * as pageEdit from "./ipcRetouchContracts";
 import {
   RegionBatchOutcomesSchema,
   SoundEffectImageRecoverySchema,
@@ -269,7 +269,8 @@ export const translationJobIpcContracts = {
 } as const;
 
 export const inpaintingIpcContracts = {
-  ...retouchIpcContracts,
+  ...pageEdit.ideogramIpcContracts,
+  ...pageEdit.retouchIpcContracts,
   startInpainting: defineIpcContract<
     [StartInpaintingRequest],
     StartInpaintingResult

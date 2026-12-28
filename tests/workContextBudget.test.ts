@@ -63,6 +63,83 @@ describe("work context token budget", () => {
     ).toThrow(/번역 프롬프트와 캐릭터 말투/);
   });
 
+  it("matches runtime character tokens for escaped voices and names beyond the cutoff", () => {
+    const context = makePromptWorkContext();
+    const guide = context.styleGuide;
+    const [person] = guide.characters;
+    guide.rules.prompt = "";
+    guide.glossary = [];
+    context.storyMemory.pages = [];
+    guide.characters = [
+      { ...person, enabled: false },
+      {
+        ...person,
+        displayName: "",
+        sourceNames: ["勇\t者", "ユウ\n   キ"],
+        targetName: "  용사  ",
+        speechStyle: "custom",
+        customSpeechStyle: '친구에게는 "반말"\n선배에게는 존대 🌱',
+      },
+      { ...person, speechStyle: "custom", customSpeechStyle: "" },
+      {
+        ...person,
+        sourceNames: ["あ".repeat(161)],
+        displayName: "나".repeat(81),
+        targetName: "너".repeat(81),
+      },
+      ...Array.from({ length: 38 }, (_, i) => ({
+        ...person,
+        displayName: "인물" + i,
+        speechStyle: "neutral" as const,
+      })),
+      { ...person, speechStyle: "custom", customSpeechStyle: " " },
+      { ...person, displayName: "마지막", speechStyle: "polite" },
+    ];
+    const { buildWorkContextSection } =
+      require("../src/main/runtime/prompts/work-context.cjs") as {
+        buildWorkContextSection(options: {
+          workContext: PromptWorkContext;
+          targetLanguage: string;
+        }): string[];
+      };
+    const lines = buildWorkContextSection({
+      workContext: context,
+      targetLanguage: "ko",
+    });
+    const start = lines.findIndex((line) =>
+      line.startsWith("Character/name memory."),
+    );
+    expect(start).toBeGreaterThanOrEqual(0);
+    const section = lines.slice(start).filter(Boolean);
+    expect(section).toHaveLength(42);
+    expect(section[1]).toBe(
+      '- 용사: sourceNames=勇 者, ユウ キ targetName=용사 speechStyle="친구에게는 \\"반말\\"\\n선배에게는 존대 🌱"',
+    );
+    expect(section[2]).toContain('speechStyle="custom"');
+    expect(section.at(-1)).toContain("마지막");
+    const tokens = Math.ceil(section.join("\n").length / 2);
+    const options = { ctx: 16384, maxTokens: 12000 };
+    const preview = buildWorkContextBudgetPreview({
+      ...options,
+      styleGuide: guide,
+      storyMemory: context.storyMemory,
+    });
+    expect(preview.original.characterTokens).toBe(tokens);
+    const ctx =
+      preview.baseInputTokens +
+      preview.original.totalTokens +
+      preview.minOutputHeadroomTokens;
+    const exact = prunePromptWorkContextForBudget(context, { ...options, ctx });
+    expect(exact.budget.effective.characterCount).toBe(41);
+    expect(exact.budget.effective.characterTokens).toBe(tokens);
+    const short = prunePromptWorkContextForBudget(context, {
+      ...options,
+      ctx: ctx - 1,
+    });
+    expect(short.budget.omittedParts).toEqual(["characters"]);
+    expect(short.budget.effective.characterCount).toBe(3);
+  });
+
   it("builds the same budget preview shape used by the style guide modal", () => {
     const preview = buildWorkContextBudgetPreview({
       ctx: 16384,

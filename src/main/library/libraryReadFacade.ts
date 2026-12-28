@@ -54,6 +54,15 @@ export async function openChapter(
   );
 }
 
+/** Detection only needs the work preference, even in a run without translation. */
+export function getWorkReadingDirection(workId: string) {
+  return withLibraryNavigationRead(async () => {
+    const work = await readWorkFile(workId);
+    if (!work) throw new Error("작품을 찾지 못했습니다.");
+    return work.readingDirection ?? "auto";
+  });
+}
+
 /** Read the preceding episodes in the user's work order without loading checkpoint images. */
 export function readPrecedingChapters(workId: string, chapterId: string) {
   return withLibraryNavigationRead(async () => {

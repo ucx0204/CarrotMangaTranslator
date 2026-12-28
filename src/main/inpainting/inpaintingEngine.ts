@@ -1,21 +1,29 @@
 import type { InpaintingModel } from "../../shared/inpaintingSettingsTypes";
 import type { PixelRect } from "./maskGeometry";
-import type { IllustratedTitleHint } from "./fluxWorkerTypes";
+import type { IdeogramPrint, IllustratedTitleHint } from "./fluxWorkerTypes";
+import type { QwenGpuStatus } from "./qwenGpuBudget";
 import type { CodexErasureTarget } from "../application/codexTypesettingContracts";
 
 export type InpaintingRuntimeProgress = {
   progressText: string;
   detail?: string;
   progressMode?: "determinate" | "indeterminate" | "log-only";
+  gpuStatus?: QwenGpuStatus;
+  assetsReady?: boolean;
   progressPercent?: number;
   progressBytes?: number;
   progressTotalBytes?: number;
+  progressBytesPerSecond?: number;
   installLogLine?: string;
 };
 
 export type InpaintingWindowMask = {
   bounds: PixelRect;
   data: Uint8Array;
+  /** Measured white outline or halo on an independent Ideogram print row. */
+  ideogramPrint?: IdeogramPrint;
+  /** Job-local unpadded page coordinates for the final FLUX artwork blend. */
+  selectedArtwork?: PixelRect;
   /** Ink straddling a freshly detected balloon on the original page. */
   outlinedReading?: { bounds: PixelRect; data: Uint8Array };
 };
@@ -55,11 +63,15 @@ export type InpaintRunOptions = {
   /** Job-local bubble detection, aligned with processing windows; not a write mask. */
   speechBubbleWindows?: boolean[];
   illustratedTitleWindows?: IllustratedTitleHint[];
+  /** A single reviewed sound on the original page may need a masked second view. */
+  verifySoundLettering?: true;
   windowProcessingOrder?: readonly number[];
   /** Fully opaque output cores; windowMasks remain the broader model masks. */
   compositeMasks?: InpaintingWindowMask[];
   /** Per-window outward feather widths in source-page pixels. */
   compositeFeatherPx?: number[];
+  /** After region inference, include final outline and feather edits in the supplied page mask. */
+  recordCompositeChanges?: boolean;
   /**
    * Optional per-window hard boundaries for the final composite. A null entry
    * keeps that window unconstrained.

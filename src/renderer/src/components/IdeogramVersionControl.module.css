@@ -1,0 +1,20 @@
+.version {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--field-gap);
+}
+.warning,
+.note {
+  display: grid;
+  gap: var(--sp-2);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.note {
+  color: var(--text-dim);
+}
+.warning {
+  color: var(--warning-text);
+}

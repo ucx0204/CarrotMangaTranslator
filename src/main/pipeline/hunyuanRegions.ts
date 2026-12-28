@@ -1,9 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { nativeImage } from "electron";
+import { orientStripImage } from "../stripOrientation";
 import { PNG } from "pngjs";
 import { z } from "zod";
 import { pixelsToBbox } from "../../shared/bboxNormalization";
-import type { HunyuanExecution } from "../../shared/hunyuanOcr";
+import {
+  HUNYUAN_CROP_PADDING,
+  hunyuanColumnLayoutRevision,
+  type HunyuanExecution,
+} from "../../shared/hunyuanOcr";
+import { stackHunyuanColumns } from "./hunyuanVerticalColumns";
 import type { TranslationOptions } from "../appSettings";
 import type { OcrBboxResult } from "./types";
 import {
@@ -48,7 +54,14 @@ export async function readHunyuanRegions(options: TranslationOptions) {
     JSON.parse(await readFile(options.ocrBboxRegionsPath, "utf8")),
   );
   validateRegions(manifest);
-  const image = nativeImage.createFromBuffer(await readFile(options.imagePath));
+  const bytes = await readFile(options.imagePath);
+  const image = await orientStripImage(
+    nativeImage.createFromBuffer(bytes),
+    options.imagePath,
+    nativeImage,
+    bytes,
+    options.abortSignal,
+  );
   const size = image.getSize();
   if (
     image.isEmpty() ||
@@ -58,17 +71,30 @@ export async function readHunyuanRegions(options: TranslationOptions) {
     throw new Error(
       "HunyuanOCR region dimensions do not match the source image.",
     );
+  const layout = hunyuanColumnLayoutRevision(options.sourceLanguage);
   return {
     manifest,
-    crop(box: Region["bbox"]) {
+    crop(box: Region["bbox"], region: Region) {
+      options.abortSignal?.throwIfAborted();
       const x = Math.floor(box[0]),
         y = Math.floor(box[1]);
       const width = Math.ceil(box[2]) - x,
         height = Math.ceil(box[3]) - y;
       const source = PNG.sync.read(image.crop({ x, y, width, height }).toPNG());
-      const padded = new PNG({ width: width + 32, height: height + 32 });
-      padded.data.fill(255);
-      PNG.bitblt(source, padded, 0, 0, width, height, 16, 16);
+      // Explicit recognition segments already have an authoritative order.
+      let padded =
+        layout && region.kind === "dialogue" && !region.recognitionBboxes
+          ? stackHunyuanColumns(source)
+          : undefined;
+      if (!padded) {
+        const margin = HUNYUAN_CROP_PADDING;
+        padded = new PNG({
+          width: width + 2 * margin,
+          height: height + 2 * margin,
+        });
+        padded.data.fill(255);
+        PNG.bitblt(source, padded, 0, 0, width, height, margin, margin);
+      }
       return `data:image/png;base64,${PNG.sync.write(padded).toString("base64")}`;
     },
   };
@@ -118,7 +144,7 @@ export async function recognizeHunyuanRegions(
   ]) {
     const parts: HunyuanRegionText[] = [];
     for (const box of region.recognitionBboxes ?? [region.bbox]) {
-      parts.push(await recognize(source.crop(box)));
+      parts.push(await recognize(source.crop(box, region)));
     }
     texts.set(region.regionId, parts);
   }

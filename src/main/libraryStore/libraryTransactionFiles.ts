@@ -1,4 +1,10 @@
 import { stageLibraryChapterHistory } from "./libraryChapterHistory";
+import type { ChapterSnapshot } from "../../shared/libraryTypes";
+import {
+  SOUND_EFFECT_IMAGE_RECOVERY_FILE,
+  SOUND_EFFECT_IMAGE_RECOVERY_RUN_ID,
+  type SoundEffectImageRecoveryPlan,
+} from "../soundEffectImageRecoveryPlan";
 import {
   ChapterStoryMemorySchema,
   LibraryChapterFileSchema,
@@ -10,10 +16,11 @@ import type {
   ChapterStoryMemory,
   WorkStyleGuide,
 } from "../../shared/workContextTypes";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   getChapterFilePath,
   getLibraryIndexPath,
+  getLibraryRoot,
   getWorkFilePath,
   getWorksRoot,
 } from "./libraryPaths";
@@ -28,6 +35,53 @@ import {
 import { readLibraryJsonFile } from "./libraryJsonValidation";
 import type { LibraryTransaction } from "./libraryTransaction";
 import { assertSafeStoreId } from "./libraryStoreIds";
+import {
+  assertPathWithinRootWithoutSymlinks,
+  pathState,
+  writeDurableJsonFile,
+} from "./libraryTransactionStorage";
+
+export type SoundEffectRecoveryBuilder = (
+  stored: ChapterSnapshot,
+) => SoundEffectImageRecoveryPlan;
+
+/** The library determines the destination. A new run and its first checkpoint
+ * publish together even when the chapter has no runs directory yet. */
+export async function stageSoundEffectRecovery(
+  transaction: LibraryTransaction,
+  stored: ChapterSnapshot,
+  recovery: SoundEffectRecoveryBuilder,
+): Promise<void> {
+  const chapterId = stored.id;
+  const chapterDir = dirname(getChapterFilePath(stored.workId, chapterId));
+  const plan = recovery(stored);
+  if (
+    plan.chapterId !== chapterId ||
+    typeof plan.runId !== "string" ||
+    !SOUND_EFFECT_IMAGE_RECOVERY_RUN_ID.test(plan.runId)
+  )
+    throw new Error("효과음 복구 작업 ID가 올바르지 않습니다.");
+  const runs = join(chapterDir, "runs");
+  const directory = join(runs, plan.runId);
+  const path = join(directory, SOUND_EFFECT_IMAGE_RECOVERY_FILE);
+  await assertPathWithinRootWithoutSymlinks(getLibraryRoot(), path, {
+    allowMissingTarget: true,
+  });
+  if ((await pathState(directory)) === "directory")
+    return transaction.stageJsonReplacement(path, plan);
+  const missingRuns = (await pathState(runs)) === "missing";
+  const { stagingDirectory } = await transaction.createPublishedDirectory(
+    missingRuns ? runs : directory,
+  );
+  await writeDurableJsonFile(
+    join(
+      stagingDirectory,
+      missingRuns ? plan.runId : "",
+      SOUND_EFFECT_IMAGE_RECOVERY_FILE,
+    ),
+    plan,
+  );
+}
 
 export async function stageIndexFile(
   transaction: LibraryTransaction,

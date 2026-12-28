@@ -1,0 +1,218 @@
+.panel,
+.body,
+.list,
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+  min-height: 0;
+}
+
+.panel {
+  padding: var(--sp-1);
+}
+
+.body,
+.list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: var(--sp-3);
+}
+
+.body > :not(.list),
+.row {
+  flex: none;
+}
+
+.list {
+  min-height: 7rem;
+  gap: var(--sp-2);
+  scrollbar-gutter: stable;
+  padding: var(--sp-1);
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25%) minmax(0, 25%);
+  gap: var(--sp-3);
+}
+
+.listHead,
+.selection,
+.detailActions,
+.purpose,
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.listHead,
+.detailActions {
+  justify-content: space-between;
+}
+
+.listHead,
+.size,
+.selection,
+.name,
+.review {
+  font-size: var(--font-sm);
+}
+
+.listHead,
+.size,
+.description,
+.details,
+.path,
+.empty {
+  color: var(--text-dim);
+}
+
+.listHead {
+  padding-inline: var(--sp-1);
+}
+
+.rowTop,
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.notice {
+  align-items: flex-start;
+}
+
+.notice > :first-child,
+.rowTop > :first-child,
+.selection .description {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.label {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.label:has(input:enabled) {
+  cursor: pointer;
+}
+
+.description,
+.details {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name,
+.selection strong {
+  color: var(--text-head);
+}
+
+.size {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.purpose,
+.details,
+.path,
+.selection .description > span {
+  font-size: var(--font-xs);
+}
+
+.purpose {
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.legacy {
+  color: var(--warning-text);
+}
+
+.active {
+  color: var(--success-text);
+}
+
+.details {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border-soft);
+  user-select: text;
+}
+
+.detailActions > span {
+  flex: 1 1 15rem;
+}
+
+.selection {
+  border-top: 1px solid var(--border-soft);
+  padding-top: var(--sp-4);
+}
+
+.selection .description {
+  flex-basis: 12rem;
+}
+
+.empty {
+  justify-content: center;
+  flex: 1 1 auto;
+  text-align: center;
+  padding: var(--sp-6);
+}
+
+.path,
+.failure {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.path {
+  font-family: var(--font-mono);
+}
+
+.review {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.review li {
+  display: grid;
+  gap: var(--sp-1);
+  padding-block: var(--sp-4);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.review .name {
+  overflow-wrap: anywhere;
+}
+
+@container settings (max-height: 360px) {
+  .list {
+    overflow: visible;
+    flex: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tools > :first-child {
+    grid-column: 1/-1;
+  }
+  .selection {
+    gap: var(--sp-2);
+  }
+}

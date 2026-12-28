@@ -1,4 +1,9 @@
-import { expandRect, mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
+import {
+  resolveBlockSourceBboxInPixels as sourceBox,
+  expandRect,
+  mergeMaskIntoPage,
+  type PixelRect,
+} from "./maskGeometry";
 import { nativeLuminance } from "./qwenOutlinedLettering";
 import { distanceToMask } from "./pageMaskComposite";
 import { maskComponents } from "./rasterMasks";
@@ -11,17 +16,30 @@ import {
   punctuatedVocalStrokes,
   vocalStrokeParts,
 } from "./qwenVocalStrokes";
-import { knockoutRings } from "./qwenPrintedPigment";
+import { knockoutRings, printMaskGrid } from "./qwenPrintedPigment";
+import { extendVocalContour, type VocalSurface } from "./qwenVocalContour";
 import { isolatedHollowKana } from "./qwenHollowSound";
 
 type Part = ReturnType<typeof maskComponents>[number];
 type Field = { gray: Uint8Array; bounds: PixelRect; rect: PixelRect };
+const vocalTools = { sourceBox, printMaskGrid, mergeMaskIntoPage };
+
+function fieldAt(
+  bitmap: Buffer,
+  page: VocalSurface,
+  rect: PixelRect,
+  padding = 12,
+) {
+  const bounds = expandRect(rect, page.width, page.height, padding);
+  const gray = nativeLuminance(bitmap, page.width, bounds);
+  return { bounds, rect, gray };
+}
 
 /** A short handwritten sound can lie directly on a sleeve or hair strand.
  * Register only strokes that remain separate from those entering the box. */
 export function measureSmallSelectedSound(
   bitmap: Buffer,
-  page: { width: number; height: number },
+  page: VocalSurface,
   rect: PixelRect,
   reading: string,
   typedAsSound = true,
@@ -49,9 +67,7 @@ function measurePausedVowel(
     .normalize("NFD")
     .match(/^[ぁ-ゖァ-ヺ](\u3099)?(?:\.{2,}|⋯)[っッ]$/u);
   if (pause && rect.h >= 55 && rect.h <= 160 && rect.h > 1.2 * rect.w) {
-    const bounds = expandRect(rect, page.width, page.height, 12);
-    const gray = nativeLuminance(bitmap, page.width, bounds);
-    const field = { bounds, gray, rect };
+    const field = fieldAt(bitmap, page, rect);
     const parts = pausedVocalStrokes(
       enclosedParts(field, 119, false),
       field,
@@ -69,12 +85,8 @@ function measureIsolatedSound(
 ) {
   if (!/^[\p{Script=Hiragana}\p{Script=Katakana}ー]{1,5}$/u.test(text)) return;
   if (Math.min(rect.w, rect.h) < 17 || Math.max(rect.w, rect.h) > 112) return;
-  const bounds = expandRect(rect, page.width, page.height, 9);
-  const field = {
-    bounds,
-    rect,
-    gray: nativeLuminance(bitmap, page.width, bounds),
-  };
+  const field = fieldAt(bitmap, page, rect, 9);
+  const { bounds } = field;
   if (text.length === 1 && Math.max(rect.w, rect.h) < 68) {
     const body = isolatedHollowKana(field.gray, bounds, rect);
     if (body) {
@@ -95,7 +107,7 @@ function measureIsolatedSound(
 
 function measureSelectedVowel(
   bitmap: Buffer,
-  page: { width: number; height: number },
+  page: VocalSurface,
   rect: PixelRect,
   text: string,
 ) {
@@ -113,18 +125,19 @@ function measurePunctuatedDash(
   text: string,
 ) {
   if (rect.h > 390 || rect.w > 145) return;
-  const bounds = expandRect(rect, page.width, page.height, 12);
-  const gray = nativeLuminance(bitmap, page.width, bounds);
-  const parts = enclosedParts({ bounds, gray, rect }, 145, false);
+  const field = fieldAt(bitmap, page, rect);
+  const parts = enclosedParts(field, 145, false);
   const strokes = punctuatedVocalStrokes(parts, rect, text);
-  if (strokes) return measuredKnockout({ bounds, rect, gray }, strokes, text);
+  if (strokes) return measuredKnockout(field, strokes, text);
 }
 
 function measuredKnockout(
-  { gray, bounds }: Field,
+  field: Field,
   strokes: Part[],
   text: string,
+  contour?: { page: VocalSurface; parts: Part[] },
 ) {
+  const { gray, bounds } = field;
   const ink = new Uint8Array(gray.length);
   for (const p of strokes) mergeMaskIntoPage(ink, bounds.w, p.rect, p.data);
   const distance = distanceToMask(ink, bounds.w, bounds.h);
@@ -135,36 +148,36 @@ function measuredKnockout(
       j >= 3 && j <= 8 && v < 195 && rings[j + 1] < 190 && rings[j + 2] < 190,
   );
   if (edge < 0) return;
-  return {
-    bounds,
-    data: Uint8Array.from(distance, (d) => Number(d <= edge + 1.75)),
-    soundReading: text,
-    measuredSoundOutline: true,
-  };
+  const data = Uint8Array.from(distance, (d) => Number(d <= edge + 1.75));
+  if (contour)
+    extendVocalContour(
+      { ...field, strokes, distance },
+      contour,
+      data,
+      vocalTools,
+    );
+  return { bounds, data, soundReading: text, measuredSoundOutline: true };
 }
 
 /** A tall vowel, its long stroke and terminal small tsu can straddle a
  * balloon. The original balloon contour often runs alongside the dash. */
 function measureVocalStretch(
   source: Buffer,
-  page: { width: number; height: number },
+  page: VocalSurface,
   rect: PixelRect,
   text: string,
 ) {
   if (rect.h > 240 || rect.w < 22 || rect.w > 125) return;
-  const bounds = expandRect(rect, page.width, page.height, 12);
-  const field = {
-    bounds,
-    rect,
-    gray: nativeLuminance(source, page.width, bounds),
-  };
+  const field = fieldAt(source, page, rect);
   const parts = enclosedParts(field, 145, false);
   const strokes = vocalStrokeParts(parts, field);
   if (
     strokes &&
-    strokes.slice(0, 2).every((p) => hasWhiteShoulder(p, field.gray, bounds))
+    strokes
+      .slice(0, 2)
+      .every((p) => hasWhiteShoulder(p, field.gray, field.bounds))
   )
-    return measuredKnockout(field, strokes, text);
+    return measuredKnockout(field, strokes, text, { page, parts });
 }
 
 /** Large vertical effects often have a white knockout around each separate
@@ -203,20 +216,13 @@ function measureVerticalSound(
   };
 }
 
-function verticalSoundStrokes(
-  { gray, rect, bounds }: Field,
-  fineWriting: boolean,
-) {
-  return enclosedParts(
-    { gray, rect, bounds },
-    fineWriting ? 163 : 90,
-    false,
-  ).filter(
+function verticalSoundStrokes(field: Field, fineWriting: boolean) {
+  return enclosedParts(field, fineWriting ? 163 : 90, false).filter(
     (part) =>
       part.area >= (fineWriting ? 5 : 24) &&
       part.rect.w >= (fineWriting ? 2 : 4) &&
       part.rect.h >= (fineWriting ? 2 : 3) &&
-      hasWhiteShoulder(part, gray, bounds),
+      hasWhiteShoulder(part, field.gray, field.bounds),
   );
 }
 

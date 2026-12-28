@@ -1,9 +1,12 @@
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  KOHARU_LAYOUT_INPUT_SIZE,
+  KOHARU_LAYOUT_MASK_SIZE,
   KOHARU_LAYOUT_ONNX_BYTES,
   KOHARU_LAYOUT_ONNX_FILE,
   KOHARU_LAYOUT_ONNX_SHA256,
+  KOHARU_LAYOUT_QUERY_COUNT,
 } from "../src/main/bubbleLayout/constants";
 
 const runtimeMocks = vi.hoisted(() => ({
@@ -110,7 +113,7 @@ describe("Text Detector DirectML device-loss recovery (#103)", () => {
     const gpu = {
       inputNames: ["input"],
       outputNames: ["dets", "labels", "masks"],
-      run: vi.fn(async (_feeds: Feeds) => {
+      run: vi.fn(async (_feeds: Feeds): Promise<typeof outputs> => {
         throw failure;
       }),
       release: vi.fn(async () => {
@@ -163,8 +166,219 @@ describe("Text Detector DirectML device-loss recovery (#103)", () => {
           signal,
         },
       );
-    return { detect, gpu, cpu, outputs, events, ...sessions };
+    return {
+      detect,
+      inferNativeLayout,
+      gpu,
+      cpu,
+      outputs,
+      events,
+      ...sessions,
+    };
   }
+
+  describe("DirectML returns the previous page before reporting device loss", () => {
+    // Reuse sparse native-sized buffers. Only the first query has a mask.
+    const plane = KOHARU_LAYOUT_INPUT_SIZE ** 2;
+    const maskPlane = KOHARU_LAYOUT_MASK_SIZE ** 2;
+    const masks = new Float32Array(KOHARU_LAYOUT_QUERY_COUNT * maskPlane);
+    const a = new Float32Array(3 * plane);
+    const b = new Float32Array(3 * plane);
+    a.fill(-2, 0, plane / 2);
+    b.fill(2, plane / 2, plane);
+
+    async function setupReadback() {
+      const runtime = await setupDetector();
+      const { outputs, gpu, inferNativeLayout } = runtime;
+      masks.fill(1, 0, maskPlane);
+      const readback = {
+        dets: {
+          ...outputs.dets,
+          data: outputs.dets.data.slice(),
+          dispose: vi.fn(),
+        },
+        labels: {
+          ...outputs.labels,
+          data: outputs.labels.data.slice(),
+          dispose: vi.fn(),
+        },
+        masks: { ...outputs.masks, data: masks, dispose: vi.fn() },
+      };
+      readback.dets.data[0] = 0.375;
+      gpu.run.mockResolvedValue(readback);
+      const page = (rgbChw: Float32Array, height = 360, signal?: AbortSignal) =>
+        inferNativeLayout(
+          { imageWidth: 240, imageHeight: height, rgbChw },
+          {
+            modelPath: "readback.onnx",
+            providerPreference: ["dml", "cpu"],
+            signal,
+          },
+        );
+      return { ...runtime, readback, page };
+    }
+
+    it("retries the first stale page and queued requests on CPU before publishing any stale boxes", async () => {
+      const {
+        page,
+        gpu,
+        cpu,
+        readback,
+        events,
+        disposeCachedKoharuLayoutSessions,
+      } = await setupReadback();
+      const first = await page(a);
+      expect(first.executionProvider).toBe("dml");
+      expect(first.detections[0].box).toEqual([90, 135, 180, 225]);
+      const [affected, queued] = await Promise.all([page(b, 480), page(a)]);
+      expect(affected.executionProvider).toBe("cpu");
+      expect(affected.detections[0].box).toEqual([180, 180, 240, 300]);
+      expect(queued.executionProvider).toBe("cpu");
+      expect((await page(b)).executionProvider).toBe("cpu");
+      expect(events).toEqual(["gpu-released", "cpu-created"]);
+      expect(gpu.run).toHaveBeenCalledTimes(2);
+      expect(cpu.run).toHaveBeenCalledTimes(3);
+      const staleInput = gpu.run.mock.calls[1][0].input;
+      expect(
+        cpu.run.mock.calls.some(([feeds]) => feeds.input === staleInput),
+      ).toBe(true);
+      expect(staleInput.dispose).toHaveBeenCalledOnce();
+      for (const output of Object.values(readback))
+        expect(output.dispose).toHaveBeenCalledTimes(2);
+      await disposeCachedKoharuLayoutSessions();
+      expect(gpu.release).toHaveBeenCalledOnce();
+      expect(cpu.release).toHaveBeenCalledOnce();
+    });
+
+    it("accepts repeated pixels at different source sizes and small changes in each output", async () => {
+      const { page, readback, cpu, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      const run = async (data: Float32Array, height?: number) =>
+        expect((await page(data, height)).executionProvider).toBe("dml");
+      await run(a);
+      await run(a, 720);
+      readback.labels.data[0] += 2 ** -21;
+      await run(b);
+      readback.dets.data[0] += 2 ** -25;
+      await run(a);
+      masks[maskPlane - 1] += 2 ** -23;
+      await run(b);
+      expect(cpu.run).not.toHaveBeenCalled();
+      await disposeCachedKoharuLayoutSessions();
+    });
+
+    it("does not use empty detections or incomplete input as evidence", async () => {
+      const { page, readback, cpu, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      readback.labels.data.fill(-20);
+      expect((await page(a)).detections).toHaveLength(0);
+      expect((await page(b)).detections).toHaveLength(0);
+      readback.labels.data[0] = 5;
+      readback.dets.data[2] = 0;
+      expect((await page(a)).detections).toHaveLength(0);
+      expect((await page(b)).detections).toHaveLength(0);
+      readback.dets.data[2] = 0.25;
+      await page(a);
+      await page(new Float32Array(3));
+      await page(b);
+      expect(cpu.run).not.toHaveBeenCalled();
+      await disposeCachedKoharuLayoutSessions();
+    });
+
+    it("accepts a blank page followed by an almost identical page", async () => {
+      const { page, cpu, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      const white = new Float32Array(3 * plane);
+      white.fill((1 - 0.485) / 0.229, 0, plane);
+      white.fill((1 - 0.456) / 0.224, plane, 2 * plane);
+      white.fill((1 - 0.406) / 0.225, 2 * plane);
+      await page(white);
+      await page(white);
+      white.fill(-2, 0, plane / 16);
+      expect((await page(white)).executionProvider).toBe("dml");
+      expect(cpu.run).not.toHaveBeenCalled();
+      await disposeCachedKoharuLayoutSessions();
+    });
+
+    it("lets the parser reject incomplete tensors without falling back", async () => {
+      const { page, gpu, cpu, readback, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      await page(a);
+      gpu.run.mockResolvedValueOnce({
+        ...readback,
+        masks: { ...readback.masks, data: masks.subarray(0, maskPlane) },
+      });
+      await expect(page(b)).rejects.toThrow("KoharuLayout masks");
+      expect((await page(b)).executionProvider).toBe("dml");
+      expect(cpu.run).not.toHaveBeenCalled();
+      await disposeCachedKoharuLayoutSessions();
+    });
+
+    it("forgets comparisons across session boundaries", async () => {
+      const { page, gpu, cpu, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      await page(a);
+      await disposeCachedKoharuLayoutSessions();
+      const fresh = { ...gpu, release: vi.fn(async () => undefined) };
+      runtimeMocks.createSession.mockResolvedValueOnce(fresh);
+      expect((await page(b)).executionProvider).toBe("dml");
+      await disposeCachedKoharuLayoutSessions();
+      expect(gpu.release).toHaveBeenCalledOnce();
+      expect(fresh.release).toHaveBeenCalledOnce();
+      expect(cpu.run).not.toHaveBeenCalled();
+    });
+
+    it("disposes a cancelled readback without retiring the session or replaying it", async () => {
+      const { page, gpu, cpu, readback, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      const controller = new AbortController();
+      await page(a);
+      gpu.run.mockImplementationOnce(async () => {
+        controller.abort();
+        return readback;
+      });
+      await expect(page(b, 360, controller.signal)).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      expect(gpu.release).not.toHaveBeenCalled();
+      for (const output of Object.values(readback))
+        expect(output.dispose).toHaveBeenCalledTimes(2);
+      expect((await page(b)).executionProvider).toBe("dml");
+      expect(cpu.run).not.toHaveBeenCalled();
+      await disposeCachedKoharuLayoutSessions();
+    });
+
+    it("preserves the stale result and fallback failure as separate causes", async () => {
+      const { page, gpu, cpu, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      const failure = new Error("CPU inference failed");
+      cpu.run.mockRejectedValueOnce(failure);
+      await page(a);
+      await expect(page(b)).rejects.toMatchObject({
+        errors: [{ name: "StaleDirectMlReadbackError" }, failure],
+        cause: failure,
+      });
+      await disposeCachedKoharuLayoutSessions();
+      expect(gpu.release).toHaveBeenCalledOnce();
+    });
+
+    it("does not start CPU inference if releasing the stale session fails", async () => {
+      const { page, gpu, cpu, disposeCachedKoharuLayoutSessions } =
+        await setupReadback();
+      await page(a);
+      const failure = new Error("release failed");
+      gpu.release.mockRejectedValueOnce(failure);
+      await expect(page(b)).rejects.toMatchObject({
+        errors: [{ name: "StaleDirectMlReadbackError" }, failure],
+        cause: failure,
+      });
+      expect(cpu.run).not.toHaveBeenCalled();
+      await expect(disposeCachedKoharuLayoutSessions()).rejects.toBeInstanceOf(
+        AggregateError,
+      );
+      expect(gpu.release).toHaveBeenCalledOnce();
+    });
+  });
 
   it("replays the same input on CPU and keeps later pages away from the lost device", async () => {
     const {

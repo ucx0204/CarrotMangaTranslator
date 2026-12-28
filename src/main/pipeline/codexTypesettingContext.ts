@@ -20,7 +20,9 @@ export function createCodexRunContext(
   dependencies?: PageContextPersistenceDependencies,
 ) {
   const workContext = options.workContext
-    ? structuredClone(options.workContext)
+    ? // This path tracks its own provisional readings. The chapter pages are
+      // references for the ordinary translation path and can contain image data.
+      structuredClone({ ...options.workContext, dialoguePages: undefined })
     : undefined;
   const provisional = workContext ? structuredClone(workContext) : undefined;
   const warnings = createWarningCollector();

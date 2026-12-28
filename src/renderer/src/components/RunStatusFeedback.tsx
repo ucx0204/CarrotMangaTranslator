@@ -3,7 +3,6 @@ import { IconCircleCheck, IconDownload, IconEye } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { JobState } from "../../../shared/jobTypes";
 import type { ProgressSnapshot } from "../lib/jobProgress";
-import { formatBytes } from "../lib/jobProgressFormatting";
 import { JobProgressReadout } from "./JobProgressReadout";
 import { Button } from "./ui/Button";
 import { InlineMessage } from "./ui/InlineMessage";
@@ -34,12 +33,7 @@ export function RunJobFeedback({
     return (
       <InlineMessage
         title={jobState.progressText}
-        detail={
-          jobState.detail?.trim() &&
-          jobState.detail.trim() !== jobState.progressText.trim()
-            ? jobState.detail
-            : undefined
-        }
+        detail={resultDetail(jobState)}
         variant="warning"
       />
     );
@@ -55,8 +49,18 @@ export function RunJobFeedback({
   }
   if (!showProgressBar || !progressSnapshot) return null;
   return (
-    <ProgressCard jobState={jobState} progressSnapshot={progressSnapshot} />
+    <div className="progress-card">
+      <JobProgressReadout
+        jobState={jobState}
+        progressSnapshot={progressSnapshot}
+      />
+    </div>
   );
+}
+
+function resultDetail(jobState: JobState) {
+  const text = jobState.detail?.trim();
+  return text && text !== jobState.progressText.trim() ? text : undefined;
 }
 
 function CompletedJobCard({
@@ -69,9 +73,12 @@ function CompletedJobCard({
   onReviewResults?: () => void;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
-  const pageCount = jobState.pageTotal ?? jobState.progressTotal;
+  const pageCount =
+    jobState.workflowProgress?.pageCount ??
+    jobState.pageTotal ??
+    jobState.progressTotal;
   const showResultActions = jobState.kind !== "page-export";
-  const detail = jobState.detail?.trim();
+  const detail = resultDetail(jobState);
   return (
     <div className="job-completed-card" role="status">
       <div className="job-completed-heading">
@@ -83,9 +90,7 @@ function CompletedJobCard({
           ) : null}
         </div>
       </div>
-      {detail && detail !== jobState.progressText.trim() ? (
-        <p>{detail}</p>
-      ) : null}
+      {detail ? <p>{detail}</p> : null}
       {showResultActions && (onReviewResults || onOpenExport) ? (
         <div className="job-completed-actions">
           {onReviewResults ? (
@@ -113,34 +118,4 @@ function CompletedJobCard({
       ) : null}
     </div>
   );
-}
-
-function ProgressCard({
-  jobState,
-  progressSnapshot,
-}: {
-  jobState: JobState;
-  progressSnapshot: ProgressSnapshot;
-}): React.JSX.Element {
-  const { i18n } = useTranslation("components");
-  const bytes = formatJobByteStats(
-    jobState,
-    i18n.resolvedLanguage ?? i18n.language,
-  );
-  return (
-    <div className="progress-card">
-      <JobProgressReadout
-        jobState={jobState}
-        progressSnapshot={progressSnapshot}
-        valueText={bytes ?? undefined}
-      />
-    </div>
-  );
-}
-
-function formatJobByteStats(jobState: JobState, locale: string): string | null {
-  const current = formatBytes(jobState.progressBytes, locale);
-  const total = formatBytes(jobState.progressTotalBytes, locale);
-  if (current && total) return `${current} / ${total}`;
-  return current;
 }

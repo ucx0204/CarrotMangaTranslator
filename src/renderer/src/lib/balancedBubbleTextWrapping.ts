@@ -4,7 +4,6 @@ import {
 } from "../../../shared/naturalTextLayoutSegmentation";
 import {
   allowsLongTokenFallback,
-  keepsWordsTogether,
   type TextWordBreak,
 } from "../../../shared/textWrapping";
 import type { TextLineSlot } from "./textLineTypes";
@@ -52,6 +51,7 @@ export function measureBalancedBubbleParagraph(
   lineHeightPx: number,
   letterSpacingPx: number,
   wordBreak: TextWordBreak,
+  attachPunctuation = false,
 ): BalancedParagraph | null {
   if (
     !graphemes.length ||
@@ -67,12 +67,13 @@ export function measureBalancedBubbleParagraph(
     lineHeightPx,
     letterSpacingPx,
     wordBreak,
+    attachPunctuation,
   ).measure();
 }
 
 class BalancedParagraphSolver {
-  private readonly boundaries: Set<number>;
-  private readonly wordBoundaries: Set<number>;
+  private readonly boundaries: ReadonlySet<number>;
+  private readonly wordBoundaries: ReadonlySet<number>;
   private readonly allowsEmergencyBreak: boolean;
   private readonly contentLength: number;
   private readonly prefix = [0];
@@ -85,9 +86,15 @@ class BalancedParagraphSolver {
     private readonly lineHeightPx: number,
     private readonly letterSpacingPx: number,
     private readonly wordBreak: TextWordBreak,
+    private readonly attachPunctuation: boolean,
   ) {
-    this.boundaries = unitBoundaries(graphemes, !keepsWordsTogether(wordBreak));
-    this.wordBoundaries = unitBoundaries(graphemes, false);
+    this.wordBoundaries = wordBoundaries(graphemes);
+    // Only normal wrapping needs a second set of CJK break opportunities.
+    // Emergency and eager modes already admit every legal glyph boundary.
+    this.boundaries =
+      wordBreak === "normal"
+        ? unitBoundaries(graphemes, true)
+        : this.wordBoundaries;
     this.allowsEmergencyBreak = allowsLongTokenFallback(wordBreak);
     this.contentLength = graphemes.filter((g) =>
       CONTENT_GLYPH.test(g.text),
@@ -149,6 +156,11 @@ class BalancedParagraphSolver {
       return false;
     const previous = this.graphemes[end - 1].text;
     const next = this.graphemes[end].text;
+    if (
+      this.attachPunctuation &&
+      (CLOSING_PUNCTUATION + "~〜～⋯‥").includes(next)
+    )
+      return false;
     const punctuationTail =
       this.allowsEmergencyBreak &&
       WORD_GLYPH.test(previous) &&
@@ -177,7 +189,9 @@ class BalancedParagraphSolver {
       .slice(start, end)
       .filter((g) => CONTENT_GLYPH.test(g.text)).length;
     return (
-      contentInLine === 0 || (this.contentLength > 4 && contentInLine <= 1)
+      contentInLine === 0 ||
+      (this.contentLength > (this.attachPunctuation ? 1 : 4) &&
+        contentInLine <= 1)
     );
   }
 
@@ -244,4 +258,35 @@ function unitBoundaries(
       (unit) => (end += unit.length),
     ),
   );
+}
+
+// Each contour plan for a paragraph uses the same measured glyph array.
+// Only cache the non-CJK break set. Widths, styles and slot choices are
+// evaluated on every pass. Match the shared segmenter's default-locale key.
+const wordBoundariesByGlyphs = new WeakMap<
+  StyledGrapheme[],
+  {
+    text: string[];
+    segmenter: typeof Intl.Segmenter | undefined;
+    breaks: ReadonlySet<number>;
+  }
+>();
+
+function wordBoundaries(graphemes: StyledGrapheme[]) {
+  const entry = wordBoundariesByGlyphs.get(graphemes);
+  const segmenter = globalThis.Intl?.Segmenter;
+  if (
+    entry &&
+    entry.segmenter === segmenter &&
+    entry.text.length === graphemes.length &&
+    graphemes.every((glyph, i) => entry.text[i] === glyph.text)
+  )
+    return entry.breaks;
+  const breaks = unitBoundaries(graphemes, false);
+  wordBoundariesByGlyphs.set(graphemes, {
+    text: graphemes.map((glyph) => glyph.text),
+    segmenter,
+    breaks,
+  });
+  return breaks;
 }

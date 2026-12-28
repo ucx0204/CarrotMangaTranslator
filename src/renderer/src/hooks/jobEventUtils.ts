@@ -23,7 +23,3 @@ export function shouldRefreshLiveChapter(event: JobEvent): boolean {
     event.phase === "inpainting_done"
   );
 }
-
-export function isLogOnlyEvent(event: JobEvent): boolean {
-  return Boolean(event.installLogLine && event.progressMode === "log-only");
-}

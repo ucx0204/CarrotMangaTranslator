@@ -52,6 +52,75 @@ function scene(directory: string) {
   return { inputs, request, bitmap, fake, repair };
 }
 
+it("records approved Qwen outline and feather changes without broadening the input or filling a cutout", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qwen-composite-mask-"));
+  const { inputs } = scene(dir);
+  const { original, width, height } = inputs;
+  const before = Buffer.from(original);
+  const offset = (x: number, y: number) => y * width + x;
+  const bounds = { x: 0, y: 0, w: width, h: height };
+  const mask = new Uint8Array(width * height);
+  mask[offset(33, 31)] = 1;
+  const detector = mask.slice();
+  const core = mask.slice();
+  core.fill(1, offset(31, 31), offset(38, 31));
+  const allowed = new Uint8Array(mask.length).fill(1);
+  allowed[offset(35, 31)] = 0;
+  try {
+    await runFluxInpaint({
+      bitmap: original,
+      width,
+      height,
+      mask,
+      windows: [bounds],
+      runRootDir: dir,
+      cropStrategy: "worker-resize",
+      isolateWindowMasks: true,
+      modelMaskIsTypography: true,
+      runOptions: {
+        recordCompositeChanges: true,
+        windowMasks: [{ bounds, data: detector }],
+        compositeMasks: [{ bounds, data: core }],
+        compositeConstraints: [{ bounds, data: allowed }],
+        featherPx: 3,
+        maskPaddingPx: 0,
+      },
+      getWorker: () => ({
+        inpaint: async (request) => {
+          expect(mask).toEqual(detector);
+          const src = nativeImage.createFromBuffer(
+            await readFile(request.input),
+          );
+          const pixels = src.toBitmap();
+          const painted = Buffer.alloc(pixels.length, 255);
+          painted.set([13, 12, 12], 4 * offset(32, 31));
+          painted.set([12, 12, 12], 4 * offset(36, 31));
+          await writeFile(
+            request.output,
+            nativeImage.createFromBitmap(painted, src.getSize()).toPNG(),
+          );
+          return "native-paper";
+        },
+      }),
+    });
+    expect(mask[offset(32, 31)]).toBe(1);
+    expect(mask[offset(35, 31)]).toBe(0);
+    expect(mask[offset(36, 31)]).toBe(0);
+    expect(mask[offset(37, 31)]).toBe(1);
+    expect(mask[offset(38, 31)]).toBe(1);
+    expect(mask[offset(40, 31)]).toBe(0);
+    expect(detector.reduce((n, on) => n + on, 0)).toBe(1);
+    const expected = detector.slice();
+    for (let i = 0; i < mask.length; i++) {
+      if (original.readUInt32LE(4 * i) !== before.readUInt32LE(4 * i))
+        expected[i] = 1;
+    }
+    expect(mask).toEqual(expected);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it("preserves a vetoed block and still erases the next block of a page", async () => {
   const dir = await mkdtemp(join(tmpdir(), "qwen-veto-page-"));
   const { inputs } = scene(dir);

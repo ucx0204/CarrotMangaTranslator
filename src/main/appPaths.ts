@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { excludedModelImports } from "./downloadedModels/modelMigration";
 import {
   DATA_ROOT_MARKER_FILE,
   legacyAppDataRoots,
@@ -314,7 +315,11 @@ export function migrateLegacyPackagedData(
     ) {
       continue;
     }
-    copyDirectoryContentsIfMissing(legacyDataRoot, paths.dataRoot);
+    copyDirectoryContentsIfMissing(
+      legacyDataRoot,
+      paths.dataRoot,
+      excludedModelImports(paths.dataRoot),
+    );
   }
 
   for (const legacyDataRoot of legacyUserDataRoots) {
@@ -366,6 +371,7 @@ function copyLegacyUserDataIfMissing(
 function copyDirectoryContentsIfMissing(
   sourceDir: string,
   targetDir: string,
+  skip?: (destination: string) => boolean,
 ): void {
   if (!existsSync(sourceDir)) {
     return;
@@ -375,9 +381,10 @@ function copyDirectoryContentsIfMissing(
   for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
     const sourcePath = join(sourceDir, entry.name);
     const targetPath = join(targetDir, entry.name);
+    if (skip?.(targetPath)) continue;
 
     if (entry.isDirectory()) {
-      copyDirectoryContentsIfMissing(sourcePath, targetPath);
+      copyDirectoryContentsIfMissing(sourcePath, targetPath, skip);
       continue;
     }
 

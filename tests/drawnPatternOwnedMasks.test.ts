@@ -87,6 +87,7 @@ describe("drawn-pattern block-owned masks", () => {
       expect(call[5]).toMatchObject({
         sourceImagePath: page.imagePath,
         inputImagePath: page.inpaintedImagePath,
+        recordCompositeChanges: model === "flux-klein",
       });
       const pageMask = call[3];
       const windows = call[4];

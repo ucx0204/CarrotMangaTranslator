@@ -22,7 +22,6 @@ import type {
   FontMatchingPageInferencePort,
   FontMatchingPageInferenceRequest,
   FontMatchingPageInferenceResult,
-  VerifiedAutomaticFontPixelInferenceV2,
 } from "./fontMatchingPagePixelInferenceTypes";
 import type { FontMatchingRuntimeArtifactStatus } from "./fontMatchingRuntimeArtifactStatus";
 import type { AutoMatchActiveCandidateSelection } from "./autoMatchActiveCatalogTypes";
@@ -46,6 +45,7 @@ import { resolveCrossScriptProxyRuntimeDir } from "./fontMatchingCrossScriptProx
 
 type WorkerClientDependencies = Readonly<{
   paths: Pick<AppPaths, "dataRoot" | "runtimeDir">;
+  backend?: "cpu";
   loadSelection: (
     locale: UiLocale,
   ) => Pick<
@@ -64,10 +64,11 @@ type WorkerClientDependencies = Readonly<{
   createFallbackPort?: () => FontMatchingPageInferencePort;
 }>;
 
+type PixelInferences =
+  FontMatchingPageInferenceResult["pixelInferenceByBlockId"];
+
 type PendingInfer = {
-  resolve: (
-    value: ReadonlyMap<string, VerifiedAutomaticFontPixelInferenceV2>,
-  ) => void;
+  resolve: (value: PixelInferences) => void;
   reject: (error: unknown) => void;
   onAbort: () => void;
   signal?: AbortSignal;
@@ -163,6 +164,7 @@ class FontMatchingInferenceWorkerClient implements FontMatchingPageInferencePort
         ? this.deps.createFallbackPort()
         : createDefaultFontPaletteInferencePort({
             paths: this.deps.paths as AppPaths,
+            backend: this.deps.backend,
             loadSelection: this.deps.loadSelection as (
               locale: UiLocale,
             ) => AutoMatchActiveCandidateSelection,
@@ -183,9 +185,7 @@ class FontMatchingInferenceWorkerClient implements FontMatchingPageInferencePort
     this.pendingInfers.delete(id);
     pending.signal?.removeEventListener("abort", pending.onAbort);
     if (action === "resolve") {
-      pending.resolve(
-        value as ReadonlyMap<string, VerifiedAutomaticFontPixelInferenceV2>,
-      );
+      pending.resolve(value as PixelInferences);
     } else {
       pending.reject(value);
     }
@@ -267,6 +267,7 @@ class FontMatchingInferenceWorkerClient implements FontMatchingPageInferencePort
       message: {
         type: "init",
         id: `init-${this.nextId++}`,
+        backend: this.deps.backend,
         artifactDir: this.artifactDir,
         crossScriptProxyArtifactDir: this.crossScriptProxyArtifactDir,
         installedCandidates: this.deps.loadSelection("ko").installedCandidates,
@@ -365,7 +366,7 @@ class FontMatchingInferenceWorkerClient implements FontMatchingPageInferencePort
 
   private runInfer(
     request: FontMatchingPageInferenceRequest,
-  ): Promise<ReadonlyMap<string, VerifiedAutomaticFontPixelInferenceV2>> {
+  ): Promise<PixelInferences> {
     const id = `infer-${this.nextId++}`;
     return new Promise((resolve, reject) => {
       const onAbort = (): void => {

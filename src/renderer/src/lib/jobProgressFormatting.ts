@@ -6,17 +6,34 @@ export function formatBytes(
   bytes: number | null | undefined,
   locale?: string,
 ): string | null {
+  return formatScaledBytes(bytes, locale, 1024);
+}
+
+/** Model download totals, transfers and disk usage share decimal GB. */
+export function formatModelBytes(
+  bytes: number | null | undefined,
+  locale?: string,
+): string | null {
+  return formatScaledBytes(bytes, locale, 1000);
+}
+
+function formatScaledBytes(
+  bytes: number | null | undefined,
+  locale: string | undefined,
+  base: 1000 | 1024,
+): string | null {
   if (!Number.isFinite(bytes) || (bytes ?? 0) < 0) {
     return null;
   }
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = bytes ?? 0;
   let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
+  while (value >= base && unitIndex < units.length - 1) {
+    value /= base;
     unitIndex += 1;
   }
-  const digits = unitIndex === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  const precision = base === 1000 || value < 10 ? 2 : value < 100 ? 1 : 0;
+  const digits = unitIndex === 0 ? 0 : precision;
   const formatted = locale
     ? new Intl.NumberFormat(locale, {
         maximumFractionDigits: digits,
@@ -70,7 +87,9 @@ function isSkippedPageWarning(warning: string): boolean {
 
 function isUncertainOcrWarning(warning: string): boolean {
   return (
-    warning.startsWith("uncertain_ocr:") || warning.includes("불확실한 OCR")
+    warning.startsWith("uncertain_ocr:") ||
+    warning.includes("불확실한 OCR") ||
+    warning.includes("정확히 읽지 못한 부분")
   );
 }
 
@@ -80,7 +99,7 @@ export const PROGRESS_TEXT_FALLBACK_BY_PHASE: Partial<
   booting: { key: "job.phase.booting", fallback: "모델 준비 중" },
   model_downloading: {
     key: "job.phase.modelDownloading",
-    fallback: "모델 다운로드/서버 준비 중",
+    fallback: "모델 다운로드 중",
   },
   font_matching_downloading: {
     key: "job.phase.fontMatchingDownloading",
@@ -92,7 +111,7 @@ export const PROGRESS_TEXT_FALLBACK_BY_PHASE: Partial<
   },
   inpainting_preparing: {
     key: "job.phase.inpaintingPreparing",
-    fallback: "인페인팅 준비 중",
+    fallback: "원문 지우기 준비 중",
   },
   finalizing: { key: "job.phase.finalizing", fallback: "결과 정리 중" },
   done: { key: "job.phase.done", fallback: "작업 완료" },

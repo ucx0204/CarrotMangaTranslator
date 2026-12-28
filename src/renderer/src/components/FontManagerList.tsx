@@ -7,34 +7,38 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react";
+import { IconEye, IconEyeOff } from "@tabler/icons-react";
+import {
+  canMatchRegisteredFont,
+  editorialFontFaces,
+} from "../../../shared/automaticFontChoices";
 import { DEFAULT_BLOCK_FONT_ID } from "../../../shared/blockFontCatalog";
 import type { BlockFontOption } from "../lib/fonts";
+import { BlockFontSample } from "./BlockFontSample";
 import styles from "./FontManagerModal.module.css";
 import { Button } from "./ui/Button";
+import { CheckboxField } from "./ui/CheckboxField";
 
 export function FontManagerGroup({
   disabled,
-  customIds,
+  model,
   defaultFontId,
   dragDisabled,
   emptyLabel,
   favorite,
   hidden = false,
-  onRemove,
   onToggleHidden,
   onToggleFavorite,
   options,
   title,
 }: {
   disabled: boolean;
-  customIds: ReadonlySet<string>;
+  model: FontManagerModel;
   defaultFontId: string;
   dragDisabled: boolean;
   emptyLabel?: string;
   favorite: boolean;
   hidden?: boolean;
-  onRemove: (id: string) => Promise<void>;
   onToggleHidden: (id: string) => void;
   onToggleFavorite: (id: string) => void;
   options: readonly BlockFontOption[];
@@ -53,7 +57,13 @@ export function FontManagerGroup({
               <SortableFontRow
                 key={option.id}
                 disabled={disabled}
-                custom={customIds.has(option.id)}
+                matching={
+                  !hidden &&
+                  model.customIds.has(option.id) &&
+                  canMatchRegisteredFont(option.id) ? (
+                    <MatchingControl model={model} option={option} />
+                  ) : null
+                }
                 hideDisabled={
                   option.id === DEFAULT_BLOCK_FONT_ID ||
                   option.id === defaultFontId
@@ -62,7 +72,6 @@ export function FontManagerGroup({
                 favorite={favorite}
                 favoriteDisabled={hidden}
                 hidden={hidden}
-                onRemove={() => void onRemove(option.id)}
                 onToggleHidden={() => onToggleHidden(option.id)}
                 onToggleFavorite={() => onToggleFavorite(option.id)}
                 option={option}
@@ -79,13 +88,12 @@ export function FontManagerGroup({
 
 type FontRowProps = {
   disabled: boolean;
-  custom: boolean;
+  matching: React.ReactNode;
   dragDisabled: boolean;
   favorite: boolean;
   favoriteDisabled: boolean;
   hidden: boolean;
   hideDisabled: boolean;
-  onRemove: () => void;
   onToggleHidden: () => void;
   onToggleFavorite: () => void;
   option: BlockFontOption;
@@ -135,13 +143,12 @@ function SortableFontRow(props: FontRowProps): React.JSX.Element {
 }
 
 function FontRowContent({
-  custom,
+  matching,
   disabled,
   favorite,
   favoriteDisabled,
   hidden,
   hideDisabled,
-  onRemove,
   onToggleFavorite,
   onToggleHidden,
   option,
@@ -166,6 +173,7 @@ function FontRowContent({
         <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
       </Button>
       <FontRowPreview option={option} />
+      {matching ?? <span aria-hidden="true" />}
       <Button
         type="button"
         className={styles.rowAction}
@@ -184,22 +192,56 @@ function FontRowContent({
           <IconEyeOff size={16} aria-hidden="true" />
         )}
       </Button>
-      {custom ? (
-        <Button
-          type="button"
-          className={`${styles.rowAction} ${styles.deleteAction}`}
-          disabled={disabled}
-          aria-label={t("fontSelect.deleteNamedFont", { label: option.label })}
-          title={t("fontSelect.deleteFont")}
-          onClick={onRemove}
-          variant="bare"
-        >
-          <IconTrash size={16} aria-hidden="true" />
-        </Button>
-      ) : (
-        <span aria-hidden="true" />
-      )}
     </>
+  );
+}
+
+function MatchingControl({
+  model,
+  option,
+}: {
+  model: FontManagerModel;
+  option: BlockFontOption;
+}) {
+  const { t } = useTranslation("components");
+  const match = model.draft.autoMatches?.find(({ id }) => id === option.id);
+  const reference =
+    match && editorialFontFaces.find((face) => face.id === match.reference);
+  const emphasisLabel = t("fontManager.emphasisOnly");
+  const label = match?.emphasisOnly ? emphasisLabel : t("fontManager.match");
+  const title = match?.emphasisOnly
+    ? "fontManager.emphasisMatch"
+    : "fontManager.matchedFace";
+  return (
+    <CheckboxField
+      checked={Boolean(match)}
+      className={styles.matching}
+      disabled={model.disabled}
+      ariaLabel={t(
+        match?.emphasisOnly
+          ? "fontManager.emphasisNamedFont"
+          : "fontManager.matchNamedFont",
+        { label: option.label },
+      )}
+      label={
+        <span className={styles.matchLabel} data-reserve={emphasisLabel}>
+          <span>
+            {model.checkingFont === option.id
+              ? t("fontManager.checking")
+              : label}
+          </span>
+        </span>
+      }
+      title={
+        match && reference
+          ? t(title, {
+              label: reference.label,
+              weight: match.weight,
+            })
+          : t("fontManager.matchHint")
+      }
+      onCheckedChange={() => void model.toggleMatching(option)}
+    />
   );
 }
 
@@ -211,9 +253,7 @@ function FontRowPreview({
   return (
     <div className={styles.preview}>
       <span className={styles.label}>{option.label}</span>
-      <span className={styles.sample} style={{ fontFamily: option.cssFamily }}>
-        {option.sample}
-      </span>
+      <BlockFontSample option={option} className={styles.sample} />
     </div>
   );
 }

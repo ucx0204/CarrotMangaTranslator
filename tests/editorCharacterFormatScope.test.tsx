@@ -182,7 +182,7 @@ describe("integrated character formatting scope", () => {
       within(characterRegion()).queryByRole("button", { name: "전체 선택" }),
     ).toBeNull();
     expect(
-      within(region).queryByRole("button", { name: "출력 줄 선택" }),
+      within(region).queryByRole("button", { name: "현재 줄 선택" }),
     ).toBeNull();
 
     fireEvent.click(within(region).getByRole("button", { name: "전체 선택" }));
@@ -194,7 +194,7 @@ describe("integrated character formatting scope", () => {
     selectPlainRange(4, 4);
     expect(scopeStatus()).toBe("적용 대상: 이후 입력할 글자");
     fireEvent.click(
-      within(region).getByRole("button", { name: "출력 줄 선택" }),
+      within(region).getByRole("button", { name: "현재 줄 선택" }),
     );
     expect(onPreviewTextSelection).toHaveBeenLastCalledWith(
       expect.objectContaining({ start: 3, end: 5 }),
@@ -393,7 +393,7 @@ describe("integrated character formatting scope", () => {
     // The title names the scope; a single block needs no extra sentence.
     expect(
       within(settings).queryByText(
-        "글자 선택과 관계없이 항상 블록 전체에 적용됩니다.",
+        "일부 글자만 선택해도 블록 전체에 적용됩니다.",
       ),
     ).toBeNull();
     fireEvent.click(
@@ -493,8 +493,8 @@ describe("integrated character formatting scope", () => {
   it("keeps OCR image actions on the OCR title row while folded", () => {
     const onEraseOriginal = vi.fn();
     renderPanel(makeBlock(), { onEraseOriginal, onFitBubble: vi.fn() });
-    fireEvent.click(screen.getByRole("button", { name: "원문 OCR" }));
-    expect(screen.queryByRole("textbox", { name: "원문 OCR" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "원문" }));
+    expect(screen.queryByRole("textbox", { name: "원문" })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "이 블록 원문 지우기" }),
     );
@@ -511,15 +511,15 @@ describe("integrated character formatting scope", () => {
         .getByRole("button", { name: "상세 문자 효과" })
         .getAttribute("aria-expanded"),
     ).toBe("false");
-    const ocr = screen.getByRole("textbox", { name: "원문 OCR" });
+    const ocr = screen.getByRole("textbox", { name: "원문" });
     expect(ocr.getAttribute("rows")).toBe("2");
-    fireEvent.click(screen.getByRole("button", { name: "원문 OCR" }));
-    expect(screen.queryByRole("textbox", { name: "원문 OCR" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "원문" }));
+    expect(screen.queryByRole("textbox", { name: "원문" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "상세 문자 효과" }));
     first.unmount();
 
     renderPanel(makeBlock({ id: "block-2" }));
-    expect(screen.queryByRole("textbox", { name: "원문 OCR" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "원문" })).toBeNull();
     expect(
       screen
         .getByRole("button", { name: "상세 문자 효과" })

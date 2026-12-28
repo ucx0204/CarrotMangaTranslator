@@ -7,14 +7,15 @@ type BackendReporter = (message: string, detail: unknown) => void;
 
 export function reportFontMatchingInferenceBackend({
   activeBackend,
+  requestedBackend = resolveFontMatchingExecutionBackend(),
   reportInfo,
   reportWarning,
 }: {
   activeBackend: FontMatchingExecutionBackend;
+  requestedBackend?: FontMatchingExecutionBackend;
   reportInfo?: BackendReporter;
   reportWarning?: BackendReporter;
 }): void {
-  const requestedBackend = resolveFontMatchingExecutionBackend();
   const detail = { requestedBackend, activeBackend };
   if (activeBackend === requestedBackend) {
     reportInfo?.("Font matching inference backend ready", detail);

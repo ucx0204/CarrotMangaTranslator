@@ -260,13 +260,13 @@ function emitInstallVerification(options, packageSummary, retry) {
   emitRuntimeProgress(
     options,
     "ocr_downloading",
-    retry ? `${engine} 설치 재검증 중` : `${engine} 설치 검증 중`,
-    packageSummary,
+    retry ? `${engine} 설치 다시 확인 중` : `${engine} 설치 확인 중`,
+    "",
     {
       progressMode: "indeterminate",
       installLogLine: retry
-        ? `Microsoft Visual C++ 런타임 준비 후 ${engine} import를 다시 확인합니다.`
-        : `${engine} import와 장치 상태를 확인합니다.`,
+        ? `Microsoft Visual C++ 런타임 준비 후 ${engine} import를 다시 확인합니다. ${packageSummary}`
+        : `${engine} import와 장치 상태를 확인합니다. ${packageSummary}`,
     },
   );
 }
@@ -310,7 +310,7 @@ async function persistInstalledRuntime(options, state, installed) {
     options,
     "ocr_downloading",
     `${resolveOcrEngineLabel(options)} 설치 완료`,
-    installed.packageSummary,
+    "",
     {
       progressMode: "determinate",
       progressPercent: 1,

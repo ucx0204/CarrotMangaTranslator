@@ -1,12 +1,25 @@
-import { mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
+import type { MangaPage } from "../../shared/libraryTypes";
+import type { InpaintingWindowMask } from "./inpaintingEngine";
+import {
+  mergeMaskIntoPage,
+  rectsTouchOrOverlap,
+  resolveBlockSourceBboxInPixels,
+  unionRects,
+  type PixelRect,
+} from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import { maskComponents } from "./rasterMasks";
+import { reviewedMasthead, selectMastheadRows } from "./qwenMastheadRows";
 
 type Colour = [number, number, number];
 type Sample = (x: number, y: number) => Colour;
 const length = (c: Colour) => Math.hypot(...c);
 const gap = (a: Colour, b: Colour) =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+function binColour(bin: number): Colour {
+  return [(bin >> 10) * 8 + 3, ((bin >> 5) & 31) * 8 + 3, (bin & 31) * 8 + 3];
+}
 
 /** A strapline or an issue number can share its bounding box with the main
  * logo's glow. Reserve the smaller imprint where repeated glyphs establish
@@ -48,11 +61,7 @@ function chromaticPeerLetters(pixels: Colour[], w: number, h: number) {
     .sort((a, b) => counts[b] - counts[a]);
   const tried: Colour[] = [];
   for (const bin of ranked) {
-    const colour: Colour = [
-      (bin >> 10) * 8 + 3,
-      ((bin >> 5) & 31) * 8 + 3,
-      (bin & 31) * 8 + 3,
-    ];
+    const colour = binColour(bin);
     if (tried.some((c) => gap(c, colour) < 60)) continue;
     const ink = Uint8Array.from(pixels, (c) => Number(gap(c, colour) < 52));
     const glyphs = peerGlyphFamily(ink, w, h);
@@ -95,6 +104,17 @@ function peerGlyphFamily(ink: Uint8Array, w: number, h: number) {
   return output;
 }
 
+function spotSampler(
+  bitmap: Buffer,
+  pageWidth: number,
+  bounds: PixelRect,
+): Sample {
+  return (x, y) => {
+    const i = 4 * ((bounds.y + y) * pageWidth + bounds.x + x);
+    return [bitmap[i], bitmap[i + 1], bitmap[i + 2]];
+  };
+}
+
 /** A masthead can be behind the figure. Its repeated flat spot ink and the
  * falloff of the white glow on exposed artwork identify the visible print. */
 export function measureSpotColourPrint(
@@ -104,10 +124,7 @@ export function measureSpotColourPrint(
 ) {
   const { w, h } = bounds;
   if (w < 0.56 * pageWidth || w < 2.8 * h || h < 48) return;
-  const sample: Sample = (x, y) => {
-    const i = 4 * ((bounds.y + y) * pageWidth + bounds.x + x);
-    return [bitmap[i], bitmap[i + 1], bitmap[i + 2]];
-  };
+  const sample = spotSampler(bitmap, pageWidth, bounds);
   const pigment = flatSpotColour(w, h, sample);
   if (!pigment) return;
   const ink = spotInkComponents(w, h, sample, pigment);
@@ -137,11 +154,7 @@ function hasSpotHalo(field: HaloField) {
   return witnessed >= Math.max(50, 0.27 * w);
 }
 
-export function flatSpotColour(
-  w: number,
-  h: number,
-  sample: Sample,
-): Colour | undefined {
+function flatSpotBins(w: number, h: number, sample: Sample) {
   const bins = new Int32Array(w * h).fill(-1);
   const counts = new Uint32Array(32768);
   for (let i = 0; i < bins.length; i++) {
@@ -157,13 +170,89 @@ export function flatSpotColour(
       if (k >= 0 && [i - 1, i + 1, i - w, i + w].every((j) => bins[j] === k))
         counts[k]++;
     }
+  return counts;
+}
+
+export function flatSpotColour(
+  w: number,
+  h: number,
+  sample: Sample,
+): Colour | undefined {
+  const counts = flatSpotBins(w, h, sample);
   const best = counts.reduce((k, c, i) => (c > counts[k] ? i : k), 0);
   if (counts[best] < Math.max(120, 0.004 * w * h)) return;
-  return [
-    (best >> 10) * 8 + 3,
-    ((best >> 5) & 31) * 8 + 3,
-    (best & 31) * 8 + 3,
-  ];
+  return binColour(best);
+}
+
+// Smaller print can have very little flat ink after JPEG compression. Keep
+// distinct peaks for a row check only after the main masthead was measured.
+function mastheadInks(bitmap: Buffer, pageWidth: number, bounds: PixelRect) {
+  const { w, h } = bounds;
+  const sample = spotSampler(bitmap, pageWidth, bounds);
+  const counts = flatSpotBins(w, h, sample);
+  const ranked = Array.from(counts.keys())
+    .filter((i) => counts[i] >= Math.max(24, 0.0005 * w * h))
+    .sort((a, b) => counts[b] - counts[a]);
+  const colours: Colour[] = [];
+  for (const bin of ranked) {
+    const c = binColour(bin);
+    if (colours.some((other) => gap(c, other) < 74)) continue;
+    colours.push(c);
+    if (colours.length === 4) break;
+  }
+  if (colours.length < 2) return;
+  const inks = colours.map(() => new Uint8Array(w * h));
+  const light = new Uint8Array(w * h),
+    dark = new Uint8Array(w * h);
+  for (let i = 0; i < light.length; i++) {
+    const c = sample(i % w, Math.floor(i / w));
+    light[i] = Math.min(...c);
+    dark[i] = Number(Math.max(...c) < 30);
+    for (let k = 0; k < colours.length; k++)
+      inks[k][i] = Number(gap(c, colours[k]) < (k === 0 ? 25 : 48));
+  }
+  return { primary: inks[0], others: inks.slice(1), light, dark };
+}
+
+/** Complete only the measured strokes, preserving the original spot mask,
+ * the gaps between rows and the artwork showing through the letters. */
+export function completeMastheadRows(
+  bitmap: Buffer,
+  page: MangaPage,
+  block: MangaPage["blocks"][number],
+  mask: InpaintingWindowMask,
+) {
+  const { bounds, data } = mask;
+  if (!reviewedMasthead(page, block)) return;
+  if (
+    page.blocks.some(
+      (other) =>
+        other.id !== block.id &&
+        rectsTouchOrOverlap(
+          bounds,
+          resolveBlockSourceBboxInPixels(other, page),
+        ),
+    )
+  )
+    return;
+  const inks = mastheadInks(bitmap, page.width, bounds);
+  if (!inks) return;
+  const { w, h } = bounds;
+  const parts = selectMastheadRows(
+    {
+      w,
+      h,
+      light: inks.light,
+      components: (ink, area) => maskComponents(ink, w, h, area),
+      extent: (strokes) => strokes.map((p) => p.rect).reduce(unionRects),
+    },
+    { ...inks, primary: inks.primary.map((v, i) => v & data[i]) },
+  );
+  if (!parts) return;
+  const extra = new Uint8Array(w * h);
+  for (const p of parts) mergeMaskIntoPage(extra, w, p.rect, p.data);
+  const distance = distanceToMask(extra, w, h);
+  return { bounds, data: data.map((v, i) => Number(v || distance[i] <= 1.5)) };
 }
 
 function spotInkComponents(

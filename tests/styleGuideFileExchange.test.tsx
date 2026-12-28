@@ -188,7 +188,7 @@ describe("style guide term file exchange", () => {
   it.each([
     [
       { path: "C:/x.json", content: "{oops" },
-      "JSON 형식이 아닌 파일입니다. 내보내기로 만든 용어 파일을 선택해 주세요.",
+      "파일 형식이 맞지 않습니다. 이 앱에서 내보낸 용어 파일을 선택하세요.",
     ],
     [
       { path: "C:/x.json", tooLarge: true },

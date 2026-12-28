@@ -9,6 +9,7 @@ export type { LibraryCleanupResult } from "./libraryStore/libraryCleanup";
 export {
   getChapterPageMetadata,
   getRunPaths,
+  getWorkReadingDirection,
   loadTranslationCheckpoint,
   listLibrary,
   openChapter,
@@ -41,6 +42,7 @@ export {
 export {
   commitSoundEffectSnapshot,
   appendResolvedSoundEffectBlocks,
+  appendResolvedSoundEffectPages,
   dismissSoundEffectReviewRegion,
   prepareSoundEffectTranslation,
   restoreSoundEffectReview,

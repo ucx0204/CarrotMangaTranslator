@@ -76,14 +76,47 @@ export function relativeDispersion(values: readonly number[]): number {
 }
 
 export function quantile(sorted: readonly number[], ratio: number): number {
-  if (sorted.length === 0) return 0;
-  const position = clamp(ratio, 0, 1) * (sorted.length - 1);
+  return interpolatedQuantile(
+    sorted.length,
+    ratio,
+    (rank) => sorted[rank] ?? 0,
+  );
+}
+
+function interpolatedQuantile(
+  count: number,
+  ratio: number,
+  valueAt: (rank: number) => number,
+): number {
+  if (count === 0) return 0;
+  const position = clamp(ratio, 0, 1) * (count - 1);
   const lower = Math.floor(position);
   const upper = Math.ceil(position);
-  if (lower === upper) return sorted[lower] ?? 0;
+  if (lower === upper) return valueAt(lower);
   const fraction = position - lower;
+  return valueAt(lower) * (1 - fraction) + valueAt(upper) * fraction;
+}
+
+/** The same 0.5%–99.5% ink span as sorted pixel coordinates, without
+ * materializing a coordinate per pixel. Keep the original coordinate origin
+ * when interpolating the two ranks, even for a line cropped out of a profile. */
+export function projectionInkSpan(
+  counts: ArrayLike<number>,
+  mass: number,
+  origin = 0,
+): number {
+  const valueAt = (rank: number) => {
+    let index = 0;
+    while (index < counts.length && rank >= counts[index]) {
+      rank -= counts[index];
+      index++;
+    }
+    return origin + index;
+  };
   return (
-    (sorted[lower] ?? 0) * (1 - fraction) + (sorted[upper] ?? 0) * fraction
+    interpolatedQuantile(mass, 0.995, valueAt) -
+    interpolatedQuantile(mass, 0.005, valueAt) +
+    1
   );
 }
 

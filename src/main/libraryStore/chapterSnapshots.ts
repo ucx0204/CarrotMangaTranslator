@@ -1,3 +1,4 @@
+import { drawingGuideCache } from "../soundEffectDrawingGuides";
 import type {
   ChapterSnapshot,
   LibraryChapter,
@@ -22,6 +23,7 @@ export function hydrateChapter(chapter: ChapterFile): ChapterSnapshot {
 
   return {
     ...chapter,
+    ...drawingGuideCache.snapshot(chapter.id, pages),
     status: resolveChapterStatus(pages),
     pageOrder: pages.map((page) => page.id),
     pages,

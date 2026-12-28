@@ -21,6 +21,7 @@ import {
   getBlockFontOptions,
 } from "../src/renderer/src/lib/fonts";
 import { dismissToast, getToasts } from "../src/renderer/src/lib/toastStore";
+import * as fontMatch from "../src/renderer/src/lib/registeredFontMatch";
 
 afterEach(() => {
   cleanup();
@@ -32,6 +33,83 @@ afterEach(() => {
 });
 
 describe("FontManagerModal", () => {
+  it("offers only registered faces, shares the measured draft and withdraws hidden candidates", async () => {
+    const id = "7432f752-8615-4708-a3d6-57bbcb05bdda";
+    const choice = {
+      id,
+      reference: "nanum-gothic",
+      weight: 400,
+      distance: 0.03,
+    };
+    const measure = vi
+      .spyOn(fontMatch, "measureRegisteredFontMatch")
+      .mockResolvedValue(choice);
+    const catalog = createBlockFontCatalog(
+      [
+        {
+          id,
+          label: "우리 서체",
+          family: `MGTUser-${id}`,
+          fileName: `${id}.ttf`,
+        },
+      ],
+      {
+        favoriteIds: [],
+        orderedIds: [],
+        hiddenIds: [],
+        defaultFontId: DEFAULT_BLOCK_FONT_ID,
+      },
+    );
+    const savePreferences = vi.fn(async () => {});
+    render(
+      <FontsContext.Provider
+        value={{
+          catalog,
+          baseOptions: getBaseBlockFontOptions(catalog),
+          options: getBlockFontOptions(catalog),
+          ready: true,
+          busy: false,
+          registerFont: async () => {},
+          removeFont: async () => {},
+          savePreferences,
+        }}
+      >
+        <FontManagerModal onClose={vi.fn()} />
+      </FontsContext.Provider>,
+    );
+    const matching = () =>
+      screen.getByRole("checkbox", { name: "우리 서체 자동 맞춤 후보에 포함" });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(matching());
+    await waitFor(() => expect(matching()).toHaveProperty("checked", true));
+    expect(matching().closest("label")?.title).toContain("나눔고딕 400");
+    fireEvent.click(matching());
+    measure.mockResolvedValueOnce({ ...choice, emphasisOnly: true });
+    fireEvent.click(matching());
+    const limited = await screen.findByRole("checkbox", {
+      name: "우리 서체 자동 맞춤은 강조·제목만",
+    });
+    expect(limited).toHaveProperty("checked", true);
+    expect(limited.closest("label")?.title).toContain("강조 대사와 제목에만");
+    expect(limited.closest("label")?.textContent).toContain("강조·제목만");
+    fireEvent.click(
+      screen.getByRole("button", { name: "우리 서체 목록에서 숨기기" }),
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "우리 서체 목록에 다시 표시" }),
+    );
+    expect(matching()).toHaveProperty("checked", false);
+    fireEvent.click(matching());
+    await waitFor(() => expect(matching()).toHaveProperty("checked", true));
+    expect(measure).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() =>
+      expect(savePreferences).toHaveBeenCalledWith(
+        expect.objectContaining({ autoMatches: [choice] }),
+      ),
+    );
+  });
   it("shows registration failure and re-enables the import button", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const source = createTestMangaGatewayStub({

@@ -9,6 +9,39 @@ import {
   type ComicDetectionBox,
   type ComicPageDetection,
 } from "./contracts";
+import { letteringHints } from "./letteringHints";
+
+/** Derive the optional positions after all normal ownership decisions are final. */
+export function parseLayoutForReview(
+  outputs: Record<string, unknown>,
+  imageSize: { width: number; height: number },
+) {
+  const detections = parseKoharuLayoutOutputs(outputs, imageSize);
+  const dets = requireTensor(outputs.dets, "dets"),
+    labels = requireTensor(outputs.labels, "labels"),
+    masks = requireTensor(outputs.masks, "masks");
+  const indices = sparseMaskIndices(outputs.queries);
+  const hints = letteringHints(
+    imageSize,
+    detections,
+    (q, label) => sigmoid(Number(labels.data[q * LOGIT_CLASSES + label])),
+    (q) => parseNormalizedCxcywh(dets, q, imageSize),
+    (q, box) => {
+      const index = indices ? indices.get(q) : q;
+      if (index === undefined) return;
+      // Invalid logits outside the accepted detector set disable this guide alone.
+      try {
+        const mask = copyInstanceMask(masks, index, imageSize);
+        clipLetteringMask(mask, box, imageSize);
+        return mask;
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        return undefined;
+      }
+    },
+  );
+  return hints.length ? { detections, letteringHints: hints } : { detections };
+}
 
 type MaskedDetection = ComicPageDetection & {
   mask: NonNullable<ComicPageDetection["mask"]>;
@@ -183,7 +216,7 @@ function boxArea(box: ComicDetectionBox): number {
   return (box[2] - box[0]) * (box[3] - box[1]);
 }
 
-function overlap(a: ComicDetectionBox, b: ComicDetectionBox) {
+export function overlap(a: ComicDetectionBox, b: ComicDetectionBox) {
   const both =
     Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
     Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));

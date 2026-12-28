@@ -229,9 +229,7 @@ function emitProviderResult(dependencies, options, result, hintCount) {
     result.noTextDetected
       ? `${label} 텍스트 없음`
       : `${label} 일반 텍스트 영역 ${hintCount}개 감지`,
-    result.noTextDetected
-      ? `장치: ${device}, 텍스트 근거 없음`
-      : `장치: ${device}`,
+    `장치: ${device}`,
   );
 }
 
