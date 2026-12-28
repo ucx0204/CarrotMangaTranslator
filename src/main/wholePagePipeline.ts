@@ -119,14 +119,7 @@ export async function runWholePagePipeline(
       return { ...result, pages };
     } catch (error) {
       options.signal.throwIfAborted();
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        ...result,
-        pages:
-          error instanceof CodexImageEditError ? [error.page] : result.pages,
-        imageEditingError: message,
-        warnings: [...result.warnings, message],
-      };
+      return regionImageFailure(result, !!options.confirmRegionReading, error);
     }
   };
   try {
@@ -149,6 +142,23 @@ export async function runWholePagePipeline(
     if (ownsDependencies)
       await dependencies.fontMatching.pageInference?.dispose?.();
   }
+}
+
+function regionImageFailure(
+  result: WholePagePipelineResult,
+  requiresReview: boolean,
+  error: unknown,
+): WholePagePipelineResult {
+  // Only a partial image result carries the confirmed blocks. The original
+  // pipeline pages still contain the unreviewed translation.
+  if (requiresReview && !(error instanceof CodexImageEditError)) throw error;
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    ...result,
+    pages: error instanceof CodexImageEditError ? [error.page] : result.pages,
+    imageEditingError: message,
+    warnings: [...result.warnings, message],
+  };
 }
 
 async function registerRegionCrops(options: PipelineOptions) {

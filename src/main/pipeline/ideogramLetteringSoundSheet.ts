@@ -174,8 +174,8 @@ async function renderSheet(
       renderDirection: "horizontal",
       fontFamily: style.fontFamily,
       ...(style.fontFamily === "nanum-myeongjo" && {
-        fontWeight: 800,
-        bold: true,
+        fontWeight: style.fineSerifs ? 400 : 800,
+        bold: !style.fineSerifs,
       }),
     },
     { width: side * cols, height: side * rows * fonts.length },

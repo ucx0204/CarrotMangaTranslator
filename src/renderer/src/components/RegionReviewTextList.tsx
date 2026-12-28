@@ -17,12 +17,14 @@ export function RegionReviewTextList({
   disabled,
   crop,
   editSourceText,
+  matchStyle = true,
 }: {
   review: NonNullable<RegionReviewInput["review"]>;
   form: Form;
   disabled?: boolean;
   crop: { w: number; h: number };
   editSourceText?: boolean;
+  matchStyle?: boolean;
 }) {
   const { t } = useTranslation("components");
   const selected = form.values.find((value) => value.regionId === form.focused);
@@ -36,13 +38,14 @@ export function RegionReviewTextList({
           data-selected={form.focused === value.regionId || undefined}
         >
           <Field
-            label={`${index + 1} · ${value.sourceText || review.regions.find((region) => region.id === value.regionId)?.sourceText || t("regionOptions.add")}`}
+            label={`${index + 1} · ${value.sourceText || review.regions.find((region) => region.id === value.regionId)?.sourceText || t("soundEffectReview.textEntry")}`}
           >
             <TextField
               aria-label={t("regionOptions.translationNumber", {
                 number: index + 1,
               })}
               value={value.text}
+              placeholder={t("pageBlocks.translationPlaceholder")}
               maxLength={8000}
               disabled={disabled}
               onFocus={() => form.setFocused(value.regionId)}
@@ -73,6 +76,7 @@ export function RegionReviewTextList({
       ))}
       {selected ? (
         <SelectedRegionControls
+          matchStyle={matchStyle}
           selected={selected}
           form={form}
           disabled={disabled}
@@ -84,12 +88,14 @@ export function RegionReviewTextList({
 }
 
 function SelectedRegionControls({
+  matchStyle,
   selected,
   form,
   disabled,
   crop,
 }: {
   selected: Form["values"][number];
+  matchStyle: boolean;
   form: Form;
   disabled?: boolean;
   crop: { w: number; h: number };
@@ -97,11 +103,13 @@ function SelectedRegionControls({
   const { t } = useTranslation("components");
   return (
     <>
-      <StyleMatchingControls
-        selected={selected}
-        form={form}
-        disabled={disabled}
-      />
+      {matchStyle && (
+        <StyleMatchingControls
+          selected={selected}
+          form={form}
+          disabled={disabled}
+        />
+      )}
       <Button
         size="sm"
         disabled={disabled || form.values.length <= 1}

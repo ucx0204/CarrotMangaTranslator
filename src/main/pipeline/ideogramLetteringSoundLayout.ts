@@ -22,6 +22,7 @@ export type SoundComposition = {
   display: (image: PNG, model?: PNG) => PNG;
   keepText?: boolean;
   title?: boolean;
+  fineSerifs?: boolean;
   reference?: PNG;
   hand?: {
     weight: number;

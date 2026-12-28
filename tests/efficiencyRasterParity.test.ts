@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { PNG } from "pngjs";
 import { expect, it, vi } from "vitest";
 import { readingEditProtection } from "../src/main/regionEditProtection";
-import { decodeOriginalThroughRuntime } from "../src/main/simplePageRuntime";
+import { resolveAppRuntimeDirectory } from "../src/main/runtimeModuleLoader";
+import { loadSimplePageRuntime } from "../src/main/simplePageRuntime";
 import { sourceRegionCrops } from "../src/main/pipeline/codexTypesettingRaster";
 import { flattenImageRedaction } from "../src/main/imageRedactionPixels";
 import { normalizedRegionToPixelRect } from "../src/shared/region";
@@ -14,10 +15,6 @@ import type { CodexPageReading } from "../src/shared/codexTypesettingTypes";
 
 vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
-}));
-
-vi.mock("../src/main/simplePageRuntime", () => ({
-  decodeOriginalThroughRuntime: vi.fn(),
 }));
 
 it.each([
@@ -42,8 +39,12 @@ it.each([
       }
       const imagePath = join(root, "source." + format);
       const bytes = PNG.sync.write(image);
-      vi.mocked(decodeOriginalThroughRuntime)
-        .mockReset()
+      // Exercise the real WebP fallback, stopping at the FFmpeg boundary.
+      const decode = vi
+        .spyOn(
+          loadSimplePageRuntime(resolveAppRuntimeDirectory()),
+          "convertImageToPngBufferWithFfmpeg",
+        )
         .mockResolvedValue(bytes);
       if (format === "png") await writeFile(imagePath, bytes);
       const page: MangaPage = {
@@ -110,13 +111,11 @@ it.each([
         context,
       );
       expect(result).toHaveLength(1);
-      if (format === "png")
-        expect(decodeOriginalThroughRuntime).not.toHaveBeenCalled();
+      if (format === "png") expect(decode).not.toHaveBeenCalled();
       else
-        expect(decodeOriginalThroughRuntime).toHaveBeenCalledWith(
-          imagePath,
-          undefined,
-        );
+        expect(decode).toHaveBeenCalledWith(imagePath, {
+          abortSignal: undefined,
+        });
       const actual = PNG.sync.read(
         Buffer.from(result[0].dataUrl.split(",")[1], "base64"),
       );
@@ -130,6 +129,7 @@ it.each([
         ),
       ).toHaveLength(1);
     } finally {
+      vi.restoreAllMocks();
       vi.unstubAllEnvs();
       await rm(root, { recursive: true, force: true });
     }

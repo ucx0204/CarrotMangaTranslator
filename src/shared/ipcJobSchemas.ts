@@ -526,6 +526,7 @@ export const RegionBatchOutcomesSchema = z
   )
   .max(MAX_BLOCKS_PER_PAGE);
 export const RegionBatchRequestSchema = z.strictObject({
+  textReviewSessionId: z.string().uuid().optional(),
   chapterId: uuid,
   pageId: uuid,
   pageRevision: z.string().regex(/^page-v1:[0-9a-f]{16}$/),
@@ -553,13 +554,18 @@ export const RegionAnalysisRequestSchema = z
   .object({
     textReviewSessionId: z.string().uuid().optional(),
     eraseOriginal: z.boolean().optional(),
+    ideogramLettering: SoundEffectIdeogramOptionsSchema.optional(),
     codexTypesetting: codexTypesettingOptionsSchema.optional(),
     pageRevision: z.string().min(1).max(200).optional(),
     chapterId: uuid,
     pageId: uuid,
     bbox: BBoxSchema,
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ ideogramLettering, codexTypesetting, textReviewSessionId }) =>
+      !ideogramLettering || (!codexTypesetting && !!textReviewSessionId),
+  );
 
 export const StartSoundEffectTranslationRequestSchema = z
   .object({

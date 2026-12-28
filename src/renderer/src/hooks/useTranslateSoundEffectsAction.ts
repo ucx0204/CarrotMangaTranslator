@@ -7,7 +7,10 @@ import type {
   StartSoundEffectTranslationRequest,
   StartSoundEffectTranslationResult,
 } from "../../../shared/analysisTypes";
-import { createSoundEffectReviewPageRevision } from "../../../shared/pageRevision";
+import {
+  createSoundEffectReviewPageRevision,
+  resolveCompatibleSoundEffectRevision,
+} from "../../../shared/pageRevision";
 import { analysisGateway } from "../api/analysisGateway";
 import { libraryGateway } from "../api/libraryGateway";
 import { summarizeSoundEffectReviewChapter } from "../lib/soundEffectReviewRegions";
@@ -272,20 +275,20 @@ function refreshPrepareRequestRevisions(
     const pageAfterSave = pagesAfterSave.get(draft.pageId);
     if (!pageBeforeSave || !pageAfterSave) return draft;
 
-    const beforeRevision = createSoundEffectReviewPageRevision(pageBeforeSave);
-    const afterRevision = createSoundEffectReviewPageRevision(pageAfterSave);
-    const beforeWithSavedCompletionRevision =
+    // A local save can update the completion receipt while auto-export adds
+    // a derived mask. Validate each transition before advancing the draft.
+    if (
+      !resolveCompatibleSoundEffectRevision(pageBeforeSave, draft.pageRevision)
+    )
+      return draft;
+    const afterRevision = resolveCompatibleSoundEffectRevision(
+      pageAfterSave,
       createSoundEffectReviewPageRevision({
         ...pageBeforeSave,
         translationCompletion: pageAfterSave.translationCompletion,
-      });
-    // A block save can update the completion receipt without changing the
-    // modal's candidates. Any other revision change must stay stale.
-    if (
-      draft.pageRevision !== beforeRevision ||
-      beforeWithSavedCompletionRevision !== afterRevision ||
-      draft.pageRevision === afterRevision
-    ) {
+      }),
+    );
+    if (!afterRevision || draft.pageRevision === afterRevision) {
       return draft;
     }
     changed = true;

@@ -2,10 +2,7 @@ import { runRegionBatch } from "./translationRegionBatch";
 import { regionReadingReview } from "./regionTranslationReview";
 import { reserveAvailableJobChapter } from "./jobPageOwnership";
 import { completeRegionTranslation } from "./translationRegionCompletion";
-import {
-  createPageRevision,
-  matchesRegionPageRevision,
-} from "../../shared/pageRevision";
+import { matchesRegionPageRevision } from "../../shared/pageRevision";
 import type {
   RegionAnalysisRequest,
   RegionBatchRequest,
@@ -106,7 +103,7 @@ export async function runRegionTranslationJob(
   state.runPaths = await dependencies.getRunPaths(request.chapterId, id);
   throwIfAborted(abortController.signal);
   if ("regions" in request) {
-    if (createPageRevision(page) !== request.pageRevision)
+    if (!matchesRegionPageRevision(page, request.pageRevision))
       throw new Error(tMain("region.changed"));
     return runRegionBatch({
       ...input,
@@ -281,12 +278,9 @@ async function runRegionPipeline({
       recentPageCount: 6,
     },
     writeStoryMemory: false,
-    confirmRegionReading: regionReadingReview(
-      request,
-      id,
-      abortController.signal,
-      emit,
-    ),
+    confirmRegionReading:
+      request.codexTypesetting &&
+      regionReadingReview(request, id, abortController.signal, emit),
     codexTypesetting: request.codexTypesetting
       ? {
           ...request.codexTypesetting,

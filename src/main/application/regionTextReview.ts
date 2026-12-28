@@ -51,9 +51,19 @@ export function applyRegionTextReview(
     ...reading,
     editProtection: request.protection,
     regions: [
-      ...reading.regions.map(
-        (region) => updated.find((value) => value.id === region.id) ?? region,
-      ),
+      // A discarded blank is not a detected original. Protecting it would
+      // mask the entire selection, including any new boxes drawn inside it.
+      ...reading.regions
+        .filter(
+          (region) =>
+            region.action === "keep" ||
+            region.sourceText ||
+            region.translatedText ||
+            !values.get(region.id)?.excluded,
+        )
+        .map(
+          (region) => updated.find((value) => value.id === region.id) ?? region,
+        ),
       ...updated.filter(
         (value) => !reading.regions.some((region) => region.id === value.id),
       ),

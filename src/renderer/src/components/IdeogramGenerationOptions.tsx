@@ -9,7 +9,7 @@ import type {
   LetteringEditor,
   useIdeogramLettering,
 } from "../hooks/useIdeogramLettering";
-import { DEFAULT_IDEOGRAM_SEED } from "./ideogramVersions";
+import { DEFAULT_IDEOGRAM_SEED } from "../lib/imageTranslationOptions";
 import { IdeogramVersionControl } from "./IdeogramVersionControl";
 import { Select } from "./ui/Select";
 import { SegmentedControl } from "./ui/SegmentedControl";

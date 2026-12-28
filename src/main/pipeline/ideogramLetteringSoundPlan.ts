@@ -5,7 +5,19 @@ import { stackedSound } from "./ideogramLetteringSoundInk";
 import { soundGuards } from "./ideogramLetteringNeighbors";
 import { phrasePen } from "./ideogramLetteringSoundMotion";
 import { soundPhrase } from "./ideogramLetteringSoundPhrase";
+import { colourTitle } from "./ideogramLetteringColourTitle";
 import { titleColumns } from "./ideogramLetteringColumns";
+
+function automaticTitle(
+  { block, dimensions }: LetteringWork,
+  source: PNG,
+  text: string,
+  explicit: boolean,
+  style: PNG,
+) {
+  if (source === style && !explicit && block.sourceDirection === "horizontal")
+    return colourTitle(source, dimensions.target, text, block.sourceText);
+}
 
 export function planSoundComposition(
   work: LetteringWork,
@@ -56,6 +68,8 @@ export function planSoundComposition(
         )
       : run;
   if (adapted) return adapted;
+  const title = automaticTitle(work, source, text, explicit, style);
+  if (title) return title;
   return titleColumns(
     source,
     text,

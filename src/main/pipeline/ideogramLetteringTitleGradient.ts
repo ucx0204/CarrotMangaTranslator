@@ -153,7 +153,7 @@ function measuredInks(src: PNG, clean: PNG, line: BBox, samples: Samples) {
   return [...pair.main, ...pair.accent];
 }
 
-function gradient(
+export function titleInkGradient(
   field: ReturnType<typeof letteringColorField>,
   left: number,
   width: number,
@@ -251,7 +251,7 @@ export function applyTitleGradient(
     line,
   );
   for (const cell of cells)
-    cell.gradient = gradient(
+    cell.gradient = titleInkGradient(
       field,
       (cell.x - line.x) / line.w,
       cell.w / line.w,

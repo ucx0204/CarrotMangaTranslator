@@ -69,6 +69,7 @@ export type StartAnalysisResult = {
 export type RegionAnalysisRequest = {
   textReviewSessionId?: string;
   eraseOriginal?: boolean;
+  ideogramLettering?: SoundEffectIdeogramOptions;
   codexTypesetting?: import("./codexTypesettingTypes").CodexTypesettingOptions;
   pageRevision?: string;
   chapterId: string;
@@ -80,7 +81,7 @@ export type RegionSelectionItem = { id: string; bbox: BBox };
 
 export type RegionBatchRequest = Pick<
   RegionAnalysisRequest,
-  "chapterId" | "pageId"
+  "chapterId" | "pageId" | "textReviewSessionId"
 > & {
   pageRevision: string;
   regions: RegionSelectionItem[];

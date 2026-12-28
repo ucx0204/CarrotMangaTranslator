@@ -114,7 +114,7 @@ export function assertIdeogramDirectory(root: string, directory: string) {
   plainDirectory(directory);
 }
 
-export async function assertIdeogramFile(root: string, path: string) {
+async function assertIdeogramFile(root: string, path: string) {
   assertIdeogramDirectory(root, dirname(path));
   try {
     const stat = await lstat(path);

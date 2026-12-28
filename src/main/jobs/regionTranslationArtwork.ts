@@ -29,6 +29,7 @@ import {
   runBubbleLayoutMaskPrepass,
 } from "./bubbleLayoutJob";
 import { applyInpaintingLayoutStates } from "../inpainting/inpaintingLayoutState";
+import { withRegionSoundFrames } from "./regionSoundPage";
 
 type RegionArtworkInput = {
   source: MangaPage;
@@ -40,6 +41,8 @@ type RegionArtworkInput = {
   decode: ImageDecodeFallback;
   signal: AbortSignal;
   onGpuWait?: ErasureProgressReporter;
+  cleanCropPath?: string;
+  protectedMask?: Uint8Array;
 };
 
 const productionDependencies = {
@@ -49,12 +52,24 @@ const productionDependencies = {
   createBubbleLayoutRunner: createProductionBubbleLayoutRunner,
 };
 
+export function regionArtworkRect(
+  analyzed: MangaPage,
+  source: MangaPage,
+  crop: PixelRect,
+): PixelRect {
+  return analyzed.imagePath === source.imagePath
+    ? { x: 0, y: 0, w: source.width, h: source.height }
+    : crop;
+}
+
 export async function prepareRegionArtwork(
   input: RegionArtworkInput,
   dependencies = productionDependencies,
 ): Promise<string | undefined> {
   if (!input.request.eraseOriginal) return undefined;
   input.signal.throwIfAborted();
+  const rect = regionArtworkRect(input.analyzed, input.source, input.rect);
+  if (rect !== input.rect) input = { ...input, crop: input.analyzed, rect };
   const erased = input.request.codexTypesetting
     ? input.analyzed
     : await eraseRegionWithConfiguredEngine(
@@ -63,6 +78,7 @@ export async function prepareRegionArtwork(
         input.signal,
         dependencies,
         input.onGpuWait,
+        regionProtection(input),
       );
   if (!erased.inpaintedImagePath) {
     if (!erased.blocks.length) return undefined;
@@ -99,8 +115,18 @@ export async function prepareRegionArtwork(
     input.signal,
   );
   const background = PNG.sync.read(current.toPNG());
-  mergeRegionArtwork(background, original, patch, input.rect);
+  mergeRegionArtwork(
+    background,
+    original,
+    patch,
+    input.rect,
+    input.protectedMask,
+  );
   input.signal.throwIfAborted();
+  if (input.cleanCropPath)
+    await writeFile(input.cleanCropPath, PNG.sync.write(patch), {
+      signal: input.signal,
+    });
   const path = join(
     input.directory,
     `region-background-${input.source.id}-${randomUUID()}.png`,
@@ -109,9 +135,23 @@ export async function prepareRegionArtwork(
   return path;
 }
 
+function regionProtection({ protectedMask, source, rect }: RegionArtworkInput) {
+  if (!protectedMask) return;
+  const mask = new Uint8Array(source.width * source.height);
+  // Preserve the review mask's coverage values in page coordinates.
+  for (let y = 0; y < rect.h; y++)
+    mask.set(
+      protectedMask.subarray(y * rect.w, (y + 1) * rect.w),
+      (rect.y + y) * source.width + rect.x,
+    );
+  return mask;
+}
+
 async function prepareRegionInpaintingContext(
   input: RegionArtworkInput,
 ): Promise<MangaPage> {
+  // A cached eraser can finish without ever reporting a download or GPU wait.
+  if (input.request.textReviewSessionId) input.onGpuWait?.(undefined);
   // OCR uses the tight selection. Local inpainting needs the surrounding page
   // so its existing context windows are not clipped to that tiny OCR image.
   const original = await loadImageForRegionCrop(
@@ -126,7 +166,7 @@ async function prepareRegionInpaintingContext(
   await mkdir(directory, { recursive: true });
   const imagePath = join(directory, `source-${randomUUID()}.png`);
   await writeFile(imagePath, original.toPNG(), { signal: input.signal });
-  return {
+  const page = {
     ...input.crop,
     ...size,
     imagePath,
@@ -139,9 +179,10 @@ async function prepareRegionInpaintingContext(
       input.rect,
     ),
   };
+  return input.request.ideogramLettering ? withRegionSoundFrames(page) : page;
 }
 
-export function mergeRegionArtwork(
+function assertRegionPatchFits(
   background: PNG,
   original: PNG,
   patch: PNG,
@@ -161,8 +202,19 @@ export function mergeRegionArtwork(
     rect.y + rect.h > background.height
   )
     throw new Error("선택 영역이 페이지 밖입니다.");
+}
+
+export function mergeRegionArtwork(
+  background: PNG,
+  original: PNG,
+  patch: PNG,
+  rect: PixelRect,
+  protectedMask?: Uint8Array,
+): void {
+  assertRegionPatchFits(background, original, patch, rect);
   for (let y = 0; y < rect.h; y++) {
     for (let x = 0; x < rect.w; x++) {
+      if (protectedMask?.[y * rect.w + x]) continue;
       const source = (y * rect.w + x) * 4;
       if (
         original.data
@@ -182,6 +234,7 @@ async function eraseRegionWithConfiguredEngine(
   signal: AbortSignal,
   dependencies: typeof productionDependencies,
   onGpuWait?: ErasureProgressReporter,
+  protectedMask?: Uint8Array,
 ) {
   const appPaths = dependencies.getAppPaths();
   const settings = await dependencies.getAppSettings(appPaths);
@@ -218,6 +271,7 @@ async function eraseRegionWithConfiguredEngine(
       signal,
       lease,
       runner,
+      protectedMask,
     );
   } finally {
     try {
@@ -243,6 +297,7 @@ async function erasePreparedRegion(
   signal: AbortSignal,
   lease: Awaited<ReturnType<typeof acquireInpaintingEngine>>,
   runner: ReturnType<typeof createProductionBubbleLayoutRunner> | undefined,
+  protectedMask?: Uint8Array,
 ) {
   const blockIds = page.blocks.map((block) => block.id);
   const prepared =
@@ -263,6 +318,7 @@ async function erasePreparedRegion(
   } = prepared ?? {};
   const result = await inpaintPatternPage(maskPage, {
     ...maskOptions,
+    ...(protectedMask && { protectedMask }),
     blockIds,
     signal,
     decodeFallback,

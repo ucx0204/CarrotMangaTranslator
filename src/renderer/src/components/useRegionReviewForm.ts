@@ -13,6 +13,7 @@ import { normalizedRegionToPixelRect } from "../../../shared/region";
 
 export type RegionReviewValue = {
   regionId: string;
+  placeholder?: boolean;
   text: string;
   sourceBbox: BBox;
   sourceText?: string;
@@ -25,6 +26,7 @@ function initialReviewValues(review: RegionReviewInput["review"]) {
   return (
     review?.regions.map((region) => ({
       regionId: region.id,
+      placeholder: !region.sourceText && !region.translatedText,
       text: region.translatedText,
       sourceBbox: region.sourceBbox,
       sourceText: region.sourceText,
@@ -40,6 +42,10 @@ export function useRegionReviewForm(props: RegionReviewInput) {
   const { boxes } = history.present;
   const strokes = history.present.exclusions[focused ?? ""] ?? [];
   const resolvedValues = resolveReviewValues(values, history.present);
+  // A missed detection can be left blank when another box is filled in.
+  const submittedValues = resolvedValues.filter(
+    (value) => !value.placeholder || value.text.trim(),
+  );
   const [preparing, setPreparing] = React.useState(false);
   const [error, setError] = React.useState("");
   const alive = React.useRef(true);
@@ -54,7 +60,7 @@ export function useRegionReviewForm(props: RegionReviewInput) {
   const update = reviewUpdater(dispatch, setValues);
   const confirm = useReviewConfirm(
     props,
-    resolvedValues,
+    submittedValues,
     alive,
     submitting,
     setPreparing,
@@ -69,7 +75,7 @@ export function useRegionReviewForm(props: RegionReviewInput) {
     preparing,
     error,
     confirm,
-    valid: reviewValuesValid(props, resolvedValues),
+    valid: reviewValuesValid(props, submittedValues),
     addPaintStroke: reviewPaintAdder(
       props,
       resolvedValues,

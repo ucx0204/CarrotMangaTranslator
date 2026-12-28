@@ -2,17 +2,14 @@ import React from "react";
 import type {
   PrepareSoundEffectTranslationRequest,
   RestoreSoundEffectReviewRequest,
-  SoundEffectIdeogramOptions,
 } from "../../../shared/analysisTypes";
 import { canUseCodexImages } from "../../../shared/codexCapabilities";
-import {
-  DEFAULT_IDEOGRAM_MODEL,
-  type IdeogramModel,
-} from "../../../shared/ideogramModels";
 import type { AppSettings } from "../../../shared/settingsTypes";
 import { useCodexConnection } from "../hooks/useCodexConnection";
-import { DEFAULT_IDEOGRAM_SEED } from "./ideogramVersions";
-import type { ImageTranslationChoices } from "./ImageTranslationOptions";
+import {
+  letteringOptions,
+  type ImageTranslationChoices,
+} from "../lib/imageTranslationOptions";
 import type { ChapterSnapshot } from "../../../shared/libraryTypes";
 import { handoffActiveModalToWorkCenter } from "../lib/modalWorkCenterHandoff";
 import {
@@ -25,20 +22,6 @@ import {
   createSoundEffectDraftPages,
 } from "./soundEffectTranslationDraft";
 import { useSoundEffectReviewReset } from "./useSoundEffectReviewReset";
-
-type Generator = "codex" | "ideogram";
-
-function letteringOptions(
-  model: IdeogramModel,
-  lowMemory: boolean,
-): SoundEffectIdeogramOptions {
-  return {
-    variant: model,
-    ...(model === DEFAULT_IDEOGRAM_MODEL ? { q4LowMemory: lowMemory } : {}),
-    seed: DEFAULT_IDEOGRAM_SEED,
-    guideStyle: "current",
-  };
-}
 
 export function useSoundEffectExecution({
   settings = null,
@@ -55,28 +38,23 @@ export function useSoundEffectExecution({
     React.useState<ImageTranslationChoices["output"]>("text");
   const [eraseEngine, setEraseEngine] =
     React.useState<ImageTranslationChoices["eraseEngine"]>("default");
-  const [generator, setGenerator] = React.useState<Generator>();
+  const [generator, setGenerator] =
+    React.useState<ImageTranslationChoices["generator"]>();
   const { account } = useCodexConnection(Boolean(settings));
   const codexAvailable = canUseCodexImages(settings, account);
   const ideogramLettering =
     output === "image" && generator === "ideogram"
-      ? letteringOptions(
-          settings?.ideogramLettering?.model ?? DEFAULT_IDEOGRAM_MODEL,
-          q4LowMemory === "on",
-        )
+      ? letteringOptions(settings, q4LowMemory === "on")
       : undefined;
   return {
     output,
     eraseEngine,
     generator,
-    setGenerator,
     codexAvailable,
     ideogramLettering,
     modelResourceBusy,
     change(value: ImageTranslationChoices) {
-      // Decide once on entering image mode. Login events must never reroute a request.
-      if (value.output === "image" && !generator)
-        setGenerator(codexAvailable ? "codex" : "ideogram");
+      setGenerator(value.generator);
       setOutput(value.output);
       setEraseEngine(value.eraseEngine);
     },

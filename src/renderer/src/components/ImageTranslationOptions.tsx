@@ -1,34 +1,27 @@
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import type { ImageTranslationChoices } from "../lib/imageTranslationOptions";
 import { SegmentedControl } from "./ui/SegmentedControl";
 import { ToggleOptionRow } from "./TranslationOptionControls";
 import styles from "./ImageTranslationOptions.module.css";
 
-export type ImageTranslationChoices = {
-  output: "text" | "image";
-  eraseOriginal: boolean;
-  invertColors?: boolean;
-  eraseEngine?: "default" | "codex";
-};
-
 type ImageTranslationOptionsProps = {
   value: ImageTranslationChoices;
   onChange: (value: ImageTranslationChoices) => void;
-  available: boolean;
+  codexAvailable: boolean;
   disabled?: boolean;
   allowInvertColors?: boolean;
-  /** Provide an engine picker when the image can also be generated locally. */
-  imageGeneration?: React.ReactNode;
 };
 
 export function ImageTranslationOptions(
   props: ImageTranslationOptionsProps,
 ): React.JSX.Element {
-  const { value, onChange, available, disabled, imageGeneration } = props;
+  const { value, onChange, codexAvailable, disabled } = props;
   const { t } = useTranslation("components");
+  const image = value.output === "image";
+  const generator = value.generator ?? "codex";
   const showConnectionHint =
-    !available &&
-    (!imageGeneration || value.output === "image" || value.eraseOriginal);
+    !codexAvailable && (image ? generator === "codex" : value.eraseOriginal);
   return (
     <>
       <SegmentedControl
@@ -38,16 +31,36 @@ export function ImageTranslationOptions(
         disabled={disabled}
         options={[
           { id: "text", label: t("regionOptions.text") },
-          {
-            id: "image",
-            label: t("regionOptions.image"),
-            disabled: !available && !imageGeneration,
-          },
+          { id: "image", label: t("regionOptions.image") },
         ]}
-        onChange={(output) => onChange({ ...value, output })}
+        onChange={(output) => {
+          // Choose once. An account change must never switch a pending job.
+          if (output === "image" && !value.generator)
+            onChange({
+              ...value,
+              output,
+              generator: codexAvailable ? "codex" : "ideogram",
+            });
+          else onChange({ ...value, output });
+        }}
       />
-      {value.output === "image" ? imageGeneration : null}
-      <ImageTranslationToggles {...props} />
+      {image && (
+        <SegmentedControl<NonNullable<ImageTranslationChoices["generator"]>>
+          singleRow
+          ariaLabel={t("soundEffectReview.letteringEngine")}
+          value={generator}
+          disabled={disabled}
+          options={[
+            { id: "codex", label: "Codex", disabled: !codexAvailable },
+            { id: "ideogram", label: t("ideogram.name") },
+          ]}
+          onChange={(next) => onChange({ ...value, generator: next })}
+        />
+      )}
+      <ImageTranslationToggles
+        {...props}
+        allowInvertColors={props.allowInvertColors && generator === "codex"}
+      />
       {showConnectionHint ? (
         <p className="muted-line modal-note">{t("imageOptions.connect")}</p>
       ) : null}
@@ -58,7 +71,7 @@ export function ImageTranslationOptions(
 function ImageTranslationToggles({
   value,
   onChange,
-  available,
+  codexAvailable,
   disabled,
   allowInvertColors,
 }: ImageTranslationOptionsProps) {
@@ -76,7 +89,7 @@ function ImageTranslationToggles({
           <ToggleOptionRow
             label={t("regionOptions.invertColors")}
             pressed={value.invertColors === true}
-            disabled={disabled || !available}
+            disabled={disabled || !codexAvailable}
             onChange={(invertColors) => onChange({ ...value, invertColors })}
           />
         ) : null}
@@ -94,7 +107,7 @@ function ImageTranslationToggles({
           disabled={disabled}
           options={[
             { id: "default", label: t("imageOptions.default") },
-            { id: "codex", label: "Codex", disabled: !available },
+            { id: "codex", label: "Codex", disabled: !codexAvailable },
           ]}
           onChange={(eraseEngine) => onChange({ ...value, eraseEngine })}
         />

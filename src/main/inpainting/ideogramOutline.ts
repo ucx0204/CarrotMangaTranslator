@@ -1,4 +1,5 @@
 import { measureSplitTitle, reviewedDisplay } from "./ideogramSplitTitle";
+import { reviewedInk } from "./ideogramReviewedInk";
 import type { TitleInput } from "./ideogramReviewedTitle";
 import { measureSelectedTitle } from "./ideogramSelectedTitle";
 import {
@@ -274,6 +275,7 @@ export function resolvePrintSelection(
   return (
     small ??
     completeClippedBrush(selected, plan) ??
+    reviewedInk(selected, plan, options.displayBounds, review) ??
     measureDisplay(selected, plan, options.displayBounds, review) ??
     plan
   );

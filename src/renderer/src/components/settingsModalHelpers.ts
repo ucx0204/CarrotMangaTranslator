@@ -1,4 +1,3 @@
-import { isIdeogramCudaBackend } from "../../../shared/inpaintingSettingsTypes";
 import type { RuntimeGpuVendor } from "../../../shared/settingsTypes";
 import type { ModelTestProgressEvent } from "../../../shared/jobTypes";
 import type { TFunction } from "i18next";
@@ -46,16 +45,6 @@ export function formatModelTestProgressLine(
   return detail
     ? `${percent}${event.progressText} - ${detail}`
     : `${percent}${event.progressText}`;
-}
-
-export function supportsIdeogramQ4LowMemory(
-  settings: AppSettings | null,
-  backend = settings?.inpainting?.fluxBackend,
-): boolean {
-  return (
-    settings?.runtimeHardware?.gpuVendor === "nvidia" &&
-    isIdeogramCudaBackend(backend)
-  );
 }
 
 export function ideogramMemoryRestriction(

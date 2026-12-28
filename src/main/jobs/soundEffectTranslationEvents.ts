@@ -17,19 +17,22 @@ export function localImageLabel(step: string): string {
 }
 
 export function localImageProgress(
-  input: SoundEffectTranslationJobInput,
+  input: Pick<SoundEffectTranslationJobInput, "id" | "emit">,
+  signal: AbortSignal,
+  kind:
+    "sound-effect-translation" | "gemma-analysis" = "sound-effect-translation",
 ): Pick<
   Parameters<typeof editSoundEffectImages>[0],
   "onGpuWait" | "onPreparation"
 > {
   const event = {
     id: input.id,
-    kind: "sound-effect-translation",
+    kind,
     status: "running",
   } as const;
   return {
     onGpuWait(step, detail, transfer) {
-      if (input.abortController.signal.aborted) return;
+      if (signal.aborted) return;
       input.emit({
         ...event,
         phase:
@@ -40,7 +43,7 @@ export function localImageProgress(
       });
     },
     onPreparation(value) {
-      if (input.abortController.signal.aborted) return;
+      if (signal.aborted) return;
       const download = value.phase === "downloading";
       input.emit({
         ...event,

@@ -11,6 +11,8 @@ export type RegionReviewInput = {
   page: { width: number; height: number };
   bbox: BBox;
   editSourceText?: boolean;
+  matchStyle?: boolean;
+  maskTools?: boolean;
   onConfirm?: (
     translations: ConfirmRegionTranslationRequest["translations"],
     protection?: ConfirmRegionTranslationRequest["protection"],

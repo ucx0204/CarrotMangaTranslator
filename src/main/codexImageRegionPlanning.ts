@@ -1,8 +1,14 @@
+import { randomUUID } from "node:crypto";
+import { overlayItemToBlock } from "./pipeline/overlayItems";
 import { z } from "zod";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CodexPageReading } from "../shared/codexTypesettingTypes";
 import type { MangaPage } from "../shared/libraryTypes";
+import {
+  mapCropNormalizedBboxToPageBbox,
+  type PixelRect,
+} from "../shared/region";
 import type { CodexAppServerClient } from "./codexAppServerClient";
 import { prepareExternalImageFile } from "./imageRedactionContext";
 import { nativeImage } from "electron";
@@ -29,6 +35,97 @@ const planSchema = z
       .max(128),
   })
   .strict();
+
+/** A missed detection still leaves the user an editable box at their selection. */
+export function editableRegionPage(
+  page: MangaPage,
+  bbox = { x: 0, y: 0, w: 1000, h: 1000 },
+): MangaPage {
+  if (page.blocks.length) return page;
+  const block = overlayItemToBlock(
+    {
+      id: 1,
+      type: "nonsolid",
+      textRole: "ordinary",
+      bbox,
+      jp: "",
+      ko: "",
+      direction: "horizontal",
+      angle: 0,
+      confidence: 0,
+    },
+    page,
+    0,
+    randomUUID(),
+  );
+  return { ...page, blocks: [block] };
+}
+
+/** Review in page coordinates. Wording and style edits keep the original,
+ * pixel-exact crop. A new frame or a brush mask needs the page canvas. */
+export async function confirmPageRegions(
+  page: MangaPage,
+  reading: CodexPageReading,
+  confirm: (value: CodexPageReading) => Promise<CodexPageReading>,
+  context?: { sourcePage: MangaPage; cropRect: PixelRect },
+) {
+  if (!context) return { page, reading: await confirm(reading) };
+  const { sourcePage, cropRect } = context;
+  const regions = reading.regions.map((region) => ({
+    ...region,
+    sourceBbox: mapCropNormalizedBboxToPageBbox(
+      cropRect,
+      sourcePage,
+      region.sourceBbox,
+    ),
+    renderBbox: mapCropNormalizedBboxToPageBbox(
+      cropRect,
+      sourcePage,
+      region.renderBbox,
+      true,
+    ),
+  }));
+  const approved = await confirm({ ...reading, regions });
+  const original = new Map(
+    reading.regions.map((region, i) => [
+      region.id,
+      {
+        region,
+        box: regions[i].sourceBbox,
+      },
+    ]),
+  );
+  // applyRegionTextReview preserves sourceBbox when the user left a box in place.
+  const local = approved.regions.flatMap((region) => {
+    const match = original.get(region.id);
+    if (match?.box !== region.sourceBbox) return [];
+    const { sourceBbox, renderBbox } = match.region;
+    return [{ ...region, sourceBbox, renderBbox }];
+  });
+  if (!approved.editProtection && local.length === approved.regions.length)
+    return { page, reading: { ...approved, regions: local } };
+  return {
+    reading: approved,
+    page: {
+      ...page,
+      imagePath: sourcePage.imagePath,
+      width: sourcePage.width,
+      height: sourcePage.height,
+      blocks: page.blocks.map((block) => ({
+        ...block,
+        bbox: mapCropNormalizedBboxToPageBbox(cropRect, sourcePage, block.bbox),
+        renderBbox:
+          block.renderBbox &&
+          mapCropNormalizedBboxToPageBbox(
+            cropRect,
+            sourcePage,
+            block.renderBbox,
+            true,
+          ),
+      })),
+    },
+  };
+}
 
 export function needsCodexRegionPlanning(page: MangaPage): boolean {
   if (page.blocks.length > 1) return true;

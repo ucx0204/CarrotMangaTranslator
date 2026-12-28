@@ -46,23 +46,41 @@ export function createPageRevision(
   })}`;
 }
 
-/** Region jobs do not consume a mask derived from the unchanged background. */
+/** Region and SFX jobs can adopt a mask computed from the same two images. */
+function resolveCompatibleJobRevision<
+  T extends Parameters<typeof createPageRevision>[0],
+>(
+  page: T,
+  expectedRevision: string,
+  revisionOf: (value: T) => PageRevision,
+): PageRevision | undefined {
+  const current = revisionOf(page);
+  if (current === expectedRevision) return current;
+  if (
+    !page.inpaintedImagePath ||
+    !page.inpaintMaskPath ||
+    page.maskProvenance !== "derived-diff"
+  )
+    return undefined;
+  // Auto-export fills a missing path. Codex can mark the provenance before
+  // that happens. Reconstruct only those two prior states, never an old mask.
+  const beforeExport = { ...page, inpaintMaskPath: undefined };
+  if (
+    revisionOf({ ...beforeExport, maskProvenance: undefined }) ===
+      expectedRevision ||
+    revisionOf(beforeExport) === expectedRevision
+  )
+    return current;
+  return undefined;
+}
+
 export function matchesRegionPageRevision(
   page: Parameters<typeof createPageRevision>[0],
   expectedRevision: string,
 ): boolean {
-  if (createPageRevision(page) === expectedRevision) return true;
-  // Automatic export may materialize this cache after the renderer snapshot.
-  // Only its addition is compatible; an existing mask or real edit stays strict.
-  return Boolean(
-    page.inpaintedImagePath &&
-    page.inpaintMaskPath &&
-    page.maskProvenance === "derived-diff" &&
-    createPageRevision({
-      ...page,
-      inpaintMaskPath: undefined,
-      maskProvenance: undefined,
-    }) === expectedRevision,
+  return (
+    resolveCompatibleJobRevision(page, expectedRevision, createPageRevision) !==
+    undefined
   );
 }
 
@@ -144,4 +162,16 @@ export function createSoundEffectReviewPageRevision(
     base: createPageRevision(page),
     soundEffectReview: page.soundEffectReview,
   })}`;
+}
+
+/** Keep every review decision in the comparison and carry the stored revision forward. */
+export function resolveCompatibleSoundEffectRevision(
+  page: Parameters<typeof createSoundEffectReviewPageRevision>[0],
+  expectedRevision: string,
+): PageRevision | undefined {
+  return resolveCompatibleJobRevision(
+    page,
+    expectedRevision,
+    createSoundEffectReviewPageRevision,
+  );
 }

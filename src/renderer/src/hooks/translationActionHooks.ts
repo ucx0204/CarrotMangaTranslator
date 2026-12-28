@@ -98,7 +98,7 @@ export function useTranslationActionsImpl(
     options,
     notificationPort,
   );
-  const region = useRegionTranslationDialog(options, executeRegion);
+  const region = useRegionTranslationDialog(options, executeRegion, batch);
   const translateSoundEffects = useTranslateSoundEffectsAction(
     options,
     notificationPort,
@@ -115,7 +115,7 @@ export function useTranslationActionsImpl(
     pageWorkflowStartIssue: workflowStartIssue,
     runAnalysis,
     runTranslationFlow,
-    translateSelectedRegions: batch,
+    translateSelectedRegions: region.runBatch,
     translateSelectedRegion: region.open,
     regionTranslationDialog: region.dialog,
     translateSoundEffects,

@@ -1,4 +1,4 @@
-import { supportsIdeogramQ4LowMemory } from "../../components/settingsModalHelpers";
+import { supportsIdeogramQ4LowMemory } from "../../lib/imageTranslationOptions";
 import { DEFAULT_IDEOGRAM_MODEL } from "../../../../shared/ideogramModels";
 import { addRegion, regionBatchState } from "../../lib/regionBatchSelection";
 import { pendingPageEdits } from "../../lib/pageEditBarrier";

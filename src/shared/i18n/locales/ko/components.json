@@ -3422,7 +3422,8 @@
     "matchStyle": "스타일 맞추기",
     "matchStyleHint": "{{number}}번과 같은 스타일로 만들 영역을 선택하세요.",
     "matchStyleRegion": "{{number}}번과 스타일 맞추기",
-    "more": "영역 더 선택"
+    "more": "영역 더 선택",
+    "reviewTitle": "번역문 확인"
   },
   "letteringBrush": {
     "paint": "칠하기",

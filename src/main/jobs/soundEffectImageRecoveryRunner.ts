@@ -359,7 +359,7 @@ async function recoverPageImage(
       erasedBlockIds: target.erasedBlockIds,
       decode: input.context.decodeImage,
       onCheckpoint: checkpoint,
-      ...localImageProgress(input),
+      ...localImageProgress(input, input.abortController.signal),
       progress,
     });
     input.abortController.signal.throwIfAborted();

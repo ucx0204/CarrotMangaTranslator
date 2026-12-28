@@ -3422,7 +3422,8 @@
     "matchStyle": "统一文字样式",
     "matchStyleHint": "选择与区域{{number}}使用相同样式的区域。",
     "matchStyleRegion": "与区域{{number}}统一样式",
-    "more": "继续选择区域"
+    "more": "继续选择区域",
+    "reviewTitle": "确认译文"
   },
   "letteringBrush": {
     "paint": "绘制",

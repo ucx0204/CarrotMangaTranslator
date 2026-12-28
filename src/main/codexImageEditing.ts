@@ -28,6 +28,8 @@ import {
 import { createPageExportRenderSession } from "./pageExport";
 import { readingEditProtection } from "./regionEditProtection";
 import {
+  confirmPageRegions,
+  editableRegionPage,
   needsCodexRegionPlanning,
   planCodexImageRegions,
 } from "./codexImageRegionPlanning";
@@ -54,14 +56,14 @@ export async function editTranslatedPageWithCodex(
 ): Promise<MangaPage> {
   const { signal, progress } = input;
   signal.throwIfAborted();
-  let page = input.page;
-  if (!page.blocks.length) return page;
-  assertVisibleRegions(page);
-  let reading = input.reviewedReading ?? (await prepareImageReading(input));
-  if (input.confirmReading) {
-    reading = await input.confirmReading(reading);
-  }
-  page = applyReviewedRegions(page, reading);
+  const original = pageForReview(input);
+  if (!original.blocks.length) return original;
+  assertVisibleRegions(original);
+  const { page: frame, reading } = await reviewedImageReading(input, original);
+  signal.throwIfAborted();
+  if (frame !== original)
+    input = { ...input, page: frame, regionContext: undefined };
+  let page = applyReviewedRegions(frame, reading);
   assertVisibleRegions(page);
   const protection = readingEditProtection(reading, page);
   progress({ stage: "images", step: "reading" });
@@ -153,8 +155,29 @@ export class CodexImageRedactionOverlapError extends Error {
   }
 }
 
-async function prepareImageReading(input: CodexImageEdit) {
-  const reading = translatedPageReading(input.page, input.output);
+function pageForReview(input: CodexImageEdit) {
+  const { page, confirmReading, regionContext } = input;
+  return confirmReading && regionContext && page.analysisStatus === "completed"
+    ? editableRegionPage(page)
+    : page;
+}
+
+async function reviewedImageReading(input: CodexImageEdit, page: MangaPage) {
+  const reading =
+    input.reviewedReading ?? (await prepareImageReading(input, page));
+  return input.confirmReading
+    ? confirmPageRegions(
+        page,
+        reading,
+        input.confirmReading,
+        input.regionContext,
+      )
+    : { page, reading };
+}
+
+async function prepareImageReading(input: CodexImageEdit, page: MangaPage) {
+  const reading = translatedPageReading(page, input.output);
+  if (page !== input.page) return reading;
   if (input.output !== "image" || !needsCodexRegionPlanning(input.page))
     return reading;
   input.progress({ stage: "images", step: "erasurePlan" });
@@ -201,7 +224,12 @@ export function applyReviewedRegions(
           sourceText: region.sourceText,
           translatedText: region.translatedText,
           bbox: region.sourceBbox,
-          renderBbox: region.renderBbox,
+          renderBbox:
+            region.action === "text" &&
+            block.bbox === region.sourceBbox &&
+            block.id === region.id
+              ? block.renderBbox
+              : region.renderBbox,
         };
       }),
   };

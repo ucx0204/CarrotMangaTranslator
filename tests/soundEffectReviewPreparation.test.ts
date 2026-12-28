@@ -65,6 +65,9 @@ describe("restore excluded sound-effect candidates", () => {
     expect(
       RestoreSoundEffectReviewRequestSchema.safeParse(request).success,
     ).toBe(true);
+    // The open review still refers to the page before auto-export.
+    first.inpaintMaskPath = "C:/qa/derived.png";
+    first.maskProvenance = "derived-diff";
     const result = await restore(request);
     expect(result.pages[0]?.soundEffectReview).toEqual({
       ...review,
@@ -194,6 +197,85 @@ function requireReview(page: LibraryChapter["pages"][number]) {
 }
 
 describe("sound-effect review preparation transaction", () => {
+  it.each([undefined, "derived-diff"] as const)(
+    "keeps a multi-page review usable when auto-export fills a missing mask (previous provenance %s)",
+    async (provenance) => {
+      const chapter = makeChapter();
+      const first = chapter.pages[0];
+      first.inpaintedImagePath = "C:/qa/background.png";
+      first.maskProvenance = provenance;
+      const draft = createSoundEffectDraftPages({
+        ...chapter,
+        pages: chapter.pages.map((page) => ({ ...page, dataUrl: "" })),
+      });
+      draft[0].regions[1].included = false;
+      draft[1].regions[0].bbox.x += 8;
+      const request = PrepareSoundEffectTranslationRequestSchema.parse(
+        buildPrepareRequest(chapter.id, draft),
+      );
+      first.inpaintMaskPath = "C:/qa/derived.png";
+      first.maskProvenance = "derived-diff";
+      const storage = createStorageRuntime(chapter);
+      const prepared = await createPrepareSoundEffectTranslationMutation(
+        storage.runtime,
+      )(request);
+      expect(storage.commitChapterAndWork).toHaveBeenCalledOnce();
+      expect(prepared.includedRegionCount).toBe(2);
+      expect(prepared.targets.map((target) => target.regionIds)).toEqual([
+        ["FX001"],
+        ["FX003"],
+      ]);
+      const saved = storage.readStoredChapter().pages[0];
+      expect(saved.inpaintMaskPath).toBe(first.inpaintMaskPath);
+      expect(saved.maskProvenance).toBe("derived-diff");
+      expect(prepared.targets[0].pageRevision).toBe(
+        createSoundEffectReviewPageRevision(saved),
+      );
+      expect(prepared.targets[0].pageRevision).not.toBe(
+        request.pages[0].pageRevision,
+      );
+      const targets = resolveStoredSoundEffectTargets(prepared.chapter, {
+        chapterId: chapter.id,
+        targets: prepared.targets,
+        inpaintAfterTranslation: true,
+      });
+      expect(targets[1].regions[0].bbox.x).toBe(draft[1].regions[0].bbox.x);
+    },
+  );
+
+  it("adopts the current revision when the mask appears between approval and job start", () => {
+    const chapter = makeChapter();
+    const page = {
+      ...chapter.pages[0],
+      dataUrl: "",
+      inpaintedImagePath: "C:/qa/clean.png",
+    };
+    const target = {
+      pageId: page.id,
+      pageRevision: createSoundEffectReviewPageRevision(page),
+      regionIds: ["FX001"],
+    };
+    const cached = {
+      ...page,
+      maskProvenance: "derived-diff" as const,
+      inpaintMaskPath: "C:/qa/derived.png",
+    };
+    const resolve = () =>
+      resolveStoredSoundEffectTargets(
+        { ...chapter, pages: [cached] },
+        {
+          chapterId: chapter.id,
+          targets: [target],
+          inpaintAfterTranslation: false,
+        },
+      );
+    const [stored] = resolve();
+    expect(stored.revision).toBe(createSoundEffectReviewPageRevision(cached));
+    expect(stored.revision).not.toBe(target.pageRevision);
+    requireReview(cached).regions[0].bbox.x += 1;
+    expect(resolve).toThrow(/변경되었습니다/);
+  });
+
   it.each([
     "unknown",
     "included-overlap",
@@ -678,6 +760,24 @@ describe("explicit manual sound-effect text", () => {
           .success,
       ).toBe(false);
     }
+  });
+  it("saves manually entered text after automatic export without replacing the new mask", async () => {
+    const chapter = makeChapter();
+    const page = chapter.pages[0];
+    page.inpaintedImagePath = "C:/qa/clean.png";
+    const input = target(chapter);
+    page.inpaintMaskPath = "C:/qa/derived.png";
+    page.maskProvenance = "derived-diff";
+    const storage = createStorageRuntime(chapter);
+    const save = createSaveSoundEffectText(storage.runtime);
+    const result = await save(input);
+    expect(result.pages[0]).toMatchObject({
+      inpaintMaskPath: page.inpaintMaskPath,
+      maskProvenance: "derived-diff",
+      blocks: [{ translatedText: input.translatedText }],
+    });
+    await expect(save(input)).rejects.toThrow(/변경/);
+    expect(storage.commitChapterAndWork).toHaveBeenCalledOnce();
   });
   it("records the one selected text without changing a failed job or consuming another pending candidate", async () => {
     const c = makeChapter(),

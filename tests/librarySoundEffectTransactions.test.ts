@@ -235,6 +235,41 @@ it("keeps single-page append, extra reviewed blocks, optional image and stale ch
   expect(await f.read()).toEqual(saved);
 });
 
+it.each(["text", "image"])(
+  "accepts a mask added during SFX translation and keeps it only for the same background (%s)",
+  async (output) => {
+    const f = await fixture(1);
+    const { pageId, entries } = f.updates[0];
+    const clean = {
+      ...f.initial.pages[0],
+      inpaintedImagePath: f.image.inpaintedImagePath,
+    };
+    const before = await f.library.updatePagesAfterInpainting(f.chapterId, [
+      clean,
+    ]);
+    const expected = createSoundEffectReviewPageRevision(before.pages[0]);
+    await f.library.updatePagesAfterInpainting(f.chapterId, [
+      { ...before.pages[0], ...f.image, maskProvenance: "derived-diff" },
+    ]);
+    const replacement = join(f.directory, "replacement.png");
+    await writeFile(replacement, "fixture");
+    const saved = await f.library.appendResolvedSoundEffectBlocks(
+      f.chapterId,
+      pageId,
+      expected,
+      entries,
+      output === "image" ? { inpaintedImagePath: replacement } : undefined,
+    );
+    expect(saved.pages[0].inpaintMaskPath).toBe(
+      output === "image" ? undefined : f.image.inpaintMaskPath,
+    );
+    expect(saved.pages[0].maskProvenance).toBe(
+      output === "image" ? undefined : "derived-diff",
+    );
+    expect(await f.read()).toEqual(saved);
+  },
+);
+
 it("keeps single-page text saves separate and refuses empty or duplicate entries before publishing", async () => {
   const f = await fixture();
   const { pageId, expectedRevision, entries } = f.updates[0];

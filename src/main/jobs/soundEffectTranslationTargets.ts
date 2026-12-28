@@ -1,6 +1,6 @@
 import type { StartSoundEffectTranslationRequest } from "../../shared/analysisTypes";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
-import { createSoundEffectReviewPageRevision } from "../../shared/pageRevision";
+import { resolveCompatibleSoundEffectRevision } from "../../shared/pageRevision";
 import type { PageRevision } from "../../shared/pageRevisionTypes";
 import {
   resolvePendingSoundEffectReviewRegions,
@@ -31,8 +31,11 @@ export function resolveStoredSoundEffectTargets(
       throw new Error(`효과음 번역 페이지가 없습니다: ${requested.pageId}`);
     }
     const { page, pageIndex } = stored;
-    const revision = createSoundEffectReviewPageRevision(page);
-    if (revision !== requested.pageRevision) {
+    const revision = resolveCompatibleSoundEffectRevision(
+      page,
+      requested.pageRevision,
+    );
+    if (!revision) {
       throw new Error(
         `${page.name}: 효과음 후보가 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도하세요.`,
       );

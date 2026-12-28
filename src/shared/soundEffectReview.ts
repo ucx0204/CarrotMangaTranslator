@@ -55,6 +55,17 @@ export type SoundEffectReview = {
   dismissedRegionIds?: string[];
 };
 
+export function emptySoundEffectReview(): SoundEffectReview {
+  return {
+    contractVersion: SOUND_EFFECT_REVIEW_CONTRACT_VERSION,
+    producer: "hayai-regions-v1",
+    regions: [],
+    regionOverrides: [],
+    manualRegions: [],
+    resolvedRegions: [],
+  };
+}
+
 export type LegacySoundEffectReview = Omit<
   SoundEffectReview,
   "contractVersion" | "resolvedRegions" | "regionOverrides" | "manualRegions"

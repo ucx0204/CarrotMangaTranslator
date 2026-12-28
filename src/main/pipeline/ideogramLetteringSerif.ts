@@ -128,7 +128,7 @@ function contrast(
     }
   return stemRatio(field, w, f, 160, low);
 }
-function stemRatio(
+export function stemRatio(
   field: Uint8Array,
   w: number,
   f: InkFrame,

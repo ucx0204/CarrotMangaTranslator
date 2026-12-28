@@ -22,8 +22,8 @@ import {
   isAppleLlamaRuntimeProfile,
   isNvidiaLlamaRuntimeProfile,
   resolveHardwareRuntimeLock,
-  supportsIdeogramQ4LowMemory,
 } from "../settingsModalHelpers";
+import { supportsIdeogramQ4LowMemory } from "../../lib/imageTranslationOptions";
 import type {
   SettingsFormRefs,
   SettingsFormSetters,

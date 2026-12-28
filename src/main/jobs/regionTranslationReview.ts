@@ -1,12 +1,25 @@
+import {
+  confirmPageRegions,
+  editableRegionPage,
+} from "../codexImageRegionPlanning";
 import type { RegionAnalysisRequest } from "../../shared/analysisTypes";
 import type { JobEvent } from "../../shared/jobTypes";
 import type {
   ConfirmRegionTranslationRequest,
   RegionTextReview,
 } from "../../shared/regionTextReview";
-import { confirmRegionTranslationSchema } from "../../shared/regionTextReview";
+import {
+  confirmRegionTranslationSchema,
+  regionTextReviewSchema,
+} from "../../shared/regionTextReview";
 import type { CodexPageReading } from "../../shared/codexTypesettingTypes";
 import { applyRegionTextReview } from "../application/regionTextReview";
+import type { MangaPage } from "../../shared/libraryTypes";
+import {
+  applyReviewedRegions,
+  translatedPageReading,
+} from "../codexImageEditing";
+import { readingEditProtection } from "../regionEditProtection";
 
 type Pending = {
   sessionId: string;
@@ -34,18 +47,21 @@ export async function waitForRegionTextReview(options: {
       cancel = () => reject(signal.reason);
       pending.set(jobId, { sessionId, reading, resolve });
       signal.addEventListener("abort", cancel, { once: true });
-      options.show({
-        sessionId,
-        regions: regions.map(
-          ({ id, sourceText, translatedText, sourceBbox, styleGroupId }) => ({
-            id,
-            sourceText,
-            translatedText,
-            sourceBbox,
-            styleGroupId,
-          }),
-        ),
-      });
+      // Fail before waiting if the event cannot cross the IPC boundary.
+      options.show(
+        regionTextReviewSchema.parse({
+          sessionId,
+          regions: regions.map(
+            ({ id, sourceText, translatedText, sourceBbox, styleGroupId }) => ({
+              id,
+              sourceText,
+              translatedText,
+              sourceBbox,
+              styleGroupId,
+            }),
+          ),
+        }),
+      );
     });
   } finally {
     pending.delete(jobId);
@@ -65,13 +81,13 @@ export function confirmRegionTranslation(
   return true;
 }
 export function regionReadingReview(
-  request: RegionAnalysisRequest,
+  request: Pick<RegionAnalysisRequest, "textReviewSessionId">,
   id: string,
   signal: AbortSignal,
   emit: (event: JobEvent) => void,
 ) {
   const sessionId = request.textReviewSessionId;
-  if (!sessionId || !request.codexTypesetting) return undefined;
+  if (!sessionId) return undefined;
   return (reading: Parameters<typeof waitForRegionTextReview>[0]["reading"]) =>
     waitForRegionTextReview({
       jobId: id,
@@ -97,4 +113,37 @@ export function regionReadingReview(
           regionTextReview,
         }),
     });
+}
+
+/** Text-only jobs pause at the same boundary as image jobs, before any erasure or save. */
+export async function reviewRegionText(
+  page: MangaPage,
+  job: {
+    request: Pick<
+      RegionAnalysisRequest,
+      "textReviewSessionId" | "eraseOriginal"
+    >;
+    id: string;
+    signal: AbortSignal;
+    emit: (event: JobEvent) => void;
+  },
+  context?: Parameters<typeof confirmPageRegions>[3],
+) {
+  const { request, id, signal, emit } = job;
+  const confirm = regionReadingReview(request, id, signal, emit);
+  if (!confirm) return { page };
+  const editable = editableRegionPage(page);
+  const { page: reviewed, reading } = await confirmPageRegions(
+    editable,
+    translatedPageReading(editable, "text"),
+    confirm,
+    context,
+  );
+  signal.throwIfAborted();
+  return {
+    page: applyReviewedRegions(reviewed, reading),
+    protectedMask: request.eraseOriginal
+      ? readingEditProtection(reading, reviewed)
+      : undefined,
+  };
 }

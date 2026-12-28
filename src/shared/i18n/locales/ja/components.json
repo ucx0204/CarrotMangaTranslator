@@ -3422,7 +3422,8 @@
     "matchStyle": "文字スタイルを揃える",
     "matchStyleHint": "{{number}}番と同じスタイルにする領域を選択してください。",
     "matchStyleRegion": "{{number}}番のスタイルを揃える",
-    "more": "領域を追加"
+    "more": "領域を追加",
+    "reviewTitle": "翻訳文の確認"
   },
   "letteringBrush": {
     "paint": "描く",

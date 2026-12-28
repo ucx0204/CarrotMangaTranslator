@@ -662,7 +662,9 @@ describe("production cleanup coverage floor gate", () => {
     // Title borders, pen outlines and the relative size of the last glyph.
     // Ten modules cover automatic Qwen dialogue repairs and Ideogram screentone recovery.
     // Ideogram SFX layout, style sampling and glyph verification.
-    expect(scope.added).toHaveLength(2048);
+    // Region lettering, review frames and shared generator options.
+    // Reviewed ink, colour title detection and title lettering.
+    expect(scope.added).toHaveLength(2054);
     expect(scope.deleted).toHaveLength(12);
   });
 });

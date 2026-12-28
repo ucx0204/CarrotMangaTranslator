@@ -3,11 +3,13 @@ import type {
   RegionBatchResult,
 } from "../../shared/analysisTypes";
 import { MAX_BLOCKS_PER_PAGE } from "../../shared/pageLimits";
+import { bboxContainmentRatio } from "../pipeline/overlayOcrGeometryMath";
 import type { JobEvent } from "../../shared/jobTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PipelineRegionContext } from "../pipeline/types";
 import { throwIfAborted } from "../pipeline/failure";
 import { mapRegionBlocksToPageBlocks } from "../regionCrop";
+import { editableRegionPage } from "../codexImageRegionPlanning";
 import type { JobResourceCleanup } from "./jobLifetimeCleanup";
 import { tMain } from "./localization";
 import type {
@@ -15,6 +17,7 @@ import type {
   TranslationJobContext,
 } from "./translationJobTypes";
 import { recordRegionTranslationHistory } from "./translationRegionHistory";
+import { reviewRegionText } from "./regionTranslationReview";
 
 type BatchOptions = {
   context: TranslationJobContext;
@@ -94,14 +97,16 @@ type AnalysisResult = Awaited<
   ReturnType<RegionJobRunnerDependencies["runWholePagePipeline"]>
 >;
 
-function collectRegions(
-  { request, page }: BatchOptions,
+async function collectRegions(
+  options: BatchOptions,
   result: AnalysisResult,
   pages: MangaPage[],
   regionContexts: ReadonlyMap<string, PipelineRegionContext>,
 ) {
+  const { request, page } = options;
   const analyzed = new Map(result.pages.map((crop) => [crop.id, crop]));
   const blocks: MangaPage["blocks"] = [];
+  const missed = new Map<string, string>();
   const outcomes: NonNullable<RegionBatchResult["outcomes"]> = pages.map(
     (crop, index) => {
       const regionId = request.regions[index].id;
@@ -109,14 +114,44 @@ function collectRegions(
       const rect = regionContexts.get(crop.id)?.cropRect;
       if (!rect || translated?.analysisStatus !== "completed")
         return { id: regionId, status: "failed" };
-      if (!translated.blocks.length) return { id: regionId, status: "empty" };
+      if (!translated.blocks.length) {
+        if (request.textReviewSessionId) {
+          const [blank] = editableRegionPage(
+            { ...page, blocks: [] },
+            request.regions[index].bbox,
+          ).blocks;
+          missed.set(regionId, blank.id);
+          blocks.push(blank);
+        }
+        return { id: regionId, status: "empty" };
+      }
       blocks.push(
         ...mapRegionBlocksToPageBlocks(translated.blocks, page, rect),
       );
       return { id: regionId, status: "translated" };
     },
   );
-  return { blocks, outcomes };
+  if (!request.textReviewSessionId || !blocks.length)
+    return { blocks, outcomes };
+  if (blocks.length > MAX_BLOCKS_PER_PAGE)
+    throw new Error(tMain("region.limit"));
+  const reviewed = await reviewRegionText({ ...page, blocks }, options);
+  const before = new Set(blocks.map((block) => block.id));
+  const added = reviewed.page.blocks.filter((block) => !before.has(block.id));
+  const retained = new Set(reviewed.page.blocks.map((block) => block.id));
+  outcomes.forEach((outcome, index) => {
+    const blank = missed.get(outcome.id);
+    if (
+      blank &&
+      (retained.has(blank) ||
+        added.some(
+          ({ bbox }) =>
+            bboxContainmentRatio(bbox, request.regions[index].bbox) >= 0.5,
+        ))
+    )
+      outcome.status = "translated";
+  });
+  return { blocks: reviewed.page.blocks, outcomes };
 }
 
 async function completeBatch(
@@ -127,7 +162,7 @@ async function completeBatch(
 ): Promise<RegionBatchResult> {
   const { request, page, id, signal, emit, context, dependencies } = options;
   const total = request.regions.length;
-  const { blocks, outcomes } = collectRegions(
+  const { blocks, outcomes } = await collectRegions(
     options,
     result,
     pages,

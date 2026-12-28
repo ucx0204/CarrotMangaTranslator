@@ -3422,7 +3422,8 @@
     "matchStyle": "Match lettering style",
     "matchStyleHint": "Choose regions to match region {{number}}.",
     "matchStyleRegion": "Match style with region {{number}}",
-    "more": "Select more regions"
+    "more": "Select more regions",
+    "reviewTitle": "Review translations"
   },
   "letteringBrush": {
     "paint": "Paint",

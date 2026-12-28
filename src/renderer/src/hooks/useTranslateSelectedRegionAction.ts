@@ -62,11 +62,14 @@ export function useTranslateRegionsAction(
   const context = useRegionTranslationContext(options, notificationPort, t);
   const busy = useRef(false);
   return useCallback(
-    async (regions: RegionSelectionItem[]) => {
+    async (regions: RegionSelectionItem[], textReviewSessionId?: string) => {
       if (busy.current || !regions.length) return;
       busy.current = true;
       try {
-        return await runRegionTranslation({ regions }, context);
+        return await runRegionTranslation(
+          { regions, textReviewSessionId },
+          context,
+        );
       } finally {
         busy.current = false;
       }
@@ -147,7 +150,7 @@ async function translateSelectedRegion(
 
 async function runRegionTranslation(
   input:
-    | { regions: RegionSelectionItem[] }
+    | { regions: RegionSelectionItem[]; textReviewSessionId?: string }
     | (Partial<RegionAnalysisRequest> & { bbox: BBox }),
   context: RegionTranslationContext,
 ): Promise<RegionBatchResult | undefined> {

@@ -1,5 +1,5 @@
 import type { RestoreSoundEffectReviewRequest } from "../../shared/analysisTypes";
-import { createSoundEffectReviewPageRevision } from "../../shared/pageRevision";
+import { resolveCompatibleSoundEffectRevision } from "../../shared/pageRevision";
 import { normalizeSoundEffectReview } from "../../shared/soundEffectReview";
 import { hydrateChapter } from "./chapterSnapshots";
 import type { ChapterFile } from "./libraryFiles";
@@ -48,7 +48,7 @@ export function restoreSoundEffectReviewPage(
   target: RestoreSoundEffectReviewRequest["pages"][number],
   now: string,
 ): ChapterFile["pages"][number] {
-  if (createSoundEffectReviewPageRevision(page) !== target.pageRevision) {
+  if (!resolveCompatibleSoundEffectRevision(page, target.pageRevision)) {
     throw new Error(
       `${page.name}: 효과음 후보가 변경되었습니다. 모달을 다시 열어 주세요.`,
     );

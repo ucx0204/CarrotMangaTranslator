@@ -1,7 +1,10 @@
 import { normalizedRegionToPixelRect } from "../../../shared/region";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import type { RegionTranslationDialog } from "../lib/regionTranslationOptions";
+import {
+  regionEngineUnavailable,
+  type RegionTranslationDialog,
+} from "../lib/regionTranslationOptions";
 import { libraryGateway } from "../api/libraryGateway";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
@@ -9,6 +12,14 @@ import { RegionReviewEditor } from "./RegionReviewEditor";
 import { useRegionReviewForm } from "./useRegionReviewForm";
 import { ImageTranslationOptions } from "./ImageTranslationOptions";
 import styles from "./RegionTranslationModal.module.css";
+
+function regionDialogTitle(
+  review: RegionTranslationDialog["review"],
+  image: boolean,
+) {
+  if (!review) return "regionOptions.title";
+  return image ? "soundEffectTextReview.title" : "regionOptions.reviewTitle";
+}
 
 export function RegionTranslationModal(
   props: RegionTranslationDialog,
@@ -19,10 +30,11 @@ export function RegionTranslationModal(
   const form = useRegionReviewForm(props);
   const run = () => (props.review ? void form.confirm() : props.onRun(choices));
   const imageAvailable = props.codexImageAvailable ?? false;
+  const image = choices.output === "image";
   return (
     <Modal
-      title={t("regionOptions.title")}
-      width={props.review ? "96vw" : "400px"}
+      title={t(regionDialogTitle(props.review, image))}
+      width={props.review ? "min(96vw, 100%)" : "min(400px, 100%)"}
       fillHeight={!!props.review}
       maxHeight={props.review ? "94vh" : undefined}
       bodyLayout={props.review ? "flex" : "grid"}
@@ -59,7 +71,12 @@ export function RegionTranslationModal(
       ) : null}
       {props.review ? (
         <RegionReviewEditor
-          props={props}
+          props={{
+            ...props,
+            editSourceText: image,
+            matchStyle: image,
+            maskTools: image || choices.eraseOriginal,
+          }}
           form={form}
           source={source}
           setFailed={setFailed}
@@ -89,22 +106,13 @@ function regionFormUnavailable(
     failed ||
     props.busy ||
     form.preparing ||
-    regionChoiceUnavailable(props, choices, available) ||
-    (!!props.review && !form.valid)
-  );
-}
-
-function regionChoiceUnavailable(
-  props: RegionTranslationDialog,
-  choices: RegionTranslationDialog["initial"],
-  imageAvailable: boolean,
-) {
-  return (
     props.unavailable ||
-    ((props.review ||
-      choices.output === "image" ||
-      (choices.eraseOriginal && choices.eraseEngine === "codex")) &&
-      !imageAvailable)
+    regionEngineUnavailable(
+      choices,
+      available,
+      !props.review && props.modelResourceBusy,
+    ) ||
+    (!!props.review && !form.valid)
   );
 }
 
@@ -135,7 +143,11 @@ function RegionActions({
       ) : null}
       <Button variant="primary" disabled={disabled} onClick={run}>
         {props.review
-          ? t("regionOptions.generate")
+          ? t(
+              choices.output === "image"
+                ? "regionOptions.generate"
+                : "common.apply",
+            )
           : props.busy
             ? t("regionOptions.recognizing")
             : t("regionOptions.run")}
@@ -187,7 +199,7 @@ function RegionTranslationFields({
         allowInvertColors
         value={choices}
         onChange={setChoices}
-        available={imageAvailable}
+        codexAvailable={imageAvailable}
         disabled={disabled}
       />
     </div>

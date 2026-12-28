@@ -96,6 +96,17 @@ it.each(["complete", "partial", "error", "cancel"])(
       });
       return;
     }
+    if (outcome === "error") {
+      await expect(
+        runWholePagePipeline({
+          ...options,
+          confirmRegionReading: async (reading) => reading,
+        }),
+      ).rejects.toBe("image transport failed");
+      // The legacy noninteractive call still reports a partial translation.
+      editImages.mockClear();
+      requestTranslation.mockClear();
+    }
     const result = await runWholePagePipeline(options);
     expect(editImages).toHaveBeenCalledOnce();
     expect(result.pages[0].blocks.length).toBeGreaterThan(0);
@@ -114,6 +125,53 @@ it.each(["complete", "partial", "error", "cancel"])(
     ).toBe(true);
   },
 );
+
+it("opens a missed Codex region on the full page and accepts a replacement beyond the initial crop", async () => {
+  const page = makePage("blank", "crop.png", {
+    width: 240,
+    height: 180,
+    analysisStatus: "completed",
+    blocks: [],
+  });
+  const sourcePage = makePage("original", "original.png", {
+    width: 1200,
+    height: 1800,
+  });
+  const outside = { x: 675, y: 615, w: 100, h: 120 };
+  const result = await editTranslatedPageWithCodex({
+    page,
+    directory: "unused",
+    signal: new AbortController().signal,
+    eraseOriginal: false,
+    output: "text",
+    decode: async () => null,
+    progress: () => {},
+    regionContext: { sourcePage, cropRect: { x: 120, y: 360, w: 240, h: 180 } },
+    confirmReading: async (reading) => {
+      const first = reading.regions[0];
+      expect(first.sourceBbox).toEqual({ x: 100, y: 200, w: 200, h: 100 });
+      expect(first.translatedText).toBe("");
+      return {
+        ...reading,
+        regions: [
+          {
+            ...first,
+            id: "manual",
+            parentRegionId: first.id,
+            translatedText: "수동 확인",
+            sourceBbox: outside,
+            renderBbox: outside,
+          },
+        ],
+      };
+    },
+  });
+  expect(result.imagePath).toBe(sourcePage.imagePath);
+  expect(result.blocks).toMatchObject([
+    { id: "manual", bbox: outside, translatedText: "수동 확인" },
+  ]);
+  expect(page.blocks).toHaveLength(0);
+});
 
 it("applies confirmed geometry and wording before returning text-only output", async () => {
   const page = { ...makePage("reviewed", "source.png"), blocks: [makeBlock()] };

@@ -84,6 +84,41 @@ it("rejects masks attached to unknown, removed or duplicate regions without cons
   confirmRegionTranslation({ ...request, protection });
   expect((await promise).editProtection).toEqual(protection);
 });
+it("does not mask an entire empty selection after drawing inside it", async () => {
+  const original = {
+    ...reading.regions[0],
+    sourceText: "",
+    translatedText: "",
+  };
+  const promise = waitForRegionTextReview({
+    jobId: "manual",
+    sessionId,
+    reading: { ...reading, regions: [original] },
+    signal: new AbortController().signal,
+    show: vi.fn(),
+  });
+  confirmRegionTranslation({
+    jobId: "manual",
+    sessionId,
+    translations: [
+      { regionId: "a", excluded: true, text: "" },
+      {
+        regionId: "drawn",
+        parentRegionId: "a",
+        text: "추가",
+        sourceBbox: { x: 2, y: 5, w: 50, h: 25 },
+      },
+    ],
+  });
+  expect((await promise).regions).toEqual([
+    expect.objectContaining({
+      id: "drawn",
+      parentRegionId: "a",
+      action: "image",
+    }),
+  ]);
+});
+
 it("keeps deleted targets protected and binds user-added areas to an existing source parent", async () => {
   const { promise } = setup("edited-groups");
   expect(() =>

@@ -4,13 +4,18 @@ import { useCodexConnection } from "./useCodexConnection";
 import { useRegionTextReview } from "./useRegionTextReview";
 import { useEffect, useRef, useState } from "react";
 import { isUsableRegionBbox } from "../../../shared/region";
-import { buildRegionTranslationRequest } from "../lib/regionTranslationOptions";
-import type { BBox } from "../../../shared/textTypes";
-import type {
-  RegionTranslationChoices,
-  RegionTranslationDialog,
+import {
+  buildRegionTranslationRequest,
+  regionEngineUnavailable,
 } from "../lib/regionTranslationOptions";
-import type { RegionAnalysisRequest } from "../../../shared/analysisTypes";
+import type { BBox } from "../../../shared/textTypes";
+import type { RegionTranslationDialog } from "../lib/regionTranslationOptions";
+import type { ImageTranslationChoices } from "../lib/imageTranslationOptions";
+import type {
+  RegionAnalysisRequest,
+  RegionBatchResult,
+  RegionSelectionItem,
+} from "../../../shared/analysisTypes";
 import type { UseTranslationActionsOptions } from "./translationActionTypes";
 
 export function useRegionTranslationDialog(
@@ -19,6 +24,10 @@ export function useRegionTranslationDialog(
     bbox: BBox,
     request?: Partial<RegionAnalysisRequest>,
   ) => Promise<boolean>,
+  batch?: (
+    regions: RegionSelectionItem[],
+    sessionId: string,
+  ) => Promise<RegionBatchResult | undefined>,
 ) {
   const textReview = useRegionTextReview();
   const { selection, setSelection, imageAvailable, open } = useRegionSelection(
@@ -28,9 +37,10 @@ export function useRegionTranslationDialog(
   const bbox = selection?.bbox ?? null;
   const setBbox = () =>
     setSelection((current) => (current?.bbox === bbox ? null : current));
-  const [remembered, setRemembered] = useState(
-    new Map<string, RegionTranslationChoices>(),
-  );
+  const [remembered, setRemembered] = useState<ImageTranslationChoices>({
+    output: "text",
+    eraseOriginal: false,
+  });
   const run = useRegionTranslationRun({
     bbox,
     options,
@@ -38,29 +48,30 @@ export function useRegionTranslationDialog(
     textReview,
     close: setBbox,
     imageAvailable,
-    submitted: () =>
+    submitted: (choices) =>
       setSelection((current) =>
-        current?.bbox === bbox ? { ...current, started: true } : current,
+        current?.bbox === bbox ? { ...current, submitted: choices } : current,
       ),
-    completed: (choices) =>
-      setRemembered((previous) => new Map(previous).set("region", choices)),
+    completed: setRemembered,
   });
   const dialog: RegionTranslationDialog | null =
-    bbox && selection && (!selection.started || textReview.review)
+    bbox && selection && (!selection.submitted || textReview.review)
       ? {
-          bbox,
+          bbox: textReview.review ? { x: 0, y: 0, w: 1000, h: 1000 } : bbox,
           page: selection.page,
           codexImageAvailable: imageAvailable,
-          initial: remembered.get("region") ?? {
-            output: "text",
-            eraseOriginal: false,
-          },
+          initial: selection.submitted ?? remembered,
+          modelResourceBusy: options.modelResourceBusy,
           onRun: run,
           busy: textReview.busy,
           error: textReview.error,
           review: textReview.review,
           onConfirm: (translations, protection) => {
-            if (!imageAvailable) return;
+            if (
+              !selection.submitted ||
+              regionEngineUnavailable(selection.submitted, imageAvailable)
+            )
+              return;
             void textReview.confirm(
               translations,
               () => {
@@ -76,7 +87,46 @@ export function useRegionTranslationDialog(
           },
         }
       : null;
-  return { open, dialog };
+  const runBatch = regionBatchReview(
+    options,
+    batch,
+    textReview,
+    selection,
+    setSelection,
+  );
+  return { open, dialog, runBatch };
+}
+
+function regionBatchReview(
+  options: UseTranslationActionsOptions,
+  batch: Parameters<typeof useRegionTranslationDialog>[2],
+  textReview: ReturnType<typeof useRegionTextReview>,
+  selection: ReturnType<typeof useRegionSelection>["selection"],
+  setSelection: ReturnType<typeof useRegionSelection>["setSelection"],
+) {
+  return async (regions: RegionSelectionItem[]) => {
+    if (
+      !batch ||
+      !options.selectedPage ||
+      selection ||
+      options.jobActive ||
+      !regions.length
+    )
+      return;
+    const sessionId = textReview.begin();
+    const fullPage = { x: 0, y: 0, w: 1000, h: 1000 };
+    setSelection({
+      bbox: fullPage,
+      page: options.selectedPage,
+      submitted: { output: "text", eraseOriginal: false },
+    });
+    try {
+      return await batch(regions, sessionId);
+    } finally {
+      textReview.finish(sessionId, true);
+      setSelection((current) => (current?.bbox === fullPage ? null : current));
+    }
+  };
 }
 
 function useRegionSelection(
@@ -86,11 +136,11 @@ function useRegionSelection(
   const [selection, setSelection] = useState<{
     bbox: BBox;
     page: NonNullable<UseTranslationActionsOptions["selectedPage"]>;
-    started: boolean;
+    submitted?: ImageTranslationChoices;
   } | null>(null);
   const { account } = useCodexConnection(Boolean(selection));
   const imageAvailable = canUseCodexImages(options.settings ?? null, account);
-  const started = selection?.started === true;
+  const started = Boolean(selection?.submitted);
   useEffect(() => {
     if (started) return;
     cancelReview();
@@ -104,7 +154,7 @@ function useRegionSelection(
   const open = async (next: BBox): Promise<void> => {
     if (
       !options.selectedPage ||
-      selection?.started ||
+      selection?.submitted ||
       options.jobActive ||
       !isUsableRegionBbox(next, 10)
     )
@@ -113,7 +163,6 @@ function useRegionSelection(
     setSelection({
       bbox: next,
       page: options.selectedPage,
-      started: false,
     });
   };
   return { selection, setSelection, imageAvailable, open };
@@ -135,31 +184,33 @@ function useRegionTranslationRun({
   textReview: ReturnType<typeof useRegionTextReview>;
   close: () => void;
   imageAvailable: boolean;
-  submitted: () => void;
-  completed: (choices: RegionTranslationChoices) => void;
+  submitted: (choices: ImageTranslationChoices) => void;
+  completed: (choices: ImageTranslationChoices) => void;
 }) {
   const inFlight = useRef(false);
-  const run = (choices: RegionTranslationChoices) => {
+  const run = (choices: ImageTranslationChoices) => {
     if (
       !bbox ||
       inFlight.current ||
-      isRegionRunBlocked(choices, options, imageAvailable)
+      options.jobActive ||
+      regionEngineUnavailable(
+        choices,
+        imageAvailable,
+        options.modelResourceBusy,
+      )
     )
       return;
     const selected = bbox;
-    const needsReview = choices.output === "image";
-    const textReviewSessionId = needsReview ? textReview.begin() : undefined;
+    const textReviewSessionId = textReview.begin();
     handoffActiveModalToWorkCenter();
-    if (needsReview) submitted();
-    else close();
+    submitted(choices);
     inFlight.current = true;
     void execute(selected, {
       ...buildRegionTranslationRequest(options.settings, choices),
-      ...(textReviewSessionId ? { textReviewSessionId } : {}),
+      textReviewSessionId,
     })
       .then((completed) => {
-        if (textReviewSessionId)
-          textReview.finish(textReviewSessionId, completed);
+        textReview.finish(textReviewSessionId, completed);
         close();
         if (completed) onCompleted(choices);
       })
@@ -168,24 +219,4 @@ function useRegionTranslationRun({
       });
   };
   return run;
-}
-
-function isRegionRunBlocked(
-  choices: RegionTranslationChoices,
-  options: Pick<
-    UseTranslationActionsOptions,
-    "jobActive" | "modelResourceBusy"
-  >,
-  imageAvailable: boolean,
-): boolean {
-  const codexImage =
-    choices.output === "image" ||
-    (choices.eraseOriginal && choices.eraseEngine === "codex");
-  // Local erasure needs the model runtime to itself.
-  const localErase = choices.eraseOriginal && choices.eraseEngine !== "codex";
-  return (
-    options.jobActive ||
-    (localErase && options.modelResourceBusy === true) ||
-    (codexImage && !imageAvailable)
-  );
 }

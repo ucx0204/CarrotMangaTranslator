@@ -255,6 +255,143 @@ it("passes image inversion through IPC and drops it for text output", () => {
   }
 });
 
+it("uses the lettering version independently and rejects ambiguous region jobs", () => {
+  const settings = resolveDefaultAppSettings({});
+  settings.runtimeHardware = {
+    ...settings.runtimeHardware,
+    gpuVendor: "nvidia",
+  };
+  settings.inpainting = { model: "ideogram-4.6-q8" };
+  settings.ideogramLettering = { model: "ideogram-4.6-q4", q4LowMemory: true };
+  const choices = {
+    output: "image",
+    generator: "ideogram",
+    eraseOriginal: true,
+    eraseEngine: "codex",
+    invertColors: true,
+  } as const;
+  const request = {
+    chapterId: crypto.randomUUID(),
+    pageId: crypto.randomUUID(),
+    bbox: { x: 0, y: 0, w: 500, h: 500 },
+    textReviewSessionId: crypto.randomUUID(),
+    ...buildRegionTranslationRequest(settings, choices),
+  };
+  expect(RegionAnalysisRequestSchema.parse(request).ideogramLettering).toEqual({
+    variant: "ideogram-4.6-q4",
+    q4LowMemory: true,
+    seed: 42,
+    guideStyle: "current",
+  });
+  expect(request.codexTypesetting).toBeUndefined();
+  expect(
+    buildRegionTranslationRequest(null, choices).ideogramLettering,
+  ).toEqual({
+    variant: "ideogram-4.6-q4",
+    q4LowMemory: false,
+    seed: 42,
+    guideStyle: "current",
+  });
+  const codex = buildRegionTranslationRequest(settings, {
+    ...choices,
+    generator: "codex",
+  });
+  expect(
+    RegionAnalysisRequestSchema.safeParse({ ...request, ...codex }).success,
+  ).toBe(false);
+  expect(
+    RegionAnalysisRequestSchema.safeParse({
+      ...request,
+      textReviewSessionId: undefined,
+    }).success,
+  ).toBe(false);
+  settings.ideogramLettering = { model: "ideogram-4.6-q8", q4LowMemory: false };
+  expect(
+    buildRegionTranslationRequest(settings, choices).ideogramLettering,
+  ).toEqual({
+    variant: "ideogram-4.6-q8",
+    seed: 42,
+    guideStyle: "current",
+  });
+  expect(
+    buildRegionTranslationRequest(settings, {
+      ...choices,
+      output: "text",
+      eraseEngine: "default",
+    }),
+  ).toEqual({ eraseOriginal: true });
+});
+
+it.each(["before-save", "during-save", "changed-background"] as const)(
+  "refreshes SFX approval only for the local receipt and automatic mask (%s)",
+  async (timing) => {
+    const options = regionOptions();
+    const chapter = options.currentChapter;
+    if (!chapter) throw new Error("Missing fixture chapter");
+    const page = { ...chapter.pages[0], inpaintedImagePath: "background.png" };
+    const before = { ...chapter, pages: [page] };
+    const cached = {
+      ...page,
+      inpaintMaskPath: "derived.png",
+      maskProvenance: "derived-diff" as const,
+    };
+    const saved: MangaPage = {
+      ...cached,
+      translationCompletion: { workflow: "erase-original", status: "pending" },
+      inpaintedImagePath:
+        timing === "changed-background" ? "edit.png" : page.inpaintedImagePath,
+    };
+    options.currentChapter = before;
+    options.currentChapterRef.current =
+      timing === "before-save" ? { ...before, pages: [cached] } : before;
+    options.saveNow = async () => {
+      options.currentChapterRef.current = { ...before, pages: [saved] };
+    };
+    const prepare = vi.fn(async () => ({
+      chapter: before,
+      targets: [],
+      includedRegionCount: 0,
+      dismissedRegionCount: 0,
+    }));
+    window.mangaApi = createTestMangaGatewayStub({
+      prepareSoundEffectTranslation: prepare,
+    });
+    const { result } = renderHook(() =>
+      useTranslateSoundEffectsAction(options, {
+        success: vi.fn(),
+        error: vi.fn(),
+        warn: vi.fn(),
+        info: vi.fn(),
+      }),
+    );
+    const draft = {
+      pageId: page.id,
+      pageRevision: createSoundEffectReviewPageRevision(page),
+      includedRegionIds: ["FX001"],
+      editedRegions: [],
+      addedRegions: [],
+      dismissedRegionIds: [],
+    };
+    await act(async () => {
+      await result.current([], false, false, {
+        chapterId: chapter.id,
+        pages: [draft],
+      });
+    });
+    expect(prepare).toHaveBeenCalledWith({
+      chapterId: chapter.id,
+      pages: [
+        {
+          ...draft,
+          pageRevision: createSoundEffectReviewPageRevision(
+            timing === "changed-background" ? page : saved,
+          ),
+        },
+      ],
+    });
+  },
+);
+
 it("reports excluded SFX as remaining without starting a model when every candidate is excluded", async () => {
   const options = regionOptions();
   const chapter = options.currentChapter;
@@ -404,168 +541,259 @@ it("routes an explicit SFX output to Codex while preserving ordinary preparation
   expect(settings).toEqual(original);
 });
 
-it("hands off standalone Codex recognition and confirmed generation while retaining the original page and failed edits", async () => {
-  const settings = resolveDefaultAppSettings({});
-  settings.modelProvider = "openai-api";
-  settings.codex.reasoningEffort = "low";
-  const account: CodexAccountSnapshot = {
-    authenticated: true,
-    accountKind: "chatgpt" as const,
-    email: null,
-    planType: null,
-    requiresOpenaiAuth: true,
-    appServerVersion: "test",
-    models: [
-      {
-        id: "gpt-6-astra",
-        displayName: "Astra",
-        supportedReasoningEfforts: ["low"],
-        defaultReasoningEffort: "low",
-        isDefault: true,
-      },
-    ],
-  };
-  expect(canUseCodexImages(settings, account)).toBe(true);
-  expect(canUseCodexImages(settings, account)).toBe(true);
-  expect(canUseCodexImages(settings, { ...account, models: [] })).toBe(false);
+it("reviews one batch on the full page and lets the user cancel without saving", async () => {
   const listeners = new Set<(event: JobEvent) => void>();
-  const confirmRegionTranslation = vi
-      .fn()
-      .mockRejectedValueOnce(Error("offline"))
-      .mockResolvedValue(true),
-    cancelJob = vi.fn();
+  const cancelJob = vi.fn(async () => true);
   window.mangaApi = createTestMangaGatewayStub({
-    getCodexAccount: async () => account,
-    getPageImageDataUrl: async () => "data:image/png;base64,cHJldmlldw==",
-    onJobEvent: (listener) => {
+    cancelJob,
+    onJobEvent(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    confirmRegionTranslation,
-    cancelJob,
   });
-  codexConnection.publish(account);
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      return new DOMRect(
-        this.hasAttribute("data-work-center-handoff-target") ? 900 : 100,
-        100,
-        300,
-        300,
-      );
-    },
-  );
-  let finish!: (value: boolean) => void;
-  const execute = vi.fn<
-    (bbox: BBox, request?: Partial<RegionAnalysisRequest>) => Promise<boolean>
-  >(
-    () =>
-      new Promise<boolean>((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const options = {
-    ...regionOptions(),
-    settings,
-  };
-  function Harness({ input }: { input: UseTranslationActionsOptions }) {
-    const controller = useRegionTranslationDialog(input, execute);
-    return (
-      <>
-        <button
-          onClick={() => void controller.open({ x: 0, y: 0, w: 500, h: 500 })}
-        >
-          select
-        </button>
-        <button data-work-center-handoff-target="">work center</button>
-        {controller.dialog ? (
-          <RegionTranslationModal {...controller.dialog} />
-        ) : null}
-      </>
-    );
-  }
-  const view = render(<Harness input={options} />);
-  fireEvent.click(screen.getByText("select"));
-  fireEvent.click(await screen.findByRole("radio", { name: "효과음 이미지" }));
-  await waitFor(() =>
-    expect(
-      (screen.getByRole("button", { name: "실행" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "실행" }));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(document.querySelector(".work-center-handoff-ghost")).not.toBeNull();
-  document
-    .querySelector(".work-center-handoff-ghost")
-    ?.dispatchEvent(new Event("animationend"));
-  fireEvent.click(screen.getByText("select"));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(execute).toHaveBeenCalledOnce();
-  const request = execute.mock.calls[0][1];
-  if (!request?.textReviewSessionId) throw new Error("Missing review session");
-  expect(request.codexTypesetting?.regionOutput).toBe("image");
-  view.rerender(
-    <Harness
-      input={{
-        ...options,
-        selectedPage: { ...makePage(), id: "another" },
-      }}
-    />,
-  );
-  expect(cancelJob).not.toHaveBeenCalled();
-  act(() =>
+  const options = regionOptions();
+  let finish: () => void = () => {};
+  const batch = vi.fn<
+    NonNullable<Parameters<typeof useRegionTranslationDialog>[2]>
+  >(async (_items, sessionId) => {
     listeners.forEach((listener) =>
       listener({
-        id: "job",
-        kind: "gemma-analysis",
+        id: "batch-job",
         status: "running",
-        progressText: "review",
-        regionRequestId: request.textReviewSessionId,
+        kind: "gemma-analysis",
+        progressText: "번역문 확인",
+        regionRequestId: sessionId,
         regionTextReview: {
-          sessionId: request.textReviewSessionId,
+          sessionId,
           regions: [
             {
-              id: "sfx",
-              sourceText: "source",
-              translatedText: "draft",
-              sourceBbox: { x: 0, y: 0, w: 500, h: 500 },
+              id: "r",
+              sourceText: "ハイ",
+              translatedText: "네",
+              sourceBbox: { x: 25, y: 85, w: 250, h: 240 },
             },
           ],
         },
-      } as JobEvent),
-    ),
-  );
-  expect(await screen.findByRole("dialog")).toBeTruthy();
-  fireEvent.change(screen.getByRole("textbox"), {
-    target: { value: "confirmed wording" },
+      }),
+    );
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    return { status: "cancelled" };
   });
-  fireEvent.click(screen.getByRole("button", { name: "생성" }));
-  expect(await screen.findByRole("alert")).toHaveProperty(
-    "textContent",
-    "offline",
+  const { result } = renderHook(() =>
+    useRegionTranslationDialog(options, vi.fn(), batch),
   );
-  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
-    "confirmed wording",
-  );
-  expect(document.querySelector(".work-center-handoff-ghost")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "생성" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(document.querySelector(".work-center-handoff-ghost")).not.toBeNull();
-  expect(confirmRegionTranslation).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      translations: [
+  const selected = [
+    { id: crypto.randomUUID(), bbox: { x: 10, y: 75, w: 320, h: 330 } },
+  ];
+  let pending: ReturnType<typeof result.current.runBatch> | undefined;
+  act(() => {
+    pending = result.current.runBatch(selected);
+  });
+  expect(result.current.dialog?.bbox).toEqual({ x: 0, y: 0, w: 1000, h: 1000 });
+  expect(result.current.dialog?.initial.output).toBe("text");
+  expect(result.current.dialog?.review?.regions[0].translatedText).toBe("네");
+  await act(async () => {
+    await result.current.runBatch(selected);
+  });
+  expect(batch).toHaveBeenCalledOnce();
+  act(() => result.current.dialog?.onClose());
+  expect(cancelJob).toHaveBeenCalledOnce();
+  await act(async () => {
+    finish();
+    await pending;
+  });
+  expect(result.current.dialog).toBeNull();
+  expect(listeners.size).toBe(0);
+});
+
+it.each(["codex", "ideogram", "text"])(
+  "keeps the submitted %s generator through page changes and failed review edits",
+  async (generator) => {
+    const settings = resolveDefaultAppSettings({});
+    settings.modelProvider = "openai-api";
+    settings.codex.reasoningEffort = "low";
+    const account: CodexAccountSnapshot = {
+      authenticated: true,
+      accountKind: "chatgpt" as const,
+      email: null,
+      planType: null,
+      requiresOpenaiAuth: true,
+      appServerVersion: "test",
+      models: [
         {
-          regionId: "sfx",
-          text: "confirmed wording",
-          sourceText: "source",
-          styleGroupId: "sfx",
-          sourceBbox: { x: 0, y: 0, w: 500, h: 500 },
+          id: "gpt-6-astra",
+          displayName: "Astra",
+          supportedReasoningEfforts: ["low"],
+          defaultReasoningEffort: "low",
+          isDefault: true,
         },
       ],
-    }),
-  );
-  await act(async () => finish(true));
-  expect(cancelJob).not.toHaveBeenCalled();
-  expect(settings.modelProvider).toBe("openai-api");
-});
+    };
+    if (generator !== "codex") account.authenticated = false;
+    expect(canUseCodexImages(settings, account)).toBe(generator === "codex");
+    expect(canUseCodexImages(settings, { ...account, models: [] })).toBe(false);
+    const listeners = new Set<(event: JobEvent) => void>();
+    const confirmRegionTranslation = vi
+        .fn()
+        .mockRejectedValueOnce(Error("offline"))
+        .mockResolvedValue(true),
+      cancelJob = vi.fn().mockResolvedValue(true);
+    window.mangaApi = createTestMangaGatewayStub({
+      getCodexAccount: async () => account,
+      getPageImageDataUrl: async () => "data:image/png;base64,cHJldmlldw==",
+      onJobEvent: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      confirmRegionTranslation,
+      cancelJob,
+    });
+    codexConnection.publish(account);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return new DOMRect(
+          this.hasAttribute("data-work-center-handoff-target") ? 900 : 100,
+          100,
+          300,
+          300,
+        );
+      },
+    );
+    let finish!: (value: boolean) => void;
+    const execute = vi.fn<
+      (bbox: BBox, request?: Partial<RegionAnalysisRequest>) => Promise<boolean>
+    >(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const options = {
+      ...regionOptions(),
+      settings,
+    };
+    function Harness({ input }: { input: UseTranslationActionsOptions }) {
+      const controller = useRegionTranslationDialog(input, execute);
+      return (
+        <>
+          <button
+            onClick={() => void controller.open({ x: 0, y: 0, w: 500, h: 500 })}
+          >
+            select
+          </button>
+          <button data-work-center-handoff-target="">work center</button>
+          {controller.dialog ? (
+            <RegionTranslationModal {...controller.dialog} />
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<Harness input={options} />);
+    fireEvent.click(screen.getByText("select"));
+    if (generator !== "text")
+      fireEvent.click(
+        await screen.findByRole("radio", { name: "효과음 이미지" }),
+      );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "실행" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "실행" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".work-center-handoff-ghost")).not.toBeNull();
+    document
+      .querySelector(".work-center-handoff-ghost")
+      ?.dispatchEvent(new Event("animationend"));
+    fireEvent.click(screen.getByText("select"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(execute).toHaveBeenCalledOnce();
+    const request = execute.mock.calls[0][1];
+    if (!request?.textReviewSessionId)
+      throw new Error("Missing review session");
+    if (generator === "text") {
+      expect(request).toEqual({
+        eraseOriginal: false,
+        textReviewSessionId: expect.any(String),
+      });
+    } else if (generator === "ideogram") {
+      expect(request.codexTypesetting).toBeUndefined();
+      expect(request.ideogramLettering?.variant).toBe("ideogram-4.6-q4");
+    } else expect(request.codexTypesetting?.regionOutput).toBe("image");
+    view.rerender(
+      <Harness
+        input={{
+          ...options,
+          modelResourceBusy: true,
+          selectedPage: { ...makePage(), id: "another" },
+        }}
+      />,
+    );
+    expect(cancelJob).not.toHaveBeenCalled();
+    act(() =>
+      listeners.forEach((listener) =>
+        listener({
+          id: "job",
+          kind: "gemma-analysis",
+          status: "running",
+          progressText: "review",
+          regionRequestId: request.textReviewSessionId,
+          regionTextReview: {
+            sessionId: request.textReviewSessionId,
+            regions: [
+              {
+                id: "sfx",
+                sourceText: "source",
+                translatedText: "draft",
+                sourceBbox: { x: 0, y: 0, w: 500, h: 500 },
+              },
+            ],
+          },
+        } as JobEvent),
+      ),
+    );
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    const action = generator === "text" ? "적용" : "생성";
+    expect(screen.getByRole("radio", { name: "영역 추가" })).toBeTruthy();
+    if (generator !== "text") {
+      fireEvent.change(screen.getByRole("textbox", { name: "원문 1" }), {
+        target: { value: "ドン" },
+      });
+    }
+    fireEvent.change(screen.getByRole("textbox", { name: "번역문 1" }), {
+      target: { value: "confirmed wording" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "offline",
+    );
+    expect(
+      (screen.getByRole("textbox", { name: "번역문 1" }) as HTMLInputElement)
+        .value,
+    ).toBe("confirmed wording");
+    expect(document.querySelector(".work-center-handoff-ghost")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.querySelector(".work-center-handoff-ghost")).not.toBeNull();
+    expect(confirmRegionTranslation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        translations: [
+          {
+            regionId: "sfx",
+            text: "confirmed wording",
+            sourceText: generator === "text" ? "source" : "ドン",
+            styleGroupId: "sfx",
+            sourceBbox: { x: 0, y: 0, w: 500, h: 500 },
+          },
+        ],
+      }),
+    );
+    await act(async () => finish(true));
+    expect(cancelJob).not.toHaveBeenCalled();
+    expect(settings.modelProvider).toBe("openai-api");
+  },
+);

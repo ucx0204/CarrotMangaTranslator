@@ -2,7 +2,6 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { ImageTranslationOptions } from "./ImageTranslationOptions";
 import { PagePickerModalCheckbox } from "./PagePickerModalShell";
-import { SegmentedControl } from "./ui/SegmentedControl";
 import type {
   useSoundEffectExecution,
   useSoundEffectTranslationModalState,
@@ -19,12 +18,13 @@ export function SoundEffectGenerationOptions({
   state: ReturnType<typeof useSoundEffectTranslationModalState>;
 }) {
   const { t } = useTranslation("components");
-  const { output, eraseEngine, codexAvailable, ideogramLettering } = execution;
+  const { output, eraseEngine, codexAvailable, generator } = execution;
   return (
     <div className={styles.executionOptions}>
       <ImageTranslationOptions
         value={{
           output,
+          generator,
           eraseOriginal: state.inpaintAfterTranslation,
           eraseEngine,
         }}
@@ -32,19 +32,7 @@ export function SoundEffectGenerationOptions({
           execution.change(value);
           state.setInpaintAfterTranslation(value.eraseOriginal);
         }}
-        available={codexAvailable || !!ideogramLettering}
-        imageGeneration={
-          <SegmentedControl<NonNullable<Execution["generator"]>>
-            singleRow
-            ariaLabel={t("soundEffectReview.letteringEngine")}
-            value={execution.generator ?? "codex"}
-            options={[
-              { id: "codex", label: "Codex", disabled: !codexAvailable },
-              { id: "ideogram", label: t("ideogram.name") },
-            ]}
-            onChange={execution.setGenerator}
-          />
-        }
+        codexAvailable={codexAvailable}
       />
       {output === "text" && (
         <PagePickerModalCheckbox

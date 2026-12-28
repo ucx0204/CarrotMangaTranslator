@@ -283,7 +283,8 @@ export async function translateRegionJob(
           ...translationActivityResources(
             context.executionSettings,
             Boolean(single?.codexTypesetting),
-            single?.eraseOriginal === true && !single.codexTypesetting,
+            Boolean(single?.ideogramLettering) ||
+              (single?.eraseOriginal === true && !single.codexTypesetting),
           ),
           pageContentResource(request.chapterId, request.pageId),
         ]
@@ -297,8 +298,8 @@ export async function translateRegionJob(
       context.getMainWindow(),
       addEventTiming({
         ...event,
-        ...(single?.textReviewSessionId
-          ? { regionRequestId: single.textReviewSessionId }
+        ...(request.textReviewSessionId
+          ? { regionRequestId: request.textReviewSessionId }
           : {}),
       }),
     );

@@ -221,9 +221,99 @@ it("paints the selected region without losing text, transforms its shape, and un
   });
 });
 
+it("adds and edits ordinary text regions without offering image-only tools", async () => {
+  const input = reviewProps();
+  input.initial = { output: "text", eraseOriginal: false };
+  input.codexImageAvailable = false;
+  const view = render(<RegionTranslationModal {...input} />);
+  const field = await screen.findByRole("textbox", { name: "번역문 1" });
+  fireEvent.change(field, { target: { value: "고친 문장" } });
+  const viewport = view.container.querySelector<HTMLDivElement>(
+    "[tabindex='0'][aria-label='선택 영역']",
+  );
+  const stage = view.container.querySelector<HTMLDivElement>(
+    "[data-region-review-stage]",
+  );
+  if (!viewport || !stage) throw Error("Missing canvas");
+  expect(screen.queryByRole("radio", { name: /^제외/ })).toBeNull();
+  fireEvent.keyDown(viewport, { key: "b" });
+  expect(stage.dataset.tool).toBe("bounds");
+  stage.getBoundingClientRect = () => new DOMRect(0, 0, 320, 360);
+  fireEvent.click(screen.getByRole("radio", { name: /^영역 추가/ }));
+  const send = (target: EventTarget, type: string, x: number, y: number) => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      clientX: x,
+      clientY: y,
+      button: 0,
+    });
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+  };
+  send(stage, "pointerdown", 192, 216);
+  send(window, "pointermove", 288, 324);
+  send(window, "pointerup", 288, 324);
+  const added = await screen.findByRole("textbox", { name: "번역문 2" });
+  const apply = screen.getByRole("button", { name: "적용" });
+  expect(apply.hasAttribute("disabled")).toBe(true);
+  expect(screen.queryByText("스타일 맞추기")).toBeNull();
+  fireEvent.change(added, { target: { value: "추가한 문장" } });
+  fireEvent.click(apply);
+  await waitFor(() =>
+    expect(input.onConfirm).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ regionId: "r", text: "고친 문장" }),
+        expect.objectContaining({
+          parentRegionId: "r",
+          text: "추가한 문장",
+          sourceBbox: { x: 600, y: 600, w: 300, h: 300 },
+        }),
+      ],
+      undefined,
+    ),
+  );
+  expect(input.onRun).not.toHaveBeenCalled();
+});
+
+it("accepts a newly drawn translation inside a missed selection without a duplicate empty block", async () => {
+  const input = reviewProps();
+  if (!input.review) throw Error("Missing review");
+  const original = input.review.regions[0];
+  original.sourceText = "";
+  original.translatedText = "";
+  const { result } = renderHook(() => useRegionReviewForm(input));
+  expect(result.current.valid).toBe(false);
+  const box = { x: 240, y: 220, w: 120, h: 120 };
+  act(() => result.current.addRegion(box));
+  expect(result.current.valid).toBe(false);
+  act(() =>
+    result.current.update(result.current.values[1].regionId, {
+      text: "새 영역",
+    }),
+  );
+  expect(result.current.valid).toBe(true);
+  await act(async () => {
+    await result.current.confirm();
+  });
+  expect(input.onConfirm).toHaveBeenCalledWith(
+    [
+      expect.objectContaining({
+        parentRegionId: original.id,
+        text: "새 영역",
+        sourceBbox: box,
+      }),
+      { regionId: original.id, text: "", excluded: true },
+    ],
+    undefined,
+  );
+});
+
 function reviewProps(): RegionTranslationDialog {
   return {
     ...props(true),
+    initial: { output: "image", generator: "codex", eraseOriginal: false },
     onConfirm: vi.fn(),
     review: {
       sessionId: "11111111-1111-4111-8111-111111111111",
@@ -321,9 +411,9 @@ it("edits style groups and numeric bounds, and restores canvas tools after tempo
   fireEvent.keyDown(viewport, { key: "h", altKey: true });
   expect(stage.getAttribute("data-tool")).toBe("paint");
   fireEvent.keyDown(viewport, { key: "Delete" });
-  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getAllByRole("textbox", { name: /^번역문 / })).toHaveLength(1);
   fireEvent.keyDown(viewport, { key: "z", ctrlKey: true });
-  expect(screen.getAllByRole("textbox")).toHaveLength(2);
+  expect(screen.getAllByRole("textbox", { name: /^번역문 / })).toHaveLength(2);
 });
 
 it("keeps each group's reference stable when moving members and restores both groups in one undo", () => {
@@ -600,7 +690,7 @@ describe("compact region translation dialog", () => {
       eraseOriginal: true,
     });
   });
-  it("offers editable text or generated image only in delegation mode", async () => {
+  it("defaults to Codex when connected and can select local lettering", async () => {
     const input = props(true);
     render(<RegionTranslationModal {...input} />);
     const run = await screen.findByRole("button", { name: "실행" });
@@ -608,8 +698,46 @@ describe("compact region translation dialog", () => {
     fireEvent.click(run);
     expect(input.onRun).toHaveBeenCalledWith({
       output: "image",
+      generator: "codex",
       eraseOriginal: false,
     });
+    fireEvent.click(screen.getByRole("radio", { name: /Ideogram/ }));
+    expect(screen.queryByRole("switch", { name: "반전으로 처리" })).toBeNull();
+    fireEvent.click(run);
+    expect(input.onRun).toHaveBeenLastCalledWith({
+      output: "image",
+      generator: "ideogram",
+      eraseOriginal: false,
+    });
+  });
+  it("can generate locally without a Codex account and never changes the generator on login", async () => {
+    const input = props();
+    const view = render(<RegionTranslationModal {...input} />);
+    const run = await screen.findByRole("button", { name: "실행" });
+    fireEvent.click(screen.getByRole("radio", { name: "효과음 이미지" }));
+    const local = screen.getByRole("radio", { name: /Ideogram/ });
+    expect(local.getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getByRole("radio", { name: "Codex" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.queryByText(/Codex.*연결/)).toBeNull();
+    fireEvent.click(run);
+    expect(input.onRun).toHaveBeenCalledWith({
+      output: "image",
+      generator: "ideogram",
+      eraseOriginal: false,
+    });
+    view.rerender(
+      <RegionTranslationModal
+        {...input}
+        codexImageAvailable
+        modelResourceBusy
+      />,
+    );
+    expect(local.getAttribute("aria-checked")).toBe("true");
+    expect(run.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(run.hasAttribute("disabled")).toBe(false);
   });
   it("accepts a saved region result with an undo transaction through IPC", () => {
     const result = {
@@ -634,6 +762,7 @@ describe("compact region translation dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "실행" }));
     expect(input.onRun).toHaveBeenLastCalledWith({
       output: "image",
+      generator: "codex",
       eraseOriginal: false,
       invertColors: true,
     });
@@ -662,7 +791,7 @@ describe("compact region translation dialog", () => {
 
 it("lets the user replace every generated SFX before generation and retains edits on a server error", async () => {
   const input = {
-    ...props(true),
+    ...reviewProps(),
     onConfirm: vi.fn(),
     review: {
       sessionId: "11111111-1111-4111-8111-111111111111",
@@ -712,7 +841,7 @@ it("lets the user replace every generated SFX before generation and retains edit
     "고",
   );
   expect(screen.getByRole("alert").textContent).toContain("연결");
-  fireEvent.change(screen.getAllByRole("textbox")[1], {
+  fireEvent.change(screen.getByRole("textbox", { name: "번역문 2" }), {
     target: { value: " " },
   });
   expect(

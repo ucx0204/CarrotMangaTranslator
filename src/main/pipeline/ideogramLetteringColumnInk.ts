@@ -123,7 +123,12 @@ function modelPen(model: PNG, cell: ColumnCell, alpha: PNG) {
 }
 // Separable, bounded box filters approximate the soft spread of printed
 // shadows. Each letter casts its own halo behind the entire run.
-function soften(src: Float32Array, dst: Float32Array, w: number, r: number) {
+export function softenPrintAxis(
+  src: Float32Array,
+  dst: Float32Array,
+  w: number,
+  r: number,
+) {
   const h = src.length / w;
   for (let y = 0; y < h; y++) {
     let sum = 0;
@@ -166,8 +171,8 @@ function shadow(
     : undefined;
   const temp = new Float32Array(mask.length);
   for (let i = 0; i < 3; i++) {
-    soften(mask, temp, w, r);
-    soften(temp, mask, temp.length / w, r);
+    softenPrintAxis(mask, temp, w, r);
+    softenPrintAxis(temp, mask, temp.length / w, r);
   }
   // In a long stack the letters can be very short on the model grid.
   // Keep a continuous light keyline across dark artwork even when the

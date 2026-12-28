@@ -2,6 +2,8 @@ import type { RegionJobRunnerDependencies } from "../src/main/jobs/translationJo
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { runRegionTranslationJob } from "../src/main/jobs/translationRegionJobRunner";
+import { confirmRegionTranslation } from "../src/main/jobs/regionTranslationReview";
+import type { JobEvent } from "../src/shared/jobTypes";
 import { InpaintingRevisionStore } from "../src/main/inpainting/inpaintingRevisionStore";
 import { ActiveJobStore } from "../src/main/jobs/activeJob";
 import type { RegionBatchRequest } from "../src/shared/analysisTypes";
@@ -112,6 +114,114 @@ async function setup(
 }
 
 describe("multi-region text translation", () => {
+  it("reviews all translations in page coordinates once and saves only the confirmed text and added box", async () => {
+    const h = await setup(2);
+    const sessionId = randomUUID();
+    h.request.textReviewSessionId = sessionId;
+    expect(RegionBatchRequestSchema.parse(h.request)).toEqual(h.request);
+    const extra = { x: 400, y: 650, w: 120, h: 85 };
+    const edited = { x: 30, y: 180, w: 90, h: 110 };
+    const reviews = vi.fn();
+    h.emit.mockImplementation((event: JobEvent) => {
+      const review = event.regionTextReview;
+      if (!review) return;
+      reviews();
+      expect(h.append).not.toHaveBeenCalled();
+      expect(h.requestTranslation).toHaveBeenCalledTimes(2);
+      expect(review.regions).toHaveLength(2);
+      const [a, b] = review.regions;
+      expect(a.sourceBbox.x).toBeLessThan(b.sourceBbox.x);
+      confirmRegionTranslation({
+        jobId: event.id,
+        sessionId,
+        translations: [
+          { regionId: a.id, text: "확인 후 수정", sourceBbox: edited },
+          { regionId: b.id, text: b.translatedText, excluded: true },
+          {
+            regionId: randomUUID(),
+            parentRegionId: a.id,
+            sourceText: "",
+            text: "직접 추가",
+            sourceBbox: extra,
+          },
+        ],
+      });
+    });
+    const result = await h.run();
+    expect(reviews).toHaveBeenCalledOnce();
+    expect(result.status).toBe("completed");
+    expect(h.requestTranslation).toHaveBeenCalledTimes(2);
+    expect(h.append).toHaveBeenCalledOnce();
+    expect(h.append.mock.calls[0][2]).toMatchObject([
+      { translatedText: "확인 후 수정", bbox: edited },
+      { translatedText: "직접 추가", bbox: extra },
+    ]);
+    expect(result.chapter?.pages[0].blocks[0]).toEqual(h.page.blocks[0]);
+    expect(result.history?.transactionId).toBeTruthy();
+  });
+
+  it("lets a user fill a missed region without asking the translator again", async () => {
+    const h = await setup(1, "empty");
+    const sessionId = randomUUID();
+    h.request.textReviewSessionId = sessionId;
+    h.emit.mockImplementation((event: JobEvent) => {
+      if (!event.regionTextReview) return;
+      const [box] = event.regionTextReview.regions;
+      expect(box.sourceBbox).toEqual(h.request.regions[0].bbox);
+      expect(box.translatedText).toBe("");
+      confirmRegionTranslation({
+        jobId: event.id,
+        sessionId,
+        translations: [{ regionId: box.id, text: "직접 쓴 번역" }],
+      });
+    });
+    const result = await h.run();
+    expect(result.chapter?.pages[0].blocks.at(-1)?.translatedText).toBe(
+      "직접 쓴 번역",
+    );
+    expect(result.outcomes?.[0].status).toBe("translated");
+    expect(h.requestTranslation).toHaveBeenCalledOnce();
+  });
+
+  it("retains each missed frame, counts drawn replacements and skips untouched blanks", async () => {
+    const h = await setup(3, "empty");
+    const sessionId = randomUUID();
+    h.request.textReviewSessionId = sessionId;
+    const box = { x: 195, y: 160, w: 60, h: 110 };
+    h.emit.mockImplementation((event: JobEvent) => {
+      if (!event.regionTextReview) return;
+      const { regions } = event.regionTextReview;
+      expect(regions.map((region) => region.sourceBbox)).toEqual(
+        h.request.regions.map((item) => item.bbox),
+      );
+      confirmRegionTranslation({
+        jobId: event.id,
+        sessionId,
+        translations: [
+          { regionId: regions[0].id, text: "하나" },
+          { regionId: regions[1].id, text: "", excluded: true },
+          { regionId: regions[2].id, text: "", excluded: true },
+          {
+            regionId: randomUUID(),
+            parentRegionId: regions[2].id,
+            text: "셋",
+            sourceBbox: box,
+          },
+        ],
+      });
+    });
+    const result = await h.run();
+    expect(result.outcomes?.map((item) => item.status)).toEqual([
+      "translated",
+      "empty",
+      "translated",
+    ]);
+    expect(h.append.mock.calls[0][2]).toMatchObject([
+      { translatedText: "하나", bbox: h.request.regions[0].bbox },
+      { translatedText: "셋", bbox: box },
+    ]);
+  });
+
   it("accepts unique region IDs, bounded coordinates and exact page revisions only", () => {
     const { request } = requestFor(10);
     expect(RegionBatchRequestSchema.parse(request)).toEqual(request);
@@ -179,6 +289,19 @@ describe("multi-region text translation", () => {
     expect(remaining?.summary).toEqual({ done: 8, failed: 1, empty: 1 });
     expect(remaining?.items).toEqual([{ ...h.request.regions[6], number: 7 }]);
   });
+  it("can translate another batch after auto-export fills a missing mask", async () => {
+    const h = await setup(2);
+    h.page.inpaintedImagePath = "background.png";
+    h.request.pageRevision = createPageRevision(h.page);
+    h.page.maskProvenance = "derived-diff";
+    h.page.inpaintMaskPath = "derived.png";
+    await h.run();
+    expect(h.requestTranslation).toHaveBeenCalledTimes(2);
+    expect(h.append).toHaveBeenCalledOnce();
+    h.page.inpaintedImagePath = "different.png";
+    await expect(h.run()).rejects.toThrow();
+    expect(h.requestTranslation).toHaveBeenCalledTimes(2);
+  });
   it("leaves empty and stale pages untouched", async () => {
     const h = await setup(1, "empty");
     expect((await h.run()).outcomes?.[0].status).toBe("empty");
@@ -191,6 +314,27 @@ describe("multi-region text translation", () => {
   it("does not append a cancelled batch", async () => {
     const h = await setup(10, "cancel");
     await expect(h.run()).rejects.toMatchObject({ name: "AbortError" });
+    expect(h.append).not.toHaveBeenCalled();
+  });
+  it("refuses an overfull page after review without changing previous edits", async () => {
+    const h = await setup(1);
+    h.page.blocks = Array.from({ length: 500 }, () =>
+      makeBlock(false, { id: randomUUID() }),
+    );
+    h.request.pageRevision = createPageRevision(h.page);
+    const sessionId = randomUUID();
+    h.request.textReviewSessionId = sessionId;
+    h.emit.mockImplementation((event: JobEvent) => {
+      if (!event.regionTextReview) return;
+      confirmRegionTranslation({
+        jobId: event.id,
+        sessionId,
+        translations: [
+          { regionId: event.regionTextReview.regions[0].id, text: "확인함" },
+        ],
+      });
+    });
+    await expect(h.run()).rejects.toThrow();
     expect(h.append).not.toHaveBeenCalled();
   });
 });

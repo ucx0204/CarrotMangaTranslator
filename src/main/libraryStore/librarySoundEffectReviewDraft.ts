@@ -1,5 +1,6 @@
 import type { PrepareSoundEffectTranslationRequest } from "../../shared/analysisTypes";
 import {
+  emptySoundEffectReview,
   normalizeSoundEffectReview,
   resolvePendingSoundEffectReviewRegions,
   SOUND_EFFECT_REVIEW_CONTRACT_VERSION,
@@ -181,16 +182,7 @@ function buildNextReview(
 function normalizeOrCreateReview(
   review: ReviewPage["soundEffectReview"],
 ): SoundEffectReview {
-  return review
-    ? normalizeSoundEffectReview(review)
-    : {
-        contractVersion: SOUND_EFFECT_REVIEW_CONTRACT_VERSION,
-        producer: "hayai-regions-v1",
-        regions: [],
-        regionOverrides: [],
-        manualRegions: [],
-        resolvedRegions: [],
-      };
+  return review ? normalizeSoundEffectReview(review) : emptySoundEffectReview();
 }
 
 function assertDisjoint(left: Set<string>, right: Set<string>): void {

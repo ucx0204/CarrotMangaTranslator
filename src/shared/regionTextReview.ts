@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
 import type { RegionEditProtection } from "./regionEditProtectionTypes";
 import { BBoxSchema } from "./ipcSchemaPrimitives";
 import { letteringMaskStrokesSchema } from "./generatedLetteringMaskSchemas";
@@ -72,7 +73,7 @@ export const regionTextReviewSchema = z
           .strict(),
       )
       .min(1)
-      .max(256),
+      .max(MAX_BLOCKS_PER_PAGE),
   })
   .strict();
 export const confirmRegionTranslationSchema = z
@@ -85,17 +86,18 @@ export const confirmRegionTranslationSchema = z
         z
           .object({
             regionId,
-            text: z.string().trim().min(1).max(8000),
+            text: z.string().trim().max(8000),
             sourceBbox: editBbox.optional(),
             parentRegionId: regionId.optional(),
             excluded: z.boolean().optional(),
             sourceText: z.string().max(8000).optional(),
             styleGroupId: regionId.optional(),
           })
-          .strict(),
+          .strict()
+          .refine(({ text, excluded }) => excluded || text.length > 0),
       )
       .min(1)
-      .max(256),
+      .max(MAX_BLOCKS_PER_PAGE),
   })
   .strict();
 export type RegionTextReview = z.infer<typeof regionTextReviewSchema>;

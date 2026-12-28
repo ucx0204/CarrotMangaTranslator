@@ -53,9 +53,14 @@ beforeEach(() => {
 });
 
 describe("translation immediate cancellation", () => {
-  it.each([false, true])(
-    "reserves the selected page and exclusive models only for local erasure: %s",
-    async (eraseOriginal) => {
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])(
+    "reserves the page and local runtime for region erasure (%s) or Ideogram lettering (%s)",
+    async (eraseOriginal, lettering) => {
       const chapter = makeChapter();
       const jobs = new ActiveJobStore();
       const page = firstPage(chapter);
@@ -68,7 +73,7 @@ describe("translation immediate cancellation", () => {
             {
               kind: "model-runtime",
               scope: "*",
-              access: eraseOriginal ? "write" : "read",
+              access: eraseOriginal || lettering ? "write" : "read",
             },
             {
               kind: "page-content",
@@ -76,6 +81,9 @@ describe("translation immediate cancellation", () => {
               access: "write",
             },
           ]),
+        );
+        expect(resources?.some(({ kind }) => kind === "codex-auth")).toBe(
+          false,
         );
         return { status: "completed" as const, chapter };
       });
@@ -93,6 +101,13 @@ describe("translation immediate cancellation", () => {
             pageId: page.id,
             bbox: { x: 0, y: 0, w: 10, h: 10 },
             eraseOriginal,
+            ...(lettering && {
+              textReviewSessionId: crypto.randomUUID(),
+              ideogramLettering: {
+                variant: "ideogram-4.6-q4" as const,
+                seed: 42,
+              },
+            }),
           },
           { runRegionTranslationJob, handleRegionJobError: vi.fn() },
         ),

@@ -25914,6 +25914,28 @@
         "pct": 100
       }
     },
+    "src/main/ideogramTitleBands.ts": {
+      "lines": {
+        "covered": 77,
+        "total": 77,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 98,
+        "total": 98,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 70,
+        "total": 70,
+        "pct": 100
+      }
+    },
     "src/main/imageFingerprint.ts": {
       "lines": {
         "covered": 1,
@@ -27517,6 +27539,28 @@
       "branches": {
         "covered": 35,
         "total": 35,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramReviewedInk.ts": {
+      "lines": {
+        "covered": 97,
+        "total": 97,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 119,
+        "total": 119,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 103,
+        "total": 103,
         "pct": 100
       }
     },
@@ -32490,6 +32534,50 @@
         "covered": 1,
         "total": 2,
         "pct": 50
+      }
+    },
+    "src/main/jobs/regionIdeogramLettering.ts": {
+      "lines": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 34,
+        "total": 34,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      }
+    },
+    "src/main/jobs/regionSoundPage.ts": {
+      "lines": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
       }
     },
     "src/main/jobs/regionTranslationArtwork.ts": {
@@ -43414,6 +43502,28 @@
         "covered": 90,
         "total": 107,
         "pct": 84.11
+      }
+    },
+    "src/main/pipeline/ideogramLetteringColourTitle.ts": {
+      "lines": {
+        "covered": 179,
+        "total": 179,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 229,
+        "total": 229,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 40,
+        "total": 40,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 106,
+        "total": 106,
+        "pct": 100
       }
     },
     "src/main/pipeline/ideogramLetteringColumnInk.ts": {
@@ -58924,6 +59034,28 @@
         "covered": 35,
         "total": 38,
         "pct": 92.1
+      }
+    },
+    "src/renderer/src/lib/imageTranslationOptions.ts": {
+      "lines": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
       }
     },
     "src/renderer/src/lib/inlineBubbleLineSlots.ts": {

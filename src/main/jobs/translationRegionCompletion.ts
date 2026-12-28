@@ -1,4 +1,9 @@
-import { prepareRegionArtwork } from "./regionTranslationArtwork";
+import {
+  prepareRegionArtwork,
+  regionArtworkRect,
+} from "./regionTranslationArtwork";
+import { prepareIdeogramRegion } from "./regionIdeogramLettering";
+import { reviewRegionText } from "./regionTranslationReview";
 import type { ErasureProgressReporter } from "../inpainting/inpaintingEnginePool";
 import { createPageRevision } from "../../shared/pageRevision";
 import { recordRegionTranslationHistory } from "./translationRegionHistory";
@@ -29,52 +34,72 @@ type RegionCompletionInput = {
   directory: string;
   appendBlocks: typeof appendAnalyzedPageBlocks;
   artworkDependencies?: Parameters<typeof prepareRegionArtwork>[1];
+  letteringSession?: Parameters<
+    typeof prepareIdeogramRegion
+  >[2]["letteringSession"];
 };
 
-export async function completeRegionTranslation({
-  cropPage,
-  context,
-  directory,
-  cropRect,
-  emit,
-  id,
-  page,
-  request,
-  result,
-  signal,
-  appendBlocks,
-  artworkDependencies,
-}: RegionCompletionInput): Promise<RegionAnalysisResult> {
-  const analyzedCrop = result.pages[0];
-  assertCompletedRegionPipelineResult(analyzedCrop, result.failureGuidance);
-  const translatedBlocks = analyzedCrop
-    ? mapRegionBlocksToPageBlocks(analyzedCrop.blocks, page, cropRect)
-    : [];
-  const mappedBlocks = translatedBlocks;
+async function prepareRegionResult(job: RegionCompletionInput) {
+  const { page, cropPage, result, request, context, id, emit } = job;
+  const analyzed = result.pages[0];
+  assertCompletedRegionPipelineResult(analyzed, result.failureGuidance);
+  const input: Parameters<typeof prepareRegionArtwork>[0] = {
+    source: page,
+    crop: cropPage,
+    analyzed,
+    rect: job.cropRect,
+    request,
+    directory: job.directory,
+    decode: context.decodeImage,
+    signal: job.signal,
+    onGpuWait: (detail, transfer) =>
+      emitRegionInpainting(
+        id,
+        emit,
+        context.jobs.get(id)?.lastEvent,
+        detail,
+        transfer,
+      ),
+  };
+  if (request.ideogramLettering)
+    return prepareIdeogramRegion(input, request.ideogramLettering, job);
+  if (!request.codexTypesetting) {
+    const reviewed = await reviewRegionText(analyzed, job, {
+      sourcePage: page,
+      cropRect: job.cropRect,
+    });
+    input.analyzed = reviewed.page;
+    input.protectedMask = reviewed.protectedMask;
+  }
+  const { imageEditingError } = result;
   const background =
-    result.imageEditingError && !analyzedCrop.inpaintedImagePath
+    imageEditingError && !analyzed.inpaintedImagePath
       ? undefined
-      : await prepareRegionArtwork(
-          {
-            source: page,
-            crop: cropPage,
-            analyzed: analyzedCrop,
-            rect: cropRect,
-            request,
-            directory,
-            decode: context.decodeImage,
-            signal,
-            onGpuWait: (detail, transfer) =>
-              emitRegionInpainting(
-                id,
-                emit,
-                context.jobs.get(id)?.lastEvent,
-                detail,
-                transfer,
-              ),
-          },
-          artworkDependencies,
-        );
+      : await prepareRegionArtwork(input, job.artworkDependencies);
+  return { analyzed: input.analyzed, background, imageEditingError };
+}
+
+export async function completeRegionTranslation(
+  job: RegionCompletionInput,
+): Promise<RegionAnalysisResult> {
+  const {
+    context,
+    cropRect,
+    emit,
+    id,
+    page,
+    request,
+    result,
+    signal,
+    appendBlocks,
+  } = job;
+  const { analyzed, background, imageEditingError } =
+    await prepareRegionResult(job);
+  const mappedBlocks = mapRegionBlocksToPageBlocks(
+    analyzed.blocks,
+    page,
+    regionArtworkRect(analyzed, page, cropRect),
+  );
   // Commit blocks and background together, rejecting a changed source revision.
   // Commit이 시작되기 전 취소만 이기며, 성공한 commit 뒤에는 cancelled로 뒤집지 않는다.
   throwIfAborted(signal);
@@ -82,7 +107,7 @@ export async function completeRegionTranslation({
     request.chapterId,
     request.pageId,
     mappedBlocks,
-    ...(request.pageRevision || background
+    ...(request.pageRevision || background || request.textReviewSessionId
       ? [
           {
             expectedRevision: request.pageRevision ?? createPageRevision(page),
@@ -98,9 +123,9 @@ export async function completeRegionTranslation({
         ]
       : []),
   );
-  emitRegionResult(id, emit, mappedBlocks.length, result.imageEditingError);
+  emitRegionResult(id, emit, mappedBlocks.length, imageEditingError);
   return {
-    status: result.imageEditingError ? "partial" : "completed",
+    status: imageEditingError ? "partial" : "completed",
     history: recordRegionTranslationHistory(
       context.inpaintingRevisionStore,
       request.chapterId,
@@ -108,7 +133,10 @@ export async function completeRegionTranslation({
       saved.pages.find((item) => item.id === page.id) ?? page,
     ),
     chapter: saved,
-    warnings: result.warnings,
+    warnings:
+      imageEditingError && request.ideogramLettering
+        ? [...result.warnings, imageEditingError]
+        : result.warnings,
     pageId: request.pageId,
     blockIds: mappedBlocks.map((block) => block.id),
   };

@@ -19,6 +19,15 @@ import styles from "./RegionReviewEditor.module.css";
 import { useRegionReviewNavigation } from "./useRegionReviewNavigation";
 
 type Form = ReturnType<typeof useRegionReviewForm>;
+const allTools: RegionReviewTool[] = [
+  "bounds",
+  "add",
+  "paint",
+  "hide",
+  "restore",
+  "pan",
+];
+const textTools: RegionReviewTool[] = ["bounds", "add", "pan"];
 export function RegionReviewEditor({
   props,
   form,
@@ -34,7 +43,11 @@ export function RegionReviewEditor({
   const crop = normalizedRegionToPixelRect(props.bbox, props.page, 8);
   const fit = useContainedPageSize(viewport, { width: crop.w, height: crop.h });
   const [zoom, setZoom] = React.useState(0);
-  const [tool, setTool] = React.useState<RegionReviewTool>("bounds");
+  const [tool, selectTool] = React.useState<RegionReviewTool>("bounds");
+  const tools = props.maskTools === false ? textTools : allTools;
+  const setTool = (next: RegionReviewTool) => {
+    if (tools.includes(next)) selectTool(next);
+  };
   const [shape, setShape] = useWorkspacePreference("regionReviewBrushShape");
   // Bracket keys and scrubbing change the size quickly; store once it settles.
   const [size, setSize] = useWorkspacePreference("regionReviewBrushSize", {
@@ -55,6 +68,7 @@ export function RegionReviewEditor({
   return (
     <div className={styles.editor} {...navigation.handlers}>
       <ReviewTools
+        tools={tools}
         tool={navigation.tool}
         setTool={setTool}
         shape={shape}
@@ -86,6 +100,7 @@ export function RegionReviewEditor({
           disabled={disabled}
           crop={crop}
           editSourceText={props.editSourceText}
+          matchStyle={props.matchStyle}
         />
       ) : null}
     </div>
@@ -108,7 +123,12 @@ function ReviewTools(props: ReviewToolsProps) {
   const { t } = useTranslation("components");
   return (
     <div className={styles.tools}>
-      <ReviewToolSelect tool={tool} setTool={setTool} disabled={disabled} />
+      <ReviewToolSelect
+        tools={props.tools}
+        tool={tool}
+        setTool={setTool}
+        disabled={disabled}
+      />
       {tool === "hide" || tool === "restore" || tool === "paint" ? (
         <>
           <SegmentedControl
@@ -159,6 +179,7 @@ function ReviewTools(props: ReviewToolsProps) {
 }
 
 type ReviewToolsProps = {
+  tools: RegionReviewTool[];
   tool: RegionReviewTool;
   setTool: (tool: RegionReviewTool) => void;
   shape: "circle" | "square";
@@ -196,10 +217,11 @@ function ReviewZoom({
 }
 
 function ReviewToolSelect({
+  tools,
   tool,
   setTool,
   disabled,
-}: Pick<ReviewToolsProps, "tool" | "setTool" | "disabled">) {
+}: Pick<ReviewToolsProps, "tools" | "tool" | "setTool" | "disabled">) {
   const { t } = useTranslation("components");
   return (
     <SegmentedControl
@@ -208,9 +230,7 @@ function ReviewToolSelect({
       value={tool}
       onChange={setTool}
       disabled={disabled}
-      options={(
-        ["bounds", "add", "paint", "hide", "restore", "pan"] as const
-      ).map((id) => ({
+      options={tools.map((id) => ({
         id,
         label: t(`regionOptions.${id}`),
         shortcut: {

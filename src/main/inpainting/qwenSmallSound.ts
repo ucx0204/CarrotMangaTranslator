@@ -24,7 +24,7 @@ type Part = ReturnType<typeof maskComponents>[number];
 type Field = { gray: Uint8Array; bounds: PixelRect; rect: PixelRect };
 const vocalTools = { sourceBox, printMaskGrid, mergeMaskIntoPage };
 
-function fieldAt(
+export function selectedSoundField(
   bitmap: Buffer,
   page: VocalSurface,
   rect: PixelRect,
@@ -67,7 +67,7 @@ function measurePausedVowel(
     .normalize("NFD")
     .match(/^[ぁ-ゖァ-ヺ](\u3099)?(?:\.{2,}|⋯)[っッ]$/u);
   if (pause && rect.h >= 55 && rect.h <= 160 && rect.h > 1.2 * rect.w) {
-    const field = fieldAt(bitmap, page, rect);
+    const field = selectedSoundField(bitmap, page, rect);
     const parts = pausedVocalStrokes(
       enclosedParts(field, 119, false),
       field,
@@ -85,7 +85,7 @@ function measureIsolatedSound(
 ) {
   if (!/^[\p{Script=Hiragana}\p{Script=Katakana}ー]{1,5}$/u.test(text)) return;
   if (Math.min(rect.w, rect.h) < 17 || Math.max(rect.w, rect.h) > 112) return;
-  const field = fieldAt(bitmap, page, rect, 9);
+  const field = selectedSoundField(bitmap, page, rect, 9);
   const { bounds } = field;
   if (text.length === 1 && Math.max(rect.w, rect.h) < 68) {
     const body = isolatedHollowKana(field.gray, bounds, rect);
@@ -125,7 +125,7 @@ function measurePunctuatedDash(
   text: string,
 ) {
   if (rect.h > 390 || rect.w > 145) return;
-  const field = fieldAt(bitmap, page, rect);
+  const field = selectedSoundField(bitmap, page, rect);
   const parts = enclosedParts(field, 145, false);
   const strokes = punctuatedVocalStrokes(parts, rect, text);
   if (strokes) return measuredKnockout(field, strokes, text);
@@ -168,7 +168,7 @@ function measureVocalStretch(
   text: string,
 ) {
   if (rect.h > 240 || rect.w < 22 || rect.w > 125) return;
-  const field = fieldAt(source, page, rect);
+  const field = selectedSoundField(source, page, rect);
   const parts = enclosedParts(field, 145, false);
   const strokes = vocalStrokeParts(parts, field);
   if (
@@ -262,14 +262,14 @@ function lowerKnockoutLevels(
     );
 }
 
-function hasWhiteShoulder(part: Part, gray: Uint8Array, bounds: PixelRect) {
-  const box = expandRect(part.rect, bounds.w, bounds.h, 5);
+export function hasWhiteShoulder(p: Part, gray: Uint8Array, bounds: PixelRect) {
+  const box = expandRect(p.rect, bounds.w, bounds.h, 5);
   const mask = new Uint8Array(box.w * box.h);
   mergeMaskIntoPage(
     mask,
     box.w,
-    { ...part.rect, x: part.rect.x - box.x, y: part.rect.y - box.y },
-    part.data,
+    { ...p.rect, x: p.rect.x - box.x, y: p.rect.y - box.y },
+    p.data,
   );
   const distances = distanceToMask(mask, box.w, box.h);
   let total = 0,

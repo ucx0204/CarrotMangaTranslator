@@ -3,7 +3,10 @@ import type {
   PrepareSoundEffectTranslationRequest,
   PrepareSoundEffectTranslationResult,
 } from "../../shared/analysisTypes";
-import { createSoundEffectReviewPageRevision } from "../../shared/pageRevision";
+import {
+  createSoundEffectReviewPageRevision,
+  resolveCompatibleSoundEffectRevision,
+} from "../../shared/pageRevision";
 import type { PageRevision } from "../../shared/pageRevisionTypes";
 import {
   normalizeSoundEffectReview,
@@ -91,7 +94,7 @@ export function createPrepareSoundEffectTranslationMutation(
       const draft = draftsByPageId.get(page.id);
       if (!draft) return page;
       draftsByPageId.delete(page.id);
-      if (createSoundEffectReviewPageRevision(page) !== draft.pageRevision) {
+      if (!resolveCompatibleSoundEffectRevision(page, draft.pageRevision)) {
         throw new Error(
           `${page.name}: 효과음 후보가 변경되었습니다. 모달을 다시 열어 주세요.`,
         );
@@ -127,22 +130,16 @@ function buildPreparedSoundEffectResult(
 ): PrepareSoundEffectTranslationResult {
   const hydrated = hydrateChapter(chapter);
   const targets = hydrated.pages.flatMap((page) => {
-    const regionIds = includedByPage.get(page.id) ?? [];
-    return regionIds.length > 0
-      ? [
-          {
-            pageId: page.id,
-            pageRevision: createSoundEffectReviewPageRevision(page),
-            regionIds,
-          },
-        ]
-      : [];
+    const regionIds = includedByPage.get(page.id);
+    if (!regionIds?.length) return [];
+    const pageRevision = createSoundEffectReviewPageRevision(page);
+    return [{ pageId: page.id, pageRevision, regionIds }];
   });
   return {
     chapter: hydrated,
     targets,
     includedRegionCount: targets.reduce(
-      (count, target) => count + (target.regionIds?.length ?? 0),
+      (count, target) => count + target.regionIds.length,
       0,
     ),
     dismissedRegionCount,
@@ -205,14 +202,18 @@ async function appendResolvedPages(
     pending.delete(page.id);
     if (!page.soundEffectReview)
       throw new Error("저장된 효과음 검토 후보를 찾지 못했습니다.");
-    if (createSoundEffectReviewPageRevision(page) !== update.expectedRevision)
+    if (!resolveCompatibleSoundEffectRevision(page, update.expectedRevision))
       throw new Error(
         "효과음 검토 페이지가 작업 중 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
       );
     assertEntriesStillPending(page, update.entries);
     return {
       ...applyResolvedSoundEffectEntries(page, update.entries, updatedAt),
-      ...(image ? { ...image, maskProvenance: undefined } : {}),
+      ...(image && {
+        inpaintMaskPath: undefined,
+        ...image,
+        maskProvenance: undefined,
+      }),
     };
   });
   if (pending.size)
@@ -417,7 +418,7 @@ export function updateReviewedSoundEffectPage(
 ): ChapterFile {
   const page = chapter.pages.find((v) => v.id === request.pageId);
   if (!page) throw new Error("효과음 검토 페이지를 찾지 못했습니다.");
-  if (createSoundEffectReviewPageRevision(page) !== request.pageRevision)
+  if (!resolveCompatibleSoundEffectRevision(page, request.pageRevision))
     throw new Error("효과음 후보가 변경되었습니다. 검토창을 다시 열어 주세요.");
   const now = nextChapterUpdatedAt(chapter, timestamp);
   const replacement = update(page, now);

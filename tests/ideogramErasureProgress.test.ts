@@ -11,6 +11,11 @@ import { inpaintingAssetProgress } from "../src/main/jobs/inpaintingJobEngine";
 import { inpaintCreatedSoundEffectBlocks } from "../src/main/jobs/soundEffectTargetedInpainting";
 import { maybeInpaintTranslatedSoundEffectBlocks } from "../src/main/jobs/soundEffectTranslationInpainting";
 import { completeRegionTranslation } from "../src/main/jobs/translationRegionCompletion";
+import { confirmRegionTranslation } from "../src/main/jobs/regionTranslationReview";
+import { CodexImageEditError } from "../src/main/codexImageEditing";
+import { unchangedSoundSelection } from "../src/main/pipeline/ideogramLetteringFrame";
+import { withIdeogramLettering } from "../src/shared/ideogramLettering";
+import { createPageRevision } from "../src/shared/pageRevision";
 import { createWorkflowImages } from "../src/main/pageWorkflow/pageWorkflowImages";
 import type { PageWorkflowRuntimeContext } from "../src/main/pageWorkflow/pageWorkflowRuntimeTypes";
 import type { JobEvent } from "../src/shared/jobTypes";
@@ -22,6 +27,7 @@ import {
   makeContext,
   makePage,
 } from "./inpaintingSelectionJobFixtures";
+import { cover, titleText, translated } from "./ideogramTitleBands.fixture";
 
 vi.mock("electron", async () => ({
   app: { isPackaged: false },
@@ -423,6 +429,332 @@ async function regionFixture(wait: boolean, download = false) {
   return { input, release };
 }
 
+const lettering = {
+  variant: "ideogram-4.6-q8",
+  seed: 42,
+  guideStyle: "current",
+} as const;
+
+it.each([
+  "plate",
+  "ordinary",
+  "stale-width",
+  "stale-height",
+  "narrow",
+  "adjusted",
+  "pixels",
+] as const)(
+  "offers a full detected title plate only before confirmation (%s)",
+  async (mode) => {
+    const { input, release } = await regionFixture(false);
+    const crop = cover();
+    if (mode === "ordinary") crop.data.fill(255);
+    await writeFile(input.cropPage.imagePath, PNG.sync.write(crop));
+    const width = crop.width + Number(mode === "stale-width");
+    const height = crop.height + Number(mode === "stale-height");
+    const before = { x: 20, y: 36, w: mode === "narrow" ? 687 : 931, h: 920 };
+    const frame = { x: 0, y: 0, w: 1000, h: 1000 };
+    const chosen = { x: 27, y: 28, w: 890, h: 900 };
+    const full = mode === "plate" || mode === "adjusted";
+    const textReviewSessionId = crypto.randomUUID();
+    const result = await completeRegionTranslation({
+      ...input,
+      id,
+      context: jobContext(),
+      signal: new AbortController().signal,
+      cropPage: { ...input.cropPage, width, height },
+      cropRect: { x: 0, y: 0, w: width, h: height },
+      page: { ...input.page, width, height },
+      result: {
+        ...input.result,
+        pages: [
+          {
+            ...input.result.pages[0],
+            width,
+            height,
+            blocks: [
+              {
+                ...input.result.pages[0].blocks[0],
+                sourceText: titleText,
+                translatedText: translated,
+                bbox: before,
+                bboxSpace: mode === "pixels" ? "pixels" : "normalized_1000",
+                sourceDirection: "horizontal",
+              },
+            ],
+          },
+        ],
+      },
+      request: {
+        ...input.request,
+        bbox: frame,
+        eraseOriginal: false,
+        ideogramLettering: lettering,
+        textReviewSessionId,
+      },
+      emit({ regionTextReview }) {
+        if (!regionTextReview) return;
+        const r = regionTextReview.regions[0];
+        expect(r.sourceBbox).toEqual(full ? frame : before);
+        confirmRegionTranslation({
+          jobId: id,
+          sessionId: textReviewSessionId,
+          translations: [
+            {
+              regionId: r.id,
+              text: translated,
+              sourceBbox: mode === "adjusted" ? chosen : r.sourceBbox,
+            },
+          ],
+        });
+      },
+      letteringSession: (_signal, run) =>
+        run(async ({ page }) => {
+          expect(page.blocks[0].bbox).toEqual(
+            mode === "adjusted" ? chosen : full ? frame : before,
+          );
+          return page;
+        }),
+    });
+    expect(result.status).toBe("completed");
+    expect(release).not.toHaveBeenCalled();
+    expect(input.appendBlocks).toHaveBeenCalledOnce();
+  },
+);
+
+it("uses reviewed region masks for local erasure and commits one generated layer at the source revision", async () => {
+  const { input, release } = await regionFixture(false);
+  const events: JobEvent[] = [];
+  const textReviewSessionId = crypto.randomUUID();
+  const mask = new PNG({ width: 100, height: 100 });
+  mask.data.fill(255);
+  mask.data.set([0, 0, 0, 255], (50 * 100 + 50) * 4);
+  const maskDataUrl =
+    "data:image/png;base64," + PNG.sync.write(mask).toString("base64");
+  const result = await completeRegionTranslation({
+    ...input,
+    id,
+    context: jobContext(),
+    signal: new AbortController().signal,
+    request: {
+      ...input.request,
+      textReviewSessionId,
+      ideogramLettering: lettering,
+    },
+    emit(event) {
+      events.push(event);
+      if (!event.regionTextReview) return;
+      expect(release).not.toHaveBeenCalled();
+      confirmRegionTranslation({
+        jobId: id,
+        sessionId: textReviewSessionId,
+        translations: [
+          {
+            regionId: event.regionTextReview.regions[0].id,
+            text: "째릿",
+            styleGroupId: "sample",
+          },
+        ],
+        protection: { strokes: [], maskDataUrl },
+      });
+    },
+    letteringSession: (_signal, run) =>
+      run(async (edit) => {
+        expect(release).toHaveBeenCalledOnce();
+        expect(events[1]).toMatchObject({
+          phase: "inpainting_running",
+          status: "running",
+        });
+        expect(events[1].regionTextReview).toBeUndefined();
+        expect(input.appendBlocks).not.toHaveBeenCalled();
+        expect(edit.ideogramLettering).toEqual(lettering);
+        expect(edit.reviewedReading?.editProtection?.maskDataUrl).toBe(
+          maskDataUrl,
+        );
+        expect(edit.reviewedReading?.regions[0].styleGroupId).toBe("sample");
+        expect(edit.page.imagePath).toBe(input.page.imagePath);
+        const clean = PNG.sync.read(
+          await readFile(edit.page.inpaintedImagePath ?? ""),
+        );
+        expect([clean.width, clean.height]).toEqual([100, 100]);
+        const block = edit.page.blocks[0];
+        expect(block).toMatchObject({
+          textRole: "sound",
+          translatedText: "째릿",
+          autoFitText: true,
+        });
+        expect(unchangedSoundSelection(edit.fullPage, block)).toBe(true);
+        edit.onGpuWait?.("waiting");
+        edit.onPreparation?.({
+          phase: "downloading",
+          progressBytes: 50,
+          progressTotalBytes: 100,
+          progressPercent: 0.5,
+        });
+        edit.progress({ stage: "images", step: "sfx", part: 1, parts: 1 });
+        return {
+          ...edit.page,
+          blocks: [withIdeogramLettering(block, maskDataUrl)],
+        };
+      }),
+  });
+  expect(result.status).toBe("completed");
+  expect(input.appendBlocks).toHaveBeenCalledOnce();
+  const [, , blocks, patch] = input.appendBlocks.mock.calls[0];
+  expect(blocks[0]).toMatchObject({
+    bbox: { x: 320, y: 320, w: 360, h: 360 },
+    generatedLettering: { translatedText: "째릿", dataUrl: maskDataUrl },
+  });
+  expect(patch?.expectedRevision).toBe(createPageRevision(input.page));
+  const image = PNG.sync.read(
+    await readFile(patch?.image?.inpaintedImagePath ?? ""),
+  );
+  const pixel = (x: number) => [
+    ...image.data.subarray((50 * 100 + x) * 4, (50 * 100 + x + 1) * 4),
+  ];
+  expect(pixel(50)).toEqual([20, 20, 20, 255]);
+  expect(pixel(54)).toEqual([20, 60, 100, 255]);
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      kind: "gemma-analysis",
+      phase: "model_downloading",
+      progressBytes: 50,
+      progressTotalBytes: 100,
+    }),
+  );
+  expect(events.at(-1)?.status).toBe("completed");
+});
+
+it("reviews editable text before starting the ordinary eraser and maps added boxes once", async () => {
+  const { input, release } = await regionFixture(false);
+  const sessionId = crypto.randomUUID();
+  const events: JobEvent[] = [];
+  const result = await completeRegionTranslation({
+    ...input,
+    id,
+    context: jobContext(),
+    signal: new AbortController().signal,
+    request: { ...input.request, textReviewSessionId: sessionId },
+    emit(event) {
+      events.push(event);
+      if (!event.regionTextReview) return;
+      expect(release).not.toHaveBeenCalled();
+      expect(input.appendBlocks).not.toHaveBeenCalled();
+      const original = event.regionTextReview.regions[0];
+      expect(original.sourceBbox).toEqual({ x: 320, y: 320, w: 360, h: 360 });
+      confirmRegionTranslation({
+        jobId: id,
+        sessionId,
+        translations: [
+          {
+            regionId: original.id,
+            text: "고친 번역",
+            sourceBbox: { x: 320, y: 290, w: 360, h: 420 },
+          },
+          {
+            regionId: crypto.randomUUID(),
+            parentRegionId: original.id,
+            text: "바깥에도 추가",
+            sourceBbox: { x: 820, y: 30, w: 140, h: 130 },
+          },
+        ],
+      });
+    },
+  });
+  expect(events.filter((e) => e.regionTextReview)).toHaveLength(1);
+  expect(events.map((event) => event.phase)).toEqual([
+    "model_requesting",
+    "inpainting_running",
+    "done",
+  ]);
+  expect(release).toHaveBeenCalledOnce();
+  expect(result.status).toBe("completed");
+  const [, , written] = input.appendBlocks.mock.calls[0];
+  expect(written).toMatchObject([
+    { translatedText: "고친 번역", bbox: { x: 320, y: 290, w: 360, h: 420 } },
+    {
+      translatedText: "바깥에도 추가",
+      bbox: { x: 820, y: 30, w: 140, h: 130 },
+    },
+  ]);
+  expect(written[0].generatedLettering).toBeUndefined();
+});
+
+it("discards provisional text and never erases when a review is cancelled", async () => {
+  const { input, release } = await regionFixture(false);
+  const controller = new AbortController();
+  await expect(
+    completeRegionTranslation({
+      ...input,
+      id,
+      context: jobContext(),
+      signal: controller.signal,
+      request: { ...input.request, textReviewSessionId: crypto.randomUUID() },
+      emit(event) {
+        if (event.regionTextReview) controller.abort();
+      },
+    }),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  expect(release).not.toHaveBeenCalled();
+  expect(input.appendBlocks).not.toHaveBeenCalled();
+});
+
+it.each(["partial", "abort", "blocked", "unreviewed", "storage"] as const)(
+  "keeps region approval and cancellation atomic on %s",
+  async (mode) => {
+    const { input, release } = await regionFixture(false);
+    const controller = new AbortController();
+    const textReviewSessionId = crypto.randomUUID();
+    if (mode === "blocked")
+      input.result.pages[0].blocks[0].imageGenerationBlocked = "sexual";
+    const run = completeRegionTranslation({
+      ...input,
+      id,
+      context: jobContext(),
+      signal: controller.signal,
+      request: {
+        ...input.request,
+        eraseOriginal: false,
+        textReviewSessionId:
+          mode === "unreviewed" ? undefined : textReviewSessionId,
+        ideogramLettering: lettering,
+      },
+      emit({ regionTextReview }) {
+        if (!regionTextReview) return;
+        confirmRegionTranslation({
+          jobId: id,
+          sessionId: textReviewSessionId,
+          translations: [
+            { regionId: regionTextReview.regions[0].id, text: "쿵" },
+          ],
+        });
+      },
+      letteringSession: (_signal, generate) =>
+        generate(async ({ page }) => {
+          expect(page.inpaintedImagePath).toBeUndefined();
+          if (mode === "abort") controller.abort();
+          if (mode === "storage") throw new Error("storage");
+          throw new CodexImageEditError(page, new Error("generation failed"));
+        }),
+    });
+    if (mode === "partial") {
+      expect(await run).toMatchObject({
+        status: "partial",
+        warnings: ["generation failed"],
+      });
+      expect(input.appendBlocks.mock.calls[0][2][0].translatedText).toBe("쿵");
+    } else {
+      if (mode === "abort")
+        await expect(run).rejects.toMatchObject({ name: "AbortError" });
+      else if (mode === "storage") await expect(run).rejects.toThrow("storage");
+      else if (mode === "unreviewed") await expect(run).rejects.toThrow("확인");
+      else await expect(run).rejects.toThrow("제외");
+      expect(input.appendBlocks).not.toHaveBeenCalled();
+    }
+    expect(release).not.toHaveBeenCalled();
+  },
+);
+
 it.each([false, true])(
   "never replays a completed region checkpoint, review or timer (wait %s)",
   async (wait) => {
@@ -461,10 +793,6 @@ it.each([false, true])(
       context,
       id,
       signal: abortController.signal,
-      request: {
-        ...input.request,
-        textReviewSessionId: counts.regionRequestId,
-      },
       emit: (event) => {
         events.push(JobEventSchema.parse(event));
         context.jobs.updateLastEvent(id, event);
