@@ -64,6 +64,7 @@ import type { ApiProviderPresetId } from "../../../../shared/apiProviderPresets"
 
 export type SettingsFormValues = {
   uiLocale: UiLocale;
+  showPagePickerThumbnails: boolean;
   wheelZoomSensitivityPercent: WheelZoomSensitivityPercent;
   graphicsGpuPreference: GraphicsGpuPreference;
   computeGpuIndex: number | null;
@@ -212,6 +213,7 @@ function resolveGeneralFormValues(
 ): Pick<
   SettingsFormValues,
   | "uiLocale"
+  | "showPagePickerThumbnails"
   | "wheelZoomSensitivityPercent"
   | "modelProvider"
   | "sourceLanguage"
@@ -219,6 +221,7 @@ function resolveGeneralFormValues(
 > {
   return {
     uiLocale: normalizeUiLocale(settings.ui?.locale, DEFAULT_UI_LOCALE),
+    showPagePickerThumbnails: settings.ui?.showPagePickerThumbnails ?? true,
     wheelZoomSensitivityPercent: settings.ui?.wheelZoomSensitivityPercent ?? 1,
     modelProvider: settings.modelProvider,
     sourceLanguage: normalizeSourceLanguageCode(

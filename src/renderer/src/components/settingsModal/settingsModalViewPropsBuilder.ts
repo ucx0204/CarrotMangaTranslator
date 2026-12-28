@@ -137,6 +137,8 @@ function generalProps(
     backupDisabled,
     disabled: controlsBusy,
     locale: form.values.uiLocale,
+    showPagePickerThumbnails: form.values.showPagePickerThumbnails,
+    onShowPagePickerThumbnailsChange: form.setters.setShowPagePickerThumbnails,
     wheelZoomSensitivityPercent: form.values.wheelZoomSensitivityPercent,
     onLocaleChange: form.setters.setUiLocale,
     onWheelZoomSensitivityPercentChange:

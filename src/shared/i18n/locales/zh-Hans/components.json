@@ -794,7 +794,9 @@
       "mixed": "继续处理 {{resumeCount}} 页 · 重新翻译 {{restartCount}} 页",
       "resumeOnly": "继续处理{{resumeCount}}页",
       "restartOnly": "重新翻译{{restartCount}}页"
-    }
+    },
+    "currentPage": "当前页",
+    "resume": "继续"
   },
   "exportOptions": {
     "title": "导出结果",
@@ -2164,6 +2166,12 @@
         "title": "滚轮缩放",
         "description": "数值越小，滚动鼠标滚轮时缩放越精细。",
         "label": "滚轮缩放灵敏度"
+      },
+      "pagePicker": {
+        "title": "页面选择",
+        "show": "显示缩略图",
+        "hide": "隐藏缩略图",
+        "listHint": "隐藏缩略图后，可在翻译、擦除原文或导出时从文件名列表中选择页面。"
       }
     },
     "results": {

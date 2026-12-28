@@ -42,6 +42,7 @@ type BuildSettingsFromFormInput = {
   graphicsGpuPreference: GraphicsGpuPreference;
   computeGpuIndex: number | null;
   uiLocale: UiLocale;
+  showPagePickerThumbnails: boolean;
   wheelZoomSensitivityPercent: WheelZoomSensitivityPercent;
   modelProvider: ModelProvider;
   generationLimits: AppSettings["generationLimits"];
@@ -173,6 +174,7 @@ export function buildSettingsFromForm(
     ui: {
       ...input.initialSettings.ui,
       locale: input.uiLocale,
+      showPagePickerThumbnails: input.showPagePickerThumbnails,
       wheelZoomSensitivityPercent: input.wheelZoomSensitivityPercent,
     },
     inpainting: {

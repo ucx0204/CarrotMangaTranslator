@@ -11,6 +11,7 @@ export type ExportPagePickerProps = {
   work: LibraryWorkSummary;
   currentChapter: ChapterSnapshot;
   currentPageId: string;
+  showThumbnails?: boolean;
   selection: ExportSelectionMap;
   onChange: (next: ExportSelectionMap) => void;
 };
@@ -19,6 +20,7 @@ export function ExportPagePicker({
   work,
   currentChapter,
   currentPageId,
+  showThumbnails,
   selection,
   onChange,
 }: ExportPagePickerProps): React.JSX.Element {
@@ -28,6 +30,7 @@ export function ExportPagePicker({
       work={work}
       currentChapter={currentChapter}
       currentPageId={currentPageId}
+      showThumbnails={showThumbnails}
       selection={selection}
       onChange={onChange}
       pageMetadataOnly

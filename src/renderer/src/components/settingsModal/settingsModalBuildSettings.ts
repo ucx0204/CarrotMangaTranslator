@@ -45,6 +45,7 @@ export function buildSettingsFromDraft({
     graphicsGpuPreference: values.graphicsGpuPreference,
     computeGpuIndex: values.computeGpuIndex,
     uiLocale: values.uiLocale,
+    showPagePickerThumbnails: values.showPagePickerThumbnails,
     wheelZoomSensitivityPercent: values.wheelZoomSensitivityPercent,
     keybindings,
     blockFormatDefaults,

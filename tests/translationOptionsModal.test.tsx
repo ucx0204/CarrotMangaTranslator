@@ -57,6 +57,8 @@ const saveCodexPreferences = vi.fn(
   async (value: ReturnType<typeof createCodexTypesettingPreferences>) => value,
 );
 
+const requestPreview = vi.fn(() => Promise.resolve("mgt-image://token"));
+
 beforeEach(() => {
   window.mangaApi = createTestMangaGatewayStub({
     getCodexAccount: async () => astraAccount,
@@ -73,7 +75,7 @@ beforeEach(() => {
       }),
     ),
     onFontLibraryChanged: () => () => {},
-    getPageImageDataUrl: vi.fn(() => Promise.resolve("mgt-image://token")),
+    getPageImageDataUrl: requestPreview,
     openChapter: vi.fn(() => Promise.resolve(makeCurrentChapter())),
   });
 });
@@ -888,6 +890,41 @@ describe("TranslationOptionsModal", () => {
       }),
     );
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("keeps progress, current page and Shift range selection in the text-only picker", async () => {
+    const chapter = makeCheckpointChapter();
+    chapter.pages[9].analysisStatus = "completed";
+    await renderModal(
+      { showPagePickerThumbnails: false },
+      undefined,
+      chapter,
+      "p10",
+    );
+    const current = screen.getByText("p10.png").closest("label");
+    expect(current?.getAttribute("aria-current")).toBe("page");
+    expect(current?.textContent).toContain("현재 페이지");
+    expect(current?.textContent).toContain("번역됨");
+    const first = screen.getByRole("checkbox", { name: /p1\.png/ });
+    expect(first.getAttribute("aria-checked")).toBe("mixed");
+    expect(first.closest("label")?.textContent).toContain("이어서");
+    fireEvent.focus(first);
+    expect(getDescribedTooltipText(first)).toContain("폰트 맞춤");
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole("checkbox", { name: /p4\.png/ }), {
+      shiftKey: true,
+    });
+    expect(
+      screen
+        .getByRole("checkbox", { name: /p2\.png/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      screen
+        .getByRole("checkbox", { name: /p5\.png/ })
+        .getAttribute("aria-checked"),
+    ).toBe("mixed");
+    expect(requestPreview).not.toHaveBeenCalled();
   });
 
   it("shows resumable pages as dashes with a concise summary and exact cycle", async () => {

@@ -30,6 +30,7 @@ export type BinaryChapterPagePickerProps = {
   work: LibraryWorkSummary;
   currentChapter: ChapterSnapshot;
   currentPageId?: string | null;
+  showThumbnails?: boolean;
   selection: BinaryPageSelectionMap;
   onChange: (next: BinaryPageSelectionMap) => void;
   renderHeader: (actions: BinaryPickerActions) => React.ReactNode;
@@ -46,6 +47,7 @@ export function BinaryChapterPagePicker({
   work,
   currentChapter,
   currentPageId,
+  showThumbnails,
   selection,
   onChange,
   renderHeader,
@@ -92,6 +94,7 @@ export function BinaryChapterPagePicker({
       work={work}
       currentChapter={currentChapter}
       currentPageId={currentPageId}
+      showThumbnails={showThumbnails}
       header={renderHeader(actions)}
       getChapterTriState={(chapter, pages) =>
         resolveChapterTriState(
@@ -152,6 +155,7 @@ export type PageSelectionPickerProps = Pick<
   | "work"
   | "currentChapter"
   | "currentPageId"
+  | "showThumbnails"
   | "selection"
   | "onChange"
   | "pageMetadataOnly"
@@ -161,6 +165,7 @@ export function PageSelectionPicker({
   work,
   currentChapter,
   currentPageId,
+  showThumbnails,
   selection,
   onChange,
   copy,
@@ -171,6 +176,7 @@ export function PageSelectionPicker({
       work={work}
       currentChapter={currentChapter}
       currentPageId={currentPageId}
+      showThumbnails={showThumbnails}
       selection={selection}
       onChange={onChange}
       renderHeader={(actions) => (

@@ -54,9 +54,11 @@ export function createExportOptionsProps({
 >): AppSessionViewProps["exportOptionsProps"] {
   const currentPageId =
     derivedState.selectedPage?.id ?? core.currentChapter?.pages[0]?.id;
+  const ui = settingsDialog.settings?.ui;
   return uiState.exportOptionsOpen && core.currentChapter && currentPageId
     ? {
-        savedPreferences: settingsDialog.settings?.ui?.exportPreferences,
+        savedPreferences: ui?.exportPreferences,
+        showThumbnails: ui?.showPagePickerThumbnails,
         onPersistPreferences: settingsDialog.saveExportPreferences,
         chapter: core.currentChapter,
         currentPageId,

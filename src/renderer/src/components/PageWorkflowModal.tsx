@@ -197,6 +197,10 @@ function WorkflowSelection({ props, state }: ViewProps) {
             work={work}
             currentChapter={props.chapter}
             currentPageId={props.currentPageId}
+            showThumbnails={
+              props.uiSettings?.showPagePickerThumbnails ??
+              props.settings?.ui?.showPagePickerThumbnails
+            }
             selection={state.selection}
             onChange={(next) => {
               state.setResume(null);

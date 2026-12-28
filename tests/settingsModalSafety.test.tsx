@@ -40,6 +40,31 @@ import { chooseCustomSelectOption } from "./testUtils/customSelect";
 setupSettingsModal();
 
 describe("settings draft safety", () => {
+  it("saves the page picker as a file list and can switch it back after reopening", async () => {
+    const onSubmit = vi.fn<(settings: AppSettings) => void>();
+    const first = renderSettings({ onSubmit });
+    fireEvent.click(screen.getByRole("tab", { name: "일반" }));
+    const show = () => screen.getByRole("radio", { name: "썸네일 보이기" });
+    const hide = () => screen.getByRole("radio", { name: "썸네일 숨기기" });
+    expect(show().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(hide());
+    expect(hide().getAttribute("aria-checked")).toBe("true");
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    const saved = onSubmit.mock.calls[0][0];
+    expect(saved.ui?.showPagePickerThumbnails).toBe(false);
+    first.unmount();
+    renderSettings({ settings: saved, onSubmit });
+    fireEvent.click(screen.getByRole("tab", { name: "일반" }));
+    expect(hide().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(show());
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.calls[1][0].ui?.showPagePickerThumbnails).toBe(true);
+    expect(saved.ui?.showPagePickerThumbnails).toBe(false);
+  });
+
   it("saves a manual FLUX mode independently of the backend on an 8 GB Radeon", async () => {
     const settings: AppSettings = {
       ...initialSettings,

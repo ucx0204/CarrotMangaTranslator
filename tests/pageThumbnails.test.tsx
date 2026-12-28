@@ -2,7 +2,10 @@
 import React from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { usePageThumbnail } from "../src/renderer/src/components/pageThumbnails";
+import {
+  usePageThumbnail,
+  useScrollToCurrentPage,
+} from "../src/renderer/src/components/pageThumbnails";
 import { useThumbnailResolution } from "../src/renderer/src/hooks/useThumbnailResolution";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 
@@ -10,6 +13,45 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("waits until a collapsed page list opens before scrolling to the current page once", () => {
+  const list = document.createElement("div");
+  const row = document.createElement("label");
+  row.setAttribute("aria-current", "page");
+  row.scrollIntoView = vi.fn();
+  list.append(row);
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  let notify: (height: number) => void = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = observe;
+      disconnect = disconnect;
+      constructor(
+        callback: (entries: { contentRect: { height: number } }[]) => void,
+      ) {
+        notify = (height) => callback([{ contentRect: { height } }]);
+      }
+    },
+  );
+  const root = { current: list };
+  const { rerender } = renderHook(
+    (revision) => useScrollToCurrentPage(root, "page-4", revision),
+    { initialProps: 1 },
+  );
+  expect(observe).toHaveBeenCalledWith(row);
+  notify(0);
+  expect(row.scrollIntoView).not.toHaveBeenCalled();
+  notify(36);
+  expect(disconnect).toHaveBeenCalled();
+  rerender(2);
+  expect(observe).toHaveBeenCalledOnce();
+  expect(row.scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+    block: "center",
+    inline: "nearest",
+  });
 });
 
 it("requests physical thumbnail pixels and leaves original previews unbounded", async () => {

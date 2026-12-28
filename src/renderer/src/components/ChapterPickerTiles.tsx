@@ -2,11 +2,8 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { MangaPage } from "../../../shared/libraryTypes";
 import type { TriState } from "../lib/translationSelection";
-import {
-  usePageThumbnail,
-  type ObservePageThumbnail,
-  type PageThumbnailState,
-} from "./pageThumbnails";
+import { usePageThumbnail, type ObservePageThumbnail } from "./pageThumbnails";
+import styles from "./ChapterPagePicker.module.css";
 import { CheckboxField } from "./ui/CheckboxField";
 import {
   PageThumbSelectionCard,
@@ -32,15 +29,37 @@ export function PageThumb({
   selectionState?: PageThumbSelectionState;
   selectionTooltip?: string;
   showTranslatedStatus?: boolean;
-  observeThumbnail: ObservePageThumbnail;
+  observeThumbnail: ObservePageThumbnail | null;
   onToggle: (interaction: PageThumbToggleInteraction) => void;
 }): React.JSX.Element {
-  const { frameRef, state, markLoaded, markErrored } =
-    usePageThumbnail<HTMLSpanElement>(page, observeThumbnail);
   const done = showTranslatedStatus && page.analysisStatus === "completed";
+  const selection = {
+    checked,
+    current,
+    onToggle,
+    selectionState,
+    selectionTooltip,
+  };
+  if (!observeThumbnail) {
+    return (
+      <PageThumbSelectionCard
+        {...selection}
+        variant="row"
+        className={styles.pageRow}
+      >
+        <PageFileLabel
+          name={page.name}
+          index={index}
+          current={current}
+          done={done}
+          resume={selectionState === "resume"}
+        />
+      </PageThumbSelectionCard>
+    );
+  }
   return (
     <PageThumbSelectionCard
-      checked={checked}
+      {...selection}
       className={[
         "translate-page-thumb",
         done ? "done" : "",
@@ -48,18 +67,11 @@ export function PageThumb({
       ]
         .filter(Boolean)
         .join(" ")}
-      current={current}
-      onToggle={onToggle}
-      selectionState={selectionState}
-      selectionTooltip={selectionTooltip}
     >
       <ThumbnailImage
-        frameRef={frameRef}
-        pageName={page.name}
+        page={page}
+        observeThumbnail={observeThumbnail}
         done={done}
-        loadState={state}
-        onLoad={markLoaded}
-        onError={markErrored}
       />
       <span className="translate-page-thumb-cap" title={page.name}>
         <span className="translate-page-thumb-no" aria-hidden="true">
@@ -71,21 +83,60 @@ export function PageThumb({
   );
 }
 
-function ThumbnailImage({
-  frameRef,
-  pageName,
+function PageFileLabel({
+  name,
+  index,
+  current,
   done,
-  loadState,
-  onLoad,
-  onError,
+  resume,
 }: {
-  frameRef: React.RefObject<HTMLSpanElement | null>;
-  pageName: string;
+  name: string;
+  index: number;
+  current: boolean;
   done: boolean;
-  loadState: PageThumbnailState;
-  onLoad: (url: string) => void;
-  onError: (url: string) => void;
+  resume: boolean;
 }): React.JSX.Element {
+  const { t } = useTranslation("components");
+  return (
+    <>
+      <span className={styles.pageNumber} aria-hidden="true">
+        #{index + 1}
+      </span>
+      <span className={styles.fileName} title={name}>
+        {name}
+      </span>
+      {(current || done || resume) && (
+        <span className={styles.pageStatus}>
+          {current && (
+            <span className={styles.current}>
+              {t("chapterPicker.currentPage")}
+            </span>
+          )}
+          {done && (
+            <span className={styles.done}>{t("chapterPicker.translated")}</span>
+          )}
+          {resume && <span>{t("chapterPicker.resume")}</span>}
+        </span>
+      )}
+    </>
+  );
+}
+
+function ThumbnailImage({
+  page,
+  observeThumbnail,
+  done,
+}: {
+  page: MangaPage;
+  observeThumbnail: ObservePageThumbnail;
+  done: boolean;
+}): React.JSX.Element {
+  const {
+    frameRef,
+    state: loadState,
+    markLoaded,
+    markErrored,
+  } = usePageThumbnail<HTMLSpanElement>(page, observeThumbnail);
   const { t } = useTranslation("components");
   const url = loadState.url;
   return (
@@ -106,11 +157,11 @@ function ThumbnailImage({
       ) : url ? (
         <img
           src={url}
-          alt={pageName}
+          alt={page.name}
           loading="lazy"
           draggable={false}
-          onLoad={() => onLoad(url)}
-          onError={() => onError(url)}
+          onLoad={() => markLoaded(url)}
+          onError={() => markErrored(url)}
         />
       ) : (
         <span className="translate-page-thumb-skeleton" aria-hidden="true" />

@@ -20,6 +20,8 @@ import type {
 const openChapter = vi.fn<(chapterId: string) => Promise<ChapterSnapshot>>();
 const metadata = vi.fn<typeof window.mangaApi.getChapterPageMetadata>();
 
+const requestPreview = vi.fn(() => Promise.resolve("mgt-image://token"));
+
 beforeEach(() => {
   metadata.mockResolvedValue(
     ["p3", "p4"].map((id) => ({
@@ -29,7 +31,7 @@ beforeEach(() => {
   );
   window.mangaApi = createTestMangaGatewayStub({
     getChapterPageMetadata: metadata,
-    getPageImageDataUrl: vi.fn(() => Promise.resolve("mgt-image://token")),
+    getPageImageDataUrl: requestPreview,
     openChapter: (chapterId: string) => openChapter(chapterId),
   });
 });
@@ -114,11 +116,13 @@ async function renderModal(
     typeof AutoInpaintingOptionsModal
   >["initialScope"] = "select",
   currentChapter = makeChapter(),
+  showThumbnails?: boolean,
 ) {
   const onStart = vi.fn();
   const onClose = vi.fn();
   render(
     <AutoInpaintingOptionsModal
+      showThumbnails={showThumbnails}
       chapter={currentChapter}
       currentPageId="p2"
       initialScope={initialScope}
@@ -140,6 +144,14 @@ afterEach(() => {
 });
 
 describe("AutoInpaintingOptionsModal", () => {
+  it("offers file selection without previews for erasure", async () => {
+    await renderModal("select", makeChapter(), false);
+    expect(
+      screen.getByText("p2.png").closest("label")?.getAttribute("aria-current"),
+    ).toBe("page");
+    expect(requestPreview).not.toHaveBeenCalled();
+  });
+
   it.each(["current", "all", "select"] as const)(
     "prevents an empty %s erase after cancelling a region translation",
     async (scope) => {

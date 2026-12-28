@@ -66,7 +66,14 @@ describe("settings store", () => {
         saveExportPreferences(preferences, paths, {}, async () => null);
       const generalWrite = () =>
         saveAppSettings(
-          { ...initial, ui: { ...initial.ui, locale: "ja" } },
+          {
+            ...initial,
+            ui: {
+              ...initial.ui,
+              locale: "ja",
+              showPagePickerThumbnails: false,
+            },
+          },
           paths,
           {},
           async () => null,
@@ -78,6 +85,7 @@ describe("settings store", () => {
       );
       const reopened = await getAppSettings(paths, {}, async () => null);
       expect(reopened.ui?.locale).toBe("ja");
+      expect(reopened.ui?.showPagePickerThumbnails).toBe(false);
       expect(reopened.ui?.exportPreferences).toEqual(preferences);
     },
   );

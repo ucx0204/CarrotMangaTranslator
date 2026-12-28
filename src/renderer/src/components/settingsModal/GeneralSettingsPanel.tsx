@@ -9,11 +9,14 @@ import {
   type WheelZoomSensitivityPercent,
 } from "../../../../shared/settingsTypes";
 import { SettingsSection } from "./SettingsSection";
+import { SegmentedControl } from "../ui/SegmentedControl";
 import { Select } from "../ui/Select";
 import { FieldSlider } from "../ui/FieldSlider";
 
 export type GeneralSettingsPanelProps = {
   locale: UiLocale;
+  showPagePickerThumbnails: boolean;
+  onShowPagePickerThumbnailsChange: (show: boolean) => void;
   wheelZoomSensitivityPercent: WheelZoomSensitivityPercent;
   disabled: boolean;
   backupDisabled?: boolean;
@@ -26,6 +29,8 @@ export type GeneralSettingsPanelProps = {
 
 export function GeneralSettingsPanel({
   locale,
+  showPagePickerThumbnails,
+  onShowPagePickerThumbnailsChange,
   wheelZoomSensitivityPercent,
   disabled,
   backupDisabled,
@@ -47,6 +52,31 @@ export function GeneralSettingsPanel({
           }))}
           onValueChange={(nextValue) => onLocaleChange(nextValue as UiLocale)}
         />
+      </SettingsSection>
+      <SettingsSection title={t("settings.general.pagePicker.title")}>
+        <ControlTooltip
+          floating
+          content={t("settings.general.pagePicker.listHint")}
+        >
+          {(descriptionId) => (
+            <SegmentedControl
+              ariaDescribedBy={descriptionId}
+              ariaLabel={t("settings.general.pagePicker.title")}
+              value={showPagePickerThumbnails ? "thumbnails" : "list"}
+              disabled={disabled}
+              options={[
+                {
+                  id: "thumbnails",
+                  label: t("settings.general.pagePicker.show"),
+                },
+                { id: "list", label: t("settings.general.pagePicker.hide") },
+              ]}
+              onChange={(mode) =>
+                onShowPagePickerThumbnailsChange(mode === "thumbnails")
+              }
+            />
+          )}
+        </ControlTooltip>
       </SettingsSection>
       <SettingsSection title={t("settings.general.wheelZoom.title")}>
         <ControlTooltip

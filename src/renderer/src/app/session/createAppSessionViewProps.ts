@@ -93,6 +93,7 @@ export function createAppSessionViewProps(model: AppSessionViewModel) {
 
 function createAutoInpaintingOptionsProps({
   core,
+  settingsDialog,
   derivedState,
   inpaintingActions,
   uiState,
@@ -104,6 +105,7 @@ function createAutoInpaintingOptionsProps({
         chapter: core.currentChapter,
         currentPageId: derivedState.selectedPage.id,
         initialScope: uiState.autoInpaintingEntryScope,
+        showThumbnails: settingsDialog.settings?.ui?.showPagePickerThumbnails,
         library: core.library,
         onClose: () => uiState.setAutoInpaintingOptionsOpen(false),
         onStart: (selection, postprocess) => {

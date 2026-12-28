@@ -794,7 +794,9 @@
       "mixed": "繼續處理 {{resumeCount}} 頁 · 重新翻譯 {{restartCount}} 頁",
       "resumeOnly": "繼續處理{{resumeCount}}頁",
       "restartOnly": "重新翻譯{{restartCount}}頁"
-    }
+    },
+    "currentPage": "目前頁面",
+    "resume": "繼續"
   },
   "exportOptions": {
     "title": "匯出結果",
@@ -2164,6 +2166,12 @@
         "title": "滾輪縮放",
         "description": "數值越小，使用滑鼠滾輪時縮放越精細。",
         "label": "滾輪縮放靈敏度"
+      },
+      "pagePicker": {
+        "title": "頁面選擇",
+        "show": "顯示縮圖",
+        "hide": "隱藏縮圖",
+        "listHint": "隱藏縮圖後，可在翻譯、清除原文或匯出時從檔名清單中選取頁面。"
       }
     },
     "results": {

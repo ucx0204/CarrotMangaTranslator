@@ -24,16 +24,41 @@ export function useScrollToCurrentPage(
   pickerListRef: React.RefObject<HTMLElement | null>,
   currentPageId: string | null | undefined,
   renderRevision: unknown,
-  selector = '.translate-page-thumb[aria-current="page"]',
+  selector = '[aria-current="page"]',
 ): void {
   const scrolledRef = React.useRef(false);
   React.useLayoutEffect(() => {
     if (!currentPageId || scrolledRef.current) return;
     const page = pickerListRef.current?.querySelector<HTMLElement>(selector);
     if (!page || typeof page.scrollIntoView !== "function") return;
-    page.scrollIntoView({ block: "center", inline: "nearest" });
-    scrolledRef.current = true;
+    const reveal = () => {
+      page.scrollIntoView({ block: "center", inline: "nearest" });
+      scrolledRef.current = true;
+    };
+    if (typeof ResizeObserver === "undefined" || page.getClientRects().length) {
+      reveal();
+      return;
+    }
+    // The workflow picker starts collapsed on narrow screens. Scrolling a
+    // display:none row has no effect, so wait for it to have a layout box.
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry.contentRect.height) return;
+      observer.disconnect();
+      reveal();
+    });
+    observer.observe(page);
+    return () => observer.disconnect();
   }, [currentPageId, pickerListRef, renderRevision, selector]);
+}
+
+// A picker may grow to the full chapter height inside a scrolling dialog.
+// Observing that full-height list makes even its last page look visible.
+function thumbnailScrollRoot(list: HTMLElement): HTMLElement {
+  for (let node: HTMLElement | null = list; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return node;
+  }
+  return list;
 }
 
 /**
@@ -42,7 +67,10 @@ export function useScrollToCurrentPage(
  */
 export function usePageThumbnailObserver(
   rootRef: React.RefObject<HTMLElement | null>,
-  { rootMargin = DEFAULT_ROOT_MARGIN }: { rootMargin?: string } = {},
+  {
+    rootMargin = DEFAULT_ROOT_MARGIN,
+    enabled = true,
+  }: { rootMargin?: string; enabled?: boolean } = {},
 ): ObservePageThumbnail {
   const callbacksRef = React.useRef<Map<Element, () => void>>(new Map());
   const observerRef = React.useRef<IntersectionObserver | null>(null);
@@ -68,7 +96,7 @@ export function usePageThumbnailObserver(
   );
 
   React.useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") {
+    if (!enabled || typeof IntersectionObserver === "undefined") {
       return;
     }
     const root = rootRef.current;
@@ -91,7 +119,7 @@ export function usePageThumbnailObserver(
           onVisible();
         }
       },
-      { root, rootMargin, threshold: 0 },
+      { root: thumbnailScrollRoot(root), rootMargin, threshold: 0 },
     );
     observerRef.current = observer;
     for (const element of callbacksRef.current.keys()) {
@@ -104,7 +132,7 @@ export function usePageThumbnailObserver(
         observerRef.current = null;
       }
     };
-  }, [rootMargin, rootRef]);
+  }, [enabled, rootMargin, rootRef]);
 
   return observeThumbnail;
 }

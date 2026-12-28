@@ -10,6 +10,7 @@ export function PageThumbSelectionCard({
   children,
   className,
   current = false,
+  variant = "thumbnail",
   onToggle,
   selectionState,
   selectionTooltip,
@@ -18,6 +19,7 @@ export function PageThumbSelectionCard({
   children: React.ReactNode;
   className: string;
   current?: boolean;
+  variant?: "thumbnail" | "row";
   onToggle: (interaction: PageThumbToggleInteraction) => void;
   selectionState?: PageThumbSelectionState;
   selectionTooltip?: string;
@@ -37,9 +39,11 @@ export function PageThumbSelectionCard({
     <>
       <SelectionCard
         className={className}
-        variant="thumbnail"
+        variant={variant}
         inputType="checkbox"
-        inputClassName="translate-page-thumb-check"
+        inputClassName={
+          variant === "thumbnail" ? "translate-page-thumb-check" : undefined
+        }
         inputAriaDescribedBy={hasResumeTooltip ? tooltipId : undefined}
         checked={resolvedSelectionState === "restart"}
         indeterminate={resolvedSelectionState === "resume"}

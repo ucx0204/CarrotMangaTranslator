@@ -222,6 +222,8 @@ export type UiSettings = {
   /** Fit translated text to detected speech balloons after erasing. */
   bubbleLayoutWorkflowDefault?: boolean;
   codexErasureDefault?: boolean;
+  /** Load thumbnail previews when choosing pages for a job. */
+  showPagePickerThumbnails?: boolean;
   /** Workspace wheel zoom applied per conventional physical wheel notch. */
   wheelZoomSensitivityPercent?: WheelZoomSensitivityPercent;
 };

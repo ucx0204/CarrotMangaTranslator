@@ -21,6 +21,8 @@ describe("GeneralSettingsPanel", () => {
     render(
       <GeneralSettingsPanel
         locale="ko"
+        showPagePickerThumbnails
+        onShowPagePickerThumbnailsChange={() => undefined}
         wheelZoomSensitivityPercent={1}
         disabled={false}
         onLocaleChange={onLocaleChange}
@@ -46,6 +48,8 @@ describe("GeneralSettingsPanel", () => {
     render(
       <GeneralSettingsPanel
         locale="en"
+        showPagePickerThumbnails
+        onShowPagePickerThumbnailsChange={() => undefined}
         wheelZoomSensitivityPercent={1}
         disabled={false}
         onLocaleChange={() => undefined}
@@ -63,6 +67,8 @@ describe("GeneralSettingsPanel", () => {
     render(
       <GeneralSettingsPanel
         locale="ko"
+        showPagePickerThumbnails
+        onShowPagePickerThumbnailsChange={() => undefined}
         wheelZoomSensitivityPercent={1}
         disabled={false}
         onLocaleChange={() => undefined}

@@ -51,7 +51,7 @@ export function EnvironmentBackupView({
         )}
         {dirty && <p role="status">{t("settings.backup.dirty")}</p>}
         <div className={styles.actions}>
-          <ControlTooltip content={t("settings.backup.includes")}>
+          <ControlTooltip floating content={t("settings.backup.includes")}>
             <Button
               disabled={blocked}
               onClick={() => void model.exportBackup()}
@@ -59,7 +59,7 @@ export function EnvironmentBackupView({
               {t("settings.backup.export")}
             </Button>
           </ControlTooltip>
-          <ControlTooltip content={t("settings.backup.excludesHelp")}>
+          <ControlTooltip floating content={t("settings.backup.excludesHelp")}>
             <Button
               disabled={blocked}
               onClick={() => void model.inspectBackup()}

@@ -231,6 +231,24 @@ describeWindows("app settings helpers: defaults and stored values", () => {
     ).toBe(false);
   });
 
+  it("keeps thumbnail previews for old settings and preserves an explicit list preference", () => {
+    const defaults = resolveDefaultAppSettings({});
+    expect(defaults.ui?.showPagePickerThumbnails).toBe(true);
+    const stored = (value: unknown) =>
+      parseStoredAppSettings(
+        JSON.stringify({ ui: { showPagePickerThumbnails: value } }),
+        defaults,
+      ).ui?.showPagePickerThumbnails;
+    expect(stored(undefined)).toBe(true);
+    expect(stored("false")).toBe(true);
+    expect(stored(false)).toBe(false);
+    expect(stored(true)).toBe(true);
+    expect(
+      parseStoredAppSettings("{}", { ...defaults, ui: {} }).ui
+        ?.showPagePickerThumbnails,
+    ).toBe(true);
+  });
+
   it("keeps legacy wheel zoom at 1% and accepts integer values through 10%", () => {
     const defaults = resolveDefaultAppSettings();
     expect(

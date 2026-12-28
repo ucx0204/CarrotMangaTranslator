@@ -300,6 +300,7 @@ function resolveDefaultUiSettings(
     eraseOriginalWorkflowDefault: false,
     bubbleLayoutWorkflowDefault: true,
     codexErasureDefault: false,
+    showPagePickerThumbnails: true,
     wheelZoomSensitivityPercent: 1,
     hayaiTranslationUi: "workflow",
     blockReadingSize: 15,

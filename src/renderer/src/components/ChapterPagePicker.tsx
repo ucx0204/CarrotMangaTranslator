@@ -27,6 +27,7 @@ type ChapterPagePickerProps = {
   work: LibraryWorkSummary;
   currentChapter: ChapterSnapshot;
   currentPageId?: string | null;
+  showThumbnails?: boolean;
   selection: ChapterSelectionMap;
   onChange: (next: ChapterSelectionMap) => void;
   resumeContext: TranslationResumeContext;
@@ -46,6 +47,7 @@ export function ChapterPagePicker(
       work={work}
       currentChapter={currentChapter}
       currentPageId={currentPageId}
+      showThumbnails={props.showThumbnails}
       header={
         <ChapterPickerHeader
           workTitle={work.title}

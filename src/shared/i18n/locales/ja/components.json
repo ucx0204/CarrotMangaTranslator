@@ -794,7 +794,9 @@
       "mixed": "{{resumeCount}}ページ再開・{{restartCount}}ページ新規翻訳",
       "resumeOnly": "{{resumeCount}}ページを続行",
       "restartOnly": "{{restartCount}}ページを新規翻訳"
-    }
+    },
+    "currentPage": "現在のページ",
+    "resume": "続きから"
   },
   "exportOptions": {
     "title": "結果を出力",
@@ -2164,6 +2166,12 @@
         "title": "ホイールズーム",
         "description": "値を小さくすると、ホイールで拡大・縮小を細かく調整できます。",
         "label": "ホイールズーム感度"
+      },
+      "pagePicker": {
+        "title": "ページ選択",
+        "show": "サムネイルを表示",
+        "hide": "サムネイルを非表示",
+        "listHint": "サムネイルを非表示にすると、翻訳・原文の消去・書き出しの際にファイル名の一覧からページを選べます。"
       }
     },
     "results": {

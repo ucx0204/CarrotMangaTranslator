@@ -49,12 +49,14 @@ const auth = vi.fn(async () => ({
   models: [],
 }));
 const getRun = vi.fn<typeof window.mangaApi.getPageWorkflowRun>();
+const requestPreview = vi.fn(async () => "");
+
 beforeEach(() => {
   getRun.mockReset();
   window.mangaApi = createTestMangaGatewayStub({
     getPageWorkflowRun: getRun,
     getCodexAccount: auth,
-    getPageImageDataUrl: async () => "",
+    getPageImageDataUrl: requestPreview,
     listConditionalBatchSchemes: async () =>
       createEmptyConditionalBatchSnapshot(),
     preflightPageWorkflow: async (request) =>
@@ -106,6 +108,28 @@ function show(
   render(<Fixture />);
   return { onStart, onPersist, onLegacyStart };
 }
+
+it.each(["hayai", "hunyuan"] as const)(
+  "keeps page images unloaded through both %s translation views",
+  async (engine) => {
+    const ui = { showPagePickerThumbnails: false };
+    expect(UiSettingsSchema.parse(ui)).toEqual(ui);
+    expect(
+      UiSettingsSchema.safeParse({ showPagePickerThumbnails: 1 }).success,
+    ).toBe(false);
+    show(undefined, ui, engine);
+    const file = chapter.pages[0].name;
+    expect(await screen.findByText(file)).toBeTruthy();
+    expect(document.querySelector("[data-image-state]")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "기존 버전" }));
+    expect(screen.getByText(file)).toBeTruthy();
+    expect(document.querySelector("[data-image-state]")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "새 버전" }));
+    expect(await screen.findByText(file)).toBeTruthy();
+    expect(document.querySelector("[data-image-state]")).toBeNull();
+    expect(requestPreview).not.toHaveBeenCalled();
+  },
+);
 
 it("prevents a signed-out translation before OCR and lets a refreshed account continue", async () => {
   const signedOut = { ...(await auth()), requiresOpenaiAuth: true };

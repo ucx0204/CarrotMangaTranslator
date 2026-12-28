@@ -10,3 +10,58 @@
   flex: 1;
   min-width: 0;
 }
+
+.pageList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-1);
+  container-type: inline-size;
+}
+
+.pageList .pageRow {
+  display: grid;
+  grid-template-columns: auto minmax(4ch, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  min-height: var(--ctl-h);
+  padding: var(--sp-2) var(--sp-4);
+  cursor: pointer;
+  font-size: var(--font-sm);
+}
+
+.pageNumber {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-head);
+}
+
+.pageStatus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-size: var(--font-xs);
+  color: var(--info-text);
+}
+
+.pageRow[aria-current="page"] .fileName,
+.current {
+  color: var(--accent-hi);
+  font-weight: 700;
+}
+
+.done {
+  color: var(--success-text);
+}
+
+@container (max-width: 21rem) {
+  .pageStatus {
+    grid-column: 3 / -1;
+  }
+}

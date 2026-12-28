@@ -84,6 +84,10 @@ function useSettingsFormSetters(
   return React.useMemo(
     () => ({
       setUiLocale: createFormFieldDispatch(setValues, "uiLocale"),
+      setShowPagePickerThumbnails: createFormFieldDispatch(
+        setValues,
+        "showPagePickerThumbnails",
+      ),
       setWheelZoomSensitivityPercent: createFormFieldDispatch(
         setValues,
         "wheelZoomSensitivityPercent",

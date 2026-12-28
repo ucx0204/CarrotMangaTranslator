@@ -80,11 +80,24 @@ export function normalizeUiSettings(
       data.codexErasureDefault,
       base.codexErasureDefault === true,
     ),
+    ...resolveDisplayPreferences(data, base),
+    ...(blockModeDefault ? { blockModeDefault } : {}),
+  };
+}
+
+function resolveDisplayPreferences(
+  data: Record<string, unknown>,
+  base: NonNullable<AppSettings["ui"]>,
+) {
+  return {
+    showPagePickerThumbnails: resolveBoolean(
+      data.showPagePickerThumbnails,
+      base.showPagePickerThumbnails ?? true,
+    ),
     wheelZoomSensitivityPercent: resolveWheelZoomSensitivityPercent(
       data.wheelZoomSensitivityPercent,
       base.wheelZoomSensitivityPercent,
     ),
-    ...(blockModeDefault ? { blockModeDefault } : {}),
   };
 }
 

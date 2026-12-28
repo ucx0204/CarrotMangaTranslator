@@ -16,6 +16,7 @@ import {
   type ObservePageThumbnail,
 } from "./pageThumbnails";
 import { Button } from "./ui/Button";
+import styles from "./ChapterPagePicker.module.css";
 
 export type ChapterPagesLookup = (chapterId: string) => MangaPage[] | undefined;
 
@@ -23,6 +24,7 @@ type WorkPagePickerProps = {
   work: LibraryWorkSummary;
   currentChapter: ChapterSnapshot;
   currentPageId?: string | null;
+  showThumbnails?: boolean;
   header: React.ReactNode;
   getChapterTriState: (
     chapter: LibraryChapterSummary,
@@ -149,7 +151,11 @@ export function WorkPagePicker(props: WorkPagePickerProps): React.JSX.Element {
     props.pageMetadataOnly ?? false,
   );
   const pickerListRef = React.useRef<HTMLDivElement>(null);
-  const observeThumbnail = usePageThumbnailObserver(pickerListRef);
+  const showThumbnails = props.showThumbnails ?? true;
+  const observeThumbnail = usePageThumbnailObserver(pickerListRef, {
+    enabled: showThumbnails,
+    rootMargin: "96px 0px",
+  });
   const [expanded, setExpanded] = React.useState<Set<string>>(
     () => new Set([currentChapter.id]),
   );
@@ -168,7 +174,7 @@ export function WorkPagePicker(props: WorkPagePickerProps): React.JSX.Element {
           picker={props}
           loader={loader}
           expanded={expanded}
-          observeThumbnail={observeThumbnail}
+          observeThumbnail={showThumbnails ? observeThumbnail : null}
           onToggleExpand={onToggleExpand}
         />
       </div>
@@ -183,7 +189,7 @@ type WorkPagePickerRowsProps = {
   picker: WorkPagePickerProps;
   loader: ChapterPagesLoader;
   expanded: ReadonlySet<string>;
-  observeThumbnail: ObservePageThumbnail;
+  observeThumbnail: ObservePageThumbnail | null;
   onToggleExpand: (chapterId: string) => void;
 };
 
@@ -256,46 +262,39 @@ function toggleExpandedChapter(
   return next;
 }
 
-type ChapterRowProps = {
+type ChapterPagesProps = {
   chapter: LibraryChapterSummary;
-  isCurrent: boolean;
   currentPageId?: string | null;
-  expanded: boolean;
-  triState: TriState;
   pages: MangaPage[] | undefined;
   selectedPageIds: Set<string>;
   getPageSelectionState?: WorkPagePickerProps["getPageSelectionState"];
   getPageSelectionTooltip?: WorkPagePickerProps["getPageSelectionTooltip"];
-  chapterSummary: string;
   loading: boolean;
   errored: boolean;
   showTranslatedStatus: boolean;
-  observeThumbnail: ObservePageThumbnail;
-  onToggleExpand: () => void;
-  onToggleChapter: (checked: boolean) => void;
+  observeThumbnail: ObservePageThumbnail | null;
   onTogglePage: (pageId: string) => void;
   onTogglePageRange: (pageId: string) => void;
+};
+
+type ChapterRowProps = ChapterPagesProps & {
+  isCurrent: boolean;
+  expanded: boolean;
+  triState: TriState;
+  chapterSummary: string;
+  onToggleExpand: () => void;
+  onToggleChapter: (checked: boolean) => void;
 };
 
 function ChapterRow({
   chapter,
   isCurrent,
-  currentPageId,
   expanded,
   triState,
-  pages,
-  selectedPageIds,
-  getPageSelectionState,
-  getPageSelectionTooltip,
   chapterSummary,
-  loading,
-  errored,
-  showTranslatedStatus,
-  observeThumbnail,
   onToggleExpand,
   onToggleChapter,
-  onTogglePage,
-  onTogglePageRange,
+  ...pageProps
 }: ChapterRowProps): React.JSX.Element {
   const { t } = useTranslation("components");
   return (
@@ -327,23 +326,7 @@ function ChapterRow({
       </div>
       {expanded ? (
         <div className="translate-chapter-body">
-          <ChapterPages
-            pages={pages}
-            currentPageId={currentPageId}
-            loading={loading}
-            errored={errored}
-            selectedPageIds={selectedPageIds}
-            getPageSelectionState={(page) =>
-              getPageSelectionState?.(chapter, page)
-            }
-            getPageSelectionTooltip={(page) =>
-              getPageSelectionTooltip?.(chapter, page)
-            }
-            showTranslatedStatus={showTranslatedStatus}
-            observeThumbnail={observeThumbnail}
-            onTogglePage={onTogglePage}
-            onTogglePageRange={onTogglePageRange}
-          />
+          <ChapterPages chapter={chapter} {...pageProps} />
         </div>
       ) : null}
     </div>
@@ -351,6 +334,7 @@ function ChapterRow({
 }
 
 function ChapterPages({
+  chapter,
   pages,
   currentPageId,
   loading,
@@ -362,21 +346,7 @@ function ChapterPages({
   observeThumbnail,
   onTogglePage,
   onTogglePageRange,
-}: {
-  pages: MangaPage[] | undefined;
-  currentPageId?: string | null;
-  loading: boolean;
-  errored: boolean;
-  selectedPageIds: Set<string>;
-  getPageSelectionState?: (
-    page: MangaPage,
-  ) => "none" | "restart" | "resume" | undefined;
-  getPageSelectionTooltip?: (page: MangaPage) => string | undefined;
-  showTranslatedStatus: boolean;
-  observeThumbnail: ObservePageThumbnail;
-  onTogglePage: (pageId: string) => void;
-  onTogglePageRange: (pageId: string) => void;
-}): React.JSX.Element {
+}: ChapterPagesProps): React.JSX.Element {
   const { t } = useTranslation("components");
   if (errored) {
     return (
@@ -396,7 +366,7 @@ function ChapterPages({
     );
   }
   return (
-    <div className="translate-page-grid">
+    <div className={observeThumbnail ? "translate-page-grid" : styles.pageList}>
       {pages.map((page, index) => (
         <PageThumb
           key={`${page.id}:${page.imagePath}`}
@@ -404,8 +374,8 @@ function ChapterPages({
           index={index}
           checked={selectedPageIds.has(page.id)}
           current={page.id === currentPageId}
-          selectionState={getPageSelectionState?.(page)}
-          selectionTooltip={getPageSelectionTooltip?.(page)}
+          selectionState={getPageSelectionState?.(chapter, page)}
+          selectionTooltip={getPageSelectionTooltip?.(chapter, page)}
           showTranslatedStatus={showTranslatedStatus}
           observeThumbnail={observeThumbnail}
           onToggle={({ range }) => {

@@ -39,6 +39,7 @@ import {
 export type ExportOptionsModalProps = {
   chapter: ChapterSnapshot;
   currentPageId: string;
+  showThumbnails?: boolean;
   jobActive: boolean;
   kind?: ExportModalKind;
   library: LibraryIndex;
@@ -62,6 +63,7 @@ const DEFAULT_PSD_OPTIONS: ManualPsdExportOptions = {
 function ExportOptionsModalContent({
   chapter,
   currentPageId,
+  showThumbnails,
   jobActive,
   kind = "raster",
   library,
@@ -142,6 +144,7 @@ function ExportOptionsModalContent({
       <ExportOptionsContent
         chapter={chapter}
         currentPageId={currentPageId}
+        showThumbnails={showThumbnails}
         isStarting={start.isStarting}
         kind={kind}
         onNavigateToIssue={onNavigateToIssue}
@@ -169,6 +172,7 @@ function ExportOptionsModalContent({
 function ExportOptionsContent({
   chapter,
   currentPageId,
+  showThumbnails,
   isStarting,
   kind,
   onNavigateToIssue,
@@ -181,6 +185,7 @@ function ExportOptionsContent({
 }: {
   chapter: ChapterSnapshot;
   currentPageId: string;
+  showThumbnails?: boolean;
   isStarting: boolean;
   kind: ExportModalKind;
   onNavigateToIssue?: ExportOptionsModalProps["onNavigateToIssue"];
@@ -207,6 +212,7 @@ function ExportOptionsContent({
         work={work}
         currentChapter={chapter}
         currentPageId={currentPageId}
+        showThumbnails={showThumbnails}
         selection={selection}
         onChange={setSelection}
       />

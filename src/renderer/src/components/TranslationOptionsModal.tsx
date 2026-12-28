@@ -170,6 +170,10 @@ function LegacyTranslationOptionsModal({
         <TranslationOptionsForm
           {...state.formProps}
           currentPageId={currentPageId}
+          showThumbnails={
+            uiSettings?.showPagePickerThumbnails ??
+            settings?.ui?.showPagePickerThumbnails
+          }
         />
       </Modal>
       <OverwriteConfirmation actions={actions} />

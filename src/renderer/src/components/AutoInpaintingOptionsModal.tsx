@@ -29,6 +29,7 @@ export type AutoInpaintingOptionsModalProps = {
   aiUnavailable?: boolean;
   chapter: ChapterSnapshot;
   currentPageId: string;
+  showThumbnails?: boolean;
   initialScope: AutoInpaintingEntryScope;
   library: LibraryIndex;
   onStart: (
@@ -42,6 +43,7 @@ export function AutoInpaintingOptionsModal({
   aiUnavailable = false,
   chapter,
   currentPageId,
+  showThumbnails,
   initialScope,
   library,
   onStart,
@@ -105,6 +107,7 @@ export function AutoInpaintingOptionsModal({
         <AutoInpaintingScopeBody
           chapter={chapter}
           currentPageId={currentPageId}
+          showThumbnails={showThumbnails}
           initialScope={initialScope}
           selection={state.selection}
           work={state.work}
@@ -204,6 +207,7 @@ function useAutoEraseTargets(
 type AutoInpaintingScopeBodyProps = {
   chapter: ChapterSnapshot;
   currentPageId: string;
+  showThumbnails?: boolean;
   initialScope: AutoInpaintingEntryScope;
   selection: ReturnType<typeof createScopedAutoInpaintingSelection>;
   work: LibraryIndex["works"][number] | null;
@@ -215,6 +219,7 @@ type AutoInpaintingScopeBodyProps = {
 function AutoInpaintingScopeBody({
   chapter,
   currentPageId,
+  showThumbnails,
   initialScope,
   selection,
   work,
@@ -227,6 +232,7 @@ function AutoInpaintingScopeBody({
         work={work}
         currentChapter={chapter}
         currentPageId={currentPageId}
+        showThumbnails={showThumbnails}
         selection={selection}
         onChange={onSelectionChange}
         copy={{

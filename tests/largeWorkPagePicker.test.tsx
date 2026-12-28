@@ -139,9 +139,11 @@ function pickerElement(
   pages: MangaPage[],
   onTogglePage = vi.fn(),
   work = makeWork(pages.length),
+  showThumbnails?: boolean,
 ): React.JSX.Element {
   return (
     <WorkPagePicker
+      showThumbnails={showThumbnails}
       work={work}
       currentChapter={makeChapter(pages)}
       header={<h2>페이지 선택</h2>}
@@ -181,6 +183,67 @@ afterEach(() => {
 });
 
 describe("large WorkPagePicker thumbnails", () => {
+  it("never mounts image loaders for high-resolution pages in list mode, including inline images and expanded chapters", async () => {
+    const pages = Array.from({ length: 80 }, (_, index) => ({
+      ...makePage(index + 1),
+      width: 4000,
+      height: 6000,
+    }));
+    pages[0].dataUrl = "data:image/png;base64,cGFnZQ==";
+    const work = makeWork(pages.length);
+    work.chapterOrder.push(DEFERRED_CHAPTER_ID);
+    work.chapters.push({
+      ...work.chapters[0],
+      id: DEFERRED_CHAPTER_ID,
+      title: "2화",
+      pageCount: 1,
+    });
+    gatewayMocks.openChapter.mockResolvedValueOnce({
+      ...makeChapter([makePage(81)]),
+      id: DEFERRED_CHAPTER_ID,
+    });
+    const toggle = vi.fn();
+    const { container, rerender } = render(
+      pickerElement(pages, toggle, work, false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /2화/ }));
+    expect(await screen.findByText("81.png")).toBeTruthy();
+    expect(observerInstances).toHaveLength(0);
+    expect(container.querySelector("img, [data-image-state]")).toBeNull();
+    expect(gatewayMocks.getPageImageDataUrl).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("80.png"));
+    expect(toggle).toHaveBeenCalledWith(CHAPTER_ID, "page-80", pages);
+    rerender(pickerElement(pages, toggle, work, true));
+    expect(observerInstances).toHaveLength(1);
+    expect(container.querySelectorAll("[data-image-state]")).toHaveLength(81);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      pages[0].dataUrl,
+    );
+    rerender(pickerElement(pages, toggle, work, false));
+    expect(observerInstances[0].targets.size).toBe(0);
+    expect(container.querySelector("img, [data-image-state]")).toBeNull();
+    expect(gatewayMocks.getPageImageDataUrl).not.toHaveBeenCalled();
+  });
+
+  it("observes the scrolling dialog when the chapter expands to its full height", async () => {
+    const pages = Array.from({ length: 36 }, (_, i) => makePage(i + 1));
+    const { container } = render(
+      <div style={{ overflowY: "scroll" }}>
+        <div style={{ overflowY: "auto" }}>
+          <div>{pickerElement(pages)}</div>
+        </div>
+      </div>,
+    );
+    const frames = container.querySelectorAll(".translate-page-thumb-img");
+    const observer = observerInstances[0];
+    expect(observer.root).toBe(container.firstElementChild?.firstElementChild);
+    expect(observer.rootMargin).toBe("96px 0px");
+    await act(async () => observer.intersect(frames[0], frames[1]));
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenCalledTimes(2);
+    await act(async () => observer.intersect(frames[1], frames[35]));
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenCalledTimes(3);
+  });
+
   it("uses one list-rooted observer and only requests intersecting pages out of 2,000", async () => {
     const pages = Array.from({ length: 2_000 }, (_, index) =>
       makePage(index + 1),
@@ -193,7 +256,7 @@ describe("large WorkPagePicker thumbnails", () => {
     const pickerList = container.querySelector(".translate-picker-list");
     const frames = container.querySelectorAll(".translate-page-thumb-img");
     expect(observer.root).toBe(pickerList);
-    expect(observer.rootMargin).toBe("300px 0px");
+    expect(observer.rootMargin).toBe("96px 0px");
     expect(observer.thresholds).toEqual([0]);
     expect(observer.targets.size).toBe(2_000);
     expect(frames).toHaveLength(2_000);

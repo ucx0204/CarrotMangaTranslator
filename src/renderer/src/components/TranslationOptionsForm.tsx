@@ -30,6 +30,7 @@ const CUMULATIVE_DETAIL_IDS: CumulativeContextDetail[] = [
 export function TranslationOptionsForm(
   props: TranslationOptionsFormProps & {
     currentPageId?: string | null;
+    showThumbnails?: boolean;
   },
 ): React.JSX.Element {
   const { t } = useTranslation("components");
@@ -41,6 +42,7 @@ export function TranslationOptionsForm(
             work={props.work}
             currentChapter={props.chapter}
             currentPageId={props.currentPageId}
+            showThumbnails={props.showThumbnails}
             selection={props.selection}
             onChange={props.onSelectionChange}
             resumeContext={resolveTranslationResumeContext(props)}

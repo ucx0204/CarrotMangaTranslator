@@ -36,6 +36,8 @@ const preflightPageImages =
     ) => Promise<PageImageExportPreflightResult>
   >();
 
+const requestPreview = vi.fn(() => Promise.resolve("mgt-image://token"));
+
 beforeEach(() => {
   preflightPageImages.mockImplementation(async (request) => ({
     workTitle: "테스트 작품",
@@ -53,7 +55,7 @@ beforeEach(() => {
     targets: [],
   }));
   window.mangaApi = createTestMangaGatewayStub({
-    getPageImageDataUrl: vi.fn(() => Promise.resolve("mgt-image://token")),
+    getPageImageDataUrl: requestPreview,
     openChapter: (chapterId: string) => openChapter(chapterId),
     preflightPageImages,
     getChapterPageMetadata,
@@ -147,11 +149,13 @@ async function renderModal(
   startResult: boolean,
   kind: "raster" | "psd" = "raster",
   currentChapter = makeChapter(),
+  showThumbnails?: boolean,
 ) {
   const onStart = vi.fn().mockResolvedValue(startResult);
   const onClose = vi.fn();
   render(
     <ExportOptionsModal
+      showThumbnails={showThumbnails}
       chapter={currentChapter}
       currentPageId="p2"
       jobActive={false}
@@ -175,6 +179,20 @@ afterEach(() => {
 });
 
 describe("ExportOptionsModal", () => {
+  it.each(["raster", "psd"] as const)(
+    "keeps the %s output picker in file-list mode",
+    async (kind) => {
+      await renderModal(false, kind, makeChapter(), false);
+      expect(
+        screen
+          .getByText("p2.png")
+          .closest("label")
+          ?.getAttribute("aria-current"),
+      ).toBe("page");
+      expect(requestPreview).not.toHaveBeenCalled();
+    },
+  );
+
   it("defaults to the whole chapter and stays open when folder selection is cancelled", async () => {
     const { onStart, onClose } = await renderModal(false);
 

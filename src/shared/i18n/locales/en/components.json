@@ -794,7 +794,9 @@
       "mixed": "Resume {{resumeCount}} pages · Translate {{restartCount}} pages from scratch",
       "resumeOnly": "Continue {{resumeCount}} pages",
       "restartOnly": "Translate {{restartCount}} pages"
-    }
+    },
+    "currentPage": "Current page",
+    "resume": "Resume"
   },
   "exportOptions": {
     "title": "Export results",
@@ -2164,6 +2166,12 @@
         "title": "Wheel zoom",
         "description": "Lower values give you finer zoom control with the mouse wheel.",
         "label": "Wheel zoom sensitivity"
+      },
+      "pagePicker": {
+        "title": "Page selection",
+        "show": "Show thumbnails",
+        "hide": "Hide thumbnails",
+        "listHint": "Hide thumbnails to select pages by file name when translating, erasing text or exporting."
       }
     },
     "results": {
