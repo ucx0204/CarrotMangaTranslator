@@ -24,6 +24,7 @@ type Probe = {
   healthy: boolean;
   minimumFreeMiB: number | null;
   predictedPerSecond: number | null;
+  predictedTokens?: number;
   timedOut?: boolean;
 };
 
@@ -44,6 +45,72 @@ function dependencies(probes: Probe[]): CalibrationDependencies {
 }
 
 describe("MTP fit calibration server flow", () => {
+  it("keeps a full 32-token decode with measured headroom after a low-VRAM refit", async () => {
+    const calibration = dependencies([
+      {
+        healthy: false,
+        minimumFreeMiB: 222,
+        predictedPerSecond: 5.08,
+        predictedTokens: 32,
+      },
+      {
+        healthy: false,
+        minimumFreeMiB: 923,
+        predictedPerSecond: 6.19,
+        predictedTokens: 32,
+      },
+    ]);
+    const restart = vi.fn().mockResolvedValue(undefined);
+    const settings = Object.freeze({
+      fitTargetMb: 512,
+      mtpFitMemoryGapMiB: 24,
+      gpuMemoryMb: 8192,
+    });
+    const result = await calibrateMtpFitServer(
+      "http://localhost/v1",
+      settings,
+      calibration,
+      {
+        isMemoryEstimateMissing: () => true,
+        restart,
+      },
+    );
+    expect(restart).toHaveBeenCalledExactlyOnceWith(1536);
+    expect(result).toMatchObject({
+      effectiveFitTargetMiB: 1536,
+      observedFreeMiB: 900,
+    });
+    expect(calibration.probeMtpServerPerformance).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { minimumFreeMiB: null },
+    { minimumFreeMiB: 511 },
+    { predictedTokens: 31 },
+    { predictedPerSecond: 2 },
+    { timedOut: true },
+  ])(
+    "still stops when slow generation cannot be verified as usable: %o",
+    async (change) => {
+      const calibration = dependencies([
+        {
+          healthy: false,
+          minimumFreeMiB: 923,
+          predictedPerSecond: 6.19,
+          predictedTokens: 32,
+          ...change,
+        },
+      ]);
+      await expect(
+        calibrateMtpFitServer(
+          "http://localhost/v1",
+          { fitTargetMb: 512 },
+          calibration,
+        ),
+      ).rejects.toThrow();
+    },
+  );
+
   it("checks a cached allocation once without treating its reserve as the user's requested free VRAM", async () => {
     const calibration = dependencies([
       { healthy: true, minimumFreeMiB: 1500, predictedPerSecond: 55 },

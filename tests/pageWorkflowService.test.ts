@@ -17,6 +17,7 @@ import { resolveBlockDisplayText } from "../src/shared/blockDisplayText";
 import { makePage, makeChapter } from "./helpers/workspacePointerFixtures";
 import type { MangaPage } from "../src/shared/libraryTypes";
 import { isNonRetriableRuntimeError } from "../src/main/pipeline/failure";
+import { codexAccessError } from "../src/main/codexAuthentication";
 import { emitWorkflowCompletion } from "../src/main/jobs/pageWorkflowProgress";
 import { extractModelOutputFailure } from "./helpers/runtimeModelContracts";
 
@@ -66,6 +67,22 @@ function harness(
 }
 
 describe("Hayai page workflow commits", () => {
+  it.each(["login", "model"] as const)(
+    "stops after one Codex %s failure instead of retrying every remaining page",
+    async (reason) => {
+      const failure = codexAccessError(reason);
+      const h = harness(["translate"], async () => {
+        throw failure;
+      });
+      h.port.isFatal = isNonRetriableRuntimeError;
+      for (let i = 2; i <= 41; i++)
+        h.addPage({ ...makePage(), id: "page-" + i });
+      const result = await executePageWorkflow(h.input, h.port);
+      expect(result.status).toBe("failed");
+      expect(h.port.execute).toHaveBeenCalledOnce();
+      expect(JSON.stringify(result)).toContain(failure.message);
+    },
+  );
   it.each(["erase", "translate"] as const)(
     "keeps a long %s failure readable on disk without losing the original diagnostic",
     async (stage) => {

@@ -12,6 +12,20 @@ export function isWorkspaceJobActive(
   return derivedState.selectedPageEditLocked || workspaceHistory.busy;
 }
 
+export function isWorkContextReadBlocked(
+  state: AppSessionViewModel["derivedState"]["activities"],
+  workId: string,
+): boolean {
+  return (
+    state?.activities.some((activity) =>
+      activityResourcesConflict(
+        [{ kind: "work-context", scope: workId, access: "read" }],
+        activity.resources,
+      ),
+    ) ?? false
+  );
+}
+
 export function isChapterMutationBlocked(model: {
   core: Pick<AppSessionViewModel["core"], "currentChapter">;
   derivedState: Pick<

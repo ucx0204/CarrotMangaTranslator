@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { autoErasePageHint } from "../../shared/inpaintingTypes";
 import type {
   ChapterSnapshot,
   ChapterPageMetadata,
@@ -166,6 +167,8 @@ export async function getChapterPageMetadata(
       analysisStatus,
       createdAt,
       updatedAt,
+      blocks,
+      translationCompletion,
     }) => ({
       id,
       name,
@@ -175,6 +178,7 @@ export async function getChapterPageMetadata(
       analysisStatus,
       createdAt,
       updatedAt,
+      autoErase: autoErasePageHint({ blocks, translationCompletion }),
     }),
   );
 }

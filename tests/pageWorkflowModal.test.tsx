@@ -23,6 +23,7 @@ import type { UiSettings } from "../src/shared/settingsTypes";
 import { normalizePageWorkflowUi } from "../src/shared/pageWorkflowSettings";
 import { UiSettingsSchema } from "../src/shared/ipcUiSettingsSchema";
 import { createPageRevision } from "../src/shared/pageRevision";
+import { codexConnection } from "../src/renderer/src/api/codexConnection";
 
 const chapter = makeChapter(makePage({ blockPatch: { translatedText: "" } }));
 const library: LibraryIndex = {
@@ -69,6 +70,7 @@ function show(
   plan = createPageWorkflowPlan(["detect"]),
   initialUi: UiSettings = {},
   pipeline: "hayai" | "paddle-legacy" | "hunyuan" = "hayai",
+  codex = false,
 ) {
   const onStart = vi.fn<
     (
@@ -79,6 +81,7 @@ function show(
   const onLegacyStart = vi.fn();
   const settings = resolveDefaultAppSettings({});
   settings.ocr.pipeline = pipeline;
+  if (codex) settings.modelProvider = "openai-codex";
   function Fixture() {
     const [ui, setUi] = React.useState<UiSettings>({
       pageWorkflowDefault: plan,
@@ -103,6 +106,60 @@ function show(
   render(<Fixture />);
   return { onStart, onPersist, onLegacyStart };
 }
+
+it("prevents a signed-out translation before OCR and lets a refreshed account continue", async () => {
+  const signedOut = { ...(await auth()), requiresOpenaiAuth: true };
+  auth.mockResolvedValue(signedOut);
+  try {
+    const { onStart } = show(
+      createPageWorkflowPlan(["detect", "ocr", "translate"]),
+      {},
+      "hayai",
+      true,
+    );
+    const start = () => screen.getByRole("button", { name: "작업 시작" });
+    expect(await screen.findByText(/ChatGPT로 로그인해 주세요/)).toBeTruthy();
+    expect(start()).toHaveProperty("disabled", true);
+    fireEvent.click(start());
+    expect(onStart).not.toHaveBeenCalled();
+    act(() =>
+      codexConnection.publish({
+        ...signedOut,
+        authenticated: true,
+        accountKind: "chatgpt",
+      }),
+    );
+    await waitFor(() => expect(start()).toHaveProperty("disabled", false));
+    fireEvent.click(start());
+    expect(onStart).toHaveBeenCalledOnce();
+  } finally {
+    auth.mockResolvedValue({ ...signedOut, requiresOpenaiAuth: false });
+  }
+});
+
+it("does not require Codex for local detection only", async () => {
+  const { onStart } = show(
+    createPageWorkflowPlan(["detect"]),
+    {},
+    "hayai",
+    true,
+  );
+  act(() =>
+    codexConnection.publish({
+      authenticated: false,
+      requiresOpenaiAuth: true,
+      accountKind: null,
+      email: null,
+      planType: null,
+      appServerVersion: "test",
+      models: [],
+    }),
+  );
+  const start = screen.getByRole("button", { name: "작업 시작" });
+  await waitFor(() => expect(start).toHaveProperty("disabled", false));
+  fireEvent.click(start);
+  expect(onStart).toHaveBeenCalledOnce();
+});
 
 function installChapterPages(ids: string[]): () => void {
   const oldPages = chapter.pages;

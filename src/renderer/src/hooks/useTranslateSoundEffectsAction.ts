@@ -40,6 +40,7 @@ type SoundEffectActionContext = Pick<
   | "syncSavedPageVersion"
 > & {
   resumeImageRunId?: string;
+  onPrepared?: () => void;
   ideogramLettering?: StartSoundEffectTranslationRequest["ideogramLettering"];
   codexTypesetting?: StartSoundEffectTranslationRequest["codexTypesetting"];
   notificationPort: NotificationPort;
@@ -78,6 +79,7 @@ export function useTranslateSoundEffectsAction(
       prepareRequest,
       sfxRendering,
       resumeImageRunId,
+      onPrepared,
     ) =>
       translateSoundEffects(
         targets,
@@ -87,6 +89,7 @@ export function useTranslateSoundEffectsAction(
         {
           ...context,
           resumeImageRunId,
+          onPrepared,
           ideogramLettering:
             typeof sfxRendering === "object" ? sfxRendering : undefined,
           codexTypesetting:
@@ -165,6 +168,7 @@ async function runSoundEffectTranslation({
     prepareRequest,
     context,
   );
+  context.onPrepared?.();
   if (prepared.completed) {
     await refreshSoundEffectLibrary(context);
     reportResult(prepared.completed, context, crypto.randomUUID());

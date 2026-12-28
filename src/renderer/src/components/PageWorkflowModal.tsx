@@ -10,7 +10,7 @@ import type {
 import { usePageWorkflowModalState } from "./pageWorkflowModalState";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
-import { CheckboxField } from "./ui/CheckboxField";
+import { TranslationOptionsActionBar } from "./TranslationOptionsActionBar";
 import { BinaryChapterPagePicker } from "./BinaryChapterPagePicker";
 import { ChapterPickerHeader } from "./ChapterPickerHeader";
 import { handoffActiveModalToWorkCenter } from "../lib/modalWorkCenterHandoff";
@@ -29,9 +29,7 @@ export function PageWorkflowModal(
     state.setPlan(next);
     state.setResume(null);
   };
-  const startIssue = state.request
-    ? (props.pageWorkflowStartIssue?.(state.request) ?? null)
-    : null;
+  const { startIssue } = state;
   const start = () => {
     if (
       !state.request ||
@@ -146,26 +144,20 @@ function WorkflowFooter({
     state.preflight.issues.length > 0 ||
     (state.plan.overwrite.length > 0 && !confirmed);
   return (
-    <div className={styles.footer}>
-      <CheckboxField
-        checked={saveDefault}
-        onCheckedChange={setSaveDefault}
-        label={t("batchEditorCopy.saveAsDefaultConfiguration")}
-      />
-      {startIssue ? (
-        <span className={styles.startIssue} role="status">
-          {startIssue}
-        </span>
-      ) : null}
-      <Button variant="ghost" onClick={onCancel}>
-        {t("common.cancel")}
-      </Button>
-      <Button variant="primary" onClick={onStart} disabled={blocked}>
-        {state.resume
+    <TranslationOptionsActionBar
+      saveAsDefault={saveDefault}
+      onSaveAsDefaultChange={setSaveDefault}
+      saveLabel={t("batchEditorCopy.saveAsDefaultConfiguration")}
+      onCancel={onCancel}
+      onStart={onStart}
+      startIssue={startIssue}
+      startDisabled={blocked}
+      startLabel={
+        state.resume
           ? t("pageList.timing.workflow.resumed")
-          : t("batchEditorCopy.startWorkflow")}
-      </Button>
-    </div>
+          : t("batchEditorCopy.startWorkflow")
+      }
+    />
   );
 }
 

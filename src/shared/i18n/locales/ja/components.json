@@ -880,7 +880,12 @@
     "currentPageSummary": "このページだけ原文を消去します。",
     "allPagesSummary": "この話の全{{count}}ページで原文を消去します。",
     "bubbleLayout": "原文消去後に吹き出しに合わせる",
-    "bubbleLayoutHint": "原文を消去した後、訳文を吹き出しに収めます。"
+    "bubbleLayoutHint": "原文を消去した後、訳文を吹き出しに収めます。",
+    "noText": "自動で消せる文字がありません。先に翻訳するか、消したい部分をブラシで塗ってください。",
+    "allExcluded": "すべての文字が自動消去の対象外です。消したいブロックの除外を解除してください。",
+    "checking": "消去する文字を確認しています…",
+    "checkFailed": "ページを確認できませんでした。範囲を選び直してください。",
+    "workflow": "前の処理を完了するには、以下の設定を前と同じにしてください。"
   },
   "translationOptions": {
     "codexErasure": "Codexで消去",
@@ -2589,7 +2594,9 @@
       "imageGenerationFlareHint": "高速な画像生成と編集に適しています。",
       "imageGenerationSunburstHint": "精密な画像編集に適しています。",
       "imageModelWarning": "このモデルでは画像処理に失敗する場合があります。Astra をおすすめします。",
-      "modelUnavailable": "選択したモデルが現在のアカウント一覧にありません。選択は維持されます。再ログインするか、利用可能なモデルを選択してください。"
+      "modelUnavailable": "選択したモデルが現在のアカウント一覧にありません。選択は維持されます。再ログインするか、利用可能なモデルを選択してください。",
+      "translationLogin": "設定 > AI で ChatGPT にログインしてください。",
+      "translationModelMissing": "このアカウントでは {{model}} を使えません。設定 > AI で別のモデルを選択してください。"
     },
     "api": {
       "sections": {
@@ -3305,7 +3312,10 @@
     "showTranslations": "翻訳文を表示",
     "saveAsDefault": "次回翻訳の既定値として保存",
     "reviewComplete": "確認完了",
-    "engine": "翻訳方法"
+    "engine": "翻訳方法",
+    "pageBusy": "選択したページを別の作業で処理中です。完了後に開始できます。",
+    "workBusy": "この作品の翻訳が終わると効果音を翻訳できます。",
+    "saveFailed": "効果音の変更を保存できませんでした。もう一度お試しください。"
   },
   "stylePresets": {
     "title": "書式プリセット",

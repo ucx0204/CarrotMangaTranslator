@@ -43,6 +43,11 @@ const ChapterPageMetadataSchema = ChapterSnapshotSchema.shape.pages.element.in
     createdAt: true,
     updatedAt: true,
   })
+  .extend({
+    autoErase: z
+      .enum(["ready", "empty", "excluded", "bubble-layout", "erase-original"])
+      .optional(),
+  })
   .strict();
 const ChapterPagesPatchSchema = ChapterSnapshotSchema.pick({
   id: true,

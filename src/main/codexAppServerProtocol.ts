@@ -1,4 +1,7 @@
-import { normalizeCodexAuthenticationError } from "./codexAuthentication";
+import {
+  codexAccessError,
+  normalizeCodexAuthenticationError,
+} from "./codexAuthentication";
 
 export type JsonRecord = Record<string, unknown>;
 
@@ -205,6 +208,12 @@ export function assertCompletedTurn(
   const turnError = asRecord(turn?.error);
   const failure = readTurnFailure(turn?.status, turnError);
   const error = new Error(failure.message);
+  if (
+    /model is not supported when using Codex with a ChatGPT account/i.test(
+      failure.message,
+    )
+  )
+    throw codexAccessError("model", error);
   Object.assign(error, {
     failureCategory: "model-request",
     ...(failure.httpStatus === undefined

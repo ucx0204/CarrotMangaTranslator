@@ -4,11 +4,58 @@ import {
   overlayItemToBlock,
 } from "../src/main/pipeline/overlayItems";
 import type { MangaPage } from "../src/shared/libraryTypes";
+import { TranslationBlockSchema } from "../src/shared/ipcSchemaPrimitives";
 import type { OverlayItem } from "../src/main/pipeline/types";
 import { DEFAULT_BLOCK_FORMAT_DEFAULTS } from "../src/shared/blockFormat";
 import { makeAutomaticFontCandidate } from "./helpers/automaticFontCandidate";
 
 describe("overlay item conversion", () => {
+  it.each([
+    [684.75, 512],
+    [512, 512],
+    [31.27, 31.27],
+    [0.8, 1],
+    [0, undefined],
+    [Number.NaN, undefined],
+    [Number.POSITIVE_INFINITY, undefined],
+  ])(
+    "keeps a measured source face of %s px safe for chapter saves and resume",
+    (facePx, expected) => {
+      const block = overlayItemToBlock(
+        {
+          id: 1,
+          type: "nonsolid",
+          textRole: "ordinary",
+          bbox: { x: 0, y: 0, w: 800, h: 920 },
+          jp: "題",
+          ko: "제목",
+          direction: "vertical",
+          fontSize: 41,
+          confidence: 1,
+        },
+        { ...makePage(), width: 4000, height: 6000 },
+        0,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          aiFontSizeMatching: true,
+          sourceFontSize: {
+            facePx: Number(facePx),
+            method: "raster-core-v1",
+            confidence: 0.87,
+          },
+        },
+      );
+      const saved = TranslationBlockSchema.parse(block);
+      expect(saved.sourceFontFacePx).toBe(expected);
+      expect(saved.fontSizePx).toBe(41);
+      expect(saved.fontSizeIntent).toBe("source-match");
+      expect(saved.sourceFontSizeConfidence).toBe(expected ? 0.87 : undefined);
+    },
+  );
+
   it("preserves a code-owned translation fallback review marker", () => {
     const block = overlayItemToBlock(
       {

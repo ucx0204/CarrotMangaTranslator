@@ -59,8 +59,11 @@ at 4 GiB, since it represents physically unavailable VRAM. Unknown or
 ambiguous GPU budgets do not enable automatic refitting.
 The old process must exit before the
 replacement starts. Healthy starts, unknown VRAM measurements and failures
-without the fitting warning do not trigger a restart. A failed second probe
-stops the request. Failures without measured low VRAM use a performance-check
+without the fitting warning do not trigger a restart. After any refit, a
+slower CPU-offloaded model may proceed at 5–10 tok/s if the complete 32-token
+probe finishes on time, VRAM was measured under load and the minimum observed
+free memory meets the positive requested reserve. The same rule applies to an
+initial or cached allocation. Failures without measured low VRAM use a performance-check
 error rather than asserting VRAM exhaustion.
 The risky MTP startup path also has a 60-second startup bound. Context length,
 maximum output tokens, MTP and the saved free-VRAM target remain unchanged;

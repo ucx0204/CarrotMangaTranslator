@@ -217,6 +217,7 @@ function session(modelResourceBusy = false) {
   if (!modal?.onResume) throw new Error("Missing SFX actions");
   return {
     modal,
+    view,
     resume: modal.onResume,
     start,
     prepare,
@@ -227,6 +228,60 @@ function session(modelResourceBusy = false) {
     notifications,
   };
 }
+
+it("checks the same chapter page reservations and work context access as the SFX job", () => {
+  const s = session();
+  const held = new Set([pageId]);
+  s.view.derivedState.removalLockedPageIds = held;
+  const resource = {
+    kind: "work-context" as const,
+    scope: s.modal.chapter.workId,
+    access: "write" as const,
+  };
+  const snapshot = {
+    id: "work",
+    kind: "page-workflow",
+    category: "job" as const,
+    mutatesLibrary: true,
+    blocksQuit: false,
+    startedAt: 1,
+  };
+  const recheck = (scope: string, access: "read" | "write") => {
+    s.view.derivedState.activities = {
+      version: 1,
+      pages: [],
+      activities: [
+        { ...snapshot, resources: [{ ...resource, scope, access }] },
+      ],
+    };
+    return createSoundEffectTranslationModalProps(
+      s.view as Parameters<typeof createSoundEffectTranslationModalProps>[0],
+    );
+  };
+  expect(recheck(resource.scope, "write")).toMatchObject({
+    reservedPageIds: held,
+    workContextBusy: true,
+  });
+  expect(recheck(resource.scope, "read")?.workContextBusy).toBe(false);
+  expect(recheck("other", "write")?.workContextBusy).toBe(false);
+});
+
+it("keeps preparation conflicts in the review and does not dispatch a translation job", async () => {
+  const s = session();
+  s.prepare.mockRejectedValueOnce(
+    new Error("[APP_ACTIVITY_BUSY] page in another job"),
+  );
+  await expect(s.modal.onStart(s.draft, false, false, regular)).resolves.toBe(
+    false,
+  );
+  expect(s.view.uiState.setSoundEffectTranslationOpen).not.toHaveBeenCalled();
+  expect(s.view.uiState.setSoundEffectReviewVisible).not.toHaveBeenCalled();
+  expect(s.start).not.toHaveBeenCalled();
+  await expect(s.modal.onStart(s.draft, false, false, regular)).resolves.toBe(
+    true,
+  );
+  expect(s.start).toHaveBeenCalledOnce();
+});
 
 it.each([regular, low, high])(
   "preserves local SFX options from the review window to the job and its restart, $variant",

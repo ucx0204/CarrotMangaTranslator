@@ -18,15 +18,24 @@ import type {
 } from "../src/shared/libraryTypes";
 
 const openChapter = vi.fn<(chapterId: string) => Promise<ChapterSnapshot>>();
+const metadata = vi.fn<typeof window.mangaApi.getChapterPageMetadata>();
 
 beforeEach(() => {
+  metadata.mockResolvedValue(
+    ["p3", "p4"].map((id) => ({
+      ...makePage(id),
+      autoErase: "ready" as const,
+    })),
+  );
   window.mangaApi = createTestMangaGatewayStub({
+    getChapterPageMetadata: metadata,
     getPageImageDataUrl: vi.fn(() => Promise.resolve("mgt-image://token")),
     openChapter: (chapterId: string) => openChapter(chapterId),
   });
 });
 
 import { AutoInpaintingOptionsModal } from "../src/renderer/src/components/AutoInpaintingOptionsModal";
+import { makeBlock } from "./unifiedInpaintingUiFixtures";
 
 const WORK_ID = "11111111-1111-4111-8111-111111111111";
 const CHAPTER_ID = "22222222-2222-4222-8222-222222222222";
@@ -41,7 +50,7 @@ function makePage(id: string): MangaPage {
     dataUrl: "",
     width: 100,
     height: 150,
-    blocks: [],
+    blocks: [makeBlock()],
     analysisStatus: "completed",
     createdAt: TS,
     updatedAt: TS,
@@ -131,6 +140,110 @@ afterEach(() => {
 });
 
 describe("AutoInpaintingOptionsModal", () => {
+  it.each(["current", "all", "select"] as const)(
+    "prevents an empty %s erase after cancelling a region translation",
+    async (scope) => {
+      const page = { ...makePage("p2"), blocks: [] };
+      const { onStart, onClose } = await renderModal(
+        scope,
+        makeChapter(CHAPTER_ID, [page]),
+      );
+      expect(screen.getByText(/자동으로 지울 글자가 없습니다/)).toBeTruthy();
+      const submit = screen.getByRole("button", { name: "자동 지우기 시작" });
+      expect(submit).toHaveProperty("disabled", true);
+      fireEvent.click(submit);
+      expect(onStart).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  it("lets the user pick an eligible page after seeing an all-excluded selection", async () => {
+    const chapter = makeChapter();
+    chapter.pages[1].blocks[0].inpaintExcluded = true;
+    const { onStart } = await renderModal("select", chapter);
+    expect(screen.getByText(/모든 글자가 자동 지우기에서 제외/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /p1\.png/ }));
+    expect(screen.queryByText(/자동 지우기에서 제외/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "자동 지우기 시작" }));
+    expect(onStart).toHaveBeenCalledOnce();
+  });
+
+  it("allows an empty page to settle a pending workflow receipt", async () => {
+    const chapter = makeChapter();
+    chapter.pages[1].blocks = [];
+    chapter.pages[1].translationCompletion = {
+      workflow: "bubble-layout",
+      status: "pending",
+    };
+    const { onStart } = await renderModal("current", chapter);
+    fireEvent.click(screen.getByRole("button", { name: "자동 지우기 시작" }));
+    expect(onStart).toHaveBeenCalledOnce();
+  });
+
+  it("retains only pages with a matching pending receipt when other pages are blank", async () => {
+    const chapter = makeChapter();
+    chapter.pages.forEach((page) => {
+      page.blocks = [];
+    });
+    chapter.pages[0].translationCompletion = {
+      workflow: "erase-original",
+      status: "pending",
+    };
+    const { onStart } = await renderModal("all", chapter);
+    expect(screen.getByText(/이전 작업을 마치려면/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("button", { name: "자동 지우기 시작" }));
+    expect(onStart).toHaveBeenCalledWith(
+      [{ chapterId: CHAPTER_ID, mode: "page-set", pageIds: ["p1"] }],
+      expect.anything(),
+    );
+  });
+
+  it("checks unopened chapters using only page summaries and omits chapters with nothing to erase", async () => {
+    metadata.mockResolvedValue([
+      { ...makePage("p3"), autoErase: "empty" },
+      { ...makePage("p4"), autoErase: "excluded" },
+    ]);
+    const { onStart } = await renderModal();
+    expect(metadata).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "전체 선택" }));
+    const start = screen.getByRole("button", { name: "자동 지우기 시작" });
+    expect(start).toHaveProperty("disabled", true);
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    expect(metadata).toHaveBeenCalledExactlyOnceWith(
+      WORK_ID,
+      SECOND_CHAPTER_ID,
+    );
+    expect(openChapter).not.toHaveBeenCalled();
+    fireEvent.click(start);
+    expect(onStart).toHaveBeenCalledWith(
+      [{ chapterId: CHAPTER_ID, mode: "all" }],
+      expect.anything(),
+    );
+  });
+
+  it("does not submit stale chapter checks, and recovers when the user selects a different range", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      metadata.mockRejectedValueOnce(new Error("read failed"));
+      const { onStart } = await renderModal();
+      fireEvent.click(screen.getByRole("button", { name: "전체 선택" }));
+      expect(
+        await screen.findByText(/페이지를 확인하지 못했습니다/),
+      ).toBeTruthy();
+      const start = screen.getByRole("button", { name: "자동 지우기 시작" });
+      fireEvent.click(start);
+      expect(onStart).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "전체 해제" }));
+      fireEvent.click(screen.getByRole("button", { name: "전체 선택" }));
+      await waitFor(() => expect(start).toHaveProperty("disabled", false));
+      fireEvent.click(start);
+      expect(onStart).toHaveBeenCalledOnce();
+    } finally {
+      report.mockRestore();
+    }
+  });
+
   it("defaults to the current page and submits all/page-set selections", async () => {
     const { onStart, onClose } = await renderModal();
 
@@ -192,6 +305,11 @@ describe("AutoInpaintingOptionsModal", () => {
     const { onStart } = await renderModal();
 
     fireEvent.click(screen.getByRole("button", { name: "전체 선택" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "자동 지우기 시작" }),
+      ).toHaveProperty("disabled", false),
+    );
     fireEvent.click(screen.getByRole("button", { name: "자동 지우기 시작" }));
     expect(onStart).toHaveBeenCalledWith(
       [
@@ -249,6 +367,11 @@ describe("AutoInpaintingOptionsModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /2화/ }));
     const fourth = await screen.findByRole("checkbox", { name: /p4\.png/ });
     fireEvent.click(fourth, { shiftKey: true });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "자동 지우기 시작" }),
+      ).toHaveProperty("disabled", false),
+    );
     expect(
       screen
         .getByRole("checkbox", { name: /p3\.png/ })

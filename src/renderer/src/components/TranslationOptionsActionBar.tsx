@@ -8,26 +8,36 @@ export function TranslationOptionsActionBar({
   onSaveAsDefaultChange,
   onStart,
   saveAsDefault,
+  saveLabel,
   startDisabled = false,
+  startIssue,
   startLabel,
 }: {
   onCancel: () => void;
   onSaveAsDefaultChange: (value: boolean) => void;
   onStart: () => void;
   saveAsDefault: boolean;
+  saveLabel?: string;
   startDisabled?: boolean;
+  startIssue?: string | null;
   startLabel: React.ReactNode;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
   return (
     <ModalActionBar
       leading={
-        <CheckboxField
-          className="translation-save-defaults"
-          label={t("translationOptions.saveAsDefault")}
-          checked={saveAsDefault}
-          onCheckedChange={onSaveAsDefaultChange}
-        />
+        startIssue ? (
+          <span className="translate-options-hint" role="status">
+            {startIssue}
+          </span>
+        ) : (
+          <CheckboxField
+            className="translation-save-defaults"
+            label={saveLabel ?? t("translationOptions.saveAsDefault")}
+            checked={saveAsDefault}
+            onCheckedChange={onSaveAsDefaultChange}
+          />
+        )
       }
       actions={
         <ModalActionButtons
@@ -35,7 +45,7 @@ export function TranslationOptionsActionBar({
           confirm={{
             label: startLabel,
             onClick: onStart,
-            disabled: startDisabled,
+            disabled: startDisabled || Boolean(startIssue),
           }}
         />
       }

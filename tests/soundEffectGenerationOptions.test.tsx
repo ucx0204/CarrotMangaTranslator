@@ -21,6 +21,15 @@ import type { CodexAccountSnapshot } from "../src/shared/codexAccountTypes";
 import { CODEX_TYPESETTING_MODEL } from "../src/shared/codexTypesettingDefaults";
 import type { IdeogramLetteringSettings } from "../src/shared/ideogramModels";
 import { makeChapter, makePage } from "./helpers/workspacePointerFixtures";
+import {
+  createSoundEffectReviewPageRevision,
+  sameSoundEffectReviewSource,
+} from "../src/shared/pageRevision";
+import {
+  buildPrepareRequest,
+  createSoundEffectDraftPages,
+  refreshSoundEffectDraftPages,
+} from "../src/renderer/src/components/soundEffectTranslationDraft";
 
 const previous = window.mangaApi;
 afterEach(() => {
@@ -105,6 +114,200 @@ async function openDialog(
   await act(async () => {});
   return { ...props, update, original, account };
 }
+
+it("keeps review choices usable when the previous page job finishes editing dialogue", async () => {
+  const run = await openDialog();
+  const page = run.chapter.pages[0];
+  run.update({ reservedPageIds: new Set([page.id]), workContextBusy: true });
+  expect(start().disabled).toBe(true);
+  fireEvent.click(erase());
+  const changed = {
+    ...page,
+    blocks: [
+      makePage({
+        blockPatch: {
+          bbox: { x: 680, y: 650, w: 200, h: 150 },
+          translatedText: "변경된 대사",
+        },
+      }).blocks[0],
+    ],
+  };
+  run.update({
+    chapter: { ...run.chapter, pages: [changed] },
+    reservedPageIds: new Set(),
+    workContextBusy: false,
+  });
+  fireEvent.click(start());
+  expect(run.onStart).toHaveBeenCalledOnce();
+  const [draft, eraseOriginal] = run.onStart.mock.calls[0];
+  expect(eraseOriginal).toBe(true);
+  expect(draft.pages[0].includedRegionIds).toEqual(["sound"]);
+  expect(draft.pages[0].pageRevision).toEqual(
+    createSoundEffectReviewPageRevision(changed),
+  );
+});
+it("uses a new full revision for the displayed page without resetting the user’s review choices", () => {
+  const original = makePage();
+  original.blocks = [];
+  original.soundEffectReview = {
+    contractVersion: 3,
+    producer: "hayai-regions-v1",
+    manualRegions: [],
+    regionOverrides: [],
+    resolvedRegions: [],
+    regions: [
+      {
+        id: "FX001",
+        bbox: { x: 80, y: 50, w: 130, h: 90 },
+        detectorConfidence: 0.93,
+      },
+      {
+        id: "FX002",
+        bbox: { x: 450, y: 600, w: 120, h: 100 },
+        detectorConfidence: 0.92,
+      },
+    ],
+  };
+  const drafts = createSoundEffectDraftPages(makeChapter(original));
+  const draft = drafts[0];
+  draft.regions[0].included = false;
+  draft.regions[1].bbox.x += 5;
+  draft.regions.push({
+    ...draft.regions[1],
+    id: "manual",
+    manual: true,
+    newlyAdded: true,
+    bbox: { x: 850, y: 20, w: 80, h: 70 },
+  });
+  const latest = {
+    ...structuredClone(original),
+    inpaintedImagePath: "clean.png",
+    blocks: [
+      makePage({ blockPatch: { bbox: { x: 670, y: 680, w: 90, h: 140 } } })
+        .blocks[0],
+    ],
+  };
+  const refreshed = refreshSoundEffectDraftPages(drafts, [latest]);
+  expect(refreshed[0].page).toBe(latest);
+  expect(refreshed[0].regions).toBe(draft.regions);
+  const prepared = buildPrepareRequest("chapter", refreshed);
+  expect(prepared.pages[0]).toMatchObject({
+    pageRevision: createSoundEffectReviewPageRevision(latest),
+    excludedRegionIds: ["FX001"],
+    includedRegionIds: ["FX002", "manual"],
+    editedRegions: [{ regionId: "FX002" }],
+    addedRegions: [{ regionId: "manual" }],
+  });
+  expect(refreshSoundEffectDraftPages(refreshed, [latest])).toBe(refreshed);
+  expect(refreshSoundEffectDraftPages(drafts, [])).toBe(drafts);
+  expect(
+    refreshSoundEffectDraftPages(drafts, [structuredClone(original)]),
+  ).toBe(drafts);
+  for (const patch of [
+    { width: 900 },
+    { height: 1300 },
+    { imagePath: "different.png" },
+    { soundEffectReview: undefined },
+    {
+      soundEffectReview: {
+        ...original.soundEffectReview,
+        dismissedRegionIds: ["FX002"],
+      },
+    },
+    {
+      blocks: [
+        makePage({ blockPatch: { bbox: { ...draft.regions[0].bbox } } })
+          .blocks[0],
+      ],
+    },
+  ]) {
+    expect(
+      refreshSoundEffectDraftPages(drafts, [{ ...original, ...patch }]),
+    ).toBe(drafts);
+  }
+  expect(
+    sameSoundEffectReviewSource(original, { ...original, id: "missing" }),
+  ).toBe(false);
+  expect(
+    sameSoundEffectReviewSource(
+      { ...original, soundEffectReview: undefined },
+      latest,
+    ),
+  ).toBe(false);
+  // Same count, different pending ids when newly translated dialogue moves.
+  const overlap = (index: number) => ({
+    ...original,
+    blocks: [
+      makePage({
+        blockPatch: { bbox: { ...draft.regions[index].bbox } },
+      }).blocks[0],
+    ],
+  });
+  const firstHidden = createSoundEffectDraftPages(makeChapter(overlap(0)));
+  expect(firstHidden[0].regions).toHaveLength(1);
+  expect(refreshSoundEffectDraftPages(firstHidden, [overlap(1)])).toBe(
+    firstHidden,
+  );
+});
+
+it("keeps edits available while the target page or work is busy and allows unrelated jobs", async () => {
+  const run = await openDialog();
+  run.update({ reservedPageIds: new Set([run.chapter.pages[0].id]) });
+  expect(start().disabled).toBe(true);
+  expect(screen.getByText(/선택한 페이지를 다른 작업에서/)).toBeTruthy();
+  fireEvent.click(erase());
+  run.update({ workContextBusy: true });
+  expect(start().disabled).toBe(true);
+  expect(screen.getByText(/이 작품의 번역이 끝나면/)).toBeTruthy();
+  run.update({ reservedPageIds: new Set(["another-page"]) });
+  expect(start().disabled).toBe(false);
+  expect(erase().getAttribute("aria-checked")).toBe("true");
+});
+
+it("leaves a review open for retry on a late save conflict and hands it off only after acceptance", async () => {
+  const run = await openDialog();
+  run.onStart.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  fireEvent.click(erase());
+  fireEvent.click(start());
+  expect(start().disabled).toBe(true);
+  expect(run.onClose).not.toHaveBeenCalled();
+  await act(async () => {});
+  expect(start().disabled).toBe(false);
+  expect(run.onClose).not.toHaveBeenCalled();
+  fireEvent.click(start());
+  await act(async () => {});
+  expect(run.onClose).toHaveBeenCalledOnce();
+  expect(run.onStart.mock.calls[0]).toEqual(run.onStart.mock.calls[1]);
+});
+
+it("uses the selected text provider to check login independently of the lettering model", async () => {
+  const run = await openDialog();
+  run.update({ settings: { ...run.settings, modelProvider: "openai-codex" } });
+  fireEvent.click(radio("효과음 이미지"));
+  expect(start().disabled).toBe(true);
+  expect(screen.getByText(/ChatGPT로 로그인해 주세요/)).toBeTruthy();
+  run.update({});
+  expect(start().disabled).toBe(false);
+});
+
+it("retains the review and reports a rejected handoff without disabling another attempt", async () => {
+  const run = await openDialog();
+  const error = new Error("page save rejected");
+  const report = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    run.onStart.mockRejectedValueOnce(error);
+    fireEvent.click(start());
+    await act(async () => {});
+    expect(report).toHaveBeenCalledWith(expect.any(String), error);
+    expect(
+      screen.getByText(/효과음 변경 사항을 저장하지 못했습니다/),
+    ).toBeTruthy();
+    expect(start().disabled).toBe(false);
+    expect(run.onClose).not.toHaveBeenCalled();
+  } finally {
+    report.mockRestore();
+  }
+});
 
 it("starts local lettering on the first click with the selected regions and defaults", async () => {
   const run = await openDialog(false, {

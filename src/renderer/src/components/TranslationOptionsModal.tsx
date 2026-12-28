@@ -147,6 +147,7 @@ function LegacyTranslationOptionsModal({
         footer={
           <TranslationOptionsActionBar
             onCancel={onClose}
+            startIssue={state.formProps.translationIssue}
             onStart={actions.handleStart}
             saveAsDefault={actions.saveAsDefault}
             onSaveAsDefaultChange={actions.setSaveAsDefault}
@@ -196,7 +197,7 @@ function useTranslationStartActions({
   const starting = React.useRef(false);
   const performStart = async (): Promise<void> => {
     if (runSelection.length === 0 || starting.current) return;
-    if (isCodexErasureBlocked(formProps)) return;
+    if (formProps.translationIssue || isCodexErasureBlocked(formProps)) return;
     starting.current = true;
     if (saveAsDefault) onPersistDefaults(buildDefaultsPatch(formProps));
     handoffActiveModalToWorkCenter();

@@ -9,6 +9,7 @@ export function PagePickerModalShell({
   children,
   closeDisabled,
   closeOnEsc,
+  fillHeight = true,
   footerActions,
   footerLeading,
   onClose,
@@ -22,6 +23,7 @@ export function PagePickerModalShell({
   children: React.ReactNode;
   closeDisabled?: boolean;
   closeOnEsc?: boolean;
+  fillHeight?: boolean;
   footerActions: React.ReactNode;
   footerLeading?: React.ReactNode;
   onClose: () => void;
@@ -34,7 +36,7 @@ export function PagePickerModalShell({
     <Modal
       title={title}
       size={size}
-      fillHeight
+      fillHeight={fillHeight}
       onClose={onClose}
       onKeyDown={onKeyDown}
       closeDisabled={closeDisabled}

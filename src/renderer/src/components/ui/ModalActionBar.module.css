@@ -28,6 +28,7 @@
 
 .actions {
   flex: 0 0 auto;
+  margin-inline-start: auto;
   justify-content: flex-end;
 }
 

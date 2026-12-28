@@ -12,6 +12,7 @@ const {
 } = require("./runtime-profile.cjs");
 
 const MIN_HEALTHY_DECODE_TOKENS_PER_SECOND = 10;
+const MTP_PROBE_TOKENS = 32;
 const MTP_FIT_STARTUP_TIMEOUT_MS = 60_000;
 const MTP_CALIBRATION_IMAGE_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -178,7 +179,7 @@ function createMtpCalibrationRequestBody(options = {}) {
             ],
       },
     ],
-    max_tokens: 32,
+    max_tokens: MTP_PROBE_TOKENS,
     temperature: 0,
     seed: 424242,
     stream: false,
@@ -380,6 +381,7 @@ function finiteNumberOrNull(value) {
 module.exports = {
   initialMtpFitOptions,
   MIN_HEALTHY_DECODE_TOKENS_PER_SECOND,
+  MTP_PROBE_TOKENS,
   MTP_FIT_STARTUP_TIMEOUT_MS,
   createMtpCalibrationRequestBody,
   isLikelyMtpVramThrottle,

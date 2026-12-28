@@ -59,6 +59,7 @@ export type TranslationOptionsFormProps = {
     onChange: (enabled: boolean) => void;
   };
   overwriteRisk?: boolean;
+  translationIssue?: string | null;
 };
 
 export function isCodexErasureBlocked(
@@ -191,7 +192,10 @@ function useTranslationFormFields(
 > {
   const initial = resolveInitialTranslationFormValues(uiSettings);
   const showCodexErasure = Boolean(settings);
-  const { account } = useCodexConnection(showCodexErasure);
+  const { account, translationIssue } = useCodexConnection(
+    showCodexErasure,
+    settings,
+  );
   const [codexErasure, setCodexErasure] = React.useState(
     uiSettings?.codexErasureDefault ?? false,
   );
@@ -220,6 +224,7 @@ function useTranslationFormFields(
   );
   return {
     autoFontMatching,
+    translationIssue,
     ...(showCodexErasure
       ? {
           codexErasure: {

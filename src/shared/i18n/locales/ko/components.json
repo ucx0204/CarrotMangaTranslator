@@ -880,7 +880,12 @@
     "currentPageSummary": "현재 페이지의 원문만 지웁니다.",
     "allPagesSummary": "이 화의 {{count}}페이지 모두에서 원문을 지웁니다.",
     "bubbleLayout": "원문을 지운 뒤 말풍선에 맞춤",
-    "bubbleLayoutHint": "원문을 지운 뒤 번역문을 말풍선 안에 맞춥니다."
+    "bubbleLayoutHint": "원문을 지운 뒤 번역문을 말풍선 안에 맞춥니다.",
+    "noText": "자동으로 지울 글자가 없습니다. 먼저 번역하거나 지울 부분을 직접 칠해 주세요.",
+    "allExcluded": "모든 글자가 자동 지우기에서 제외돼 있습니다. 지울 블록의 ‘제외’를 해제해 주세요.",
+    "checking": "지울 글자를 확인하고 있습니다…",
+    "checkFailed": "페이지를 확인하지 못했습니다. 범위를 다시 선택해 주세요.",
+    "workflow": "이전 작업을 마치려면 아래 설정을 이전과 같게 바꿔 주세요."
   },
   "translationOptions": {
     "codexErasure": "Codex로 지우기",
@@ -2589,7 +2594,9 @@
       "imageGenerationFlareHint": "빠른 이미지 생성과 편집에 적합합니다.",
       "imageGenerationSunburstHint": "정밀한 이미지 편집에 적합합니다.",
       "imageModelWarning": "이 모델에서는 이미지 작업이 실패할 수 있습니다. Astra를 권장합니다.",
-      "modelUnavailable": "현재 계정에서 이 모델을 찾을 수 없습니다. 다시 로그인하거나 다른 모델을 선택하세요."
+      "modelUnavailable": "현재 계정에서 이 모델을 찾을 수 없습니다. 다시 로그인하거나 다른 모델을 선택하세요.",
+      "translationLogin": "설정 > AI에서 ChatGPT로 로그인해 주세요.",
+      "translationModelMissing": "이 계정으로는 {{model}}을 쓸 수 없습니다. 설정 > AI에서 다른 모델을 선택해 주세요."
     },
     "api": {
       "sections": {
@@ -3305,7 +3312,10 @@
     "showTranslations": "번역문 표시",
     "saveAsDefault": "다음 번역의 기본값으로 저장",
     "reviewComplete": "검토 완료",
-    "engine": "번역 방식"
+    "engine": "번역 방식",
+    "pageBusy": "선택한 페이지를 다른 작업에서 처리 중입니다. 끝나면 시작할 수 있습니다.",
+    "workBusy": "이 작품의 번역이 끝나면 효과음을 번역할 수 있습니다.",
+    "saveFailed": "효과음 변경 사항을 저장하지 못했습니다. 다시 시도해 주세요."
   },
   "stylePresets": {
     "title": "서식 프리셋",

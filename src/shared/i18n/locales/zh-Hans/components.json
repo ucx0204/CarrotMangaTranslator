@@ -880,7 +880,12 @@
     "currentPageSummary": "仅擦除本页的原文。",
     "allPagesSummary": "擦除本章全部 {{count}} 页的原文。",
     "bubbleLayout": "擦除原文后让译文适应气泡",
-    "bubbleLayoutHint": "擦除原文后，将译文排入气泡内。"
+    "bubbleLayoutHint": "擦除原文后，将译文排入气泡内。",
+    "noText": "没有可自动擦除的文字。请先翻译，或用画笔涂抹要擦除的部分。",
+    "allExcluded": "所有文字都已排除在自动擦除之外。请取消排除要擦除的文字块。",
+    "checking": "正在检查可擦除的文字…",
+    "checkFailed": "无法检查页面，请重新选择范围。",
+    "workflow": "如需完成上次任务，请将下方选项改为上次的设置。"
   },
   "translationOptions": {
     "codexErasure": "用 Codex 擦除",
@@ -2589,7 +2594,9 @@
       "imageGenerationFlareHint": "适合快速生成和编辑图像。",
       "imageGenerationSunburstHint": "适合精细编辑图像。",
       "imageModelWarning": "此模型可能无法完成图像任务。建议使用 Astra。",
-      "modelUnavailable": "当前账户列表中没有所选模型。已保留您的选择。请重新登录或选择可用模型。"
+      "modelUnavailable": "当前账户列表中没有所选模型。已保留您的选择。请重新登录或选择可用模型。",
+      "translationLogin": "请在设置 > AI 中登录 ChatGPT。",
+      "translationModelMissing": "此账号无法使用 {{model}}。请在设置 > AI 中选择其他模型。"
     },
     "api": {
       "sections": {
@@ -3305,7 +3312,10 @@
     "showTranslations": "显示译文",
     "saveAsDefault": "保存为下次翻译的默认值",
     "reviewComplete": "完成复核",
-    "engine": "翻译方式"
+    "engine": "翻译方式",
+    "pageBusy": "其他任务正在处理所选页面。完成后即可开始。",
+    "workBusy": "此作品翻译完成后即可翻译音效。",
+    "saveFailed": "无法保存音效更改，请重试。"
   },
   "stylePresets": {
     "title": "格式预设",

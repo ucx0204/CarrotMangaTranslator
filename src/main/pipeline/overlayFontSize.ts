@@ -2,7 +2,12 @@ import {
   applyFormatDefaultsToBlock,
   type BlockFormatDefaults,
 } from "../../shared/blockFormat";
+import {
+  MAX_FONT_SIZE_PX,
+  MIN_FONT_SIZE_PX,
+} from "../../shared/blockFormatValues";
 import type { TranslationBlock } from "../../shared/textTypes";
+import { clamp } from "./sourceFontSizeMath";
 
 export type OverlayFontSizeOptions = {
   aiFontSizeMatching?: boolean;
@@ -21,14 +26,22 @@ export function applySizeOptions(
   options: OverlayFontSizeOptions | undefined,
 ): TranslationBlock {
   const formatted = applyFormatDefaultsToBlock(block, formatDefaults);
-  const sourceAware = options?.sourceFontSize
-    ? {
-        ...formatted,
-        sourceFontFacePx: options.sourceFontSize.facePx,
-        sourceFontSizeConfidence: options.sourceFontSize.confidence,
-        sourceFontSizeMethod: options.sourceFontSize.method,
-      }
-    : formatted;
+  const measured = options?.sourceFontSize;
+  // A title on a high-resolution scan can exceed the persisted size range.
+  // Cap only the stored hint, after peer estimation, without rounding small type.
+  const sourceAware =
+    measured && Number.isFinite(measured.facePx) && measured.facePx > 0
+      ? {
+          ...formatted,
+          sourceFontFacePx: clamp(
+            measured.facePx,
+            MIN_FONT_SIZE_PX,
+            MAX_FONT_SIZE_PX,
+          ),
+          sourceFontSizeConfidence: measured.confidence,
+          sourceFontSizeMethod: measured.method,
+        }
+      : formatted;
   const aiFontSizeMatching =
     options?.aiFontSizeMatching ?? options?.fontSizeAutoFit;
   if (aiFontSizeMatching === undefined) return sourceAware;

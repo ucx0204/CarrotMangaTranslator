@@ -1,5 +1,6 @@
 import { preflightPageWorkflow } from "../../../shared/pageWorkflowPolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCodexConnection } from "../hooks/useCodexConnection";
 import type { TranslationOptionsModalProps } from "./translationOptionsModalTypes";
 import { initialPageWorkflowPlan } from "../../../shared/pageWorkflowSettings";
 import {
@@ -46,6 +47,7 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
   };
   const state = useWorkflowPreflight(props, plan, selection, resume);
   const { setError } = state;
+  const startIssue = useWorkflowStartIssue(props, plan, state);
   const resumeIds = useMemo(
     () => [
       ...new Set(
@@ -80,11 +82,35 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
     selectionResetKey,
     rules,
     ...state,
+    startIssue,
     resume,
     setResume,
     resumeIds,
     resumeLoadVersion,
   };
+}
+
+function useWorkflowStartIssue(
+  props: TranslationOptionsModalProps,
+  plan: PageWorkflowRequest["plan"],
+  state: ReturnType<typeof useWorkflowPreflight>,
+) {
+  const needsTranslation =
+    plan.stages.includes("translate") &&
+    state.preflight?.counts.some(
+      ({ stage, process }) =>
+        process > 0 &&
+        (stage === "translate" || stage === "ocr" || stage === "detect"),
+    );
+  const { translationIssue } = useCodexConnection(
+    Boolean(
+      needsTranslation && props.settings?.modelProvider === "openai-codex",
+    ),
+    props.settings,
+  );
+  return state.request
+    ? (props.pageWorkflowStartIssue?.(state.request) ?? translationIssue)
+    : null;
 }
 
 function useWorkflowPreflight(

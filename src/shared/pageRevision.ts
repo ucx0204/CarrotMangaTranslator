@@ -164,6 +164,26 @@ export function createSoundEffectReviewPageRevision(
   })}`;
 }
 
+/**
+ * A live SFX preview shows the original, plus optional translated blocks.
+ * Only carry the user's markings to a refreshed preview when that original
+ * and the detector and review history still match. This is never a save token.
+ */
+export function sameSoundEffectReviewSource(
+  left: MangaPage,
+  right: MangaPage,
+): boolean {
+  return (
+    left.id === right.id &&
+    left.imagePath === right.imagePath &&
+    left.width === right.width &&
+    left.height === right.height &&
+    (left.soundEffectReview === right.soundEffectReview ||
+      hashStableValue(left.soundEffectReview ?? null) ===
+        hashStableValue(right.soundEffectReview ?? null))
+  );
+}
+
 /** Keep every review decision in the comparison and carry the stored revision forward. */
 export function resolveCompatibleSoundEffectRevision(
   page: Parameters<typeof createSoundEffectReviewPageRevision>[0],

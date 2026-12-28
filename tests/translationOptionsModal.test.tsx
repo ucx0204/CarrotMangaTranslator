@@ -319,6 +319,38 @@ describe("TranslationOptionsModal", () => {
     ).toBe("true");
   });
 
+  it("preserves the selected model and rechecks the account before starting a text translation", async () => {
+    const settings = astraSettings();
+    const { onStart } = await renderModal({}, undefined, undefined, undefined, {
+      settings,
+    });
+    const start = () => screen.getByRole("button", { name: "선택 범위 번역" });
+    act(() =>
+      codexConnection.publish({
+        ...astraAccount,
+        requiresOpenaiAuth: true,
+        authenticated: false,
+        accountKind: null,
+        models: [],
+      }),
+    );
+    expect(start()).toHaveProperty("disabled", true);
+    expect(screen.getByText(/ChatGPT로 로그인해 주세요/)).toBeTruthy();
+    act(() =>
+      codexConnection.publish({
+        ...astraAccount,
+        models: [{ ...astraAccount.models[0], id: "gpt-6-luna" }],
+      }),
+    );
+    expect(screen.getByText(/gpt-6-astra.*다른 모델/)).toBeTruthy();
+    fireEvent.click(start());
+    expect(onStart).not.toHaveBeenCalled();
+    expect(settings.codex.model).toBe("gpt-6-astra");
+    act(() => codexConnection.publish(astraAccount));
+    fireEvent.click(start());
+    expect(onStart).toHaveBeenCalledOnce();
+  });
+
   it("blocks an enabled Codex erase on disconnection but allows translation without erasure", async () => {
     const { onStart } = await renderModal(
       { eraseOriginalWorkflowDefault: true, codexErasureDefault: true },

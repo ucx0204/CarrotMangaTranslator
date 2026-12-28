@@ -422,6 +422,7 @@ it("projects display metadata in page order and never returns block artwork", as
   const pages = await getChapterPageMetadata(workId, chapterId);
   expect(pages).toEqual([
     {
+      autoErase: "empty",
       id: pageId,
       name: "001.png",
       imagePath,

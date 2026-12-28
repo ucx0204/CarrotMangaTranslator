@@ -239,7 +239,50 @@ describe("Codex App Server Responses compatibility endpoint", () => {
         createTranslationOptions(),
         createEndpointRuntime(createAppPaths(root), client),
       ),
-    ).rejects.toThrow("ChatGPT로 로그인");
+    ).rejects.toMatchObject({
+      httpStatus: 401,
+      nonRetriable: true,
+      message: expect.stringContaining("ChatGPT로 로그인"),
+    });
+    expect(client.listModels).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("stops before opening a listener when the selected model is no longer offered to this account", async () => {
+    const dispose = vi.fn(async () => undefined);
+    const client = {
+      version: "0.150.1",
+      process: {} as ChildProcessWithoutNullStreams,
+      readAccount: async () => ({
+        account: { type: "chatgpt" as const, email: null, planType: "plus" },
+        requiresOpenaiAuth: true,
+      }),
+      listModels: async () => [
+        {
+          id: "gpt-6-luna",
+          displayName: "Luna",
+          hidden: false,
+          supportedReasoningEfforts: ["high"],
+          defaultReasoningEffort: "high",
+          isDefault: true,
+        },
+      ],
+      runEphemeralTurn: vi.fn(async () => {
+        throw new Error("Unexpected turn");
+      }),
+      dispose,
+    } satisfies CodexAppServerEndpointClient;
+    await expect(
+      startCodexAppServerEndpoint(
+        { ...createTranslationOptions(), codexModel: "gpt-5.6-sol" },
+        createEndpointRuntime(createAppPaths(createTemporaryRoot()), client),
+      ),
+    ).rejects.toMatchObject({
+      httpStatus: 400,
+      nonRetriable: true,
+      upstreamError: { type: "codex_model_unavailable" },
+    });
+    expect(client.runEphemeralTurn).not.toHaveBeenCalled();
     expect(dispose).toHaveBeenCalledOnce();
   });
 

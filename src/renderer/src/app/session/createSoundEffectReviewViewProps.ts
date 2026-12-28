@@ -1,3 +1,4 @@
+import { isWorkContextReadBlocked } from "./workspaceActivity";
 import { createSoundEffectReviewPageRevision } from "../../../../shared/pageRevision";
 import type { SoundEffectTranslationLauncherProps } from "../../components/SoundEffectTranslationLauncher";
 import type { SoundEffectTranslationModalProps } from "../../components/SoundEffectTranslationModal";
@@ -128,6 +129,11 @@ export function createSoundEffectTranslationModalProps({
     ...soundEffectExecutionSettings(settingsDialog),
     jobActive: derivedState.translationModelBusy,
     modelResourceBusy: derivedState.modelResourceBusy,
+    reservedPageIds: derivedState.removalLockedPageIds,
+    workContextBusy: isWorkContextReadBlocked(
+      derivedState.activities,
+      chapter.workId,
+    ),
     onPersistDefaults: createPersistUiDefaults(settingsDialog),
     onClose: () => uiState.setSoundEffectTranslationOpen(false),
     onResume: (recovery) => {
@@ -147,18 +153,26 @@ export function createSoundEffectTranslationModalProps({
       inpaintAfterTranslation,
       autoFontMatching,
       sfxRendering,
-    ) => {
-      uiState.setSoundEffectTranslationOpen(false);
-      uiState.setSelectedSoundEffectReviewRegionId(null);
-      uiState.setSoundEffectReviewVisible(false);
-      void translationActions.translateSoundEffects(
-        [],
-        inpaintAfterTranslation,
-        autoFontMatching,
-        request,
-        sfxRendering,
-      );
-    },
+    ) =>
+      new Promise<boolean>((resolve, reject) => {
+        // A page can become busy between the last render and the atomic save.
+        // Only hand off a review after its edits have been accepted.
+        void translationActions
+          .translateSoundEffects(
+            [],
+            inpaintAfterTranslation,
+            autoFontMatching,
+            request,
+            sfxRendering,
+            undefined,
+            () => {
+              uiState.setSelectedSoundEffectReviewRegionId(null);
+              uiState.setSoundEffectReviewVisible(false);
+              resolve(true);
+            },
+          )
+          .then(() => resolve(false), reject);
+      }),
   };
 }
 

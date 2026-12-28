@@ -880,7 +880,12 @@
     "currentPageSummary": "Erase the source text on this page only.",
     "allPagesSummary": "Erase the source text on all {{count}} pages in this chapter.",
     "bubbleLayout": "Fit text to bubbles after erasing",
-    "bubbleLayoutHint": "Fit the translation inside each bubble after erasing the source text."
+    "bubbleLayoutHint": "Fit the translation inside each bubble after erasing the source text.",
+    "noText": "There’s no text to erase automatically. Translate first or brush over the area you want to erase.",
+    "allExcluded": "All text is excluded from automatic erasing. Include the blocks you want to erase.",
+    "checking": "Checking for text to erase…",
+    "checkFailed": "Couldn’t check the pages. Select the range again.",
+    "workflow": "Match the option below to the previous job to finish it."
   },
   "translationOptions": {
     "codexErasure": "Erase with Codex",
@@ -2589,7 +2594,9 @@
       "imageGenerationFlareHint": "For fast image generation and editing.",
       "imageGenerationSunburstHint": "For precise image editing.",
       "imageModelWarning": "Image tasks may fail with this model. We recommend Astra.",
-      "modelUnavailable": "The selected model is missing from the account catalog. Your selection is preserved. Sign in again or choose an available model."
+      "modelUnavailable": "The selected model is missing from the account catalog. Your selection is preserved. Sign in again or choose an available model.",
+      "translationLogin": "Sign in to ChatGPT in Settings > AI.",
+      "translationModelMissing": "This account can’t use {{model}}. Choose another model in Settings > AI."
     },
     "api": {
       "sections": {
@@ -3305,7 +3312,10 @@
     "showTranslations": "Show translations",
     "saveAsDefault": "Save as defaults for next translation",
     "reviewComplete": "Complete review",
-    "engine": "Translation method"
+    "engine": "Translation method",
+    "pageBusy": "Another task is processing the selected pages. You can start when it finishes.",
+    "workBusy": "You can translate sound effects once this title finishes translating.",
+    "saveFailed": "Couldn’t save your sound effect changes. Try again."
   },
   "stylePresets": {
     "title": "Style presets",

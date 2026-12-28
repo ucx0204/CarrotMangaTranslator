@@ -336,6 +336,15 @@
   color: var(--text-head);
 }
 
+.startIssue {
+  flex-basis: 100%;
+  contain: inline-size;
+  word-break: keep-all;
+  color: var(--text-dim);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
 .executionOptions {
   display: flex;
   flex-wrap: wrap;

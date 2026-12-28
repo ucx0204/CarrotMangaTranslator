@@ -13,9 +13,11 @@ type Execution = ReturnType<typeof useSoundEffectExecution>;
 export function SoundEffectGenerationOptions({
   execution,
   state,
+  startIssue,
 }: {
   execution: Execution;
   state: ReturnType<typeof useSoundEffectTranslationModalState>;
+  startIssue: string | null;
 }) {
   const { t } = useTranslation("components");
   const { output, eraseEngine, codexAvailable, generator } = execution;
@@ -47,6 +49,11 @@ export function SoundEffectGenerationOptions({
         label={t("soundEffectReview.saveAsDefault")}
         onCheckedChange={state.setSaveDefaults}
       />
+      {(startIssue || state.saveFailed) && (
+        <span className={styles.startIssue} role="status">
+          {startIssue ?? t("soundEffectReview.saveFailed")}
+        </span>
+      )}
     </div>
   );
 }

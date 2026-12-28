@@ -4,8 +4,14 @@ import type {
   ChapterSnapshot,
   LibraryIndex,
 } from "../../../shared/libraryTypes";
-import type { InpaintingPostprocessOptions } from "../../../shared/inpaintingTypes";
 import {
+  autoErasePageHint,
+  type InpaintingPostprocessOptions,
+} from "../../../shared/inpaintingTypes";
+import { readAutoInpaintingPageSummaries } from "../hooks/translationChapterSelections";
+import {
+  resolveAutoInpaintingTargets,
+  type ErasePageSummary,
   buildAutoInpaintingSelection,
   createScopedAutoInpaintingSelection,
   type AutoInpaintingChapterSelection,
@@ -42,15 +48,27 @@ export function AutoInpaintingOptionsModal({
   onClose,
 }: AutoInpaintingOptionsModalProps): React.JSX.Element {
   const { t } = useTranslation("components");
-  const state = useAutoInpaintingModalState({
-    chapter,
-    currentPageId,
-    initialScope,
-    library,
-  });
   const [includeBubbleLayout, setIncludeBubbleLayout] = React.useState(true);
+  const state = useAutoInpaintingModalState(
+    {
+      chapter,
+      currentPageId,
+      initialScope,
+      library,
+    },
+    includeBubbleLayout,
+  );
+  const disabled = aiUnavailable || state.runSelection.length === 0;
+  const pickingPages = initialScope === "select";
+  const status = (
+    <EraseOptionsStatus
+      problem={state.problem}
+      enabled={includeBubbleLayout}
+      onToggle={() => setIncludeBubbleLayout((enabled) => !enabled)}
+    />
+  );
   const handleStart = (): void => {
-    if (aiUnavailable || state.runSelection.length === 0) return;
+    if (disabled) return;
     handoffActiveModalToWorkCenter();
     void onStart(state.runSelection, resolvePostprocess(includeBubbleLayout));
     onClose();
@@ -58,15 +76,17 @@ export function AutoInpaintingOptionsModal({
   return (
     <PagePickerModalShell
       title={t("autoInpaintingOptions.title")}
-      size={initialScope === "select" ? "lg" : "md"}
+      size={pickingPages ? "lg" : "md"}
+      fillHeight={pickingPages}
+      footerLeading={pickingPages ? status : undefined}
       onClose={onClose}
       cardClassName={
-        initialScope === "select"
+        pickingPages
           ? "auto-inpainting-options-modal page-picker-fill-modal"
           : undefined
       }
       bodyClassName={
-        initialScope === "select"
+        pickingPages
           ? "auto-inpainting-options-modal-body page-picker-fill-modal-body"
           : undefined
       }
@@ -76,36 +96,38 @@ export function AutoInpaintingOptionsModal({
           confirm={{
             label: t("autoInpaintingOptions.start"),
             onClick: handleStart,
-            disabled: aiUnavailable || state.runSelection.length === 0,
+            disabled,
           }}
         />
       }
     >
-      <AutoInpaintingScopeBody
-        chapter={chapter}
-        currentPageId={currentPageId}
-        initialScope={initialScope}
-        selection={state.selection}
-        work={state.work}
-        onSelectionChange={state.setSelection}
-      />
-      <BubblePostprocessToggle
-        enabled={includeBubbleLayout}
-        onToggle={() => setIncludeBubbleLayout((enabled) => !enabled)}
-      />
+      {(!state.problem || pickingPages) && (
+        <AutoInpaintingScopeBody
+          chapter={chapter}
+          currentPageId={currentPageId}
+          initialScope={initialScope}
+          selection={state.selection}
+          work={state.work}
+          onSelectionChange={state.setSelection}
+        />
+      )}
+      {!pickingPages && status}
     </PagePickerModalShell>
   );
 }
 
-function useAutoInpaintingModalState({
-  chapter,
-  currentPageId,
-  initialScope,
-  library,
-}: Pick<
-  AutoInpaintingOptionsModalProps,
-  "chapter" | "currentPageId" | "initialScope" | "library"
->) {
+function useAutoInpaintingModalState(
+  {
+    chapter,
+    currentPageId,
+    initialScope,
+    library,
+  }: Pick<
+    AutoInpaintingOptionsModalProps,
+    "chapter" | "currentPageId" | "initialScope" | "library"
+  >,
+  includeBubbleLayout: boolean,
+) {
   const work = React.useMemo(
     () => library.works.find((item) => item.id === chapter.workId) ?? null,
     [chapter.workId, library.works],
@@ -121,11 +143,62 @@ function useAutoInpaintingModalState({
     () => work?.chapterOrder ?? [chapter.id],
     [chapter.id, work],
   );
-  const runSelection = React.useMemo(
+  const selected = React.useMemo(
     () => buildAutoInpaintingSelection(chapterOrder, selection),
     [chapterOrder, selection],
   );
-  return { runSelection, selection, setSelection, work };
+  const targets = useAutoEraseTargets(chapter, selected, includeBubbleLayout);
+  return { ...targets, selection, setSelection, work };
+}
+
+function useAutoEraseTargets(
+  chapter: ChapterSnapshot,
+  selected: AutoInpaintingChapterSelection[],
+  includeBubbleLayout: boolean,
+) {
+  const [others, setOthers] = React.useState<
+    ReadonlyMap<string, readonly ErasePageSummary[]>
+  >(new Map());
+  const [failed, setFailed] =
+    React.useState<AutoInpaintingChapterSelection[]>();
+  React.useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const next = new Map(others);
+      for (const { chapterId } of selected) {
+        if (chapterId === chapter.id || next.has(chapterId)) continue;
+        const pages = await readAutoInpaintingPageSummaries(
+          chapter.workId,
+          chapterId,
+        );
+        if (!active) return;
+        next.set(chapterId, pages);
+      }
+      if (next.size !== others.size) setOthers(next);
+    };
+    void load().catch((error: unknown) => {
+      if (!active) return;
+      console.error("Automatic erase page check failed", error);
+      setFailed(selected);
+    });
+    return () => {
+      active = false;
+    };
+  }, [chapter.id, chapter.workId, others, selected]);
+  const pages = React.useMemo(
+    () =>
+      new Map(others).set(
+        chapter.id,
+        chapter.pages.map((page) => ({
+          id: page.id,
+          autoErase: autoErasePageHint(page),
+        })),
+      ),
+    [chapter.id, chapter.pages, others],
+  );
+  if (failed === selected)
+    return { runSelection: [], problem: "checkFailed" as const };
+  return resolveAutoInpaintingTargets(selected, pages, includeBubbleLayout);
 }
 
 type AutoInpaintingScopeBodyProps = {
@@ -188,26 +261,41 @@ function AutoInpaintingScopeBody({
   );
 }
 
-function BubblePostprocessToggle({
+function EraseOptionsStatus({
+  problem,
   enabled,
   onToggle,
 }: {
+  problem: ReturnType<typeof useAutoEraseTargets>["problem"];
   enabled: boolean;
   onToggle: () => void;
 }): React.JSX.Element {
   const { t } = useTranslation("components");
+  if (problem && problem !== "workflow")
+    return (
+      <p className="translate-options-hint" role="status">
+        {t(`autoInpaintingOptions.${problem}`)}
+      </p>
+    );
   return (
-    <PagePickerModalCheckbox
-      variant="switch"
-      className="auto-inpainting-postprocess-toggle"
-      checked={enabled}
-      label={
-        <>
-          <strong>{t("autoInpaintingOptions.bubbleLayout")}</strong>
-        </>
-      }
-      onCheckedChange={onToggle}
-    />
+    <>
+      {problem && (
+        <p className="translate-options-hint" role="status">
+          {t("autoInpaintingOptions.workflow")}
+        </p>
+      )}
+      <PagePickerModalCheckbox
+        variant="switch"
+        className="auto-inpainting-postprocess-toggle"
+        checked={enabled}
+        label={
+          <>
+            <strong>{t("autoInpaintingOptions.bubbleLayout")}</strong>
+          </>
+        }
+        onCheckedChange={onToggle}
+      />
+    </>
   );
 }
 

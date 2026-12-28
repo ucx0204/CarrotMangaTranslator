@@ -125,5 +125,6 @@ export type TranslationActions = {
     prepareRequest?: PrepareSoundEffectTranslationRequest,
     sfxRendering?: "image" | "font" | SoundEffectIdeogramOptions,
     resumeImageRunId?: string,
+    onPrepared?: () => void,
   ) => Promise<StartSoundEffectTranslationResult | null>;
 };

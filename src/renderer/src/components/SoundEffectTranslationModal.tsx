@@ -38,6 +38,8 @@ export type SoundEffectTranslationModalProps = {
   currentPageId?: string;
   /** A job the current translation provider cannot run beside. */
   jobActive: boolean;
+  reservedPageIds?: ReadonlySet<string>;
+  workContextBusy?: boolean;
   /** Local lettering and erasure both need exclusive use of the model runtime. */
   modelResourceBusy?: boolean;
   autoFontMatchingDefault?: boolean;
@@ -54,7 +56,7 @@ export type SoundEffectTranslationModalProps = {
     inpaintAfterTranslation: boolean,
     autoFontMatching: boolean,
     sfxRendering?: "image" | "font" | SoundEffectIdeogramOptions,
-  ) => void | Promise<void>;
+  ) => void | Promise<void | boolean>;
 };
 
 export function SoundEffectTranslationModal(
@@ -88,7 +90,8 @@ export function SoundEffectTranslationModal(
     },
   });
 
-  const busy = jobActive || state.resetReview.busy;
+  const busy = jobActive || state.resetReview.busy || state.submitting;
+  const startIssue = useSoundEffectStartIssue(props, state, execution);
   const manual = useSoundEffectTextEntry(state, busy, onSaveText);
   const controls = { state, manual, execution };
   return (
@@ -97,12 +100,14 @@ export function SoundEffectTranslationModal(
       width="min(1480px, 100%)"
       onClose={manual.active ? manual.cancel : onClose}
       onKeyDown={manual.active ? undefined : state.onKeyDown}
-      closeDisabled={state.resetReview.busy || manual.saving}
+      closeDisabled={
+        state.resetReview.busy || state.submitting || manual.saving
+      }
       bodyClassName={styles.modalBody}
       footerActions={
         <SoundEffectTranslationActions
           {...controls}
-          busy={busy}
+          busy={busy || Boolean(startIssue)}
           onClose={onClose}
           chapter={chapter}
           onResume={onResume}
@@ -112,7 +117,11 @@ export function SoundEffectTranslationModal(
         manual.active ? (
           <SoundEffectTextFields model={manual} />
         ) : (
-          <SoundEffectGenerationOptions state={state} execution={execution} />
+          <SoundEffectGenerationOptions
+            state={state}
+            execution={execution}
+            startIssue={startIssue}
+          />
         )
       }
     >
@@ -125,6 +134,24 @@ export function SoundEffectTranslationModal(
       />
     </PagePickerModalShell>
   );
+}
+
+function useSoundEffectStartIssue(
+  props: SoundEffectTranslationModalProps,
+  state: ReturnType<typeof useSoundEffectTranslationModalState>,
+  execution: ReturnType<typeof useSoundEffectExecution>,
+) {
+  const { t } = useTranslation("components");
+  const pageBusy = state.prepareRequest.pages.some(({ pageId }) =>
+    props.reservedPageIds?.has(pageId),
+  );
+  return pageBusy
+    ? t("soundEffectReview.pageBusy")
+    : state.includedCount === 0
+      ? null
+      : props.workContextBusy
+        ? t("soundEffectReview.workBusy")
+        : execution.translationIssue;
 }
 
 function ReviewPicker({
@@ -187,7 +214,7 @@ function SoundEffectTranslationActions({
       {onResume && (
         <SoundEffectImageRecoveryAction
           chapter={chapter}
-          disabled={state.resetReview.busy}
+          disabled={state.resetReview.busy || state.submitting}
           codexAvailable={codexAvailable}
           modelResourceBusy={modelResourceBusy}
           onResume={onResume}
@@ -197,7 +224,7 @@ function SoundEffectTranslationActions({
         cancel={{
           label: t("common.cancel"),
           onClick: onClose,
-          disabled: state.resetReview.busy,
+          disabled: state.resetReview.busy || state.submitting,
         }}
         confirm={{
           label: t(

@@ -170,7 +170,11 @@ export type ChapterPageMetadata = Pick<
   | "analysisStatus"
   | "createdAt"
   | "updatedAt"
->;
+> & {
+  /** A selection hint only. Jobs still validate the stored page before processing. */
+  autoErase?:
+    "ready" | "empty" | "excluded" | "bubble-layout" | "erase-original";
+};
 
 /** Successful save receipt containing only the requested pages. */
 export type ChapterPagesPatch = Pick<

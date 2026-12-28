@@ -40,21 +40,32 @@ const {
  * @returns {Error}
  */
 function createHttpFailureError(options, requestSummary, response, rawText) {
+  const codexFailure = isOpenAICodexProvider(options)
+    ? readCodexFailure(response.status, rawText)
+    : null;
+  if (codexFailure === "model") {
+    return createDetailedError(
+      "현재 계정에서 사용할 수 없는 Codex 모델입니다. 설정 > AI에서 다른 모델을 선택해 주세요.",
+      {
+        requestSummary,
+        status: response.status,
+        nonRetriable: true,
+        failureCategory: "model-request",
+      },
+    );
+  }
   const retryableCredentialFailure = isApiKeyCredentialFailure(
     response.status,
     rawText,
   );
-  const usageLimitFailure = isOpenAICodexProvider(options)
-    ? readUsageLimitFailure(response.status, rawText)
-    : null;
   const nonRetriable =
-    (isNonRetriableHttpStatus(response.status) || usageLimitFailure !== null) &&
+    (isNonRetriableHttpStatus(response.status) || codexFailure !== null) &&
     !retryableCredentialFailure;
   const apiFailure = isOpenAIApiProvider(options)
     ? classifyApiHttpFailure(response, rawText)
     : undefined;
-  const message = usageLimitFailure
-    ? buildUsageLimitFailureMessage(options, usageLimitFailure)
+  const message = codexFailure
+    ? buildUsageLimitFailureMessage(options, codexFailure)
     : buildHttpFailureMessage(
         options,
         response.status,
@@ -67,15 +78,15 @@ function createHttpFailureError(options, requestSummary, response, rawText) {
     status: response.status,
     statusText: response.statusText,
     rawTextPreview: redactConfiguredApiKeys(rawText, options),
-    ...(usageLimitFailure
+    ...(codexFailure
       ? {
           usageLimitReached: true,
-          ...(usageLimitFailure.resetAt !== undefined
-            ? { usageLimitResetAt: usageLimitFailure.resetAt }
+          ...(codexFailure.resetAt !== undefined
+            ? { usageLimitResetAt: codexFailure.resetAt }
             : {}),
-          ...(usageLimitFailure.resetInSeconds !== undefined
+          ...(codexFailure.resetInSeconds !== undefined
             ? {
-                usageLimitResetInSeconds: usageLimitFailure.resetInSeconds,
+                usageLimitResetInSeconds: codexFailure.resetInSeconds,
               }
             : {}),
         }
@@ -89,29 +100,32 @@ function createHttpFailureError(options, requestSummary, response, rawText) {
 }
 
 /**
- * A Codex account usage limit is different from a transient 429. Retrying page
- * after page cannot succeed until the service-provided reset window has passed.
+ * Account-wide failures persist across pages. Older bridges reported the
+ * unsupported-model message as a 502 even though retrying cannot fix it.
  *
  * @param {number} status
- * @param {unknown} rawText
- * @returns {UsageLimitFailure | null}
+ * @param {string} rawText
+ * @returns {UsageLimitFailure | "model" | null}
  */
-function readUsageLimitFailure(status, rawText) {
-  if (status !== 429) {
-    return null;
-  }
+function readCodexFailure(status, rawText) {
+  if (![400, 429, 502].includes(status)) return null;
   try {
-    const parsed = asRecord(JSON.parse(String(rawText ?? "")));
-    const detail = asRecord(parsed?.error);
-    const type = String(detail?.type ?? "")
-      .trim()
-      .toLowerCase();
-    if (type !== "usage_limit_reached") {
-      return null;
+    const detail = asRecord(asRecord(JSON.parse(rawText))?.error);
+    if (!detail) return null;
+    const type = String(detail.type).trim().toLowerCase();
+    if (status !== 429) {
+      if (type === "codex_model_unavailable") return "model";
+      const rejected =
+        /model is not supported when using Codex with a ChatGPT account/i;
+      return type === "codex_app_server_error" &&
+        rejected.test(String(detail.message))
+        ? "model"
+        : null;
     }
+    if (type !== "usage_limit_reached") return null;
     return {
-      resetAt: readNonNegativeInteger(detail?.resets_at),
-      resetInSeconds: readNonNegativeInteger(detail?.resets_in_seconds),
+      resetAt: readNonNegativeInteger(detail.resets_at),
+      resetInSeconds: readNonNegativeInteger(detail.resets_in_seconds),
     };
   } catch (_error) {
     return null;
@@ -201,26 +215,14 @@ function buildHttpFailureMessage(options, status, statusText, apiFailure) {
 /** @param {number} status */
 function isNonRetriableHttpStatus(status) {
   return (
-    status >= 400 &&
-    status < 500 &&
-    status !== 402 &&
-    status !== 408 &&
-    status !== 409 &&
-    status !== 425 &&
-    status !== 429
+    status >= 400 && status < 500 && ![402, 408, 409, 425, 429].includes(status)
   );
 }
 
 /** @param {number} status */
 function isRetryableApiKeyHttpStatus(status) {
   return (
-    status === 401 ||
-    status === 402 ||
-    status === 403 ||
-    status === 408 ||
-    status === 409 ||
-    status === 425 ||
-    status === 429 ||
+    [401, 402, 403, 408, 409, 425, 429].includes(status) ||
     (status >= 500 && status < 600)
   );
 }
@@ -237,16 +239,12 @@ function isRetryableApiKeyError(error) {
   }
   const record = /** @type {Record<string, unknown>} */ (error);
   if (isTerminalApiFailure(record)) return false;
-  if (record.apiKeyRetryable === true) {
+  if (record.apiKeyRetryable === true || record.modelTransportError === true)
     return true;
-  }
-  if (record.modelTransportError === true) {
-    return true;
-  }
-  if (typeof record.status === "number") {
-    return isRetryableApiKeyHttpStatus(record.status);
-  }
-  return false;
+  return (
+    typeof record.status === "number" &&
+    isRetryableApiKeyHttpStatus(record.status)
+  );
 }
 
 /** @param {number} status @param {unknown} rawText */

@@ -21,7 +21,9 @@ import {
   MAX_CODEX_RESPONSES_REQUEST_BYTES,
   parseCodexResponsesRequest,
 } from "./codexAppServerResponsesRequest";
-import { logInfo, logWarn } from "./logger";
+import { logInfo } from "./logger";
+import { codexAccessError } from "./codexAuthentication";
+import { isCodexTranslationModelMissing } from "../shared/codexCapabilities";
 
 export type CodexAppServerEndpoint = {
   baseUrl: string;
@@ -72,19 +74,14 @@ export async function startCodexAppServerEndpoint(
   try {
     const account = await appServer.readAccount(true);
     if (account.requiresOpenaiAuth && !account.account) {
-      throw new Error(
-        "OpenAI Codex 로그인이 필요합니다. 설정 > LLM에서 ChatGPT로 로그인해 주세요.",
-      );
+      throw codexAccessError("login");
     }
     const models = await appServer.listModels();
     if (
-      models.length > 0 &&
-      !models.some((model) => model.id === options.codexModel)
+      account.account?.type === "chatgpt" &&
+      isCodexTranslationModelMissing(options.codexModel, models)
     ) {
-      logWarn("Selected Codex model was not advertised by App Server", {
-        selectedModel: options.codexModel,
-        availableModels: models.map((model) => model.id),
-      });
+      throw codexAccessError("model");
     }
     httpServer = createServer((request, response) => {
       void handleEndpointRequest({

@@ -1,6 +1,9 @@
 import type { PrepareSoundEffectTranslationRequest } from "../../../shared/analysisTypes";
 import type { ChapterSnapshot } from "../../../shared/libraryTypes";
-import { createSoundEffectReviewPageRevision } from "../../../shared/pageRevision";
+import {
+  createSoundEffectReviewPageRevision,
+  sameSoundEffectReviewSource,
+} from "../../../shared/pageRevision";
 import { resolvePendingSoundEffectReviewRegions } from "../../../shared/soundEffectReview";
 import type { BBox } from "../../../shared/textTypes";
 import type { SoundEffectDraftPage } from "./soundEffectTranslationDraftModel";
@@ -37,6 +40,44 @@ export function createSoundEffectDraftPages(
       })),
     };
   });
+}
+
+/** Refresh translated dialogue in an open review without resetting the user's
+ * inclusions, manual drawings or edits. A changed set of candidates cannot
+ * inherit approval. The eventual save still uses the full displayed revision. */
+export function refreshSoundEffectDraftPages(
+  drafts: SoundEffectDraftPage[],
+  pages: ChapterSnapshot["pages"],
+): SoundEffectDraftPage[] {
+  const latest = new Map(pages.map((page) => [page.id, page]));
+  let changed = false;
+  const refreshed = drafts.map((draft) => {
+    const page = latest.get(draft.page.id);
+    if (
+      !page ||
+      page === draft.page ||
+      !sameSoundEffectReviewSource(draft.page, page)
+    )
+      return draft;
+    if (
+      createSoundEffectReviewPageRevision(draft.page) ===
+      createSoundEffectReviewPageRevision(page)
+    )
+      return draft;
+    const original = draft.regions.filter((region) => !region.newlyAdded);
+    const pending = resolvePendingSoundEffectReviewRegions(
+      page.soundEffectReview,
+      page.blocks,
+    );
+    if (
+      original.length !== pending.length ||
+      pending.some((region, index) => region.id !== original[index].id)
+    )
+      return draft;
+    changed = true;
+    return { ...draft, page };
+  });
+  return changed ? refreshed : drafts;
 }
 
 export function buildPrepareRequest(

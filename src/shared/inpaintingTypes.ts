@@ -1,6 +1,20 @@
-import type { ChapterSnapshot } from "./libraryTypes";
+import type {
+  ChapterPageMetadata,
+  ChapterSnapshot,
+  MangaPage,
+} from "./libraryTypes";
 import type { PageTimingSessionRef } from "./pageProcessingTiming";
 import type { PageRevision } from "./pageRevisionTypes";
+
+/** A pending workflow can complete even when the page has no text. */
+export function autoErasePageHint(
+  page: Pick<MangaPage, "blocks" | "translationCompletion">,
+): NonNullable<ChapterPageMetadata["autoErase"]> {
+  if (page.blocks.some((block) => !block.inpaintExcluded)) return "ready";
+  if (page.translationCompletion?.status === "pending")
+    return page.translationCompletion.workflow;
+  return page.blocks.length ? "excluded" : "empty";
+}
 
 export type AutoInpaintingChapterSelection =
   | {

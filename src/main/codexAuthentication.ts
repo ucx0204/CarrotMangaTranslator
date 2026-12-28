@@ -1,6 +1,30 @@
 const SIGN_IN_MESSAGE =
   "Codex 로그인이 만료되었거나 취소되었습니다. 설정 > AI에서 ChatGPT로 다시 로그인해 주세요.";
 
+/** The next page cannot fix the account or model selected for this run. */
+export function codexAccessError(
+  reason: "login" | "model" | "expired",
+  cause?: Error,
+): Error {
+  const model = reason === "model";
+  const message = model
+    ? "현재 계정에서 사용할 수 없는 Codex 모델입니다. 설정 > AI에서 다른 모델을 선택해 주세요."
+    : reason === "login"
+      ? "설정 > AI에서 ChatGPT로 로그인한 뒤 번역해 주세요."
+      : SIGN_IN_MESSAGE;
+  const status = model ? 400 : 401;
+  return Object.assign(new Error(message, { cause }), {
+    httpStatus: status,
+    status,
+    nonRetriable: true,
+    failureCategory: "model-request",
+    upstreamError: {
+      type: model ? "codex_model_unavailable" : "codex_authentication_required",
+      message,
+    },
+  });
+}
+
 /** App Server can report revoked credentials without an HTTP status. */
 export function normalizeCodexAuthenticationError(error: Error): Error {
   const message = error.message;
@@ -10,16 +34,7 @@ export function normalizeCodexAuthenticationError(error: Error): Error {
     )
   )
     return error;
-  return Object.assign(new Error(SIGN_IN_MESSAGE, { cause: error }), {
-    httpStatus: 401,
-    status: 401,
-    nonRetriable: true,
-    failureCategory: "model-request",
-    upstreamError: {
-      type: "codex_authentication_required",
-      message: SIGN_IN_MESSAGE,
-    },
-  });
+  return codexAccessError("expired", error);
 }
 
 export function isCodexAuthenticationError(error: unknown): error is Error {

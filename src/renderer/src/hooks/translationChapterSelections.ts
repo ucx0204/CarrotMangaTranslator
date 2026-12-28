@@ -1,6 +1,16 @@
 import type { AutoInpaintingChapterSelection } from "../../../shared/inpaintingTypes";
 import { libraryGateway } from "../api/libraryGateway";
 import type { ChapterRunSelection } from "../lib/translationSelection";
+import type { ErasePageSummary } from "../lib/autoInpaintingSelection";
+
+/** Keep only the erase hints when checking unopened chapters of a selection. */
+export async function readAutoInpaintingPageSummaries(
+  workId: string,
+  chapterId: string,
+): Promise<ErasePageSummary[]> {
+  const pages = await libraryGateway.getChapterPageMetadata(workId, chapterId);
+  return pages.map(({ id, autoErase }) => ({ id, autoErase }));
+}
 
 export type ResolvedChapterSelections = {
   analysis: ChapterRunSelection | null;

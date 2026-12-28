@@ -20,6 +20,7 @@ import {
 import {
   buildPrepareRequest,
   createSoundEffectDraftPages,
+  refreshSoundEffectDraftPages,
 } from "./soundEffectTranslationDraft";
 import { useSoundEffectReviewReset } from "./useSoundEffectReviewReset";
 
@@ -40,7 +41,10 @@ export function useSoundEffectExecution({
     React.useState<ImageTranslationChoices["eraseEngine"]>("default");
   const [generator, setGenerator] =
     React.useState<ImageTranslationChoices["generator"]>();
-  const { account } = useCodexConnection(Boolean(settings));
+  const { account, translationIssue } = useCodexConnection(
+    Boolean(settings),
+    settings,
+  );
   const codexAvailable = canUseCodexImages(settings, account);
   const ideogramLettering =
     output === "image" && generator === "ideogram"
@@ -51,6 +55,7 @@ export function useSoundEffectExecution({
     eraseEngine,
     generator,
     codexAvailable,
+    translationIssue,
     ideogramLettering,
     modelResourceBusy,
     change(value: ImageTranslationChoices) {
@@ -79,7 +84,7 @@ type SoundEffectTranslationModalStateInput = {
     request: PrepareSoundEffectTranslationRequest,
     inpaintAfterTranslation: boolean,
     autoFontMatching: boolean,
-  ) => void | Promise<void>;
+  ) => void | Promise<void | boolean>;
 };
 
 export function useSoundEffectTranslationModalState(
@@ -100,6 +105,7 @@ export function useSoundEffectTranslationModalState(
     input.autoFontMatchingDefault,
   );
   const [saveDefaults, setSaveDefaults] = React.useState(false);
+  const { submitting, submit, saveFailed } = useReviewSubmission(input);
   const resetReview = useSoundEffectReviewReset({
     chapter: input.chapter,
     draftPages,
@@ -108,7 +114,7 @@ export function useSoundEffectTranslationModalState(
     onRestore: input.onRestore,
   });
   const onKeyDown = useDeleteSelectedRegionOnKeyboard({
-    jobActive: input.jobActive || resetReview.busy,
+    jobActive: input.jobActive || resetReview.busy || submitting,
     selectedRegion,
     setDraftPages,
     setSelectedRegion,
@@ -116,6 +122,7 @@ export function useSoundEffectTranslationModalState(
   const start = React.useCallback(() => {
     if (
       input.jobActive ||
+      submitting ||
       resetReview.busy ||
       prepareRequest.pages.length === 0
     )
@@ -126,19 +133,15 @@ export function useSoundEffectTranslationModalState(
         sfxInpaintAfterTranslationDefault: inpaintAfterTranslation,
       });
     }
-    handoffActiveModalToWorkCenter();
-    input.onClose();
-    void input.onStart(
-      prepareRequest,
-      inpaintAfterTranslation,
-      autoFontMatching,
-    );
+    submit(prepareRequest, inpaintAfterTranslation, autoFontMatching);
   }, [
     autoFontMatching,
     inpaintAfterTranslation,
     input,
     prepareRequest,
     saveDefaults,
+    submit,
+    submitting,
     resetReview.busy,
   ]);
   const includedCount = prepareRequest.pages.reduce(
@@ -156,14 +159,49 @@ export function useSoundEffectTranslationModalState(
     setAutoFontMatching,
     setInpaintAfterTranslation,
     setSaveDefaults,
+    saveFailed,
+    submitting,
     start,
   };
+}
+
+function useReviewSubmission(input: SoundEffectTranslationModalStateInput) {
+  const [submitting, setSubmitting] = React.useState(false);
+  const [saveFailed, setSaveFailed] = React.useState(false);
+  const submit = (...args: Parameters<typeof input.onStart>) => {
+    const close = () => {
+      handoffActiveModalToWorkCenter();
+      input.onClose();
+    };
+    setSaveFailed(false);
+    const preparation = input.onStart(...args);
+    if (!preparation) return close();
+    setSubmitting(true);
+    void preparation
+      .then(
+        (accepted) => {
+          if (accepted === false) setSaveFailed(true);
+          else close();
+        },
+        (error: unknown) => {
+          console.error("Sound effect review save failed", error);
+          setSaveFailed(true);
+        },
+      )
+      .finally(() => setSubmitting(false));
+  };
+  return { submitting, submit, saveFailed };
 }
 
 function useSoundEffectDraft(chapter: ChapterSnapshot, currentPageId?: string) {
   const [draftPages, setDraftPages] = React.useState<SoundEffectDraftPage[]>(
     () => createSoundEffectDraftPages(chapter),
   );
+  React.useEffect(() => {
+    setDraftPages((current) =>
+      refreshSoundEffectDraftPages(current, chapter.pages),
+    );
+  }, [chapter.pages]);
   const [selectedRegion, setSelectedRegion] =
     React.useState<SelectedSoundEffectDraftRegion>(null);
   const [showAllPages, setShowAllPages] = React.useState(() =>

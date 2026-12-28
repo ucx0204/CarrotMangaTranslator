@@ -3,12 +3,16 @@
 /** @typedef {{ isMemoryEstimateMissing: () => boolean; restart: (fitTargetMiB: number) => Promise<void> }} FitRecovery */
 const {
   initialMtpFitOptions,
+  MTP_PROBE_TOKENS,
   measureNvidiaFreeVramMiB,
   probeMtpServerPerformance,
   shouldCalibrateMtpFit,
 } = require("../model/mtp-fit-calibration.cjs");
 
 const { prepareMtpFitCache } = require("./mtp-fit-cache.cjs");
+
+// CPU offload can keep a model usable below the 10 token/s refit threshold.
+const MIN_SUSTAINED_DECODE_TOKENS_PER_SECOND = 5;
 
 const VRAM_THROTTLE_MESSAGE =
   "Gemma가 VRAM 부족으로 너무 느려 작업을 중단했습니다. 설정에서 컨텍스트 길이와 최대 출력 토큰을 낮춰 주세요.";
@@ -121,7 +125,10 @@ async function calibrateMtpFitServer(
       dependencies,
     );
   }
-  if (!inspection.probe.healthy) {
+  if (
+    !inspection.probe.healthy &&
+    !hasSustainedDecodeWithHeadroom(inspection)
+  ) {
     throw emitVramThrottleError(options, {
       requestedFitTargetMiB,
       effectiveFitTargetMiB,
@@ -136,6 +143,23 @@ async function calibrateMtpFitServer(
     effectiveFitTargetMiB,
     observedFreeMiB: inspection.observedFreeMiB,
   };
+}
+
+/** @param {Awaited<ReturnType<typeof inspectMtpFitCalibration>>} inspection */
+function hasSustainedDecodeWithHeadroom(inspection) {
+  const { probe, observedFreeMiB, requestedFitTargetMiB } = inspection;
+  // Require a complete response and an in-flight sample. An idle measurement
+  // alone cannot rule out paging while the image and draft model are in use.
+  return (
+    !probe.timedOut &&
+    probe.predictedTokens === MTP_PROBE_TOKENS &&
+    Number(probe.predictedPerSecond) >=
+      MIN_SUSTAINED_DECODE_TOKENS_PER_SECOND &&
+    requestedFitTargetMiB > 0 &&
+    Number.isFinite(probe.minimumFreeMiB) &&
+    observedFreeMiB !== null &&
+    observedFreeMiB >= requestedFitTargetMiB
+  );
 }
 
 /** @param {CalibrationOptions} options @param {Awaited<ReturnType<typeof inspectMtpFitCalibration>>} inspection @param {FitRecovery | undefined} recovery */
