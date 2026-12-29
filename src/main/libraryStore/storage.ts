@@ -138,7 +138,9 @@ function sleep(ms: number): Promise<void> {
 
 export async function readJsonFile<T>(path: string, fallback?: T): Promise<T> {
   try {
-    const raw = await readFile(path, "utf8");
+    // Decode once. Chunked text reads otherwise leave JSON.parse flattening
+    // multi-megabyte strings alongside the chunks for each open chapter.
+    const raw = (await readFile(path)).toString("utf8");
     return JSON.parse(raw) as T;
   } catch (error) {
     if (

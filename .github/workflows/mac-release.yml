@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 360
     permissions:
       contents: read
+      actions: read
     outputs:
       tag: ${{ steps.release_meta.outputs.tag }}
       version: ${{ steps.release_meta.outputs.version }}
@@ -155,6 +156,14 @@ jobs:
           fi
 
       - name: Run full cross-platform checks
+        if: ${{ !inputs.use_v3100_verifier && !inputs.use_v3110_signing_limit }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          MGT_VITEST_MAX_WORKERS: "1"
+        uses: ./.github/actions/release-check
+
+      - name: Run full checks on historical application sources
+        if: ${{ inputs.use_v3100_verifier || inputs.use_v3110_signing_limit }}
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           MGT_VITEST_MAX_WORKERS: "1"

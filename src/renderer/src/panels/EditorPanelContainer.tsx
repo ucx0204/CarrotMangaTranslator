@@ -7,7 +7,9 @@ import { SaveBlockLibraryModal } from "../components/SaveBlockLibraryModal";
 import { IconButton } from "../components/ui/IconButton";
 import { ExpandIcon, FloatIcon } from "../components/ui/icons";
 import { useFonts } from "../fonts/useFonts";
+import { useBlockFontReadiness } from "../hooks/useBlockFontReadiness";
 import { resolveBlockFontSizeAtNaturalPageScale } from "../lib/blockFontSizeAdjustment";
+import { resolvePageDialogueFontSizes } from "../lib/dialogueFontSizeMatching";
 import { usePanelSession, type PanelSessionValue } from "./panelSession";
 
 export function EditorPanelContainer(): React.JSX.Element {
@@ -77,22 +79,35 @@ export function EditorPanelContainer(): React.JSX.Element {
 }
 
 function useResolvedPanelFontSize(session: PanelSessionValue): number | null {
-  const { catalog } = useFonts();
+  const { catalog, ready = true } = useFonts();
+  const { selectedBlock, selectedPageSize, selectedPageBlocks } = session;
+  const blocks = React.useMemo(() => {
+    if (!selectedBlock) return [];
+    return selectedPageBlocks?.length ? selectedPageBlocks : [selectedBlock];
+  }, [selectedBlock, selectedPageBlocks]);
+  const fontsReady = useBlockFontReadiness(blocks, catalog, ready);
+  const dialogueSizes = React.useMemo(
+    () =>
+      fontsReady && blocks.length && selectedPageSize
+        ? resolvePageDialogueFontSizes(blocks, selectedPageSize, catalog)
+        : undefined,
+    [blocks, catalog, fontsReady, selectedPageSize],
+  );
   return React.useMemo(() => {
-    if (!session.selectedBlock || !session.selectedPageSize) return null;
+    if (!selectedBlock || !selectedPageSize || !dialogueSizes) return null;
     return resolveBlockFontSizeAtNaturalPageScale(
-      session.selectedBlock,
-      session.selectedPageSize,
+      selectedBlock,
+      selectedPageSize,
       catalog,
       session.selectedBlockSourceFontFaceFallbackPx ?? undefined,
-      session.selectedPageBlocks,
+      dialogueSizes,
     );
   }, [
     catalog,
-    session.selectedBlock,
+    dialogueSizes,
+    selectedBlock,
     session.selectedBlockSourceFontFaceFallbackPx,
-    session.selectedPageSize,
-    session.selectedPageBlocks,
+    selectedPageSize,
   ]);
 }
 

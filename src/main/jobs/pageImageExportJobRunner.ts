@@ -42,7 +42,6 @@ import {
   removeFailedOutput,
 } from "./pageImageExportOutput";
 import { resolvePageImageExportWriteOptions } from "./pageImageExportOptions";
-import { writePagePsdExport } from "./pagePsdExportRunner";
 import { retainLibrarySnapshot, withLibraryRead } from "../library/lock";
 import { reserveChapterTargets } from "./jobActivityResources";
 import { outputPathResource } from "../outputPathActivity";
@@ -551,6 +550,7 @@ async function writePageImageExportPage({
   await dependencies.runtime.createDirectory(dirname(outputPath), true);
   throwIfAborted(abortController, getCompletedPages(), totalPages);
   if (outputFormat === "psd") {
+    const { writePagePsdExport } = await import("./pagePsdExportRunner.js");
     await writePagePsdExport({
       abortController,
       completedPages: getCompletedPages(),

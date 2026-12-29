@@ -59,6 +59,7 @@ export function IdeogramLetteringModal(editor: LetteringEditor) {
       bodyLayout={expired ? undefined : "fill"}
       bodyClassName={expired ? undefined : styles.body}
       onClose={session.close}
+      closeDisabled={session.busy === "applying"}
       footer={
         <ReviewFooter
           session={session}
@@ -254,6 +255,7 @@ function previewProgress(
   t: ReturnType<typeof useTranslation<"components">>["t"],
 ) {
   if (!progress) return t("ideogram.stage.preview");
+  if (progress.phase === "erasing") return t("inpainting.progress.inProgress");
   if (progress.phase === "waiting" && progress.gpuWaitReason) {
     const reason = t(`common:ideogram.waiting.${progress.gpuWaitReason}`);
     return progress.total === undefined
@@ -305,7 +307,7 @@ function ReviewFooter({
             busy
               ? {
                   label: t("ideogram.stop"),
-                  disabled: busy === "stopping",
+                  disabled: busy === "stopping" || busy === "applying",
                   onClick: () => void stop(),
                 }
               : { label: t("common.cancel"), onClick: close }

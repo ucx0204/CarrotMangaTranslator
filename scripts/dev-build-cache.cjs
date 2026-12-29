@@ -1,4 +1,5 @@
 const { createHash } = require("node:crypto");
+const { rasterCoreInputs } = require("./stage-raster-core.cjs");
 const {
   existsSync,
   lstatSync,
@@ -316,6 +317,7 @@ function createRuntimeAssetsCacheStep(root, outputDir, options = {}) {
     reuseFileDigests: options.reuseFileDigests,
     getInputFiles: () => [
       join(root, "scripts", "prepare-runtime.cjs"),
+      ...(options.runtimeModulesOnly ? [] : rasterCoreInputs(root)),
       join(root, "scripts", "dev-build-cache.cjs"),
       join(root, "scripts", "dev-file-digests.cjs"),
       ...(options.additionalInputFiles ?? []),

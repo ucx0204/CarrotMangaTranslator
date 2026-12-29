@@ -8,6 +8,7 @@ import {
   resolveBlockFontSizeAtNaturalPageScale,
 } from "../src/renderer/src/lib/blockFontSizeAdjustment";
 import * as dialogue from "../src/renderer/src/lib/dialogueFontSizeMatching";
+import { createConditionalBatchFontSizeResolver } from "../src/renderer/src/lib/conditionalBatchTypography";
 import { resolvePageSourceFontFaceFallbacks } from "../src/renderer/src/lib/sourceFontSizeMatching";
 import { buildPanelSyncState } from "../src/renderer/src/app/session/buildPanelSyncState";
 
@@ -73,6 +74,40 @@ function typographyChapter() {
 }
 
 describe("renderer typography work reuse", () => {
+  it("measures batch peers once per snapshot and rechecks a changed page or font catalog", () => {
+    const page = typographyChapter().pages[0];
+    const catalog = DEFAULT_BLOCK_FONT_CATALOG;
+    const fallbacks = resolvePageSourceFontFaceFallbacks(page.blocks, page);
+    const expected = page.blocks.map((block) =>
+      resolveBlockFontSizeAtNaturalPageScale(
+        block,
+        page,
+        catalog,
+        fallbacks.get(block.id),
+        page.blocks,
+      ),
+    );
+    const measure = vi.spyOn(dialogue, "resolvePageDialogueFontSizes");
+    const read = createConditionalBatchFontSizeResolver(catalog);
+    expect(page.blocks.map((block) => read(block, page))).toEqual(expected);
+    expect(read(page.blocks[0], page)).toBe(expected[0]);
+    expect(measure).toHaveBeenCalledOnce();
+
+    const revised = {
+      ...page,
+      blocks: page.blocks.map((block, index) =>
+        index ? { ...block, translatedText: "새 대사" } : block,
+      ),
+    };
+    read(revised.blocks[0], revised);
+    expect(measure).toHaveBeenCalledTimes(2);
+    createConditionalBatchFontSizeResolver({ ...catalog })(
+      page.blocks[0],
+      page,
+    );
+    expect(measure).toHaveBeenCalledTimes(3);
+  });
+
   it("resolves selected blocks against unchanged peers with one dialogue pass", () => {
     const chapter = typographyChapter();
     const page = chapter.pages[0];

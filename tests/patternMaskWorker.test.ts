@@ -1,15 +1,277 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
-import { makePage } from "./koharuTypographyMask.fixture";
+import { makeFilledDetection, makePage } from "./koharuTypographyMask.fixture";
 import { pixelsToBbox } from "../src/shared/geometry";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 
 const originalType = Object.getOwnPropertyDescriptor(process, "type");
 afterEach(() => {
+  vi.useRealTimers();
   if (originalType) Object.defineProperty(process, "type", originalType);
   else Reflect.deleteProperty(process, "type");
   vi.doUnmock("node:worker_threads");
   vi.resetModules();
+});
+
+function batchRequest() {
+  const small = input();
+  const detection = makeFilledDetection("text", 0, [12, 15, 27, 36]);
+  const logits = new Float32Array(8192).fill(-8).subarray(20, 84);
+  const data = new Uint8Array(300).fill(1).subarray(20, 84);
+  detection.mask = { width: 8, height: 8, logits };
+  return {
+    ...small,
+    width: 800,
+    height: 800,
+    page: { ...small.page, width: 800, height: 800, dataUrl: "large preview" },
+    typographySegmentation: {
+      imageWidth: 800,
+      imageHeight: 800,
+      detections: [detection],
+    },
+    sourceEraseConstraintsByBlock: {
+      a: { bounds: { x: 10, y: 10, w: 8, h: 8 }, data },
+    },
+  };
+}
+
+async function setupBatch() {
+  Object.defineProperty(process, "type", {
+    value: "browser",
+    configurable: true,
+  });
+  const workers: MaskWorker[] = [];
+  const result = buildPatternPageMask(input());
+  class MaskWorker extends EventEmitter {
+    fail = false;
+    requests: ReturnType<typeof batchRequest>[] = [];
+    constructor() {
+      super();
+      workers.push(this);
+    }
+    postMessage(
+      options: ReturnType<typeof batchRequest>,
+      transfer: ArrayBuffer[],
+    ) {
+      if (this.fail) throw Error("dispatch failed");
+      this.requests.push(structuredClone(options, { transfer }));
+      queueMicrotask(() => this.emit("message", result));
+    }
+    terminate = vi.fn(async () => 0);
+  }
+  vi.doMock("node:worker_threads", () => ({
+    isMainThread: true,
+    workerData: null,
+    parentPort: null,
+    Worker: MaskWorker,
+  }));
+  const api = await import("../src/main/inpainting/patternMaskWorker");
+  return { workers, result, ...api };
+}
+
+it("retires raster scratch space on long continuous chapters even without an idle interval", async () => {
+  const {
+    workers,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: group,
+  } = await setupBatch();
+  const original = batchRequest();
+  await group(async () => {
+    for (let i = 0; i < 7; i++) await run(original);
+    expect(workers.map((w) => w.requests.length)).toEqual([6, 1]);
+    expect(workers[0].terminate).toHaveBeenCalledOnce();
+    expect(workers[1].terminate).not.toHaveBeenCalled();
+  });
+  expect(workers[1].terminate).toHaveBeenCalledOnce();
+});
+
+it("reuses only the current batch's worker and sends compact independent mask views", async () => {
+  const {
+    workers,
+    result,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: group,
+  } = await setupBatch();
+  const original = batchRequest();
+  await group(async () => {
+    expect(await run(original)).toBe(result);
+    await group(() => run(original));
+    expect(workers).toHaveLength(1);
+    expect(workers[0].terminate).not.toHaveBeenCalled();
+    expect(workers[0].requests).toHaveLength(2);
+  });
+  expect(workers[0].terminate).toHaveBeenCalledOnce();
+  const request = workers[0].requests[0];
+  expect(request.page.dataUrl).toBe("");
+  expect(
+    request.typographySegmentation.detections[0].mask?.logits.buffer.byteLength,
+  ).toBe(256);
+  expect(request.sourceEraseConstraintsByBlock.a.data.buffer.byteLength).toBe(
+    64,
+  );
+  expect(original.sourceEraseConstraintsByBlock.a.data.byteLength).toBe(64);
+  expect(
+    original.typographySegmentation.detections[0].mask?.logits.buffer
+      .byteLength,
+  ).toBe(32768);
+  await group(() => run(original));
+  expect(workers).toHaveLength(2);
+  expect(workers[1].terminate).toHaveBeenCalledOnce();
+});
+
+it("leaves full detector planes with the caller for a second pass, even on pages without segmentation", async () => {
+  const {
+    workers,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: group,
+  } = await setupBatch();
+  const request = batchRequest();
+  const [detection] = request.typographySegmentation.detections;
+  const logits = new Float32Array(64).fill(3);
+  const data = new Uint8Array(64).fill(1);
+  detection.mask = { width: 8, height: 8, logits };
+  request.typographySegmentation.detections.push({
+    ...detection,
+    mask: undefined,
+  });
+  request.sourceEraseConstraintsByBlock.a.data = data;
+  await group(async () => {
+    await run(request);
+    await run({
+      ...request,
+      typographySegmentation: undefined,
+      sourceEraseConstraintsByBlock: undefined,
+    });
+    await run(request);
+  });
+  expect(workers).toHaveLength(1);
+  const [first, empty, last] = workers[0].requests;
+  expect(empty.typographySegmentation).toBeUndefined();
+  expect(empty.sourceEraseConstraintsByBlock).toBeUndefined();
+  expect(first).toEqual(last);
+  expect(first.typographySegmentation.detections[0].mask?.logits).not.toBe(
+    logits,
+  );
+  expect(last.sourceEraseConstraintsByBlock.a.data).not.toBe(data);
+  expect(logits[0]).toBe(3);
+  expect(data[0]).toBe(1);
+});
+
+it("refuses a late request captured from a completed batch and ignores a stale worker's exit", async () => {
+  const {
+    workers,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: group,
+  } = await setupBatch();
+  const request = batchRequest();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const late = await group(async () => {
+    await run(request);
+    await vi.advanceTimersByTimeAsync(1001);
+    await run(request);
+    workers[0].emit("exit", 0);
+    await run(request);
+    return AsyncLocalStorage.bind(() => run(request));
+  });
+  await expect(late()).rejects.toThrow("원문 제거 작업이 끝났습니다.");
+  expect(workers.map((w) => w.requests.length)).toEqual([1, 2]);
+  for (const worker of workers) expect(worker.terminate).toHaveBeenCalledOnce();
+});
+
+it("propagates an idle shutdown failure before closing the batch and isolates the next batch", async () => {
+  const {
+    workers,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: group,
+  } = await setupBatch();
+  const request = batchRequest();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const failed = new Error("worker failed to stop");
+  await expect(
+    group(async () => {
+      await run(request);
+      workers[0].terminate.mockRejectedValueOnce(failed);
+      await vi.advanceTimersByTimeAsync(1001);
+    }),
+  ).rejects.toBe(failed);
+  await group(() => run(request));
+  expect(workers).toHaveLength(2);
+  for (const worker of workers) expect(worker.terminate).toHaveBeenCalledOnce();
+});
+
+it("drops an aborted, failed, crashed or idle batch worker before accepting another page", async () => {
+  const {
+    workers,
+    result,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: group,
+  } = await setupBatch();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await group(async () => {
+    const original = batchRequest();
+    const abort = new AbortController();
+    const pending = run({ ...original, signal: abort.signal });
+    abort.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(workers[0].terminate).toHaveBeenCalledOnce();
+    expect(await run(original)).toBe(result);
+    workers[1].fail = true;
+    await expect(run(original)).rejects.toThrow("dispatch failed");
+    expect(workers[1].terminate).toHaveBeenCalledOnce();
+    expect(await run(original)).toBe(result);
+    workers[2].emit("exit", 1);
+    expect(await run(original)).toBe(result);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(workers[3].terminate).toHaveBeenCalledOnce();
+    expect(await run(original)).toBe(result);
+  });
+  expect(workers[4].terminate).toHaveBeenCalledOnce();
+});
+
+it("detaches private worker inputs after transferring the result without touching the source", async () => {
+  const port = new EventEmitter();
+  const send = vi.fn((ctx: unknown, transfer: ArrayBuffer[]) =>
+    structuredClone(ctx, { transfer }),
+  );
+  vi.doMock("node:worker_threads", () => ({
+    isMainThread: false,
+    workerData: { kind: "pattern-mask-batch" },
+    parentPort: Object.assign(port, { postMessage: send }),
+    Worker: class {},
+  }));
+  const { typographySegmentation, sourceEraseConstraintsByBlock } =
+    batchRequest();
+  const opts = {
+    ...input(),
+    sourceEraseConstraintsByBlock,
+    typographySegmentation: {
+      ...typographySegmentation,
+      imageWidth: 64,
+      imageHeight: 64,
+    },
+  };
+  const job = structuredClone(opts);
+  await import("../src/main/inpainting/patternMaskWorker");
+  port.emit("message", job);
+  expect(send.mock.results[0].value).toEqual(buildPatternPageMask(opts));
+  expect(opts.bitmap.byteLength).toBe(16384);
+  expect(sourceEraseConstraintsByBlock.a.data.byteLength).toBe(64);
+  expect(typographySegmentation.detections[0].mask?.logits.byteLength).toBe(
+    256,
+  );
+  if ("transfer" in job.bitmap.buffer) {
+    expect(job.bitmap.byteLength).toBe(0);
+    expect(job.sourceEraseConstraintsByBlock.a.data.byteLength).toBe(0);
+    expect(
+      job.typographySegmentation.detections[0].mask?.logits.byteLength,
+    ).toBe(0);
+  }
+  // The next page can be empty. Never reuse a previous page's detector
+  // views or suppress its successor after releasing detached buffers.
+  const plain = input();
+  port.emit("message", structuredClone(plain));
+  expect(send.mock.results[1].value).toEqual(buildPatternPageMask(plain));
 });
 function input() {
   const page = makePage();

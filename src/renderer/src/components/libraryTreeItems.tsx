@@ -85,7 +85,7 @@ type LibraryWorkGroupProps = {
 };
 
 /** A work heading that discloses its chapters; reorder stays within a work. */
-export function LibraryWorkGroup(
+export const LibraryWorkGroup = React.memo(function LibraryWorkGroup(
   props: LibraryWorkGroupProps,
 ): React.JSX.Element {
   const { contextActions, currentChapterId, expanded, work } = props;
@@ -93,6 +93,10 @@ export function LibraryWorkGroup(
   const selecting = selection?.work?.id === work.id;
   const isExpanded = expanded || selecting;
   const actionsBlocked = props.jobActive || Boolean(selection?.busy);
+  const chapterIds = React.useMemo(
+    () => work.chapters.map((chapter) => chapter.id),
+    [work.chapters],
+  );
   const listId = `library-work-${React.useId()}`;
   const heading = (
     <LibraryWorkHeader
@@ -130,7 +134,7 @@ export function LibraryWorkGroup(
           {heading}
           {expanded ? (
             <SortableContext
-              items={work.chapters.map((chapter) => chapter.id)}
+              items={chapterIds}
               strategy={verticalListSortingStrategy}
             >
               <div className="chapter-list" id={listId}>
@@ -155,7 +159,7 @@ export function LibraryWorkGroup(
       )}
     </div>
   );
-}
+});
 
 function LibraryWorkHeader({
   work,
@@ -258,7 +262,7 @@ type SortableChapterItemProps = {
   results?: LibraryContextActions["results"];
 };
 
-function SortableChapterItem({
+const SortableChapterItem = React.memo(function SortableChapterItem({
   onDeleteChapter,
   results,
   workId,
@@ -281,10 +285,7 @@ function SortableChapterItem({
   } = useSortable({
     id: chapter.id,
     disabled,
-    data: {
-      type: "chapter",
-      workId,
-    },
+    data: { type: "chapter", workId },
   });
   const style = { transform: CSS.Transform.toString(transform), transition };
   const resultItems = buildChapterResultMenuItems(results, workId, chapter, t);
@@ -331,7 +332,7 @@ function SortableChapterItem({
       />
     </div>
   );
-}
+});
 
 function ChapterDragHandle({
   attributes,

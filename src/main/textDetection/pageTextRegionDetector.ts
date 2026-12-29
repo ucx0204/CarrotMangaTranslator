@@ -1,4 +1,5 @@
 import type { ComicPageDetectionResult } from "../bubbleLayout/contracts";
+import type { LayoutDetectionPass } from "../bubbleLayout/workflowLayoutDetections";
 import {
   ensureKoharuLayoutAssets,
   type LayoutAssetProgress,
@@ -11,6 +12,7 @@ export type PageTextRegionDetectionOptions = {
   dataRoot: string;
   imagePath: string;
   reviewLettering?: boolean;
+  layoutPass?: LayoutDetectionPass;
   signal?: AbortSignal;
   onAssetProgress?: LayoutAssetProgress;
   directMl?: DirectMlDeviceRequest;
@@ -32,6 +34,7 @@ export async function detectPageTextRegions(
   });
   return detectKoharuPageLayout({
     imagePath: options.imagePath,
+    ...(options.layoutPass && { layoutPass: options.layoutPass }),
     reviewLettering: options.reviewLettering,
     modelPath: assets.modelPath,
     onAssetProgress: options.onAssetProgress,

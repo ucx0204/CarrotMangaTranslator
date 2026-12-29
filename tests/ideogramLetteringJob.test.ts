@@ -210,6 +210,19 @@ function sendDownloadProgress({ onProgress }: IdeogramAssetRequest) {
 }
 
 describe("Ideogram lettering adapter", () => {
+  it("loads the production guide on demand and rejects blank lettering before model acquisition", async () => {
+    const { job } = fixture("guide");
+    const [block] = job.page.blocks;
+    job.page = {
+      ...job.page,
+      blocks: [{ ...block, translatedText: "" }],
+    };
+    expect(await runIdeogramLetteringPreview(job)).toMatchObject([
+      { blockId: block.id, issue: "empty" },
+    ]);
+    expect(job.readSettings).not.toHaveBeenCalled();
+  });
+
   it("keeps guides offline without reading settings or touching another model", async () => {
     const { job, runtime } = fixture("guide");
     await runIdeogramLetteringPreview(job, runtime);

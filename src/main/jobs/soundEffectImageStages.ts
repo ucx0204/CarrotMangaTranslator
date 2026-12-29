@@ -1,5 +1,6 @@
 import type { SoundEffectImageRecoveryPlan } from "../soundEffectImageRecoveryPlan";
 import { withIdeogramImageBatch } from "../inpainting/ideogramEngine";
+import { withPatternMaskBatch } from "../inpainting/patternMaskWorker";
 import {
   type editTranslatedPageWithIdeogram,
   withSoundEffectIdeogramSession,
@@ -79,7 +80,7 @@ export async function runSoundEffectImageStages(
   };
   if (!plan.eraseOriginal) return letter();
   await withIdeogramImageBatch(signal, async () => {
-    await erase();
+    await withPatternMaskBatch(erase);
     await letter();
   });
 }

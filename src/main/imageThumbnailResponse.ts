@@ -44,15 +44,22 @@ export function createImageThumbnailResponse(
       }
       png = (await request) ?? undefined;
     }
+    // Response takes its own byte snapshot. A view over the exact Buffer
+    // slice avoids another full copy of every cached thumbnail.
     return png
-      ? new Response(Uint8Array.from(png), {
-          headers: {
-            "Content-Type": "image/png",
-            "Content-Length": String(png.length),
-            "Cache-Control": "private, max-age=31536000, immutable",
-            "X-Content-Type-Options": "nosniff",
+      ? new Response(
+          png.buffer instanceof ArrayBuffer
+            ? new Uint8Array(png.buffer, png.byteOffset, png.byteLength)
+            : Uint8Array.from(png),
+          {
+            headers: {
+              "Content-Type": "image/png",
+              "Content-Length": String(png.length),
+              "Cache-Control": "private, max-age=31536000, immutable",
+              "X-Content-Type-Options": "nosniff",
+            },
           },
-        })
+        )
       : null;
   };
 }

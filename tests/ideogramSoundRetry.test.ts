@@ -14,6 +14,7 @@ import type { IdeogramEdit } from "../src/main/application/ideogramEdit";
 import { inpaintIdeogramCrop } from "../src/main/inpainting/ideogramCrop";
 import {
   UnverifiedQwenCropError,
+  verifyQwenCrop,
   withNativeCropStencil,
 } from "../src/main/inpainting/fluxCropIO";
 import type { FluxWorkerRequest } from "../src/main/inpainting/fluxWorkerTypes";
@@ -148,6 +149,55 @@ it("keeps the previous output when the guided retry also fails verification", as
     ).rejects.toBeInstanceOf(UnverifiedQwenCropError);
     expect(edit).toHaveBeenCalledTimes(2);
     expect((await readFile(request.output)).equals(prior)).toBe(true);
+  });
+});
+
+it("uses only untouched guide margins to verify dark artwork under lettering on a white bank", async () => {
+  await withExample(async ({ request }) => {
+    const size = { width: 256, height: 256 };
+    const n = size.width * size.height;
+    const original = Buffer.alloc(n * 4, 255);
+    const clean = Buffer.from(original);
+    const owner = Buffer.alloc(n),
+      strokes = new Uint8Array(n);
+    for (let y = 59; y < 197; y++)
+      for (let x = 90; x < 130; x++) {
+        const i = y * size.width + x;
+        if (y >= 69 && y < 187) owner[i] = 255;
+        if (x >= 92 && x < 128) clean.fill(30, 4 * i, 4 * i + 3);
+        if (x >= 100 && x < 120 && y >= 79 && y < 177) strokes[i] = 255;
+        original.fill(strokes[i] ? 235 : clean[4 * i], 4 * i, 4 * i + 3);
+      }
+    const source = nativeImage.createFromBitmap(original, size);
+    const inputs = withNativeCropStencil({ ...size, original, source }, owner);
+    const signal = new AbortController().signal;
+    const check = (narrow?: Uint8Array) =>
+      verifyQwenCrop(
+        request.output,
+        inputs,
+        async () => undefined,
+        signal,
+        owner,
+        narrow,
+      );
+    const render = (pixels: Buffer) =>
+      writeFile(
+        request.output,
+        nativeImage.createFromBitmap(pixels, size).toPNG(),
+      );
+    const snapshot = Buffer.from(owner);
+    await render(clean);
+    await expect(check()).rejects.toBeInstanceOf(UnverifiedQwenCropError);
+    await expect(check(strokes)).resolves.toBeUndefined();
+    expect(owner.equals(snapshot)).toBe(true);
+    // A shifted strip cannot claim the original as evidence.
+    for (let i = 0; i < n; i++)
+      if (owner[i] && !strokes[i]) clean.fill(6, 4 * i, 4 * i + 3);
+    await render(clean);
+    await expect(check(strokes)).rejects.toBeInstanceOf(
+      UnverifiedQwenCropError,
+    );
+    expect(owner.equals(snapshot)).toBe(true);
   });
 });
 

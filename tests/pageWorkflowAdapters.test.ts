@@ -16,6 +16,7 @@ import { translateWorkflowPage } from "../src/main/pageWorkflow/pageWorkflowTran
 import { mergeWorkflowTypography } from "../src/main/pageWorkflow/pageWorkflowTypographyMerge";
 import { prepareWorkflowTypographyPage } from "../src/main/pageWorkflow/pageWorkflowTypographyInput";
 import { createWorkflowTypography } from "../src/main/pageWorkflow/pageWorkflowTypography";
+import { createPageWorkflowRuntime } from "../src/main/pageWorkflow/pageWorkflowRuntime";
 import * as fontAssets from "../src/main/pipeline/fontMatchingRuntimeAssets";
 import type { FontChapterC18Port } from "../src/main/pipeline/fontChapterC18Types";
 import { preparePageResult } from "../src/main/pipeline/pageResultBuilder";
@@ -75,6 +76,41 @@ async function fixture() {
 }
 
 describe("independent Hayai workflow adapters", () => {
+  it("drops completed typography inputs while keeping the job's font worker for the next chapter", async () => {
+    const f = await fixture();
+    f.context.plan = {
+      ...createPageWorkflowPlan(["typography"]),
+      autoFont: false,
+      autoSize: true,
+    };
+    const dispose = vi.fn(async () => undefined);
+    f.context.dependencies.fontMatching.pageInference = {
+      inferPage: async () => {
+        throw new Error("Font inference must stay disabled");
+      },
+      dispose,
+    };
+    const runtime = createPageWorkflowRuntime(f.context);
+    try {
+      for (const text of ["첫 글", "다음 화에서 직접 수정한 대사"]) {
+        const page = makePage({
+          blockPatch: { sourceText: "文字", translatedText: text },
+        });
+        const chapter = { ...makeChapter(page), id: text };
+        await runtime.prepareStage("typography", chapter, [page.id]);
+        const result = await runtime.execute("typography", chapter, page);
+        expect(result).not.toBe(page);
+        expect(result.blocks[0].translatedText).toBe(text);
+        await runtime.finishStage();
+        expect(dispose).not.toHaveBeenCalled();
+        // The same id must not be resolved against a previous preparation.
+        expect(await runtime.execute("typography", chapter, page)).toBe(page);
+      }
+    } finally {
+      await runtime.dispose();
+    }
+    expect(dispose).toHaveBeenCalledOnce();
+  });
   it.each([true, false])(
     "keeps typography writes within the selection with auto-font %s",
     async (autoFont) => {

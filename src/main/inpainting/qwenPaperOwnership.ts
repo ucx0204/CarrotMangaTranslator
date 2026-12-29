@@ -1,4 +1,14 @@
 import { measureBalloonEdgeReading } from "./qwenBalloonEdgeReading";
+import {
+  measureCrossingDialogue,
+  sharedPrintMargin,
+  splitDialogueFringe,
+} from "./crossingDialogueInk";
+import {
+  clippedDialogueColumn,
+  verifiedColumnPaper,
+} from "./framedDialoguePaper";
+import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import { normalizeBboxTo1000 } from "../../shared/geometry";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { BubbleLayoutBlockPatch } from "./bubbleLayoutRunnerPatches";
@@ -8,6 +18,7 @@ import { bboxToPixelRect, expandRect, type PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import { measureQwenPaperGradient } from "./qwenPaperGradient";
 import { unionWindowMasks } from "./koharuTypographyMask";
+import { screenedCaptionCorner } from "./screenedCaptionCorner";
 
 /** Extend only a fresh automatic owner, before it becomes the compositor's
  * hard boundary. A detected lobe can cut through the last kana or furigana.
@@ -18,6 +29,7 @@ export function completePaperOwners(
   bitmap: Buffer,
   signal: AbortSignal,
   targets?: readonly string[],
+  segmentation?: KoharuTypographySegmentation,
 ) {
   const words = page.blocks.map((block) => ({
     block,
@@ -33,22 +45,25 @@ export function completePaperOwners(
     if (!original || !word || !isSelectedAutomatic(patch, word.block, targets))
       return patch;
     const peers = words.filter((w) => w !== word).map((w) => w.rect);
-    const edge = measureBalloonEdgeReading({
+    const input = {
       bitmap,
       page,
       word: word.rect,
       owner: original,
       reading: word.block.sourceText,
       peers,
-    });
+    };
+    const shared =
+      patch.sharedInpaintGroupIds?.length && !word.block.inpaintExcluded
+        ? segmentation
+        : undefined;
+    const edge =
+      measureBalloonEdgeReading(input) ??
+      (shared && measureCrossingDialogue(input, shared));
     if (edge)
-      return {
-        ...patch,
-        sourceEraseConstraint: {
-          ...unionWindowMasks(original, edge),
-          outlinedReading: edge,
-        },
-      };
+      return registerEdge(patch, input, shared, edge, () =>
+        sharedPeers(words, patch, patches, targets),
+      );
     const bounds = expandRect(word.rect, page.width, page.height, 14);
     const measured = measureQwenPaperGradient(
       bitmap,
@@ -56,12 +71,120 @@ export function completePaperOwners(
       bounds,
       word.rect,
     );
-    if (!measured) return patch;
+    if (!measured)
+      return completeClippedColumn(
+        patch,
+        input,
+        word.block,
+        shared,
+        segmentation,
+      );
     const fringe = measuredFringe(measured, original, word.rect, peers);
     return fringe
       ? { ...patch, sourceEraseConstraint: unionWindowMasks(original, fringe) }
       : patch;
   });
+}
+
+function freshPrint(page: MangaPage, block: MangaPage["blocks"][number]) {
+  return (
+    !block.inpaintExcluded &&
+    !block.imageGenerationBlocked &&
+    !page.inpaintedImagePath &&
+    !page.inpaintMaskPath &&
+    !page.maskProvenance &&
+    !page.erasedWorkflowRegions?.[block.id]
+  );
+}
+
+function sharedPeers(
+  words: { block: MangaPage["blocks"][number]; rect: PixelRect }[],
+  patch: BubbleLayoutBlockPatch,
+  patches: BubbleLayoutBlockPatch[],
+  targets?: readonly string[],
+) {
+  const result = new Map<PixelRect, InpaintingWindowMask>();
+  for (const { block, rect } of words) {
+    if (block.id === patch.blockId || block.inpaintExcluded) continue;
+    const peer = patches.find((p) => p.blockId === block.id);
+    if (
+      !peer?.sourceEraseConstraint ||
+      !isSelectedAutomatic(peer, block, targets)
+    )
+      continue;
+    if (
+      peer.sharedInpaintGroupIds?.some((id) =>
+        patch.sharedInpaintGroupIds?.includes(id),
+      )
+    )
+      result.set(rect, peer.sourceEraseConstraint);
+  }
+  return result;
+}
+
+function registerEdge(
+  patch: BubbleLayoutBlockPatch,
+  input: Parameters<typeof screenedCaptionCorner>[0] & { page: MangaPage },
+  shared: KoharuTypographySegmentation | undefined,
+  edge: InpaintingWindowMask,
+  peers: () => ReturnType<typeof sharedPeers>,
+) {
+  const { page, owner } = input;
+  const paper =
+    shared &&
+    !page.inpaintedImagePath &&
+    !page.inpaintMaskPath &&
+    !page.maskProvenance
+      ? screenedCaptionCorner(input, shared, edge, () =>
+          sharedPrintMargin(shared, input, peers()),
+        )
+      : undefined;
+  return {
+    ...patch,
+    sourceEraseConstraint: {
+      ...unionWindowMasks(owner, paper ?? edge),
+      ...(paper ? { captionPaper: paper } : { outlinedReading: edge }),
+    },
+  };
+}
+
+function completeClippedColumn(
+  patch: BubbleLayoutBlockPatch,
+  input: Parameters<typeof clippedDialogueColumn>[0] & { page: MangaPage },
+  block: MangaPage["blocks"][number],
+  shared?: KoharuTypographySegmentation,
+  segmentation?: KoharuTypographySegmentation,
+) {
+  const column = clippedDialogueColumn(input, block, shared);
+  if (!column) {
+    if (!segmentation || !freshPrint(input.page, block)) return patch;
+    const split = splitDialogueFringe(input, segmentation);
+    return split
+      ? {
+          ...patch,
+          sourceEraseConstraint: unionWindowMasks(input.owner, split),
+        }
+      : patch;
+  }
+  const {
+    bitmap,
+    page: { width, height },
+    owner,
+    word,
+    peers,
+  } = input;
+  const frame = expandRect(column, width, height, 8);
+  const letters = measureQwenPaperGradient(bitmap, width, frame, column, true);
+  if (!letters || !verifiedColumnPaper({ bitmap, width }, column, letters))
+    return patch;
+  const margin = measuredFringe(letters, owner, word, peers);
+  return {
+    ...patch,
+    sourceEraseConstraint: {
+      ...(margin ? unionWindowMasks(owner, margin) : owner),
+      clippedReading: column,
+    },
+  };
 }
 
 function isSelectedAutomatic(
@@ -82,7 +205,7 @@ export function measuredFringe(
   letters: InpaintingWindowMask,
   original: InpaintingWindowMask,
   word: PixelRect,
-  peers: PixelRect[],
+  peers: readonly PixelRect[],
 ) {
   const { bounds, data } = letters;
   const owned = projectWindowMask(original, bounds),

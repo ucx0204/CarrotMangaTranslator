@@ -261,6 +261,7 @@ async function resolveSourceEraseEdges(
     bitmap,
     request.signal,
     request.targetBlockIds,
+    detection,
   );
   return completeDetectedQwenPrintEdges(
     request.page,
@@ -322,6 +323,7 @@ async function detectOriginalPageLayoutUncached(
   });
   return detectKoharuPageLayout({
     imagePath: page.imagePath,
+    ...(options.layoutPass && { layoutPass: options.layoutPass }),
     modelPath: detectorAssets.modelPath,
     onAssetProgress: options.onAssetProgress,
     directMl: options.directMl,

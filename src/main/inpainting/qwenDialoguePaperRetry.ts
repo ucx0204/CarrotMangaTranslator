@@ -1,6 +1,7 @@
 import { measureIdeogramRubyPaper } from "./ideogramRubyPaper";
 import { measureGrainDialoguePaper } from "./grainDialoguePaper";
 import { measureQwenRimPaper } from "./qwenRimDialoguePaper";
+import { probeCaptionRules } from "./framedDialoguePaper";
 import {
   automaticQwenDialogue,
   originalQwenPage,
@@ -23,13 +24,14 @@ import {
   bboxToPixelRect,
   resolveBlockSourceBboxInPixels,
   expandRect,
+  unionRects,
   type PixelRect,
   pointInRect,
   rectsTouchOrOverlap,
 } from "./maskGeometry";
 import { registerBalloonEllipsis } from "./qwenBalloonEllipsis";
 type Gradient = InpaintingWindowMask & { pixels: Uint8Array };
-type Probe = (bounds: PixelRect) => Gradient | undefined;
+type Probe = (bounds: PixelRect, word?: PixelRect) => Gradient | undefined;
 
 /** A distant bank can sample a balloon shadow and project grey onto intact
  * white paper. Only retry a measured gradient, before applying normal ownership
@@ -41,12 +43,15 @@ export function retryDialoguePaper(
   word: PixelRect,
   probe: Probe,
 ) {
-  const near = () => probe(expandRect(word, options.width, options.height, 8));
+  const frameFor = (r: Rect) => expandRect(r, options.width, options.height, 8);
+  const near = (inner = word) =>
+    probe(frameFor(unionRects(word, inner)), inner);
   if (!wide) {
     const closest = near();
     if (closest) return closest;
     const frame = expandRect(word, options.width, options.height, 10);
-    const measured = probe(frame);
+    const sample = probe(frame);
+    const measured = probeCaptionRules(options, block, word, sample, near);
     if (measured) return measured;
     const column = () => registerColumn(options, block, word, frame);
     const ruby = measureIdeogramRubyPaper(options, block, word, frame, column);

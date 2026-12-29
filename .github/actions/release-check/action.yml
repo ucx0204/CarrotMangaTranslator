@@ -1,0 +1,24 @@
+name: Release checks
+description: Run every release gate using verified push test reports when available.
+runs:
+  using: composite
+  steps:
+    - name: Verify Check run and download matching test reports
+      id: evidence
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MGT_RELEASE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: node scripts/restore-release-check.cjs
+    - name: Run full checks without reusable reports
+      if: steps.evidence.outputs.reuse != 'true'
+      shell: bash
+      run: npm run check
+    - name: Run static, build and Electron checks
+      if: steps.evidence.outputs.reuse == 'true'
+      shell: bash
+      run: npm run check -- --phase=build
+    - name: Merge all four reports and enforce coverage gates
+      if: steps.evidence.outputs.reuse == 'true'
+      shell: bash
+      run: npm run check -- --phase=merge

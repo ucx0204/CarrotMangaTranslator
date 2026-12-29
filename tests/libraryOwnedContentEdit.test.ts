@@ -10,6 +10,9 @@ import { ActiveJobStore } from "../src/main/jobs/activeJob";
 import {
   reserveJobChapter,
   acquireJobPage,
+  acquireJobPageOwnership,
+  releaseJobPage,
+  reserveAvailableJobChapter,
 } from "../src/main/jobs/jobPageOwnership";
 import { AppActivityBusyError } from "../src/main/appActivityGate";
 import { pageContentResource } from "../src/shared/appActivityTypes";
@@ -43,6 +46,66 @@ function setup() {
 }
 
 describe("trusted nested native content ownership", () => {
+  it("reserves only page identifiers and rejects a conflicting page until its owner settles", async () => {
+    const jobs = setup();
+    const chapter = editingChapter();
+    const target = { id: chapter.id, workId: chapter.workId };
+    const ids = [chapter.pages[0].id, "second"];
+    for (const id of ["first", "next"])
+      jobs.start({
+        id,
+        kind: "page-export",
+        resources: [],
+        abortController: new AbortController(),
+      });
+    reserveAvailableJobChapter(jobs, "first", target, ids);
+    expect(jobs.pageHandoffs.activities.map((p) => p.pageId)).toEqual(ids);
+    const retry = () => reserveAvailableJobChapter(jobs, "next", target, ids);
+    expect(retry).toThrow(/처리 중/);
+    expect(jobs.get("next")?.resources).toEqual([]);
+    await acquireJobPageOwnership(jobs, "first", chapter.id, ids[0]);
+    expect(jobs.get("first")?.resources).toContainEqual(
+      pageContentResource(chapter.id, ids[0]),
+    );
+    releaseJobPage(jobs, "first", chapter.id, ids[0]);
+    expect(retry).toThrow(/처리 중/);
+    releaseJobPage(jobs, "first", chapter.id, ids[1], true);
+    retry();
+    expect(jobs.pageHandoffs.activities.map((p) => p.phase)).toEqual([
+      "completed",
+      "failed",
+      "queued",
+      "queued",
+    ]);
+    expect(jobs.get("next")?.resources).toEqual(jobs.get("first")?.resources);
+  });
+
+  it("rejects deletion during the editor handoff and cannot revive a finished reservation", async () => {
+    const jobs = setup();
+    const chapter = editingChapter(),
+      pageId = chapter.pages[0].id;
+    const read = vi.fn(async () => ({ ...chapter, pages: [] }));
+    jobs.start({
+      id: "first",
+      kind: "page-export",
+      resources: [],
+      abortController: new AbortController(),
+    });
+    reserveJobChapter(jobs, "first", chapter, [pageId], [], false);
+    expect(jobs.pageHandoffs.activities).toEqual([]);
+    await expect(
+      acquireJobPage(jobs, "first", chapter.id, pageId, read),
+    ).rejects.toThrow(/삭제/);
+    jobs.clearIfCurrent("first");
+    reserveJobChapter(jobs, "first", chapter, [pageId]);
+    releaseJobPage(jobs, "first", chapter.id, pageId);
+    await expect(
+      acquireJobPage(jobs, "first", chapter.id, pageId, read),
+    ).rejects.toThrow(/종료/);
+    expect(read).toHaveBeenCalledOnce();
+    expect(jobs.pageHandoffs.activities).toEqual([]);
+  });
+
   it("enters with pages acquired by the same actual app job and releases all nested leases", async () => {
     const jobs = setup();
     const chapter = editingChapter();

@@ -42,6 +42,7 @@
     "method": "生成方法",
     "guideOnly": "ガイドのみ",
     "style": "ガイドの書体",
+    "originalStyle": "原文に合わせる",
     "currentStyle": "現在の書式",
     "myeongjo": "ナヌム明朝 太字",
     "seed": "シード",

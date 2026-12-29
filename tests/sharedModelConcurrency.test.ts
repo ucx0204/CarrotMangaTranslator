@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AppActivityGate } from "../src/main/appActivityGate";
 import { ActiveJobStore } from "../src/main/jobs/activeJob";
-import { translationActivityResources } from "../src/main/jobs/jobActivityResources";
+import {
+  inpaintingActivityResources,
+  reserveChapterTargets,
+  soundEffectActivityResources,
+  translationActivityResources,
+} from "../src/main/jobs/jobActivityResources";
 import { assertJobPagesAvailable } from "../src/main/jobs/jobPageOwnership";
 import {
   assertModelCleanupComplete,
@@ -40,6 +45,76 @@ const job = (id: string, exclusive: boolean) => ({
 });
 
 describe("shared model runtime", () => {
+  it("keeps only scoped read locks from a preflight chapter after releasing its pages", () => {
+    const reserved = reserveChapterTargets({ id: "c", workId: "w" }, [
+      "a",
+      "b",
+    ]);
+    expect(reserved.map((r) => r.scope)).toEqual([
+      "work:w",
+      "chapter:c",
+      "page:c/a",
+      "page:c/b",
+    ]);
+    expect(
+      reserved.every(
+        (r) => r.kind === "library-structure" && r.access === "read",
+      ),
+    ).toBe(true);
+  });
+  it("reserves a local model for erasing or generating lettering, including resumed SFX", () => {
+    const config = settings("openai-api");
+    const sfx = {
+      chapterId: "c",
+      targets: [{ pageId: "a", pageRevision: "r" }],
+      inpaintAfterTranslation: false,
+    };
+    const ideogramLettering = { variant: "ideogram-4.6-q4", seed: 0 } as const;
+    expect(soundEffectActivityResources(undefined, sfx)).toBeUndefined();
+    expect(soundEffectActivityResources(config, sfx)).toEqual([
+      modelRuntimeResource(false),
+    ]);
+    for (const extra of [
+      { ideogramLettering },
+      { inpaintAfterTranslation: true },
+      { ideogramLettering, resumeImageRunId: "r" },
+    ])
+      expect(
+        soundEffectActivityResources(config, { ...sfx, ...extra }),
+      ).toEqual([modelRuntimeResource(true)]);
+    expect(
+      soundEffectActivityResources(config, { ...sfx, resumeImageRunId: "r" }),
+    ).toEqual([{ kind: "codex-auth", scope: "*", access: "read" }]);
+  });
+  it("reserves reviewer credentials while only taking a local lock when layout requires it", () => {
+    const config = settings("openai-api");
+    config.imageReview = {
+      provider: "claude",
+      claude: { model: "model", effort: "medium" },
+    };
+    const draw = {
+      chapterId: "c",
+      mode: "page-pattern-drawn" as const,
+      engine: "codex" as const,
+      pageId: "a",
+      strokes: [],
+    };
+    const codex = { kind: "codex-auth", scope: "*", access: "read" };
+    const claude = { kind: "claude-auth", scope: "*", access: "read" };
+    expect(inpaintingActivityResources(undefined, draw)).toBeUndefined();
+    expect(inpaintingActivityResources(config, draw)).toEqual([codex, claude]);
+    expect(
+      inpaintingActivityResources(config, {
+        ...draw,
+        postprocess: { bubbleLayout: { enabled: true, policy: "safe" } },
+      }),
+    ).toEqual([modelRuntimeResource(true), codex, claude]);
+    expect(translationActivityResources(config, true)).toEqual([
+      modelRuntimeResource(false),
+      claude,
+      codex,
+    ]);
+  });
   it("lets API/Codex jobs overlap while local models stay exclusive", () => {
     const gate = new AppActivityGate();
     const first = gate.acquire(job("codex-1", false));

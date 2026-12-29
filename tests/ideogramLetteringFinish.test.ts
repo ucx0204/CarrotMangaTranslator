@@ -253,6 +253,41 @@ it("preserves stems and counters and clears reused storage after ornamenting", (
   expect(flourish(copy, w, f, 16, d, pixels.subarray(4))).toBeUndefined();
 });
 
+it("keeps the v4 ink distance grid, including untouched borders and fractional ink", () => {
+  let seed = 0x1234567;
+  const next = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed >>> 24;
+  };
+  const digest = createHash("sha256");
+  const sizes = [
+    [1, 321],
+    [2, 88],
+    [3, 3],
+    [4, 78],
+    [47, 39],
+    [240, 78],
+    [601, 131],
+  ];
+  for (const [w, h] of sizes) {
+    const mask = Uint8Array.from({ length: w * h }, (_, i) =>
+      i % 5 ? next() : i % 2 ? 47 : 48,
+    );
+    const copy = mask.slice();
+    for (const inside of [true, false]) {
+      const buffer = new Uint16Array(mask.length + 4).fill(54321);
+      const d = buffer.subarray(2, -2);
+      expect(letteringDistances(mask, w, d, inside)).toBe(d);
+      expect([buffer[1], buffer[d.length + 2]]).toEqual([54321, 54321]);
+      digest.update(d);
+    }
+    expect(mask.every((x, i) => x === copy[i])).toBe(true);
+  }
+  expect(digest.digest("hex")).toBe(
+    "b2a5c6ddbdb85e6d1eb31bc4d84913f11dbf39a82f819bf807a0a1d0d092c8ab",
+  );
+});
+
 it("reuses exterior distance storage for the inverse mask without changing either transform", () => {
   const src = template(),
     mask = alpha(src);

@@ -6,7 +6,7 @@ import type {
   LetteringEditor,
   useIdeogramLettering,
 } from "../hooks/useIdeogramLettering";
-import { resolveEditableBlockBbox } from "../lib/blockFormatGeometry";
+import { editorLetteringFrame } from "../../../shared/ideogramEditorFrame";
 import { useFonts } from "../fonts/useFonts";
 import { PageArtwork } from "./PageArtwork";
 import { useContainedPageSize } from "./useContainedPageSize";
@@ -40,7 +40,8 @@ function reviewPage({
   review,
   view,
 }: Omit<ArtworkProps, "setView">) {
-  if (view === "original") return { ...editor.page, blocks: [] };
+  if (view === "original")
+    return { page: { ...editor.page, blocks: [] }, erased: [] };
   const images = reviewImages(review);
   const item =
     review.held.get(block.id)?.item ??
@@ -52,20 +53,21 @@ function reviewPage({
     const image = images.get(current.id);
     return image ? withIdeogramLettering(current, image) : current;
   });
-  return { ...editor.page, blocks };
+  const erased = [
+    ...Array.from(review.held.values(), (held) => held.item),
+    ...(review.preview?.items ?? []),
+  ].flatMap(({ blockId, erased }) =>
+    erased && images.has(blockId) ? [{ blockId, erased }] : [],
+  );
+  return { page: { ...editor.page, blocks }, erased };
 }
 
-function useArtworkSize(
-  { editor, block, view }: ArtworkProps,
-  detail: boolean,
-) {
+function useArtworkSize({ editor, block }: ArtworkProps, detail: boolean) {
   const viewport = React.useRef<HTMLDivElement>(null);
   const page = editor.page;
-  const source = view === "original";
-  const { bbox } = resolveEditableBlockBbox(
-    source ? { ...block, renderBbox: undefined } : block,
-    page,
-    source ? "" : block.translatedText,
+  const bbox = React.useMemo(
+    () => editorLetteringFrame(block, page)?.bbox ?? block.bbox,
+    [block, page],
   );
   const width = Math.max(1, page.width);
   const height = Math.max(1, page.height);
@@ -89,11 +91,49 @@ function useArtworkSize(
   const y = (bbox.y + bbox.h / 2) / 1000;
   React.useLayoutEffect(() => {
     const element = viewport.current;
-    if (!element) return;
-    element.scrollLeft = size.width * x - element.clientWidth / 2;
-    element.scrollTop = size.height * y - element.clientHeight / 2;
+    if (element) {
+      element.scrollLeft = size.width * x - element.clientWidth / 2;
+      element.scrollTop = size.height * y - element.clientHeight / 2;
+    }
   }, [size.width, size.height, x, y, block.id]);
   return { viewport, size };
+}
+
+function BackgroundPreview({
+  image,
+  page,
+  erased,
+}: ReturnType<typeof reviewPage> & { image: string }) {
+  return (
+    <>
+      {erased.length > 0 && (
+        <img
+          className={styles.background}
+          alt={page.name}
+          draggable={false}
+          src={image}
+        />
+      )}
+      {erased.map(({ blockId, erased }) => {
+        const { rect, dataUrl } = erased;
+        return (
+          <img
+            key={blockId}
+            alt=""
+            className={styles.background}
+            draggable={false}
+            src={dataUrl}
+            style={{
+              left: (100 * rect.x) / page.width + "%",
+              top: (100 * rect.y) / page.height + "%",
+              width: (100 * rect.w) / page.width + "%",
+              height: (100 * rect.h) / page.height + "%",
+            }}
+          />
+        );
+      })}
+    </>
+  );
 }
 
 export function IdeogramArtwork(props: ArtworkProps) {
@@ -102,7 +142,7 @@ export function IdeogramArtwork(props: ArtworkProps) {
   const { editor, block, review, view, setView } = props;
   const [detail, setDetail] = React.useState(true);
   const { viewport, size } = useArtworkSize(props, detail);
-  const page = React.useMemo(
+  const { page, erased } = React.useMemo(
     () => reviewPage({ editor, block, review, view }),
     [editor, block, review, view],
   );
@@ -151,8 +191,10 @@ export function IdeogramArtwork(props: ArtworkProps) {
             className={styles.stage}
             style={{ width: size.width, height: size.height }}
           >
+            <BackgroundPreview image={image} page={page} erased={erased} />
             <PageArtwork
               imageSrc={image}
+              showImage={!erased.length}
               page={page}
               fontCatalog={catalog}
               visualSize={size}

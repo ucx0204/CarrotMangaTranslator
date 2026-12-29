@@ -6,6 +6,8 @@ import { BrowserWindow } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppActivityGate } from "../src/main/appActivityGate";
 import { AppOperationRegistry } from "../src/main/appOperationRegistry";
+import { InpaintingRevisionStore } from "../src/main/inpainting/inpaintingRevisionStore";
+import type { PublishLettering } from "../src/main/application/ideogramLetteringHold";
 import { registerIdeogramIpc } from "../src/main/ipc/ideogramIpc";
 import { createIdeogramIpcPorts } from "../src/main/ipc/inpaintingIpc";
 import type { runIdeogramLetteringPreview } from "../src/main/jobs/ideogramLetteringJob";
@@ -80,7 +82,8 @@ function editor(id: number) {
 }
 
 type Job = Parameters<typeof runIdeogramLetteringPreview>[0];
-function harness() {
+type PublisherMode = "custom" | "history" | "missing";
+function harness(mode: PublisherMode = "custom") {
   const gate = new AppActivityGate();
   const operations = new AppOperationRegistry(gate);
   const initial = editor(41);
@@ -123,15 +126,30 @@ function harness() {
     }),
   };
   const current = { editor: initial };
+  const publish = vi.fn<PublishLettering>(
+    async (_approved, _backgrounds, assertCurrent) => {
+      assertCurrent();
+      return {
+        chapter,
+        pageId: page.id,
+        historyTransaction: { transactionId: randomUUID() },
+      };
+    },
+  );
   const context = {
     operations,
     appPaths,
+    inpaintingRevisionStore:
+      mode === "history" ? new InpaintingRevisionStore() : undefined,
     reportError: vi.fn(),
     getMainWindow: () => current.editor.window,
   };
   registerIdeogramIpc(
     context,
-    createIdeogramIpcPorts(appPaths, storage),
+    {
+      ...createIdeogramIpcPorts(appPaths, storage),
+      publish: mode === "custom" ? publish : undefined,
+    },
     runtime,
   );
   const invoke = vi.fn(async (channel: string, ...args: unknown[]) => {
@@ -154,6 +172,7 @@ function harness() {
     current,
     request,
     approval,
+    publish,
     item,
     runtime,
     invoke,
@@ -187,14 +206,153 @@ function stall(runtime: ReturnType<typeof harness>["runtime"]) {
   return { started: entered.pending.then(() => job), done: release.release };
 }
 
+async function stagedArtwork(mode: PublisherMode = "custom") {
+  const data = harness(mode);
+  const { runtime, request, approval, item } = data;
+  const erased = {
+    rect: { x: 100, y: 200, w: 1, h: 1 },
+    dataUrl: item.guide ?? "",
+  };
+  runtime.prepare.mockImplementationOnce(async ({ progress }) => {
+    progress({ phase: "erasing" });
+    return [{ ...item, erased, generated: item.guide }];
+  });
+  const preview = await api.previewIdeogramLettering({
+    ...request,
+    variant: "ideogram-4.6-q4",
+    matchOriginal: true,
+    eraseOriginal: true,
+  });
+  const holdId = randomUUID();
+  const commit = {
+    requestId: holdId,
+    target: request.target,
+    blockIds: request.blockIds,
+  };
+  await api.approveIdeogramLettering({ ...approval, holdId });
+  return { ...data, erased, preview, commit };
+}
+
 describe("Ideogram trusted IPC and preload", () => {
-  it("registers only preview, approval and cancellation without starting a model", () => {
+  it.each(["missing", "history"] as const)(
+    "fails closed when the editor cannot re-open a page for a new history entry (%s)",
+    async (mode) => {
+      const { commit, storage, gate, publish } = await stagedArtwork(mode);
+      storage.openChapter.mockClear();
+      storage.openChapter.mockRejectedValueOnce(new Error("Page was removed"));
+      await expect(api.commitIdeogramLettering(commit)).rejects.toThrow(
+        mode === "history" ? /Page was removed/ : /원문 지우기 기록/,
+      );
+      expect(storage.openChapter).toHaveBeenCalledTimes(
+        mode === "history" ? 1 : 0,
+      );
+      expect(publish).not.toHaveBeenCalled();
+      expect(gate.current).toBeNull();
+    },
+  );
+
+  it("does not publish during a preview or accept an old preview id as a selection id", async () => {
+    const { request, approval, publish } = harness();
+    await api.previewIdeogramLettering(request);
+    await api.cancelIdeogramLettering({ requestId: request.requestId });
+    const requestId = randomUUID();
+    await api.previewIdeogramLettering({ ...request, requestId });
+    await expect(
+      api.commitIdeogramLettering({
+        target: request.target,
+        requestId: request.requestId,
+        blockIds: request.blockIds,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      api.approveIdeogramLettering({
+        ...approval,
+        requestId,
+        holdId: request.requestId,
+      }),
+    ).rejects.toThrow();
+    expect(publish).not.toHaveBeenCalled();
+  });
+  it("publishes once from a native selection, never accepting the renderer's pixels or paths", async () => {
+    const { publish, erased, preview, commit, initial } = await stagedArtwork();
+    expect(publish).not.toHaveBeenCalled();
+    expect(initial.frame.send).toHaveBeenCalledWith(
+      "ideogram:lettering-progress",
+      expect.objectContaining({ phase: "erasing" }),
+    );
+    expect(preview.items[0].erased).toEqual(erased);
+    preview.items[0].erased = undefined;
+    await expect(
+      api.commitIdeogramLettering({ ...commit, blockIds: ["unknown"] }),
+    ).rejects.toThrow();
+    await expect(
+      api.commitIdeogramLettering({
+        ...commit,
+        target: { ...commit.target, pageId: randomUUID() },
+      }),
+    ).rejects.toThrow();
+    expect(() =>
+      Reflect.apply(api.commitIdeogramLettering, api, [{ ...commit, erased }]),
+    ).toThrow();
+    expect(() =>
+      Reflect.apply(api.commitIdeogramLettering, api, [
+        { ...commit, inpaintedImagePath: "page.png" },
+      ]),
+    ).toThrow();
+    expect(publish).not.toHaveBeenCalled();
+    const saved = await api.commitIdeogramLettering(commit);
+    expect(saved.historyTransaction?.transactionId).toBeTruthy();
+    expect(publish.mock.calls[0][1]).toEqual([erased]);
+    await expect(api.commitIdeogramLettering(commit)).rejects.toThrow();
+    expect(publish).toHaveBeenCalledOnce();
+  });
+
+  it.each(["cancel", "navigation", "expiry"] as const)(
+    "drops held layers on %s without changing the page",
+    async (reason) => {
+      vi.useFakeTimers();
+      const { commit, initial, publish } = await stagedArtwork();
+      if (reason === "cancel")
+        await api.cancelIdeogramLettering({ requestId: commit.requestId });
+      if (reason === "navigation")
+        initial.sender.emit("did-start-navigation", {
+          isMainFrame: true,
+          isSameDocument: false,
+        });
+      if (reason === "expiry") await vi.advanceTimersByTimeAsync(61 * 60_000);
+      await expect(api.commitIdeogramLettering(commit)).rejects.toThrow();
+      expect(publish).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects parallel commits and invalidates the pre-write guard on document cancellation", async () => {
+    const { publish, commit } = await stagedArtwork();
+    const started = pause(),
+      waiting = pause();
+    publish.mockImplementationOnce(
+      async (_approved, _backgrounds, assertCurrent) => {
+        started.release();
+        await waiting.pending;
+        assertCurrent();
+        throw new Error("Expected a cancelled guard");
+      },
+    );
+    const pending = api.commitIdeogramLettering(commit);
+    await started.pending;
+    await expect(api.commitIdeogramLettering(commit)).rejects.toThrow();
+    await api.cancelIdeogramLettering({ requestId: commit.requestId });
+    waiting.release();
+    await expect(pending).rejects.toThrow(/만료/);
+    expect(publish).toHaveBeenCalledOnce();
+  });
+  it("registers preview, approval, commit and cancellation without starting a model", () => {
     const { runtime, storage } = harness();
     expect(
       [...handlers.keys()].filter((key) => key.startsWith("ideogram:")).sort(),
     ).toEqual([
       "ideogram:approve-lettering",
       "ideogram:cancel-lettering",
+      "ideogram:commit-lettering",
       "ideogram:preview-lettering",
     ]);
     expect(runtime.prepare).not.toHaveBeenCalled();

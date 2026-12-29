@@ -45,3 +45,14 @@ it("lets original-size or unsupported images fall back without caching a raster"
     await createImageThumbnailResponse(render)("original", 256),
   ).toBeNull();
 });
+
+it("snapshots exactly the returned buffer range even with pooled or shared storage", async () => {
+  for (const buffer of [new ArrayBuffer(24), new SharedArrayBuffer(24)]) {
+    const png = Buffer.from(buffer, 5, 3);
+    png.write("png");
+    const serve = createImageThumbnailResponse(async () => png);
+    const response = await serve("signed", 128);
+    png.fill(0);
+    expect(await response?.text()).toBe("png");
+  }
+});

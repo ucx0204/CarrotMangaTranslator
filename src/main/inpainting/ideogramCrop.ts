@@ -20,6 +20,7 @@ import {
 } from "./ideogramPaper";
 import { ideogramGlowReference, retainedIdeogramGlow } from "./ideogramGlow";
 import { matchIdeogramWhiteHalo } from "./ideogramWhiteHalo";
+import { restoreCaptionOpacity } from "./ideogramCaptionOpacity";
 import { inkMargin } from "./ideogramInk";
 
 type IdeogramCrop = Awaited<ReturnType<typeof readNativeCropInputs>>;
@@ -127,7 +128,22 @@ function sampleFrame(
     reference === base
       ? prepareIdeogramFrame(base, budget, guide)
       : prepareIdeogramGlowFrame(reference, budget);
-  return { guide, owner, base, reference, refs, width, height, decode };
+  // Independent keylines use one mask for prediction and writing, so the
+  // runner omits the redundant ownership bitmap for these rows.
+  const edgeTone =
+    (owner || request.ideogramPrint === "keyline") &&
+    unmarkedPrint(request, guide);
+  return {
+    guide,
+    owner,
+    base,
+    reference,
+    refs,
+    width,
+    height,
+    decode,
+    edgeTone,
+  };
 }
 
 async function sample(
@@ -137,8 +153,17 @@ async function sample(
   edit: Edit,
   retry: boolean,
 ) {
-  const { guide, owner, base, reference, refs, width, height, decode } =
-    sampleFrame(request, inputs, retry);
+  const {
+    guide,
+    owner,
+    base,
+    reference,
+    refs,
+    width,
+    height,
+    decode,
+    edgeTone,
+  } = sampleFrame(request, inputs, retry);
   const png = await edit({
     refs,
     width,
@@ -150,17 +175,13 @@ async function sample(
   });
   signal.throwIfAborted();
   const decoded = decode(png);
-  // Independent keylines use one mask for prediction and writing, so the
-  // runner omits the redundant ownership bitmap for these rows.
-  const edgeTone =
-    (owner || request.ideogramPrint === "keyline") &&
-    unmarkedPrint(request, guide);
   const pixels = calibrateIdeogramCrop(
     base,
     decoded,
     guide ? (owner ?? base.stencil) : undefined,
     edgeTone ? { signal } : undefined,
   );
+  if (request.speechBubble) restoreCaptionOpacity(base, decoded, pixels);
   const calibrated =
     edgeTone && request.ideogramPrint === "glow"
       ? matchIdeogramWhiteHalo(base, decoded, pixels, signal)
@@ -235,6 +256,7 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
         undefined,
         signal,
         (staged) => sample(staged, inputs, signal, edit, retry),
+        retry && soundReading(request.illustratedTitle) ? stencil : undefined,
       );
     try {
       return await attempt(false);

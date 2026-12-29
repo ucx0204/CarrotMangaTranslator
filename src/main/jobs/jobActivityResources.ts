@@ -78,8 +78,10 @@ export function soundEffectActivityResources(
   );
 }
 
+export type ChapterReservationTarget = Pick<ChapterSnapshot, "id" | "workId">;
+
 export function reserveChapterTargets(
-  chapter: ChapterSnapshot,
+  chapter: ChapterReservationTarget,
   pageIds: readonly string[],
 ): AppActivityResource[] {
   return [

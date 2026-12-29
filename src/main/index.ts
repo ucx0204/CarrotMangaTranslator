@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, shell } from "electron";
 import { readBakedBuildIdentity } from "./buildChannel";
 import { ensureWritableAppDirectories, getAppPaths } from "./appPaths";
 import { AppActivityGate } from "./appActivityGate";
-import { cleanupLegacyLogs } from "./appMaintenance";
+import { cleanupStartupFiles } from "./appMaintenance";
 import { AppOperationRegistry } from "./appOperationRegistry";
 import {
   beginBoundedAppQuit,
@@ -515,7 +515,7 @@ function createFatalIncidentRuntime(): FatalMainProcessIncidentRuntime {
 }
 
 async function runStartupMaintenance(): Promise<void> {
-  await cleanupLegacyLogs();
+  await cleanupStartupFiles();
   const cleanupResult = await cleanupLibraryOrphans();
   if (
     cleanupResult.missingWorkReferencesRemoved === 0 &&

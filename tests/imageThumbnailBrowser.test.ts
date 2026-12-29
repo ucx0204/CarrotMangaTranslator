@@ -1,7 +1,10 @@
 import { runInNewContext } from "node:vm";
 import { PNG } from "pngjs";
 import { describe, expect, it, vi } from "vitest";
-import { buildImageThumbnailScript } from "../src/main/imageThumbnailBrowser";
+import {
+  buildImageThumbnailScript,
+  thumbnailHeaderAllowed,
+} from "../src/main/imageThumbnailBrowser";
 
 function pngHeader(width = 3001, height = 4003, extra?: string): Buffer {
   const png = PNG.sync.write(new PNG({ width: 2, height: 3 }));
@@ -93,6 +96,32 @@ async function execute(bytes: Buffer, mime: string) {
 }
 
 describe("serialized browser thumbnail guards", () => {
+  it("does not admit a truncated or mislabeled header for any derivative size", () => {
+    const jpeg = jpegHeader();
+    const png = pngHeader();
+    expect(thumbnailHeaderAllowed(jpeg, "image/jpeg")).toBe(true);
+    expect(thumbnailHeaderAllowed(png, "image/png")).toBe(true);
+    expect(thumbnailHeaderAllowed(jpeg, "image/png")).toBe(false);
+    expect(thumbnailHeaderAllowed(png, "image/jpeg")).toBe(false);
+    expect(thumbnailHeaderAllowed(png, "image/webp")).toBe(false);
+    for (let n = 0; n < jpeg.length; n++)
+      expect(thumbnailHeaderAllowed(jpeg.subarray(0, n), "image/jpeg")).toBe(
+        false,
+      );
+    for (const data of [
+      jpegHeader(500, 400, true),
+      jpegHeader(4096, 8192),
+      Buffer.from([0xff, 0xd8, 0, 1]),
+      Buffer.from([0xff, 0xd8, 0xff, 0x01, 0xff, 0xd9]),
+      Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xc0, 0, 2]),
+    ])
+      expect(thumbnailHeaderAllowed(data, "image/jpeg")).toBe(false);
+    for (const chunk of ["acTL", "iCCP", "cICP", "cHRM"])
+      expect(thumbnailHeaderAllowed(pngHeader(8, 9, chunk), "image/png")).toBe(
+        false,
+      );
+  });
+
   it.each(["acTL", "iCCP", "cICP", "cHRM"])(
     "retains PNG %s originals before allocating a raster",
     async (chunk) => {
@@ -123,7 +152,10 @@ describe("serialized browser thumbnail guards", () => {
     "accepts a header at the exact32M boundary and runs the complete isolated script",
     async (bytes, mime) => {
       const fixture = await execute(bytes, mime);
-      expect(fixture.result).toBe("data:image/png;base64,RESULT");
+      expect(fixture.result).toEqual({
+        png: "data:image/png;base64,RESULT",
+        pixels: 3001 * 4003,
+      });
       expect(fixture.decode).toHaveBeenCalledTimes(1);
       expect(fixture.context.drawImage).toHaveBeenCalledWith(
         expect.anything(),
@@ -143,6 +175,27 @@ describe("serialized browser thumbnail guards", () => {
       );
     },
   );
+  it("marks a rejected header reusable only after receiving the declared original", async () => {
+    const bytes = jpegHeader(600, 400, true);
+    for (const length of [bytes.length, bytes.length + 1]) {
+      const fixture = browserFixture(bytes, "image/jpeg");
+      fixture.fetch.mockResolvedValueOnce(
+        new Response(Uint8Array.from(bytes), {
+          headers: {
+            "content-type": "image/jpeg",
+            "content-length": String(length),
+          },
+        }),
+      );
+      expect(
+        await runInNewContext(
+          buildImageThumbnailScript("mgt-image://library/v1/test", 128),
+          fixture.globals,
+        ),
+      ).toBe(length === bytes.length ? "original" : null);
+      expect(fixture.decode).not.toHaveBeenCalled();
+    }
+  });
   it("retains a small source and cleans up a failed decoder", async () => {
     const small = browserFixture(pngHeader(16, 20), "image/png", 16, 20);
     expect(
@@ -150,7 +203,7 @@ describe("serialized browser thumbnail guards", () => {
         buildImageThumbnailScript("mgt-image://library/v1/test", 128),
         small.globals,
       ),
-    ).toBeNull();
+    ).toEqual({ pixels: 16 * 20, png: null });
     expect(small.context.drawImage).not.toHaveBeenCalled();
     expect(small.revokeObjectURL).toHaveBeenCalledTimes(1);
     const failed = browserFixture(pngHeader(), "image/png");

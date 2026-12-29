@@ -1,6 +1,11 @@
 import type { PNG } from "pngjs";
 import type { IdeogramLetteringRequest } from "../../shared/ideogramLettering";
-import { planSoundComposition } from "./ideogramLetteringSoundPlan";
+
+import {
+  backdropSample,
+  planSample,
+  type SoundSamples,
+} from "./ideogramLetteringSoundPlan";
 import { composeSoundSheet } from "./ideogramLetteringSoundSheet";
 import { measuredTitleBreaks } from "./ideogramLetteringTitleReading";
 import {
@@ -49,11 +54,22 @@ export function fitLetteringCrop(
   };
   const clean = background && fitLetteringReference(background, size);
   const placement = fit(original, clean);
-  const styleClean = styleBackground
-    ? fitLetteringReference(styleBackground, size)
-    : undefined;
-  const source = style ? fit(style, styleClean) : placement;
-  const images = { source, placement, background: clean, styleClean };
+  const isolated = style && auto ? backdropSample(style, work) : undefined;
+  const styleClean =
+    isolated?.paper ??
+    (styleBackground
+      ? fitLetteringReference(styleBackground, size)
+      : undefined);
+  const source =
+    isolated?.source ?? (style ? fit(style, styleClean) : placement);
+  const images = {
+    original,
+    cleanPixels: background,
+    source,
+    placement,
+    background: clean,
+    styleClean,
+  };
   return { ...images, work: alignedTitleWork(work, images, guideStyle) };
 }
 
@@ -77,6 +93,26 @@ export function modelInkDisplay(
   };
 }
 
+function samplePreset({ block, reviewed }: LetteringWork) {
+  const specimen = { ...block };
+  // The reviewed preset can copy the source column to renderDirection.
+  // Keep sourceDirection, but let the measured layout decide how to stack it.
+  if (
+    reviewed &&
+    specimen.renderDirection === "vertical" &&
+    specimen.sourceDirection === "vertical" &&
+    specimen.renderBbox &&
+    !specimen.layoutIntent
+  )
+    specimen.renderDirection = "horizontal";
+  // Source-size matching keeps the same preset rim as manual sizing.
+  // Only the SFX confirmation path knows it came from the untouched
+  // fallback. Ordinary editor previews retain their own outline.
+  if (reviewed && block.fontSizeIntent === "source-match" && block.renderBbox)
+    delete specimen.outlineWidthPx;
+  return specimen;
+}
+
 // Re-enter the production automatic style paths for the exact review frame.
 // An authored transform, an explicit face or a moved frame remains authoritative.
 export function soundSpecimenWork(
@@ -87,34 +123,28 @@ export function soundSpecimenWork(
   if (
     guideStyle === "myeongjo-bold" ||
     !block.autoFitText ||
-    !unchangedSoundSelection(page, block)
+    (!work.confirmedFrame && !unchangedSoundSelection(page, block))
   )
     return work;
   if (!work.reviewed && !block.generatedLettering && block.fontFamily)
     return work;
-  const specimen = { ...block };
-  // Source-size matching keeps the same preset rim as manual sizing.
-  // Only the SFX confirmation path knows it came from the untouched
-  // fallback. Ordinary editor previews retain their own outline.
-  if (
-    work.reviewed &&
-    block.fontSizeIntent === "source-match" &&
-    block.renderBbox
-  )
-    delete specimen.outlineWidthPx;
+  const specimen = samplePreset(work);
   if (!automaticSoundLayout(specimen)) return work;
-  delete specimen.renderBbox;
-  delete specimen.renderBboxSpace;
+  if (!work.confirmedFrame || unchangedSoundSelection(page, block)) {
+    delete specimen.renderBbox;
+    delete specimen.renderBboxSpace;
+  }
   delete specimen.fontFamily;
   delete specimen.fontSizeIntent;
   delete specimen.outlineWidthPx;
   return { ...work, block: specimen };
 }
 
-function canComposeSound({ block, page }: LetteringWork) {
+function canComposeSound({ block, page, confirmedFrame }: LetteringWork) {
   return (
     automaticSoundLayout(block) &&
-    (unchangedSoundSelection(page, block) ||
+    (confirmedFrame ||
+      unchangedSoundSelection(page, block) ||
       usesReviewedSoundFrame(page, block))
   );
 }
@@ -283,54 +313,74 @@ export async function prepareSoundComposition(
   source: PNG,
   renderer: LetteringGuideRenderer,
   guideStyle: IdeogramLetteringRequest["guideStyle"],
-  {
-    placement = source,
-    background,
-    styleClean,
-  }: { placement?: PNG; background?: PNG; styleClean?: PNG } = {},
+  samples: SoundSamples = {},
   compareRows?: (candidate: PNG) => boolean,
 ) {
   const { block, dimensions } = work;
   const text = block.translatedText.trim().normalize("NFC");
   if (!canComposeSound(work)) return;
-  const style = planSoundComposition(
+  const { placement, style, backdrop, proof } = planSample(
     work,
-    placement,
+    source,
     text,
     guideStyle === "myeongjo-bold",
-    source,
-    background,
-    styleClean,
+    samples,
     !!compareRows,
   );
   if (!style) return;
+
   const density =
-    source === placement ? smallHandwriting(work, style, text) : undefined;
-  clearSpeechFrames(work, style, placement);
+    placement === source && !backdrop
+      ? smallHandwriting(work, style, text)
+      : undefined;
+  // A backdrop is drawn on an unobscured sheet. Its page-space protection
+  // is applied at projection time, after the model has seen complete letters.
+  if (!backdrop) clearSpeechFrames(work, style, placement);
   const { guide, layer, display, print, retouch } = await composeSoundSheet(
     work,
     renderer,
     style,
-    text,
+    proof,
     placement,
-    background,
+    backdrop ? undefined : samples.background,
   );
   if (compareRows && !compareRows(layer)) return;
-  const position = placeLetteringAroundNeighbors(
-    true,
-    work.page,
-    block,
-    layer,
-    placement,
-  );
+  const position = backdrop
+    ? undefined
+    : placeLetteringAroundNeighbors(true, work.page, block, layer, placement);
   const raster = (image: PNG) =>
-    letteringLayerUrl(image, dimensions.target, position ? undefined : density);
+    letteringLayerUrl(
+      backdrop ? backdrop.place(image) : image,
+      dimensions.target,
+      position ? undefined : density,
+    );
   work.item.guide = raster(layer);
+  return compositionResult(
+    { guide, display, print, retouch, position, raster },
+    style,
+    proof,
+    source,
+  );
+}
+
+function compositionResult(
+  drawing: Pick<
+    Awaited<ReturnType<typeof composeSoundSheet>>,
+    "guide" | "display" | "print" | "retouch"
+  > & {
+    raster: (image: PNG) => string;
+    position: ReturnType<typeof placeLetteringAroundNeighbors>;
+  },
+  style: SoundComposition,
+  proof: string,
+  source: PNG,
+) {
+  const { guide, display, print, retouch, position, raster } = drawing;
   const { stats } = estimateLetteringStyle(guide);
   stats.chroma = false;
   stats.invert = false;
   const prompt = ideogramLetteringPrompt(
-    text,
+    proof,
     false,
     stats,
     undefined,

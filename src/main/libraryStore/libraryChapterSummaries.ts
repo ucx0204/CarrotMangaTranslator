@@ -104,6 +104,28 @@ async function chapterFileFingerprint(path: string): Promise<string | null> {
   }
 }
 
+type SummaryLoader = () => Promise<LibraryChapterSummary | null>;
+
+// The work and chapter lists each have four workers. Bound full JSON loads
+// across both loops and simultaneous list requests, not the cheap stat hits.
+const MAX_CHAPTER_SUMMARY_READS = 4;
+
+function createSummaryReader() {
+  let active = 0;
+  const waiting: Array<() => void> = [];
+  return async (load: SummaryLoader) => {
+    if (active < MAX_CHAPTER_SUMMARY_READS) active++;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await load();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}
+
 export function createChapterSummaryCache(
   fingerprint: (
     path: string,
@@ -114,31 +136,60 @@ export function createChapterSummaryCache(
     string,
     { stamp: string; summary: LibraryChapterSummary }
   >();
-  return async (
+  const pending = new Map<
+    string,
+    { stamp: string; result: ReturnType<SummaryLoader> }
+  >();
+  const read = createSummaryReader();
+  function remember(
     path: string,
-    load: () => Promise<LibraryChapterSummary | null>,
-  ): Promise<LibraryChapterSummary | null> => {
+    stamp: string,
+    summary: LibraryChapterSummary,
+  ) {
+    entries.set(path, { stamp, summary });
+    while (entries.size > limit) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      entries.delete(oldest);
+    }
+  }
+  return async (path: string, load: SummaryLoader) => {
     const before = await fingerprint(path);
     const cached = entries.get(path);
-    if (before !== null && cached?.stamp === before) {
+    if (cached?.stamp === before) {
       entries.delete(path);
       entries.set(path, cached);
       return { ...cached.summary };
     }
     entries.delete(path);
-    // Read and validate through the original reader, including its ENOENT and
-    // malformed-header behavior. A changed file must never reuse stale status.
-    const summary = await load();
-    const after = await fingerprint(path);
-    if (summary && before !== null && before === after && limit > 0) {
-      entries.set(path, { stamp: before, summary: { ...summary } });
-      while (entries.size > limit) {
-        const oldest = entries.keys().next().value;
-        if (oldest === undefined) break;
-        entries.delete(oldest);
-      }
+    if (before === null) {
+      pending.delete(path);
+      return read(load);
     }
-    return summary;
+    let request = pending.get(path);
+    if (request?.stamp !== before) {
+      // An intervening deletion or replacement revokes publication rights,
+      // even if an older read happens to finish after the path reappears.
+      const result = read(load)
+        .then(async (summary) => {
+          const after = await fingerprint(path);
+          if (
+            summary &&
+            before === after &&
+            limit > 0 &&
+            pending.get(path)?.result === result
+          )
+            remember(path, before, { ...summary });
+          return summary;
+        })
+        .finally(() => {
+          if (pending.get(path)?.result === result) pending.delete(path);
+        });
+      request = { stamp: before, result };
+      pending.set(path, request);
+    }
+    const summary = await request.result;
+    return summary && { ...summary };
   };
 }
 

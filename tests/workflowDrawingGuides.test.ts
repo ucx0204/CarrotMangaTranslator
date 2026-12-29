@@ -6,6 +6,7 @@ import { buildHayaiRegionManifest } from "../src/main/textDetection/hayaiRegionG
 import {
   detectWorkflowBlocks,
   readWorkflowSource,
+  saveWorkflowDrawingHints,
   workflowDrawingHints,
 } from "../src/main/pageWorkflow/pageWorkflowOcr";
 import {
@@ -114,6 +115,22 @@ function record(page: MangaPage) {
   return { ...chapter, id: chapterId, workId: randomUUID(), pages: [stored] };
 }
 describe("session-only SFX drawing guides", () => {
+  it("publishes each pending guide only after the OCR result has been saved", async () => {
+    const { pending, first, page } = await sample();
+    const cache = createDrawingGuideCache();
+    saveWorkflowDrawingHints(chapterId, first, pending, cache);
+    expect(cache.snapshot(chapterId, [page])).toEqual({});
+    expect(pending.has(page.id)).toBe(true);
+    saveWorkflowDrawingHints(chapterId, page, pending, cache);
+    expect(pending.size).toBe(0);
+    expect(cache.snapshot(chapterId, [page]).drawingGuides).toEqual([
+      { pageId: page.id, runId, boxes: [hint] },
+    ]);
+    const fresh = createDrawingGuideCache();
+    saveWorkflowDrawingHints(chapterId, page, pending, fresh);
+    expect(fresh.snapshot(chapterId, [page])).toEqual({});
+  });
+
   it("keeps the guide out of both the normal ledger and all disk data across navigation and backups", async () => {
     const { pending, first, page } = await sample();
     const cache = createDrawingGuideCache(1);

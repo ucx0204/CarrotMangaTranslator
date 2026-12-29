@@ -6,12 +6,15 @@ import {
 import { AppActivityBusyError } from "../appActivityGate";
 import { withLibraryMutation } from "../library/lock";
 import type { ActiveJobStore } from "./activeJob";
-import { reserveChapterTargets } from "./jobActivityResources";
+import {
+  reserveChapterTargets,
+  type ChapterReservationTarget,
+} from "./jobActivityResources";
 
 export function reserveJobChapter(
   jobs: ActiveJobStore,
   jobId: string,
-  chapter: ChapterSnapshot,
+  chapter: ChapterReservationTarget,
   pageIds: readonly string[],
   extraResources: AppActivityResource[] = [],
   queuePages = true,

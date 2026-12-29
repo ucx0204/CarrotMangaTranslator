@@ -113,8 +113,8 @@ function validateManualEntry(entry, rootScripts) {
 
 /** @param {string} text @param {string} scriptPath */
 function mentionsScript(text, scriptPath) {
-  const fileName = scriptPath.slice("scripts/".length);
-  return text.includes(scriptPath) || text.includes(fileName);
+  // The basename also matches a fully qualified scripts/... reference.
+  return text.includes(scriptPath.slice("scripts/".length));
 }
 
 /** @param {string} directory @returns {string} */
@@ -145,9 +145,12 @@ function readProjectReferenceText(directory, rootScriptsDirectory) {
       ) {
         return [];
       }
-      return /\.(?:cjs|js|json|mjs|ps1|py|ts|tsx|yaml|yml)$/u.test(entry.name)
-        ? [readFileSync(path, "utf8")]
-        : [];
+      if (!/\.(?:cjs|js|json|mjs|ps1|py|ts|tsx|yaml|yml)$/u.test(entry.name))
+        return [];
+      // Every root script ends in .cjs or .mjs. Avoid joining and scanning
+      // unrelated sources once for every possible entrypoint.
+      const text = readFileSync(path, "utf8");
+      return text.includes(".cjs") || text.includes(".mjs") ? [text] : [];
     })
     .join("\n");
 }

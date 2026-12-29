@@ -56,6 +56,7 @@ const productionDiagnostics: FluxInpaintDiagnostics = {
 export async function runFluxInpaint(
   {
     bitmap,
+    diagnosticModel,
     getWorker,
     prepareOpaqueCrop,
     height,
@@ -122,6 +123,7 @@ export async function runFluxInpaint(
       summary,
       diagnostics,
       runOptions.requirePixelChange === true,
+      diagnosticModel,
     );
     if (runOptions.recordCompositeChanges)
       recordCompositeChanges(mask, sourceBitmap, bitmap);

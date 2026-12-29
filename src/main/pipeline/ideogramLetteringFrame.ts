@@ -1,3 +1,4 @@
+import type { CodexPageReading } from "../../shared/codexTypesettingTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { resolveEffectiveSoundEffectReviewRegions } from "../../shared/soundEffectReview";
 import type { TranslationBlock } from "../../shared/textTypes";
@@ -75,5 +76,44 @@ export function reviewedVerticalSource(
     !block.fontFamily &&
     block.bbox.h * work.page.height >= 4 * block.bbox.w * work.page.width &&
     !movedTitleSource(work.page, block)
+  );
+}
+
+function approvedGeometry(block: TranslationBlock) {
+  return (
+    block.textRole === "sound" &&
+    block.autoFitText &&
+    block.bboxSpace === "normalized_1000" &&
+    block.renderBboxSpace !== "pixels" &&
+    !block.perspectiveTransform &&
+    !block.warpTransform &&
+    !block.curveLayout &&
+    !block.rotationDeg &&
+    sameScale(block)
+  );
+}
+function sameScale(block: TranslationBlock) {
+  const { bbox, renderBbox: box } = block;
+  return !box || (box.w === bbox.w && box.h === bbox.h);
+}
+
+// The latest image confirmation can split, move or restore a sound.
+// Only its exact source AND destination can provide the brush. A previous
+// review for the same id is not sufficient, even for a subpixel change.
+export function reviewedImageSample(
+  block: TranslationBlock,
+  reading?: CodexPageReading,
+) {
+  if (!reading || !approvedGeometry(block)) return false;
+  const regions = reading.regions.filter((r) => r.id === block.id);
+  if (regions.length !== 1) return false;
+  const r = regions[0];
+  return (
+    r.action === "image" &&
+    r.role === "sound" &&
+    r.sourceText === block.sourceText &&
+    r.translatedText === block.translatedText &&
+    sameSoundFrame(block.bbox, r.sourceBbox) &&
+    sameSoundFrame(block.renderBbox ?? block.bbox, r.renderBbox)
   );
 }

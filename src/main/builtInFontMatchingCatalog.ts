@@ -1,5 +1,11 @@
-import { readFileSync, readdirSync, statSync, type Stats } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  type Stats,
+} from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { isMarkedAsUntransferable } from "node:worker_threads";
 import {
   BUILT_IN_BLOCK_FONTS,
@@ -355,42 +361,28 @@ function isHashedAssetName(sourceName: string, candidateName: string): boolean {
   return expression.test(candidateName);
 }
 
-export function resolveBuiltInFontMatchingAssetRoots(): string[] {
+export function resolveBuiltInFontMatchingAssetRoots(
+  main = __dirname,
+  resources = (process as NodeJS.Process & { resourcesPath?: string })
+    .resourcesPath,
+): string[] {
+  // An active face is verified against a single installation. After a dev
+  // build an exact match in both src and out would invalidate every face.
+  const built = resolve(main, "../renderer/assets/fonts");
   const roots = [
-    resolve(__dirname, "../renderer/src/assets/fonts"),
-    resolve(__dirname, "../../src/renderer/src/assets/fonts"),
-    resolve(__dirname, "../renderer/assets"),
+    resolve(main, "../renderer/src/assets/fonts"),
+    resolve(main, "../../src/renderer/src/assets/fonts"),
+    built,
   ];
-  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string })
-    .resourcesPath;
-  if (resourcesPath) {
-    // The built-in font files are staged at out/renderer/assets/fonts (see
-    // scripts/build.cjs copyFontAssets and bundledFontResolver.resolveBundled
-    // FontFilePath). The roots must point at the fonts/ subdirectory so that
-    // join(root, "mongtori.ttf") and join(root, "ko/dohyeon.ttf") resolve to the
-    // real files inside app.asar. Without the /fonts suffix every built-in
-    // candidate fails to resolve in the packaged app and the active catalog
-    // throws "Active candidate is not installed" — silently disabling font
-    // matching.
+  if (resources)
     roots.push(
-      resolve(resourcesPath, "app.asar/out/renderer/assets/fonts"),
-      resolve(resourcesPath, "app/out/renderer/assets/fonts"),
+      resolve(resources, "app.asar/out/renderer/assets/fonts"),
+      resolve(resources, "app/out/renderer/assets/fonts"),
     );
-  }
-  roots.push(resolve(process.cwd(), "src/renderer/src/assets/fonts"));
-  return uniquePaths(roots);
-}
-
-function uniquePaths(paths: readonly string[]): string[] {
-  const seen = new Set<string>();
-  return paths.filter((path) => {
-    const key = process.platform === "win32" ? path.toLowerCase() : path;
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
+  const selected =
+    roots.find((dir) => existsSync(dir)) ??
+    resolve(process.cwd(), "src/renderer/src/assets/fonts");
+  return [selected, dirname(built)];
 }
 
 function compareAscii(left: string, right: string): number {

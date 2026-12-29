@@ -37,6 +37,20 @@ describe("test mock boundary policy", () => {
     expect(checker.inspectSource("tests/example.test.ts", source)).toEqual([]);
   });
 
+  it.each([
+    String.raw`v\u0069.m\u006fck("../src/main/logger", () => ({}));`,
+    String.raw`vi.do\u{4d}ock("../src/main/logger", () => ({}));`,
+    'vi /* boundary */ . doMock("../src/main/logger", () => ({}));',
+  ])("preserves the internal boundary for %s", (source) => {
+    expect(checker.inspectSource("tests/example.test.ts", source)).toEqual([
+      {
+        file: "tests/example.test.ts",
+        line: 1,
+        moduleName: "../src/main/logger",
+      },
+    ]);
+  });
+
   it("allows only the file-specific environment adapter exceptions", () => {
     const moduleName = "../src/main/appPaths";
     expect(

@@ -127,7 +127,7 @@ export type HorizontalParagraph = {
   dialogueFontSizePx?: number;
 };
 
-function canReflow(
+export function canReflowKoreanParagraph(
   { block, text, allowReflow }: HorizontalParagraph,
   shaped: boolean,
 ) {
@@ -177,7 +177,7 @@ function forbiddenEdge(value: string, first: boolean, last: boolean) {
 
 // Only precomposed Hangul, spaces and punctuation reach this pass. Count a
 // clipped ending separately from a complete one-syllable utterance such as 왜?
-function koreanBreaks(text: string, lines: BlockTextLine[]) {
+export function koreanBreaks(text: string, lines: BlockTextLine[]) {
   let punctuation = 0,
     edges = 0,
     single = 0,
@@ -353,7 +353,7 @@ export function resolveHorizontalParagraph(
   if (
     output.overflow ||
     base.lineCount < 2 ||
-    !canReflow(input, Boolean(shaped))
+    !canReflowKoreanParagraph(input, Boolean(shaped))
   )
     return output;
   const smaller = shaped && measure ? measure : fixed;

@@ -1,7 +1,7 @@
 import { app, shell } from "electron";
 import { join } from "node:path";
 import { lstat } from "node:fs/promises";
-import { AppUpdateWindows } from "./appUpdateWindows";
+import type { AppUpdateWindows } from "./appUpdateWindows";
 import { downloadToFile } from "./runtimeSupport/modelDownloads";
 import { sha256File } from "./runtimeSupport/fileProbe";
 import {
@@ -36,8 +36,13 @@ export class AppUpdateDownload {
   private path: string | null = null;
   constructor(
     private readonly reportError: (error: unknown) => void,
-    private readonly createWindows = (url: string) =>
-      new AppUpdateWindows({ provider: "generic", url }),
+    private readonly createWindows = (url: string) => {
+      // Startup only checks release metadata. Defer the native installer
+      // and its dependencies until a Windows download is actually requested.
+      const { AppUpdateWindows } =
+        require("./appUpdateWindows") as typeof import("./appUpdateWindows");
+      return new AppUpdateWindows({ provider: "generic", url });
+    },
   ) {}
 
   async download(
@@ -46,6 +51,7 @@ export class AppUpdateDownload {
     progress: (bytes: number) => void,
   ): Promise<void> {
     this.path = null;
+    signal.throwIfAborted();
     let path: string;
     try {
       path =

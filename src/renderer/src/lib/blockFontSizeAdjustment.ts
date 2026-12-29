@@ -101,17 +101,17 @@ function adjustBlockFontSize(
   const usesResolvedFontSize =
     autoFitText || block.fontSizeIntent === "source-match";
   const naturalPageSize = { width: page.width, height: page.height };
-  const baseFontSize = usesResolvedFontSize
-    ? resolveBlockFontSizeWithDialogue(
+  const layout = usesResolvedFontSize
+    ? resolveBlockLayoutWithDialogue(
         block,
         naturalPageSize,
         fontCatalog,
         sourceFontFaceFallbackPx,
         dialogueFontSizePx,
       )
-    : block.fontSizePx;
+    : undefined;
   const fontSizePx = clampFontSizePx(
-    baseFontSize + adjustment * FONT_SIZE_STEP_PX,
+    (layout?.fontSizePx ?? block.fontSizePx) + adjustment * FONT_SIZE_STEP_PX,
   );
   if (
     !usesResolvedFontSize &&
@@ -122,6 +122,8 @@ function adjustBlockFontSize(
   }
   return {
     ...block,
+    // Switching to manual sizing also freezes the spacing visible in the editor.
+    ...layout?.fittedSpacing,
     autoFitText: false,
     fontSizePx,
     fontSizeIntent: "manual",
@@ -139,29 +141,30 @@ export function resolveBlockFontSizeAtNaturalPageScale(
   pageSize: Readonly<{ width: number; height: number }>,
   fontCatalog: BlockFontCatalog,
   sourceFontFaceFallbackPx?: number,
-  pageBlocks?: readonly TranslationBlock[],
+  peers?: readonly TranslationBlock[] | ReadonlyMap<string, number>,
 ): number {
-  const dialogueFontSizePx = pageBlocks
-    ? resolvePageDialogueFontSizes(pageBlocks, pageSize, fontCatalog).get(
-        block.id,
-      )
-    : undefined;
-  return resolveBlockFontSizeWithDialogue(
+  // Repeated reads of one snapshot can pass the dialogue targets already
+  // measured for that page. A one-off read can still supply its blocks.
+  const dialogueSizes =
+    peers && !("get" in peers)
+      ? resolvePageDialogueFontSizes(peers, pageSize, fontCatalog)
+      : peers;
+  return resolveBlockLayoutWithDialogue(
     block,
     pageSize,
     fontCatalog,
     sourceFontFaceFallbackPx,
-    dialogueFontSizePx,
-  );
+    dialogueSizes?.get(block.id),
+  ).fontSizePx;
 }
 
-function resolveBlockFontSizeWithDialogue(
+function resolveBlockLayoutWithDialogue(
   block: TranslationBlock,
   pageSize: Readonly<{ width: number; height: number }>,
   fontCatalog: BlockFontCatalog,
   sourceFontFaceFallbackPx?: number,
   dialogueFontSizePx?: number,
-): number {
+) {
   const displayText = resolveBlockDisplayText(block) || "...";
   return resolveBlockTextLayout(
     block,
@@ -170,5 +173,5 @@ function resolveBlockFontSizeWithDialogue(
     pageSize,
     fontCatalog,
     { sourceFontFaceFallbackPx, dialogueFontSizePx },
-  ).fontSizePx;
+  );
 }

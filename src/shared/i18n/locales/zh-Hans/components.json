@@ -42,6 +42,7 @@
     "method": "生成方式",
     "guideOnly": "仅制作参考字形",
     "style": "参考字体",
+    "originalStyle": "匹配原文",
     "currentStyle": "当前样式",
     "myeongjo": "Nanum 明朝粗体",
     "seed": "种子",

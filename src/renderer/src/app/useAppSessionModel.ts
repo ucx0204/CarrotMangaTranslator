@@ -91,6 +91,7 @@ export function useAppSessionModel(): AppSessionViewProps {
     inpaintingActions: inpainting.inpaintingActions,
     inpaintingBridge: inpainting.inpaintingBridge,
     libraryActions: chapter.libraryActions,
+    mergeLiveChapter: chapter.mergeLiveChapter,
     linkedWorkspace: chapter.linkedWorkspace,
     operationActivity: chapter.operationActivity,
     libraryDrop,

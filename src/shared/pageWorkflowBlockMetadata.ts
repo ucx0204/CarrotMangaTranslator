@@ -16,6 +16,15 @@ export const WorkflowRecognitionSegmentSchema = z.object({
 export const WorkflowBlockMetadataSchema = z
   .object({
     geometryKey: z.string().max(100),
+    /** A separate reading beside this dialogue, bound to one detector pass. */
+    sideReading: z
+      .object({
+        regionId: z.string().min(1).max(80),
+        key: z.string().length(16),
+        prefix: z.string().min(1).max(16).optional(),
+      })
+      .strict()
+      .optional(),
     recognitionBboxes: z.array(PixelBox).max(100).optional(),
     recognitionSegments: z
       .array(WorkflowRecognitionSegmentSchema)

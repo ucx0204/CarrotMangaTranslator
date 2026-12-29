@@ -145,6 +145,9 @@ function inspectPromiseCatch(node) {
  * @returns {Violation[]}
  */
 function inspectSource(file, sourceText) {
+  // Both catch clauses and the promise property need this spelling. An
+  // escaped identifier can only be ruled out by the TypeScript parser.
+  if (!sourceText.includes("catch") && !sourceText.includes("\\u")) return [];
   const sourceFile = ts.createSourceFile(
     file,
     sourceText,

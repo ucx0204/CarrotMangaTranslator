@@ -4,6 +4,7 @@ import {
   clearPageImageRequestCache,
   createPageImageRequestCoordinator,
   getCachedPageImageDataUrl,
+  getDecodedPageImage,
   preloadPageImage,
   type PageImageRequestCoordinator,
 } from "./pageImageDataUrlCache";
@@ -52,19 +53,18 @@ type UsePageImageDataUrlsResult = {
   clearPageImageCache: () => void;
 };
 
-type PageImageFrameSetter = React.Dispatch<
-  React.SetStateAction<PageImageFrame>
->;
+type PageCache = {
+  chapterId: string | null;
+  cache: Map<string, string>;
+  coordinator: PageImageRequestCoordinator;
+};
 
-type OriginalPageImageEffectOptions = {
+type FrameRequest = PageCache & {
   cacheRevision: number;
-  pageImageCacheRef: React.MutableRefObject<Map<string, string>>;
-  requestCoordinatorRef: React.MutableRefObject<PageImageRequestCoordinator>;
-  selectedPageImage: PageImageFrame;
-  selectedPageId: string | null;
-  selectedPageImagePath: string | null;
-  selectedPageOriginalImagePath: string | null;
-  setSelectedPageOriginalImage: PageImageFrameSetter;
+  pageId: string | null;
+  imagePath: string | null;
+  original?: boolean;
+  recoverUnavailableImage?: UsePageImageDataUrlsOptions["recoverUnavailableImage"];
 };
 
 export function usePageImageDataUrls({
@@ -74,263 +74,126 @@ export function usePageImageDataUrls({
   neighborTargets = EMPTY_NEIGHBOR_TARGETS,
   recoverUnavailableImage,
 }: UsePageImageDataUrlsOptions): UsePageImageDataUrlsResult {
-  const [selectedPageImage, setSelectedPageImage] =
-    React.useState<PageImageFrame>(EMPTY_PAGE_IMAGE_FRAME);
-  const [selectedPageOriginalImage, setSelectedPageOriginalImage] =
-    React.useState<PageImageFrame>(EMPTY_PAGE_IMAGE_FRAME);
   const [cacheRevision, setCacheRevision] = React.useState(0);
-  const [pageImageCache] = React.useState(() => new Map<string, string>());
-  const pageImageCacheRef = React.useRef<Map<string, string>>(pageImageCache);
-  const [requestCoordinator] = React.useState(
-    createPageImageRequestCoordinator,
-  );
-  const requestCoordinatorRef =
-    React.useRef<PageImageRequestCoordinator>(requestCoordinator);
-  const selectedPageId = selectedPage?.id ?? null;
-  const selectedPageOriginalImagePath = selectedPage?.imagePath ?? null;
-  const effectiveSelectedPageImagePath =
-    selectedPageImagePath ?? selectedPageOriginalImagePath;
+  const [cache] = React.useState(() => new Map<string, string>());
+  const [coordinator] = React.useState(createPageImageRequestCoordinator);
+  const pageId = selectedPage?.id ?? null;
+  const originalImagePath = selectedPage?.imagePath ?? null;
+  const selectedImagePath = selectedPageImagePath ?? originalImagePath;
+  const sharedSource = originalImagePath === selectedImagePath;
+  const clearPageImageCache = React.useCallback(() => {
+    clearPageImageRequestCache(cache, coordinator);
+    setCacheRevision((revision) => revision + 1);
+  }, [cache, coordinator]);
 
-  const clearPageImageCache = useClearPageImageCache({
-    chapterId,
-    pageImageCacheRef,
-    requestCoordinatorRef,
-    setCacheRevision,
-  });
-  useSelectedPageImageEffect({
-    recoverUnavailableImage,
-    cacheRevision,
-    pageImageCacheRef,
-    requestCoordinatorRef,
-    selectedPageId,
-    selectedPageImagePath,
-    selectedPageOriginalImagePath,
-    setSelectedPageImage,
-  });
-  useOriginalPageImageEffect({
-    cacheRevision,
-    pageImageCacheRef,
-    requestCoordinatorRef,
-    selectedPageImage,
-    selectedPageId,
-    selectedPageImagePath,
-    selectedPageOriginalImagePath,
-    setSelectedPageOriginalImage,
-  });
-  useNeighborPagePrefetch(
-    neighborTargets,
-    pageImageCacheRef,
-    requestCoordinatorRef,
-    recoverUnavailableImage,
+  React.useEffect(
+    () => () => clearPageImageRequestCache(cache, coordinator),
+    [chapterId, cache, coordinator],
   );
+
+  const owner = { chapterId, cache, coordinator };
+  const currentSelected = useDecodedPageFrame({
+    ...owner,
+    cacheRevision,
+    pageId,
+    imagePath: originalImagePath ? selectedImagePath : null,
+    recoverUnavailableImage,
+  });
+  // The untouched page already is the original. Keeping one frame avoids
+  // issuing a second request and restarting it on every selected-frame change.
+  const currentOriginal = useDecodedPageFrame({
+    ...owner,
+    cacheRevision,
+    pageId,
+    original: true,
+    imagePath: sharedSource ? null : originalImagePath,
+  });
+  useNeighborPagePrefetch(owner, neighborTargets, recoverUnavailableImage);
 
   const { original, selected } = resolveRenderablePageImages({
-    coordinator: requestCoordinator,
-    currentOriginal: selectedPageOriginalImage,
-    currentSelected: selectedPageImage,
-    originalImagePath: selectedPageOriginalImagePath,
-    pageId: selectedPageId,
-    pageImageCache,
-    selectedImagePath: effectiveSelectedPageImagePath,
+    coordinator,
+    currentOriginal: sharedSource ? currentSelected : currentOriginal,
+    currentSelected,
+    originalImagePath,
+    pageId,
+    pageImageCache: cache,
+    selectedImagePath,
   });
-
   return {
     selectedPageImageDataUrl: selected.dataUrl,
     selectedPageImageDataUrlPageId: selected.readyPageId,
-    selectedPageImageLoading: isPageImageFrameLoading(selected, selectedPageId),
+    selectedPageImageLoading: isPageImageFrameLoading(selected, pageId),
     selectedPageOriginalImageDataUrl: original.dataUrl,
     selectedPageOriginalImageDataUrlPageId: original.readyPageId,
-    selectedPageOriginalImageLoading: isPageImageFrameLoading(
-      original,
-      selectedPageId,
-    ),
+    selectedPageOriginalImageLoading: isPageImageFrameLoading(original, pageId),
     clearPageImageCache,
   };
 }
 
-function useClearPageImageCache({
+function useDecodedPageFrame({
+  cache,
+  coordinator,
   chapterId,
-  pageImageCacheRef,
-  requestCoordinatorRef,
-  setCacheRevision,
-}: {
-  chapterId: string | null;
-  pageImageCacheRef: React.MutableRefObject<Map<string, string>>;
-  requestCoordinatorRef: React.MutableRefObject<PageImageRequestCoordinator>;
-  setCacheRevision: React.Dispatch<React.SetStateAction<number>>;
-}): () => void {
-  const clearPageImageCache = React.useCallback(() => {
-    clearPageImageRequestCache(
-      pageImageCacheRef.current,
-      requestCoordinatorRef.current,
-    );
-    setCacheRevision((revision) => revision + 1);
-  }, [pageImageCacheRef, requestCoordinatorRef, setCacheRevision]);
-
-  React.useEffect(() => {
-    clearPageImageCache();
-  }, [chapterId, clearPageImageCache]);
-  React.useEffect(
-    () => () => {
-      clearPageImageRequestCache(
-        pageImageCacheRef.current,
-        requestCoordinatorRef.current,
-      );
-    },
-    [pageImageCacheRef, requestCoordinatorRef],
-  );
-
-  return clearPageImageCache;
-}
-
-function useSelectedPageImageEffect({
-  recoverUnavailableImage,
   cacheRevision,
-  pageImageCacheRef,
-  requestCoordinatorRef,
-  selectedPageId,
-  selectedPageImagePath,
-  selectedPageOriginalImagePath,
-  setSelectedPageImage,
-}: {
-  recoverUnavailableImage?: UsePageImageDataUrlsOptions["recoverUnavailableImage"];
-  cacheRevision: number;
-  pageImageCacheRef: React.MutableRefObject<Map<string, string>>;
-  requestCoordinatorRef: React.MutableRefObject<PageImageRequestCoordinator>;
-  selectedPageId: string | null;
-  selectedPageImagePath: string | null;
-  selectedPageOriginalImagePath: string | null;
-  setSelectedPageImage: PageImageFrameSetter;
-}): void {
+  pageId,
+  imagePath,
+  original,
+  recoverUnavailableImage,
+}: FrameRequest): PageImageFrame {
+  const [frame, setFrame] = React.useState<PageImageFrame>(
+    EMPTY_PAGE_IMAGE_FRAME,
+  );
   React.useEffect(() => {
-    if (!selectedPageId || !selectedPageOriginalImagePath) {
-      setSelectedPageImage(EMPTY_PAGE_IMAGE_FRAME);
+    if (!pageId || !imagePath) {
+      setFrame(EMPTY_PAGE_IMAGE_FRAME);
       return;
     }
-
-    const imagePath = selectedPageImagePath ?? selectedPageOriginalImagePath;
-    setSelectedPageImage((current) =>
-      markPageImageFramePending(current, selectedPageId),
-    );
-    const cacheKey = `${selectedPageId}:${imagePath}`;
-    const coordinator = requestCoordinatorRef.current;
-    const requestEpoch = coordinator.epoch;
+    const cacheKey = original
+      ? `${pageId}:original:${imagePath}`
+      : `${pageId}:${imagePath}`;
+    const ready = getDecodedPageImage(cache, coordinator, cacheKey);
+    if (ready) {
+      setFrame((current) =>
+        current.readyPageId === pageId && current.dataUrl === ready
+          ? current
+          : createReadyPageImageFrame(pageId, ready),
+      );
+      return;
+    }
+    setFrame((current) => markPageImageFramePending(current, pageId));
+    const epoch = coordinator.epoch;
     let cancelled = false;
-    void loadDecodedPageImage(
-      pageImageCacheRef.current,
-      coordinator,
-      cacheKey,
-      imagePath,
-    )
-      .then((dataUrl) => {
-        if (cancelled || coordinator.epoch !== requestEpoch) {
-          return;
-        }
-        setSelectedPageImage(
-          createReadyPageImageFrame(selectedPageId, dataUrl),
-        );
+    const current = () => !cancelled && coordinator.epoch === epoch;
+    void loadDecodedPageImage(cache, coordinator, cacheKey, imagePath, current)
+      .then((url) => {
+        if (current() && url !== undefined)
+          setFrame(createReadyPageImageFrame(pageId, url));
       })
       .catch(async (error) => {
-        if (cancelled || coordinator.epoch !== requestEpoch) return;
+        if (!current()) return;
         if (
           recoverUnavailableImage &&
-          (await recoverUnavailableImage(selectedPageId, imagePath).catch(
-            () => false,
-          ))
+          (await recoverUnavailableImage(pageId, imagePath).catch(() => false))
         )
           return;
-        if (!cancelled && coordinator.epoch === requestEpoch) {
-          setSelectedPageImage((current) =>
-            markPageImageFrameFailed(current, selectedPageId),
-          );
-          console.error(error);
-        }
+        if (!current()) return;
+        setFrame((previous) => markPageImageFrameFailed(previous, pageId));
+        console.error(error);
       });
-
     return () => {
       cancelled = true;
     };
   }, [
+    cache,
+    coordinator,
+    chapterId,
+    cacheRevision,
+    pageId,
+    imagePath,
+    original,
     recoverUnavailableImage,
-    cacheRevision,
-    pageImageCacheRef,
-    requestCoordinatorRef,
-    selectedPageId,
-    selectedPageImagePath,
-    selectedPageOriginalImagePath,
-    setSelectedPageImage,
   ]);
-}
-
-function useOriginalPageImageEffect({
-  cacheRevision,
-  pageImageCacheRef,
-  requestCoordinatorRef,
-  selectedPageImage,
-  selectedPageId,
-  selectedPageImagePath,
-  selectedPageOriginalImagePath,
-  setSelectedPageOriginalImage,
-}: OriginalPageImageEffectOptions): void {
-  React.useEffect(() => {
-    if (!selectedPageId || !selectedPageOriginalImagePath) {
-      setSelectedPageOriginalImage(EMPTY_PAGE_IMAGE_FRAME);
-      return;
-    }
-    if (
-      selectedPageImagePath === selectedPageOriginalImagePath &&
-      selectedPageImage.dataUrl &&
-      selectedPageImage.readyPageId === selectedPageId
-    ) {
-      setSelectedPageOriginalImage(
-        createReadyPageImageFrame(selectedPageId, selectedPageImage.dataUrl),
-      );
-      return;
-    }
-
-    setSelectedPageOriginalImage((current) =>
-      markPageImageFramePending(current, selectedPageId),
-    );
-    const cacheKey = `${selectedPageId}:original:${selectedPageOriginalImagePath}`;
-    const coordinator = requestCoordinatorRef.current;
-    const requestEpoch = coordinator.epoch;
-    let cancelled = false;
-    void loadDecodedPageImage(
-      pageImageCacheRef.current,
-      coordinator,
-      cacheKey,
-      selectedPageOriginalImagePath,
-    )
-      .then((dataUrl) => {
-        if (cancelled || coordinator.epoch !== requestEpoch) {
-          return;
-        }
-        setSelectedPageOriginalImage(
-          createReadyPageImageFrame(selectedPageId, dataUrl),
-        );
-      })
-      .catch((error) => {
-        if (!cancelled && coordinator.epoch === requestEpoch) {
-          setSelectedPageOriginalImage((current) =>
-            markPageImageFrameFailed(current, selectedPageId),
-          );
-          console.error(error);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    cacheRevision,
-    pageImageCacheRef,
-    requestCoordinatorRef,
-    selectedPageId,
-    selectedPageImage,
-    selectedPageImagePath,
-    selectedPageOriginalImagePath,
-    setSelectedPageOriginalImage,
-  ]);
+  return frame;
 }
 
 async function loadDecodedPageImage(
@@ -338,66 +201,57 @@ async function loadDecodedPageImage(
   coordinator: PageImageRequestCoordinator,
   cacheKey: string,
   imagePath: string,
-): Promise<string> {
+  current: () => boolean,
+) {
   const dataUrl = await getCachedPageImageDataUrl(
     cache,
     coordinator,
     cacheKey,
     imagePath,
+    current,
   );
-  await preloadPageImage(coordinator, dataUrl);
+  // A late URL from an abandoned page must not start a full-size decode or
+  // displace the next page's decoded frame.
+  if (!current()) return;
+  await preloadPageImage(coordinator, dataUrl, current);
   return dataUrl;
 }
 
 function useNeighborPagePrefetch(
+  { cache, coordinator, chapterId }: PageCache,
   neighborTargets: NeighborPageImageTarget[],
-  pageImageCacheRef: React.MutableRefObject<Map<string, string>>,
-  requestCoordinatorRef: React.MutableRefObject<PageImageRequestCoordinator>,
   recoverUnavailableImage?: UsePageImageDataUrlsOptions["recoverUnavailableImage"],
 ): void {
   React.useEffect(() => {
     let cancelled = false;
+    const epoch = coordinator.epoch;
+    const current = () => !cancelled && coordinator.epoch === epoch;
     for (const target of neighborTargets) {
       for (const request of createNeighborPageImageRequests(target)) {
-        const coordinator = requestCoordinatorRef.current;
-        const epoch = coordinator.epoch;
-        void getCachedPageImageDataUrl(
-          pageImageCacheRef.current,
+        void loadDecodedPageImage(
+          cache,
           coordinator,
           request.cacheKey,
           request.imagePath,
-        )
-          .then((dataUrl) => {
-            if (cancelled || coordinator.epoch !== epoch) {
-              return;
-            }
-            return preloadPageImage(coordinator, dataUrl);
-          })
-          .catch(async (error) => {
-            if (cancelled || coordinator.epoch !== epoch) return;
-            if (
-              recoverUnavailableImage &&
-              (await recoverUnavailableImage(
-                target.pageId,
-                request.imagePath,
-              ).catch(() => false))
-            )
-              return;
-            if (!cancelled && coordinator.epoch === epoch) {
-              console.warn("이웃 페이지 미리 불러오기 실패", error);
-            }
-          });
+          current,
+        ).catch(async (error) => {
+          if (!current()) return;
+          if (
+            recoverUnavailableImage &&
+            (await recoverUnavailableImage(
+              target.pageId,
+              request.imagePath,
+            ).catch(() => false))
+          )
+            return;
+          if (current()) console.warn("이웃 페이지 미리 불러오기 실패", error);
+        });
       }
     }
     return () => {
       cancelled = true;
     };
-  }, [
-    neighborTargets,
-    pageImageCacheRef,
-    requestCoordinatorRef,
-    recoverUnavailableImage,
-  ]);
+  }, [chapterId, neighborTargets, cache, coordinator, recoverUnavailableImage]);
 }
 
 function createNeighborPageImageRequests(

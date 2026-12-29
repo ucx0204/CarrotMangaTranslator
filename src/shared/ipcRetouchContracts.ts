@@ -1,10 +1,13 @@
 import { z } from "zod";
-import { defineIpcContract } from "./ipcContractCore";
-import { uuid } from "./ipcSchemaPrimitives";
+import { defineIpcContract, stringArg } from "./ipcContractCore";
+import { MAX_ID_LIST_LENGTH, uuid } from "./ipcSchemaPrimitives";
+import { ChapterSnapshotSchema } from "./ipcSchemas";
+import type { InpaintingRetouchResult } from "./inpaintingTypes";
 import {
   ApproveIdeogramLetteringSchema,
   ApprovedIdeogramLetteringSchema,
   CancelIdeogramLetteringSchema,
+  CommitIdeogramLetteringSchema,
   IdeogramLetteringPreviewSchema,
   IdeogramLetteringRequestSchema,
 } from "./ideogramContracts";
@@ -12,9 +15,23 @@ import type {
   ApproveIdeogramLetteringRequest,
   ApprovedIdeogramLettering,
   CancelIdeogramLetteringRequest,
+  CommitIdeogramLetteringRequest,
   IdeogramLetteringPreview,
   IdeogramLetteringRequest,
 } from "./ideogramLettering";
+
+export const inpaintingHistoryReferenceSchema = z.strictObject({
+  transactionId: uuid,
+  targets: z
+    .array(z.object({ chapterId: stringArg, pageId: stringArg }).strict())
+    .max(MAX_ID_LIST_LENGTH)
+    .optional(),
+});
+export const inpaintingRetouchResultSchema = z.strictObject({
+  chapter: ChapterSnapshotSchema,
+  pageId: stringArg,
+  historyTransaction: inpaintingHistoryReferenceSchema.optional(),
+});
 
 export const retouchIpcContracts = {
   cancelInpaintingRetouch: defineIpcContract<[string | null], void>({
@@ -43,6 +60,15 @@ export const ideogramIpcContracts = {
     channel: "ideogram:approve-lettering",
     args: z.tuple([ApproveIdeogramLetteringSchema]),
     result: ApprovedIdeogramLetteringSchema,
+  }),
+  commitIdeogramLettering: defineIpcContract<
+    [CommitIdeogramLetteringRequest],
+    InpaintingRetouchResult
+  >({
+    apiKey: "commitIdeogramLettering",
+    channel: "ideogram:commit-lettering",
+    args: z.tuple([CommitIdeogramLetteringSchema]),
+    result: inpaintingRetouchResultSchema,
   }),
   cancelIdeogramLettering: defineIpcContract<
     [CancelIdeogramLetteringRequest],

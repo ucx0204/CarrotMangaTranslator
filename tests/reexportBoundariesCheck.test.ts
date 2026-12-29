@@ -62,9 +62,33 @@ describe("re-export boundary policy", () => {
   it.each([
     'export * from "./settings/appSettingsDefaults";',
     'export * as defaults from "./settings/appSettingsDefaults";',
+    'export /* api */ type /* all */ * from "./settings/appSettingsDefaults";',
+    'export // documented\n * as defaults from "./settings/appSettingsDefaults";',
   ])("rejects wildcard forms even from an approved source", (source) => {
     expect(checker.inspectSource("src/main/appSettings.ts", source)).toEqual([
       expect.objectContaining({ rule: "wildcard" }),
     ]);
+  });
+
+  it("keeps source positions across local exports, comments and type-only exports", () => {
+    const source = [
+      'export const label = "export interface Example";',
+      "export interface Local {}",
+      "export /* exported */ type",
+      '  /* types */ { Remote } from "./remote";',
+    ].join("\n");
+    expect(checker.inspectSource("src/main/example.ts", source)).toEqual([
+      {
+        file: "src/main/example.ts",
+        line: 3,
+        rule: "unapproved-boundary",
+        source: "./remote",
+      },
+    ]);
+  });
+
+  it("does not flag a local export or quoted re-export", () => {
+    const source = 'const label = "export * from elsewhere"; export { label };';
+    expect(checker.inspectSource("src/main/example.ts", source)).toEqual([]);
   });
 });

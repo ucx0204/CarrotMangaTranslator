@@ -94,12 +94,16 @@ function protectedAreas(
   });
 }
 
-export function soundGuards(page: MangaPage, block: TranslationBlock) {
-  const frame = sourceBox(page, block);
+export function soundGuards(
+  page: MangaPage,
+  block: TranslationBlock,
+  gap = 0.2,
+) {
+  const original = sourceBox(page, block);
+  const frame = visibleFrame(page, block, original) ?? original;
   const layer = { width: frame.w, height: frame.h };
   const areas = protection(page, block, frame);
-  const boxes = protectedAreas(areas, frame, layer, 0.2);
-  return { boxes, frame };
+  return { boxes: protectedAreas(areas, frame, layer, gap), frame };
 }
 
 function touches(layer: PNG, box: Span) {
@@ -364,13 +368,9 @@ type Refit = (
 
 function insidePage(page: MangaPage, block: TranslationBlock) {
   const { x, y, w, h } = block.bbox;
-  const pixels = block.bboxSpace === "pixels";
-  return (
-    x >= 0 &&
-    y >= 0 &&
-    x + w <= (pixels ? page.width : 1000) &&
-    y + h <= (pixels ? page.height : 1000)
-  );
+  const { width, height } =
+    block.bboxSpace === "pixels" ? page : { width: 1000, height: 1000 };
+  return x >= 0 && y >= 0 && x + w <= width && y + h <= height;
 }
 
 // Keep the original guide unless the new one clears the full shoulder.

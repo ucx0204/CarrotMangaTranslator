@@ -43,6 +43,7 @@ type FluxCropWorker = {
 
 export type FluxInpaintRunnerArgs = {
   bitmap: Buffer;
+  diagnosticModel?: string;
   getWorker: () => FluxCropWorker;
   /** A prepared worker consumes this private crop once. Its input and mask
    * paths are reserved for diagnostics and must not be opened. */

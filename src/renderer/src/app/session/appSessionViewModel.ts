@@ -7,6 +7,7 @@ import type { useImportShareModalController } from "../../hooks/useImportShareMo
 import type { useInpaintingActions } from "../../hooks/useInpaintingActions";
 import type { useInpaintingContextBridge } from "../../hooks/useInpaintingContextBridge";
 import type { useLibraryActions } from "../../hooks/useLibraryActions";
+import type { useLiveChapterSync } from "../../hooks/useLiveChapterSync";
 import type { useLinkedWorkspaceController } from "../../hooks/useLinkedWorkspaceController";
 import type { LibraryDropImportController } from "../../hooks/useLibraryDropImport";
 import type { usePageNavigationHandlers } from "../../hooks/usePageNavigationHandlers";
@@ -48,6 +49,7 @@ export type AppSessionViewModel = {
   inpaintingActions: ReturnType<typeof useInpaintingActions>;
   inpaintingBridge: ReturnType<typeof useInpaintingContextBridge>;
   libraryActions: ReturnType<typeof useLibraryActions>;
+  mergeLiveChapter: ReturnType<typeof useLiveChapterSync>;
   linkedWorkspace: ReturnType<typeof useLinkedWorkspaceController>;
   operationActivity: OperationActivityController;
   libraryDrop: LibraryDropImportController;

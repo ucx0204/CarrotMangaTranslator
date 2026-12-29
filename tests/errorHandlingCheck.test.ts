@@ -47,6 +47,14 @@ describe("error handling policy check", () => {
       rule: "promise-catch-empty-block",
     },
     {
+      source: String.raw`task.c\u0061tch(() => {});`,
+      rule: "promise-catch-empty-block",
+    },
+    {
+      source: String.raw`task.\u{63}atch(() => undefined);`,
+      rule: "promise-catch-undefined",
+    },
+    {
       source: "try { work(); } catch (error) {}",
       rule: "empty-catch-block",
     },

@@ -1,6 +1,71 @@
 import assert from "node:assert/strict";
-import { it } from "vitest";
+import { randomBytes } from "node:crypto";
+import { it, vi } from "vitest";
 import { McpServerLifecycle } from "../src/main/mcp/mcpServerLifecycle";
+import { mcpAppEnvironment } from "./mcpAppEnvironment.fixture";
+
+it("exposes page previews only on explicit opt-in when the read-only runtime starts", async () => {
+  const profile = await mcpAppEnvironment();
+  try {
+    const { createMcpRuntime } = await import("../src/main/mcpRuntime");
+    const { reserveFreePort } =
+      await import("../src/main/ipc/settingsModelTestPort");
+    const reports = { reportInfo: vi.fn(), reportError: vi.fn() };
+    const disabled = createMcpRuntime({ ...reports, env: {} });
+    await disabled.start();
+    await disabled.dispose();
+    assert.equal(reports.reportInfo.mock.calls.length, 0);
+    const token = randomBytes(32).toString("base64url");
+    const inventories: string[][] = [];
+    for (const images of [false, true]) {
+      const port = await reserveFreePort();
+      const url = `http://127.0.0.1:${port}/mcp`;
+      const runtime = createMcpRuntime({
+        ...reports,
+        env: {
+          CARROT_MCP_ENABLED: "1",
+          CARROT_MCP_TOKEN: token,
+          CARROT_MCP_PORT: String(port),
+          CARROT_MCP_ALLOW_IMAGES: images ? "1" : "0",
+        },
+      });
+      try {
+        await Promise.all([runtime.start(), runtime.start()]);
+        const status = reports.reportInfo.mock.lastCall?.[1];
+        assert.equal(status?.url, url);
+        assert.equal(status?.imageTransfer, images);
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json, text/event-stream",
+            "Content-Type": "application/json",
+            "MCP-Protocol-Version": "2025-11-25",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        });
+        assert.equal(response.status, 200);
+        const { tools } = (await response.json()).result;
+        const names = tools.map((tool: { name: string }) => tool.name);
+        assert.ok(names.includes("carrot_list_works"));
+        assert.ok(!names.includes("carrot_update_translations"));
+        assert.equal(names.includes("carrot_get_page_preview"), images);
+        inventories.push(names.sort());
+      } finally {
+        await runtime.dispose();
+      }
+    }
+    assert.deepEqual(
+      inventories[1],
+      [...inventories[0], "carrot_get_page_preview"].sort(),
+    );
+    assert.equal(reports.reportInfo.mock.calls.length, 2);
+    assert.equal(reports.reportError.mock.calls.length, 0);
+    assert.ok(!JSON.stringify(reports.reportInfo.mock.calls).includes(token));
+  } finally {
+    await profile.close();
+  }
+});
 
 function lease() {
   const calls = { stopped: 0, closed: 0 };

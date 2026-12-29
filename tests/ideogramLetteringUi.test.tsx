@@ -44,11 +44,21 @@ import {
 
 const guide = "data:image/png;base64,Zw==";
 const generated = "data:image/png;base64,bQ==";
+const erased = {
+  rect: { x: 100, y: 300, w: 350, h: 600 },
+  dataUrl: "data:image/png;base64,RQ==",
+};
 const request = { variant: "guide", guideStyle: "current", seed: 0 } as const;
+const erasedRequest = {
+  ...request,
+  variant: "ideogram-4.6-q4",
+  eraseOriginal: true,
+  matchOriginal: true,
+} as const;
 const family = "Ideogram 4.6";
 const version = (label: string) => radio("버전 (VRAM)", label);
 const warning = /RAM을 더 사용해/;
-function fixture(size = 1) {
+function fixture(size = 1, withBackground = false) {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     font: "",
     measureText: (text: string) => ({ width: Array.from(text).length * 10 }),
@@ -79,13 +89,15 @@ function fixture(size = 1) {
   const service = createIdeogramLetteringPreviewService({
     createPageRevision,
     openPage: async () => page,
-    async prepare(_page, { blockIds, variant }) {
+    async prepare(_page, { blockIds, variant, eraseOriginal }) {
       return blockIds.map((blockId): IdeogramLetteringCandidate => {
         const block = page.blocks.find((b) => b.id === blockId);
         if (!block) throw new Error("Missing test block");
         const { sourceText, translatedText } = block;
         const item = { blockId, sourceText, translatedText, guide };
         if (variant === "guide") return item;
+        if (withBackground && eraseOriginal)
+          return { ...item, generated, erased };
         if (blockId === "b1") return { ...item, issue: "coverage" };
         return blockId === "b2"
           ? { ...item, generated, retrySeed: 0 }
@@ -126,6 +138,13 @@ function modal(editor: LetteringEditor) {
 function button(name: string | RegExp) {
   return screen.getByRole<HTMLButtonElement>("button", { name });
 }
+function pauseRequest() {
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  return { pending, resume };
+}
 function radio(group: string, name: string) {
   return within(screen.getByRole("radiogroup", { name: group })).getByRole(
     "radio",
@@ -138,6 +157,114 @@ afterEach(() => {
   Reflect.deleteProperty(window, "mangaApi");
 });
 describe("Ideogram lettering review", () => {
+  it("starts in original style with SFX erasure enabled, respecting a switch to current formatting or an offline guide", async () => {
+    const { api, editor } = fixture();
+    render(modal(editor));
+    expect(radio("가이드 서체", "원문 맞춤").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    const erase = screen.getByRole("switch", { name: "원문 지우기" });
+    expect(erase.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(erase);
+    fireEvent.click(radio("가이드 서체", "현재 서식"));
+    fireEvent.click(button("글자 생성"));
+    await screen.findByText("이 블록에 쓸 글자");
+    expect(api.previewIdeogramLettering.mock.calls[0][0]).toMatchObject({
+      matchOriginal: false,
+      eraseOriginal: false,
+      guideStyle: "current",
+    });
+    chooseCustomSelectOption("생성 방식", "가이드만 만들기");
+    expect(screen.queryByRole("switch", { name: "원문 지우기" })).toBeNull();
+    fireEvent.click(button("가이드 만들기"));
+    await waitFor(() =>
+      expect(api.previewIdeogramLettering).toHaveBeenCalledTimes(2),
+    );
+    expect(api.previewIdeogramLettering.mock.calls[1][0]).not.toHaveProperty(
+      "eraseOriginal",
+    );
+    expect(api.previewIdeogramLettering.mock.calls[1][0]).not.toHaveProperty(
+      "matchOriginal",
+    );
+  });
+
+  it("shows the cleaned area only with the candidate and commits held picks from multiple previews in one operation", async () => {
+    const { api, editor } = fixture(3, true);
+    const commit = vi
+      .fn<NonNullable<LetteringEditor["commit"]>>()
+      .mockResolvedValue(undefined);
+    render(modal({ ...editor, commit }));
+    fireEvent.click(button("글자 생성"));
+    await screen.findByText("이 블록에 쓸 글자");
+    expect(api.previewIdeogramLettering.mock.calls[0][0]).toMatchObject({
+      matchOriginal: true,
+      eraseOriginal: true,
+    });
+    const crop = () =>
+      document.querySelector<HTMLImageElement>(
+        'img[src="' + erased.dataUrl + '"]',
+      );
+    expect(crop()?.style.left).toBe("10%");
+    expect(crop()?.style.top).toBe("20%");
+    expect(crop()?.style.width).toBe("35%");
+    expect(crop()?.style.height).toBe("40%");
+    fireEvent.click(radio("비교할 이미지", "현재"));
+    expect(crop()).toBeNull();
+    fireEvent.click(radio("비교할 이미지", "원본"));
+    expect(crop()).toBeNull();
+    fireEvent.click(radio("비교할 이미지", "가이드"));
+    expect(crop()).toBeTruthy();
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.click(radio("이 블록에 쓸 글자", "생성본"));
+    fireEvent.click(button(/선택 보관 후 나머지/));
+    await waitFor(() =>
+      expect(api.previewIdeogramLettering).toHaveBeenCalledTimes(2),
+    );
+    expect(api.previewIdeogramLettering.mock.calls[1][0].blockIds).toEqual([
+      "b1",
+      "b2",
+    ]);
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.click(button("다음 블록"));
+    fireEvent.click(radio("이 블록에 쓸 글자", "가이드"));
+    fireEvent.click(button("선택한 2개 적용"));
+    await waitFor(() => expect(editor.onClose).toHaveBeenCalledOnce());
+    const holdId = api.approveIdeogramLettering.mock.calls[0][0].holdId;
+    expect(holdId).toBeTruthy();
+    expect(api.approveIdeogramLettering.mock.calls[0][0].retryId).toBe(
+      api.previewIdeogramLettering.mock.calls[1][0].requestId,
+    );
+    expect(
+      api.approveIdeogramLettering.mock.calls[1][0].retryId,
+    ).toBeUndefined();
+    expect(api.approveIdeogramLettering.mock.calls[1][0].holdId).toBe(holdId);
+    expect(commit).toHaveBeenCalledExactlyOnceWith({
+      requestId: holdId,
+      target: editor.target,
+      blockIds: ["b0", "b1"],
+    });
+    expect(editor.apply).not.toHaveBeenCalled();
+  });
+
+  it("retains the approved layers when saving fails and never applies an unpaired bitmap", async () => {
+    const { editor, api } = fixture(1, true);
+    const commit = vi
+      .fn<NonNullable<LetteringEditor["commit"]>>()
+      .mockRejectedValueOnce(new Error("Busy page"))
+      .mockResolvedValue(undefined);
+    render(modal({ ...editor, commit }));
+    fireEvent.click(button("글자 생성"));
+    await screen.findByText("이 블록에 쓸 글자");
+    fireEvent.click(radio("이 블록에 쓸 글자", "생성본"));
+    fireEvent.click(button("선택한 1개 적용"));
+    await screen.findByRole("alert");
+    expect(editor.onClose).not.toHaveBeenCalled();
+    expect(editor.apply).not.toHaveBeenCalled();
+    fireEvent.click(button("선택한 1개 적용"));
+    await waitFor(() => expect(editor.onClose).toHaveBeenCalledOnce());
+    expect(api.previewIdeogramLettering).toHaveBeenCalledOnce();
+    expect(commit.mock.calls[1]).toEqual(commit.mock.calls[0]);
+  });
   it("keeps Tab and arrow-key focus inside the dialog and cancels a review on Escape", async () => {
     const { api, editor } = fixture();
     vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockReturnValue(
@@ -434,6 +561,8 @@ describe("Ideogram lettering review", () => {
     expect(status()?.trim()).toBe("파일 다운로드 중");
     act(() => progress({ requestId, phase: "preparing" }));
     expect(status()).toBe("미리보기 준비 중…");
+    act(() => progress({ requestId, phase: "erasing" }));
+    expect(status()).toBe("원문 지우는 중");
 
     const batch = { requestId, total: 2 };
     act(() =>
@@ -574,6 +703,7 @@ describe("Ideogram lettering review", () => {
       resolve({ ...payload, items: [] });
       await pending;
     });
+    act(() => result.current.choose("b0", "generated"));
     expect(result.current.review.held.get("b0")?.choice).toBe("guide");
     expect(result.current.review.preview).toBeUndefined();
     expect(editor.apply).not.toHaveBeenCalled();
@@ -623,6 +753,151 @@ describe("Ideogram lettering review", () => {
     expect(result.current.error).toBeUndefined();
     expect(api.approveIdeogramLettering).toHaveBeenCalledTimes(2);
     expect(editor.onClose).toHaveBeenCalledTimes(1);
+  });
+  it("can close a review when an old render box has moved entirely off the page", () => {
+    const { editor, api } = fixture();
+    editor.page.blocks[0].renderBbox = { x: 1200, y: -500, w: 120, h: 80 };
+    render(modal(editor));
+    fireEvent.click(radio("비교할 이미지", "원본"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(editor.onClose).toHaveBeenCalledOnce();
+    expect(api.previewIdeogramLettering).not.toHaveBeenCalled();
+  });
+  it("does not save or preview if stopped in the same turn", async () => {
+    const { api, editor } = fixture();
+    const { result } = renderHook(() => useIdeogramLettering(editor));
+    await act(async () => {
+      const pending = result.current.run(request);
+      await result.current.stop();
+      await pending;
+    });
+    expect(editor.save).not.toHaveBeenCalled();
+    expect(api.previewIdeogramLettering).not.toHaveBeenCalled();
+  });
+  it.each(["resolved", "rejected"])(
+    "ignores a late %s editor save after stopping",
+    async (outcome) => {
+      const { api, editor } = fixture();
+      const gate = pauseRequest();
+      editor.save.mockImplementationOnce(async () => {
+        await gate.pending;
+        if (outcome === "rejected") throw new Error("Stale save");
+        return editor.target;
+      });
+      const { result } = renderHook(() => useIdeogramLettering(editor));
+      let running!: Promise<void>;
+      act(() => {
+        running = result.current.run(request);
+      });
+      await waitFor(() => expect(editor.save).toHaveBeenCalledOnce());
+      await act(() => result.current.stop());
+      await act(async () => {
+        gate.resume();
+        await running;
+      });
+      expect(result.current.error).toBeUndefined();
+      expect(result.current.busy).toBeUndefined();
+      expect(api.previewIdeogramLettering).not.toHaveBeenCalled();
+    },
+  );
+  it("surfaces a worker cancellation failure without applying the abandoned preview", async () => {
+    const { api, editor } = fixture();
+    const error = new Error("Worker disconnected");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = renderHook(() => useIdeogramLettering(editor));
+    await act(() => result.current.run(request));
+    api.cancelIdeogramLettering.mockRejectedValueOnce(error);
+    await act(() => result.current.stop());
+    expect(result.current.error).toBe("stopping");
+    expect(log).toHaveBeenCalledWith("Could not cancel lettering", error);
+    expect(result.current.review.preview).toBeUndefined();
+    expect(editor.apply).not.toHaveBeenCalled();
+  });
+  it.each(["stop", "wrong bitmap"])(
+    "releases the erasure retry on %s before the next preview",
+    async (action) => {
+      const { api, editor } = fixture(2, true);
+      const gate = pauseRequest();
+      const commit = vi.fn<NonNullable<LetteringEditor["commit"]>>();
+      const approve = api.approveIdeogramLettering.getMockImplementation();
+      if (!approve) throw new Error("Missing preview approval service");
+      api.approveIdeogramLettering.mockImplementationOnce(async (payload) => {
+        const response = await approve(payload);
+        await gate.pending;
+        if (action === "wrong bitmap")
+          response.patches[0].generatedLettering.dataUrl = guide;
+        return response;
+      });
+      const { result } = renderHook(() =>
+        useIdeogramLettering({ ...editor, commit }),
+      );
+      await act(() => result.current.run(erasedRequest));
+      act(() => result.current.choose("b0", "generated"));
+      let running!: Promise<void>;
+      act(() => {
+        running = result.current.run(erasedRequest);
+      });
+      await waitFor(() =>
+        expect(api.approveIdeogramLettering).toHaveBeenCalledOnce(),
+      );
+      const { requestId, retryId } =
+        api.approveIdeogramLettering.mock.calls[0][0];
+      expect(retryId).toBeTruthy();
+      if (action === "stop") await act(() => result.current.stop());
+      await act(async () => {
+        gate.resume();
+        await running;
+      });
+      expect(result.current.error).toBe(
+        action === "stop" ? undefined : "approving",
+      );
+      expect(api.cancelIdeogramLettering).toHaveBeenCalledWith({
+        requestId: retryId,
+      });
+      expect(api.cancelIdeogramLettering).toHaveBeenCalledWith({ requestId });
+      expect(api.previewIdeogramLettering).toHaveBeenCalledOnce();
+      expect(result.current.count).toBe(0);
+      expect(commit).not.toHaveBeenCalled();
+    },
+  );
+  it("never applies lettering over an unerased background when the editor cannot commit both", async () => {
+    const { editor } = fixture(1, true);
+    const { result } = renderHook(() => useIdeogramLettering(editor));
+    await act(() => result.current.run(erasedRequest));
+    act(() => result.current.choose("missing", "guide"));
+    expect(result.current.count).toBe(0);
+    act(() => result.current.choose("b0", "generated"));
+    await act(() => result.current.run());
+    expect(result.current.error).toBe("applying");
+    expect(editor.apply).not.toHaveBeenCalled();
+    expect(editor.onClose).not.toHaveBeenCalled();
+  });
+  it("keeps the modal open and choices stable until the combined save finishes", async () => {
+    const { editor } = fixture(1, true);
+    const gate = pauseRequest();
+    const commit = vi.fn(() => gate.pending);
+    const { result } = renderHook(() =>
+      useIdeogramLettering({ ...editor, commit }),
+    );
+    await act(() => result.current.run(erasedRequest));
+    act(() => result.current.choose("b0", "generated"));
+    let running!: Promise<void>;
+    act(() => {
+      running = result.current.run();
+    });
+    await waitFor(() => expect(result.current.busy).toBe("applying"));
+    act(() => {
+      result.current.choose("b0", "keep");
+      result.current.close();
+    });
+    expect(result.current.count).toBe(1);
+    expect(editor.onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      gate.resume();
+      await running;
+    });
+    expect(editor.onClose).toHaveBeenCalledOnce();
+    expect(commit).toHaveBeenCalledOnce();
   });
 });
 describe("Ideogram inpainting choices", () => {

@@ -27,6 +27,7 @@ export type BubbleSlotPlanInput = {
   /** Text-derived upper bound; no plan can consume more than this many slots. */
   maximumSlotCount?: number;
   preferBodyCenter?: boolean;
+  intermediateCenters?: boolean;
   renderDirection: RenderTextDirection;
 };
 
@@ -55,6 +56,9 @@ export function resolveBubbleTextSlotPlans(
   const regionPlans = layout.regions.map((region, regionIndex) =>
     resolveRegionSlotPlans(region, regionIndex, input, maximumSlotCount),
   );
+  // A single lobe is already in ascending line-count and centre order.
+  // No prefix combinations or copies of these slot arrays are needed.
+  if (regionPlans.length === 1) return regionPlans[0];
   return combineRegionSlotPlans(regionPlans, maximumSlotCount);
 }
 
@@ -97,6 +101,7 @@ function resolveRegionSlotPlans(
     Math.floor((regionExtentPx + COORDINATE_EPSILON) / input.lineHeightPx),
   );
   const plans: TextLineSlot[][] = [];
+  const intervalAt = createLineIntervalResolver(region, input);
   const centers = resolveRegionCenters(
     region,
     input,
@@ -106,7 +111,7 @@ function resolveRegionSlotPlans(
   for (let lineCount = 1; lineCount <= maximumLineCount; lineCount += 1) {
     for (const centerPx of centers) {
       const plan = resolveCenteredRegionPlan(
-        region,
+        intervalAt,
         regionIndex,
         lineCount,
         regionStartPx,
@@ -120,8 +125,30 @@ function resolveRegionSlotPlans(
   return plans;
 }
 
-function resolveCenteredRegionPlan(
+// Paragraphs with a different row count often reuse the very same physical
+// band. Cache only within this region at this exact line height and scale.
+function createLineIntervalResolver(
   region: BubbleShapeRegion,
+  input: BubbleSlotPlanInput,
+) {
+  const intervals = new Map<
+    number,
+    ReturnType<typeof resolveBubbleRegionLineInterval>
+  >();
+  return (start: number) => {
+    if (intervals.has(start)) return intervals.get(start) ?? null;
+    const interval = resolveBubbleRegionLineInterval(
+      region,
+      clampRatio(start / input.blockExtentPx),
+      clampRatio((start + input.lineHeightPx) / input.blockExtentPx),
+    );
+    intervals.set(start, interval);
+    return interval;
+  };
+}
+
+function resolveCenteredRegionPlan(
+  intervalAt: ReturnType<typeof createLineIntervalResolver>,
   regionIndex: number,
   lineCount: number,
   regionStartPx: number,
@@ -146,12 +173,7 @@ function resolveCenteredRegionPlan(
     const bandIndex =
       input.renderDirection === "vertical" ? lineCount - index - 1 : index;
     const lineStartPx = blockOffsetPx + bandIndex * input.lineHeightPx;
-    const lineEndPx = lineStartPx + input.lineHeightPx;
-    const interval = resolveBubbleRegionLineInterval(
-      region,
-      clampRatio(lineStartPx / input.blockExtentPx),
-      clampRatio(lineEndPx / input.blockExtentPx),
-    );
+    const interval = intervalAt(lineStartPx);
     if (!interval) return null;
     slots.push({
       blockOffsetPx:
@@ -193,6 +215,12 @@ function resolveRegionCenters(
       center,
       bodyCenter - input.lineHeightPx / 2,
       bodyCenter + input.lineHeightPx / 2,
+      ...(input.intermediateCenters
+        ? [
+            bodyCenter - input.lineHeightPx / 4,
+            bodyCenter + input.lineHeightPx / 4,
+          ]
+        : []),
     ]),
   ];
 }

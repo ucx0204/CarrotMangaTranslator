@@ -18,6 +18,27 @@ afterEach(async () => {
 });
 
 describe("Vertex service-account authentication", () => {
+  it("constructs the default Google client only for a validated token request", async () => {
+    const { JWT } =
+      require("google-auth-library") as typeof import("google-auth-library");
+    const offline = new Error("offline access token probe");
+    const token = vi
+      .spyOn(JWT.prototype, "getAccessToken")
+      .mockImplementation(() => {
+        throw offline;
+      });
+    try {
+      const file = await writeCredential();
+      await inspectVertexServiceAccountFile(file);
+      const request = createVertexServiceAccountAccessTokenProvider(file);
+      expect(token).not.toHaveBeenCalled();
+      await expect(request()).rejects.toBe(offline);
+      expect(token).toHaveBeenCalledOnce();
+    } finally {
+      token.mockRestore();
+    }
+  });
+
   it("rejects an empty access token returned by the auth client", async () => {
     const filePath = await writeCredential();
     const provider = createVertexServiceAccountAccessTokenProvider(filePath, {

@@ -2,7 +2,9 @@ import { supportsIdeogramQ4LowMemory } from "../../lib/imageTranslationOptions";
 import { DEFAULT_IDEOGRAM_MODEL } from "../../../../shared/ideogramModels";
 import { addRegion, regionBatchState } from "../../lib/regionBatchSelection";
 import { pendingPageEdits } from "../../lib/pageEditBarrier";
+import { ideogramGateway } from "../../api/ideogramGateway";
 import {
+  type CommitIdeogramLetteringRequest,
   applyApprovedIdeogramLettering,
   assertIdeogramLetteringTarget,
 } from "../../../../shared/ideogramLettering";
@@ -17,6 +19,38 @@ export function ideogramMemoryPreference(
 ): NonNullable<AppSessionViewProps["letteringEditorProps"]>["q4LowMemory"] {
   if (!supportsIdeogramQ4LowMemory(settings)) return "unavailable";
   return settings?.ideogramLettering?.q4LowMemory ? "on" : "off";
+}
+
+async function commitLettering(
+  model: AppSessionViewModel,
+  request: CommitIdeogramLetteringRequest,
+) {
+  const { chapterId, pageId } = request.target;
+  const { derivedState, persistence } = model;
+  const finish = pendingPageEdits.begin(chapterId, pageId);
+  try {
+    const result = await ideogramGateway.commitIdeogramLettering(request);
+    const { chapter, historyTransaction } = result;
+    if (
+      chapter.id !== chapterId ||
+      result.pageId !== pageId ||
+      !historyTransaction
+    )
+      throw new Error("Invalid lettering commit");
+    derivedState.clearPageImageCache();
+    persistence.syncSavedPageVersion(chapter, pageId);
+    model.mergeLiveChapter(chapter);
+    model.workspaceHistory.recordImageEdit({
+      label: model.commandRegistry.labels["generate-ideogram-lettering"],
+      transactionId: historyTransaction.transactionId,
+      targets: historyTransaction.targets,
+    });
+  } catch (error) {
+    finish(error);
+    throw error;
+  } finally {
+    finish();
+  }
 }
 
 export function createLetteringReview(
@@ -58,6 +92,10 @@ export function createLetteringReview(
       await persistence.savePageNow(chapterId, pageId);
       check();
       return target;
+    },
+    async commit(request) {
+      check();
+      return commitLettering(model, request);
     },
     apply(approved) {
       check();

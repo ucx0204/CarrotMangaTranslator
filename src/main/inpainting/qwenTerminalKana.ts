@@ -84,7 +84,7 @@ function atReadingEnd(p: Part, { bounds, rect }: Field) {
 
 // The horizontal sweep turns down on the right. Check the lower tip as
 // well, so a pair of accents or a short speed line cannot finish the word.
-function isHook(p: Part) {
+export function isTerminalKanaHook(p: Part) {
   const { w, h } = p.rect;
   if (w < 7 || h < 6 || w < 0.67 * h || w > 1.85 * h) return false;
   const top = span(p, 0, Math.ceil(h / 3));
@@ -261,7 +261,7 @@ export function terminalKanaInk(
     gray: nativeLuminance(bitmap, page.width, bounds),
   };
   const parts = stableInk(field);
-  const hooks = parts.filter(isHook);
+  const hooks = parts.filter(isTerminalKanaHook);
   if (hooks.length !== 1 || !atReadingEnd(hooks[0], field)) return;
   const hook = hooks[0];
   const tail = measure(hook, field, detected, selected);

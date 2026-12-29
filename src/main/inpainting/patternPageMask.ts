@@ -32,6 +32,7 @@ import {
 } from "./sourceGlyphResidual";
 import { FLUX_INPAINT_FEATHER_PX } from "./fluxEngineConstants";
 import { completeIdeogramBrush } from "./ideogramBrushMarks";
+import { DialoguePrintMargins } from "./dialoguePrintMargins";
 import { resolvePrintSelection } from "./ideogramOutline";
 import {
   pairQwenTitleWindows,
@@ -91,17 +92,16 @@ export function buildPatternPageMask(options: {
     options.excludedBlockIds,
     options.blockIds,
   );
+  const margins = new DialoguePrintMargins(
+    eligible,
+    options.conditionOnTypography,
+  );
   const working = {
     ...options,
-    selectedDialogue: options.conditionOnTypography
-      ? new Set(
-          eligible
-            .filter((b) => b.textRole !== "sound" && b.sourceText.trim())
-            .map((b) => b.id),
-        )
-      : undefined,
+    selectedDialogue: margins.selected,
     repeatedGlyphs: QwenRepeatedGlyphs.forPage(options),
     unpairedTitleBands: new Map<number, QwenRuledTitleBand>(),
+    margins,
   };
   for (const block of eligible) {
     if (options.signal?.aborted) throw createAbortError();
@@ -109,12 +109,14 @@ export function buildPatternPageMask(options: {
   }
   if (options.mode === "flux-region" || options.mode === "codex-region") {
     prepareGroupedRegionWindows(context, options);
+    margins.apply(working, context);
   }
   finalizeMeasuredPaper(context, options.width);
   return context;
 }
 
 type PatternMaskOptions = Parameters<typeof buildPatternPageMask>[0] & {
+  margins: DialoguePrintMargins;
   selectedDialogue?: ReadonlySet<string>;
   unpairedTitleBands: Map<number, QwenRuledTitleBand>;
   repeatedGlyphs?: QwenRepeatedGlyphs;
@@ -252,6 +254,7 @@ function mergeFluxRegionMask(
   if (!pen && collectScreenedDialogue(options, block, plan, context, evidence))
     return;
   const { compositeMask, featherPx, modelMask } = plan;
+  options.margins.remember(options, block, plan);
   context.usesKoharuTypographyComposite ||= plan.usesTypographySegmentation;
   const bounds = modelMask.bounds;
   mergeMaskIntoPage(context.pageMask, options.width, bounds, modelMask.data);
@@ -344,7 +347,10 @@ function resolveFluxRegionMask({
       bubbleMask,
       detectedMask,
       supportRect,
-      resolveSharedBubbleTextBridgeRadius(block, options.page),
+      Math.max(
+        resolvePatternDilationRadius(block) + 2,
+        resolvePatternRegionPaddingPx(block, options.page),
+      ),
     ),
     usedOtsu: false,
   };
@@ -417,14 +423,4 @@ function mergeLegacyFluxRegionMask(
     mergeMaskIntoPage(data, bounds.w, relative, mask.data);
   }
   return { bounds, data };
-}
-
-function resolveSharedBubbleTextBridgeRadius(
-  block: MangaPage["blocks"][number],
-  page: MangaPage,
-): number {
-  return Math.max(
-    resolvePatternDilationRadius(block) + 2,
-    resolvePatternRegionPaddingPx(block, page),
-  );
 }

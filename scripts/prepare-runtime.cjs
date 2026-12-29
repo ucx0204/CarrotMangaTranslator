@@ -10,6 +10,7 @@ const {
   unlinkSync,
 } = require("node:fs");
 const { isAbsolute, join, relative, resolve } = require("node:path");
+const { stageRasterCore } = require("./stage-raster-core.cjs");
 const {
   canonicalNestedRecordCoreFromJson,
 } = require("./preserved-json-record-seal.cjs");
@@ -111,6 +112,7 @@ function prepareRuntimeAssets(options = {}) {
   mkdirSync(outputDir, { recursive: true });
   copyDirectoryContents(sourceDir, outputDir);
   if (!options.runtimeModulesOnly) {
+    stageRasterCore(root, outputDir);
     const fontMatchingBundleDir =
       options.fontMatchingBundleDir ??
       resolveDefaultFontMatchingRuntimeBundleDir(root);

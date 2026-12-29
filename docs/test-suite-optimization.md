@@ -140,3 +140,53 @@ Evidence is retained in `.tmp/backup-gpu-stall-repro.log`,
 `.tmp/backup-fixed-boundary.log`, `.tmp/release-backup-node2610.log` and
 `.tmp/check-ci-backup-evidence/`. The temporary injected-stall test was removed
 from `tests` and retained only in `.tmp`.
+
+## Check and release verification, December 29, 2026
+
+### Formatting and source checks
+
+Prettier still checks the complete eligible inventory. The check command runs
+up to three CLI batches at once, with one worker's CPU and memory allowance
+reserved when resources permit. The write command stays sequential. The parent
+process waits for all active batches before exiting. Only successful checks of
+unchanged bytes can supply future cache hits. A failed CLI launch, termination
+or nonzero exit still fails the gate.
+
+An isolated Windows snapshot held 6,307 eligible files in 12 batches. With the
+content cache disabled, the runner took 94.7 seconds with one worker and 41.1
+seconds with three. Keeping the in-progress snapshot unchanged let both runs
+report the same 27 formatting issues. These timings measure the CLI batches
+after inventory collection. They exclude queueing and other Check stages.
+
+The error-handling, test mock and re-export checks still read every candidate.
+They build a syntax tree only when a source can contain a relevant construct.
+The re-export check uses the TypeScript scanner for comments, whitespace and
+type-only declarations. Unicode escapes always reach the parser. The runtime
+loader test also excludes ordinary words such as `required` from its parse
+queue. The final decisions still use the existing syntax-tree checks.
+
+The before/after comparison used the same in-memory input for each rule, with
+5,545 error-handling candidates, 1,885 test files, 3,124 re-export candidates
+and 1,789 runtime-loader candidates. Both versions returned identical results,
+including the single expected runtime-loader match. The four scans together
+took 6.71–8.31 seconds before and 1.60–1.62 seconds after, over two runs each
+in alternating order. A separate comparison of 2,024 spelling, comment,
+whitespace and declaration variants per rule also matched.
+
+### Release checks
+
+The Windows and macOS release workflows can use the four completed test
+reports from a successful default-branch push Check on their own platform.
+`scripts/restore-release-check.cjs` verifies the checkout, repository and
+workflow identities, exact commit, architecture, producing jobs and run
+attempts. It verifies the downloaded archive digests and the receipt for each
+test blob before publishing a complete report set to the local merge stage.
+This preserves successful shards from earlier attempts when only failed jobs
+were retried.
+
+Missing or expired evidence triggers the complete check. Invalid integrity
+evidence stops the release. A verified set still goes through the build,
+static and Electron checks, complete test inventory verification, coverage
+merge and existing coverage thresholds. The release workflows retain their
+platform packaging and publication gates. The local default Check and CI
+shard count, isolation and platform rules remain unchanged.

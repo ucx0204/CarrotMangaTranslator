@@ -124,6 +124,8 @@ describe("page content and receipt transaction", () => {
       await import("../src/main/pageWorkflow/pageWorkflowRuntime");
     const service = await import("../src/main/application/pageWorkflowService");
     const created = vi.spyOn(runtime, "createPageWorkflowRuntime");
+    const ownership = await import("../src/main/jobs/jobPageOwnership");
+    const reserved = vi.spyOn(ownership, "reserveJobChapter");
     const execute = vi
       .spyOn(service, "executePageWorkflow")
       .mockImplementation(async ({ runId }) => ({
@@ -161,8 +163,29 @@ describe("page content and receipt transaction", () => {
           },
         ],
       };
+      execute.mockImplementationOnce(async ({ runId }, port) => {
+        const before = (await port.readChapter(f.chapterId)).pages[3];
+        manual.blocks[0].translatedText = "직접 수정한 대사";
+        await writeFile(f.file, JSON.stringify(stored));
+        const current = await port.readChapter(f.chapterId);
+        expect(current.pages[3].blocks[0].translatedText).toBe(
+          "직접 수정한 대사",
+        );
+        await expect(
+          port.save(f.chapterId, before, {
+            ...before,
+            pageWorkflow: f.after.pageWorkflow,
+          }),
+        ).rejects.toThrow(/변경되어/);
+        return { runId, status: "completed", chapters: [current], issues: [] };
+      });
       const first = await startPageWorkflowJob(context, request, settings);
       expect(first.status).toBe("completed");
+      expect(reserved.mock.lastCall?.[2]).toEqual({
+        id: f.chapterId,
+        workId: stored.workId,
+      });
+      expect(reserved.mock.lastCall?.[3]).toEqual(request.selection[0].pageIds);
       expect(created.mock.lastCall?.[0].initialErasurePages).toEqual(
         new Map([[blank.id, blank.imagePath]]),
       );
@@ -175,6 +198,7 @@ describe("page content and receipt transaction", () => {
       expect(created).toHaveBeenCalledTimes(2);
       expect(created.mock.lastCall?.[0].initialErasurePages).toBeUndefined();
     } finally {
+      reserved.mockRestore();
       execute.mockRestore();
       created.mockRestore();
     }

@@ -17,6 +17,7 @@ import {
   type FontsContextValue,
 } from "../src/renderer/src/fonts/fontsContextValue";
 import { DEFAULT_BLOCK_FONT_CATALOG } from "../src/renderer/src/lib/fonts";
+import * as dialogue from "../src/renderer/src/lib/dialogueFontSizeMatching";
 import { EditorPanelContainer } from "../src/renderer/src/panels/EditorPanelContainer";
 import {
   PanelSessionContext,
@@ -63,6 +64,52 @@ afterAll(() => {
 afterEach(cleanup);
 
 describe("detached editor block-library ownership", () => {
+  it("reuses dialogue measurements when only the selected block changes", () => {
+    const blocks = [22, 25, 24, 23].map((sourceFontFacePx, index) => ({
+      ...makeBlock(),
+      id: "block-" + index,
+      sourceFontFacePx,
+      textRole: "ordinary" as const,
+      fontRole: "dialogue" as const,
+      fontSizeIntent: "source-match" as const,
+      autoFitText: true,
+      sourceFontSizeConfidence: 0.9,
+    }));
+    const selectedPageSize = { width: 1200, height: 1800 };
+    const editor = (index: number, peers = blocks, ready = true) => (
+      <FontsContext.Provider value={{ ...fontsContext, ready }}>
+        <PanelSessionContext.Provider
+          value={makePanelSession({
+            selectedPageSize,
+            selectedPageBlocks: peers,
+            selectedBlock: peers[index] ?? null,
+            selectedBlockCount: index < 0 ? 0 : 1,
+          })}
+        >
+          <EditorPanelContainer />
+        </PanelSessionContext.Provider>
+      </FontsContext.Provider>
+    );
+    const measure = vi.spyOn(dialogue, "resolvePageDialogueFontSizes");
+    try {
+      const view = render(editor(-1));
+      view.rerender(editor(0, blocks, false));
+      expect(measure).not.toHaveBeenCalled();
+      view.rerender(editor(0));
+      view.rerender(editor(1));
+      expect(measure).toHaveBeenCalledOnce();
+      view.rerender(
+        editor(1, [
+          { ...blocks[0], translatedText: "수정" },
+          ...blocks.slice(1),
+        ]),
+      );
+      expect(measure).toHaveBeenCalledTimes(2);
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
   it("delegates opening to the main session without mounting a local modal", () => {
     const onOpenBlockLibrary = vi.fn();
     render(

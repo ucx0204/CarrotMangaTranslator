@@ -13,6 +13,7 @@ import type {
   KoharuExecutionProvider,
 } from "./contracts";
 import { disposeCudaLayout } from "./cudaDetector";
+import { detachLayoutSessionBorrowers } from "./layoutSessionOwner";
 import { disposeKoharuWasmInferenceWorker } from "./wasmWorkerClient";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 import { queryWindowsDirectMlAdapter } from "../runtimeSupport/windowsDirectMlAdapter";
@@ -104,6 +105,7 @@ export async function getKoharuLayoutSession(options: {
  * DirectML session.
  */
 export async function disposeCachedKoharuLayoutSessions(): Promise<boolean> {
+  detachLayoutSessionBorrowers();
   const settled = await Promise.allSettled([
     disposeCachedNativeKoharuLayoutSessions(),
     nativeLayoutProcess.dispose(),

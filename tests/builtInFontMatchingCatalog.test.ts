@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   loadBuiltInFontMatchingCandidates,
   loadBuiltInFontMatchingCandidatesWith,
+  resolveBuiltInFontMatchingAssetRoots,
   type BuiltInFontMatchingCatalogDependencies,
 } from "../src/main/builtInFontMatchingCatalog";
 import { type CustomFontInspection } from "../src/main/customFontInspection";
@@ -36,6 +37,42 @@ const TEST_INSPECTION: CustomFontInspection = {
 };
 
 describe("built-in font matching catalog", () => {
+  it("does not mix a development font tree with its second copy in a build", () => {
+    const roots = resolveBuiltInFontMatchingAssetRoots();
+    expect(roots[0]).toBe(
+      resolve(__dirname, "../src/renderer/src/assets/fonts"),
+    );
+    expect(roots.filter((root) => basename(root) === "fonts")).toHaveLength(1);
+  });
+
+  it("uses only the running installation for a packaged worker with another checkout in cwd", () => {
+    const resources = makeTempDir();
+    const main = join(resources, "worker", "out", "main");
+    const packed = join(
+      resources,
+      "app.asar",
+      "out",
+      "renderer",
+      "assets",
+      "fonts",
+    );
+    const unpacked = join(
+      resources,
+      "app",
+      "out",
+      "renderer",
+      "assets",
+      "fonts",
+    );
+    const staged = resolve(main, "../renderer/assets/fonts");
+    const roots = () => resolveBuiltInFontMatchingAssetRoots(main, resources);
+    expect(roots()[0]).toBe(resolve("src/renderer/src/assets/fonts"));
+    for (const tree of [unpacked, packed, staged]) {
+      mkdirSync(tree, { recursive: true });
+      expect(roots()).toEqual([tree, dirname(staged)]);
+    }
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     while (tempDirs.length > 0) {
@@ -84,6 +121,8 @@ describe("built-in font matching catalog", () => {
     const missingRoot = makeTempDir();
     const packagedRoot = makeTempDir();
     writeLocaleAssets(packagedRoot, "ja", true);
+    const otherBuild = join(packagedRoot, "yusei-magic-ZzzOther.ttf");
+    writeFileSync(otherBuild, Buffer.from("different build"));
     const dependencies = makeDependencies(packagedRoot, [
       join(missingRoot, "not-present"),
       packagedRoot,
@@ -95,6 +134,7 @@ describe("built-in font matching catalog", () => {
     );
 
     expect(candidates).toHaveLength(6);
+    expect(dependencies.readFontFile).not.toHaveBeenCalledWith(otherBuild);
     expect(candidates.map((candidate) => candidate.fontId)).toEqual([
       "yusei-magic",
       "mochiy-pop-one",

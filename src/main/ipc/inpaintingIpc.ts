@@ -69,6 +69,10 @@ export function createIdeogramIpcPorts(
       if (chapter.id !== chapterId || !page)
         throw new Error(tMain("inpainting.errors.retouchPageNotFound"));
       storage.assertLibraryImagePath(page.imagePath);
+      if (page.inpaintedImagePath)
+        storage.assertLibraryImagePath(page.inpaintedImagePath);
+      if (page.inpaintMaskPath)
+        storage.assertLibraryImagePath(page.inpaintMaskPath);
       if (
         new Set(page.blocks.map((block) => block.id)).size !==
         page.blocks.length

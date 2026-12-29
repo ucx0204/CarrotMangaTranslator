@@ -75,10 +75,11 @@ class BalancedParagraphSolver {
   private readonly boundaries: ReadonlySet<number>;
   private readonly wordBoundaries: ReadonlySet<number>;
   private readonly allowsEmergencyBreak: boolean;
-  private readonly contentLength: number;
+  private readonly content = [0];
+  private readonly visible = [0];
   private readonly prefix = [0];
   private readonly idealWidth: number;
-  private readonly memo = new Map<string, ParagraphPath | null>();
+  private readonly memo = new Map<number, ParagraphPath | null>();
 
   constructor(
     private readonly graphemes: StyledGrapheme[],
@@ -96,15 +97,20 @@ class BalancedParagraphSolver {
         ? unitBoundaries(graphemes, true)
         : this.wordBoundaries;
     this.allowsEmergencyBreak = allowsLongTokenFallback(wordBreak);
-    this.contentLength = graphemes.filter((g) =>
-      CONTENT_GLYPH.test(g.text),
-    ).length;
-    for (const glyph of graphemes)
+    for (const glyph of graphemes) {
+      const i = this.prefix.length - 1;
       this.prefix.push(
-        (this.prefix.at(-1) ?? 0) +
+        this.prefix[i] +
           glyph.width +
           resolveGraphemeSpacing(glyph, letterSpacingPx),
       );
+      this.content.push(
+        this.content[i] + Number(CONTENT_GLYPH.test(glyph.text)),
+      );
+      this.visible.push(
+        this.visible[i] + Number(!SPACE_GLYPH.test(glyph.text)),
+      );
+    }
     this.idealWidth = this.width(0, graphemes.length) / slots.length;
   }
 
@@ -161,17 +167,21 @@ class BalancedParagraphSolver {
       (CLOSING_PUNCTUATION + "~〜～⋯‥").includes(next)
     )
       return false;
-    const punctuationTail =
-      this.allowsEmergencyBreak &&
-      WORD_GLYPH.test(previous) &&
-      this.graphemes
-        .slice(end)
-        .every((g) => CLOSING_PUNCTUATION.includes(g.text));
     return (
-      !(CLOSING_PUNCTUATION.includes(next) && !punctuationTail) &&
+      (!CLOSING_PUNCTUATION.includes(next) ||
+        this.canSplitPunctuationTail(end, previous)) &&
       !OPENING_PUNCTUATION.includes(previous) &&
       !SPACE_GLYPH.test(next)
     );
+  }
+
+  private canSplitPunctuationTail(end: number, previous: string) {
+    if (!this.allowsEmergencyBreak || !WORD_GLYPH.test(previous)) return false;
+    for (let index = end; index < this.graphemes.length; index++) {
+      if (!CLOSING_PUNCTUATION.includes(this.graphemes[index].text))
+        return false;
+    }
+    return true;
   }
 
   private splitsWord(end: number): boolean {
@@ -184,14 +194,12 @@ class BalancedParagraphSolver {
   }
 
   private isFragment(start: number, end: number): boolean {
-    if (this.slots.length <= 1 || this.contentLength === 0) return false;
-    const contentInLine = this.graphemes
-      .slice(start, end)
-      .filter((g) => CONTENT_GLYPH.test(g.text)).length;
+    const contentLength = this.content[this.graphemes.length];
+    if (this.slots.length <= 1 || contentLength === 0) return false;
+    const contentInLine = this.content[end] - this.content[start];
     return (
       contentInLine === 0 ||
-      (this.contentLength > (this.attachPunctuation ? 1 : 4) &&
-        contentInLine <= 1)
+      (contentLength > (this.attachPunctuation ? 1 : 4) && contentInLine <= 1)
     );
   }
 
@@ -217,21 +225,21 @@ class BalancedParagraphSolver {
       return start === this.graphemes.length
         ? { cost: 0, splits: 0, fragments: 0, ends: [] }
         : null;
-    if (this.graphemes.length - start < this.slots.length - row) return null;
-    const key = `${row}:${start}`;
+    const remaining = this.slots.length - row;
+    if (this.visible[this.graphemes.length] - this.visible[start] < remaining)
+      return null;
+    const key = row * (this.graphemes.length + 1) + start;
     const cached = this.memo.get(key);
     if (cached !== undefined) return cached;
     let best: ParagraphPath | null = null;
-    for (let end = start + 1; end <= this.graphemes.length; end++) {
+    const lastEnd = this.graphemes.length - remaining + 1;
+    for (let end = start + 1; end <= lastEnd; end++) {
       const measuredWidth = this.width(start, end);
       if (measuredWidth > this.slots[row].availableWidth + 1e-6) break;
-      if (!this.allowsBreak(end)) continue;
-      const tail = this.solve(row + 1, end);
-      if (
-        !tail ||
-        !this.graphemes.slice(start, end).some((g) => !SPACE_GLYPH.test(g.text))
-      )
+      if (this.visible[start] === this.visible[end] || !this.allowsBreak(end))
         continue;
+      const tail = this.solve(row + 1, end);
+      if (!tail) continue;
       const candidate = this.extend(tail, start, end, measuredWidth);
       if (!best || comparePaths(candidate, best) < 0) best = candidate;
     }

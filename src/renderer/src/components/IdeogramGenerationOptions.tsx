@@ -11,6 +11,7 @@ import type {
 } from "../hooks/useIdeogramLettering";
 import { DEFAULT_IDEOGRAM_SEED } from "../lib/imageTranslationOptions";
 import { IdeogramVersionControl } from "./IdeogramVersionControl";
+import { ToggleOptionRow } from "./TranslationOptionControls";
 import { Select } from "./ui/Select";
 import { SegmentedControl } from "./ui/SegmentedControl";
 import { NumberField } from "./ui/NumberField";
@@ -49,8 +50,15 @@ function useGenerationOptions({ editor, session }: Options) {
   const { variant, lowMemory } = method;
   const memory =
     variant === DEFAULT_IDEOGRAM_MODEL ? { q4LowMemory: lowMemory } : {};
-  const [guideStyle, setGuideStyle] =
-    React.useState<NonNullable<Request["guideStyle"]>>("current");
+  const [style, setStyle] = React.useState<
+    NonNullable<Request["guideStyle"]> | "original"
+  >("original");
+  const [erase, setErase] = React.useState(true);
+  const guideStyle = style === "original" ? "current" : style;
+  const editorOptions =
+    variant === "guide"
+      ? {}
+      : { matchOriginal: style === "original", eraseOriginal: erase };
   const [seed, setSeed] = React.useState(DEFAULT_IDEOGRAM_SEED);
   const previous = session.review.preview;
   const repeat =
@@ -58,19 +66,29 @@ function useGenerationOptions({ editor, session }: Options) {
     previous.variant === variant &&
     session.review.q4LowMemory === memory.q4LowMemory &&
     previous.guideStyle === guideStyle &&
+    previous.matchOriginal === editorOptions.matchOriginal &&
+    previous.eraseOriginal === editorOptions.eraseOriginal &&
     previous.seed === seed;
   const remaining = editor.blockIds.length - session.count;
   const generate = () => {
     const next = variant !== "guide" && repeat ? (seed + 1) % 2147483648 : seed;
     setSeed(next);
-    void session.run({ variant, ...memory, guideStyle, seed: next });
+    void session.run({
+      variant,
+      ...memory,
+      ...editorOptions,
+      guideStyle,
+      seed: next,
+    });
   };
   return {
     remaining,
     variant,
     method,
-    guideStyle,
-    setGuideStyle,
+    guideStyle: variant === "guide" ? guideStyle : style,
+    setGuideStyle: setStyle,
+    erase,
+    setErase,
     seed,
     setSeed,
     generate,
@@ -153,6 +171,8 @@ function GuideFields({
   setGuideStyle,
   seed,
   setSeed,
+  erase,
+  setErase,
   variant,
   disabled,
 }: ReturnType<typeof useGenerationOptions> & { disabled: boolean }) {
@@ -165,6 +185,14 @@ function GuideFields({
           ariaLabel={t("ideogram.style")}
           value={guideStyle}
           options={[
+            ...(variant === "guide"
+              ? []
+              : [
+                  {
+                    id: "original" as const,
+                    label: t("ideogram.originalStyle"),
+                  },
+                ]),
             { id: "current", label: t("ideogram.currentStyle") },
             { id: "myeongjo-bold", label: t("ideogram.myeongjo") },
           ]}
@@ -172,6 +200,14 @@ function GuideFields({
           disabled={disabled}
         />
       </div>
+      {variant !== "guide" && (
+        <ToggleOptionRow
+          label={t("regionOptions.erase")}
+          pressed={erase}
+          disabled={disabled}
+          onChange={setErase}
+        />
+      )}
       {variant !== "guide" && (
         <div className={styles.seed}>
           <span>{t("ideogram.seed")}</span>

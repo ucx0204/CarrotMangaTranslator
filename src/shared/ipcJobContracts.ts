@@ -76,13 +76,8 @@ import {
   stringArg,
 } from "./ipcContractCore";
 
-const inpaintingHistoryReferenceSchema = z.strictObject({
-  transactionId: uuid,
-  targets: z
-    .array(z.object({ chapterId: stringArg, pageId: stringArg }).strict())
-    .max(MAX_ID_LIST_LENGTH)
-    .optional(),
-});
+const { inpaintingHistoryReferenceSchema, inpaintingRetouchResultSchema } =
+  pageEdit;
 
 const startAnalysisResultSchema = z.strictObject({
   status: analysisResultStatusSchema,
@@ -145,11 +140,6 @@ const startInpaintingResultSchema = z.strictObject({
   blocksIncomplete: nonNegativeInteger.optional(),
   historyTransaction: inpaintingHistoryReferenceSchema.optional(),
   error: diagnosticString.optional(),
-});
-const inpaintingRetouchResultSchema = z.strictObject({
-  chapter: ChapterSnapshotSchema,
-  pageId: stringArg,
-  historyTransaction: inpaintingHistoryReferenceSchema.optional(),
 });
 const inpaintingRevertResultSchema = z.strictObject({
   chapter: ChapterSnapshotSchema,

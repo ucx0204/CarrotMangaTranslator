@@ -11,36 +11,23 @@ import type { CodexPageReading } from "../src/shared/codexTypesettingTypes";
 import type { TypesettingLetteringContext } from "../src/main/application/codexTypesettingContracts";
 import { serializeRichTextRuns } from "../src/shared/richTextMarkup";
 import type { CodexAppServerClient } from "../src/main/codexAppServerClient";
+import { imageNativeBoundary } from "./mcpImageNative.fixture";
 
 const sourceImage = vi.hoisted(() => ({ open: vi.fn(), crop: vi.fn() }));
 vi.mock("node:fs/promises", () => ({ writeFile: vi.fn(), readFile: vi.fn() }));
-vi.mock("electron", () => ({
-  nativeImage: {
-    createFromPath: sourceImage.open,
-    createFromBuffer: (bytes: Buffer) =>
-      bytes.toString() === "source-fixture"
-        ? sourceImage.open(bytes)
-        : rasterImage(bytes),
-  },
-}));
-
-function rasterImage(bytes: Buffer) {
+vi.mock("electron", async () => {
+  const { imageNativeBoundary } = await import("./mcpImageNative.fixture");
   return {
-    isEmpty: () => false,
-    getSize: () => {
-      const { width, height } = PNG.sync.read(bytes);
-      return { width, height };
-    },
-    toPNG: () => bytes,
-    toDataURL: () => `data:image/png;base64,${bytes.toString("base64")}`,
-    crop: (rect: { x: number; y: number; width: number; height: number }) => {
-      const source = PNG.sync.read(bytes);
-      const crop = new PNG({ width: rect.width, height: rect.height });
-      PNG.bitblt(source, crop, rect.x, rect.y, rect.width, rect.height, 0, 0);
-      return rasterImage(PNG.sync.write(crop));
+    nativeImage: {
+      createFromPath: sourceImage.open,
+      createFromBitmap: imageNativeBoundary.createFromBitmap,
+      createFromBuffer: (bytes: Buffer) =>
+        bytes.toString() === "source-fixture"
+          ? sourceImage.open(bytes)
+          : imageNativeBoundary.createFromBuffer(bytes),
     },
   };
-}
+});
 
 const bounds = { x: 100, y: 100, w: 100, h: 100 };
 const block: TranslationBlock = {
@@ -677,7 +664,9 @@ it.each([false, true])(
     source.data.fill(80);
     for (let at = 3; at < source.data.length; at += 4) source.data[at] = 255;
     const sourceBytes = PNG.sync.write(source);
-    sourceImage.open.mockReturnValue(rasterImage(sourceBytes));
+    sourceImage.open.mockReturnValue(
+      imageNativeBoundary.createFromBuffer(sourceBytes),
+    );
     const mask = new PNG({ width: page.width, height: page.height });
     mask.data.fill(255);
     mask.data.fill(

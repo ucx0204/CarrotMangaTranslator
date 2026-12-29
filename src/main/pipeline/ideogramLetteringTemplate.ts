@@ -1,3 +1,4 @@
+import { reviewedImageSample } from "./ideogramLetteringFrame";
 import type { CodexPageReading } from "../../shared/codexTypesettingTypes";
 import {
   originalLetteringCrops,
@@ -6,6 +7,7 @@ import {
 import type { IdeogramLetteringCandidate } from "../../shared/ideogramLettering";
 import { PNG } from "pngjs";
 import type { MangaPage } from "../../shared/libraryTypes";
+import type { DetectBackgroundSound } from "../application/backgroundSoundEvidence";
 import { describeLetteringText } from "../../shared/letteringTextStructure";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import { createPageExportRenderSession } from "../pageExport";
@@ -20,6 +22,7 @@ type Renderer = Awaited<ReturnType<OpenRenderer>>;
 export type LetteringGuideRenderer = Pick<Renderer, "render">;
 export type LetteringTemplateOptions = {
   dataRoot: string;
+  detectBackgroundSound?: DetectBackgroundSound;
   htmlSource?: PageExportHtmlSource;
   openRenderer?: OpenRenderer;
   guideSession?: LetteringGuideSession;
@@ -96,7 +99,18 @@ export async function* selectedCrops(
         readCrops,
       );
       for (const [index, entry] of batch.entries()) {
-        yield { entry, crop: crops[index], renderer: await guides.next() };
+        yield {
+          entry: {
+            ...entry,
+            detectBackgroundSound: options.detectBackgroundSound,
+            confirmedFrame: reviewedImageSample(
+              entry.block,
+              options.reviewedReading,
+            ),
+          },
+          crop: crops[index],
+          renderer: await guides.next(),
+        };
         options.guideSession?.rotate(entry.item.issue === "guide");
       }
     } finally {
@@ -106,6 +120,8 @@ export async function* selectedCrops(
 }
 
 export type LetteringWork = {
+  confirmedFrame?: boolean;
+  detectBackgroundSound?: DetectBackgroundSound;
   page: MangaPage;
   block: TranslationBlock;
   item: IdeogramLetteringCandidate;

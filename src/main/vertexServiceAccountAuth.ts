@@ -1,6 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
-import { JWT } from "google-auth-library";
 import type { VertexServiceAccountPickResult } from "../shared/apiProviderPresets";
 
 const CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
@@ -37,12 +36,15 @@ export type VertexServiceAccountAuthDependencies = {
 const defaultDependencies: VertexServiceAccountAuthDependencies = {
   readFile,
   stat,
-  createClient: (credential) =>
-    new JWT({
+  createClient: (credential) => {
+    const { JWT } =
+      require("google-auth-library") as typeof import("google-auth-library");
+    return new JWT({
       email: credential.clientEmail,
       key: credential.privateKey,
       scopes: [CLOUD_PLATFORM_SCOPE],
-    }),
+    });
+  },
 };
 
 const clientCache = new Map<string, CachedClient>();

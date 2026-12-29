@@ -2,7 +2,8 @@ import type {
   PageWorkflowRequest,
   PageWorkflowResult,
 } from "../../shared/pageWorkflowTypes";
-import type { MangaPage } from "../../shared/libraryTypes";
+import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
+import type { ChapterReservationTarget } from "./jobActivityResources";
 import {
   createPageWorkflowProgress,
   emitWorkflowCompletion,
@@ -91,6 +92,10 @@ export async function startPageWorkflowJob(
       issues: preflight.issues,
       chapters,
     };
+  // Keep only pre-detection evidence and ownership IDs in the running job.
+  // Each stage still opens the latest chapter before committing any page.
+  const initial = initialErasurePages(request, chapters);
+  const chapterTargets = chapters.map(({ id, workId }) => ({ id, workId }));
   const abortController = new AbortController();
   const lifetime = createJobLifetimeCleanupBoundary();
   context.jobs.start({
@@ -131,12 +136,12 @@ export async function startPageWorkflowJob(
       runWorkflowJobSafely({
         context,
         run,
-        initialErasurePages: initialErasurePages(request, chapters),
+        initialErasurePages: initial,
         settings,
         abortController,
         lifetime,
         emit,
-        chapters,
+        chapterTargets,
         preflight,
         timing,
       }),
@@ -153,7 +158,7 @@ type WorkflowJobInput = {
   abortController: AbortController;
   lifetime: ReturnType<typeof createJobLifetimeCleanupBoundary>;
   emit: (event: JobEvent) => void;
-  chapters: Awaited<ReturnType<typeof openChapter>>[];
+  chapterTargets: ChapterReservationTarget[];
   preflight: ReturnType<typeof preflightPageWorkflow>;
   timing: PageWorkflowTimingRecorder;
 };
@@ -162,7 +167,7 @@ type WorkflowJobInput = {
 // and the selected pages before detection can replace their earlier state.
 function initialErasurePages(
   request: PageWorkflowRequest,
-  chapters: WorkflowJobInput["chapters"],
+  chapters: ChapterSnapshot[],
 ) {
   if (
     request.resumeRunId !== undefined ||
@@ -203,7 +208,7 @@ async function runWorkflowJob({
   abortController,
   lifetime,
   emit,
-  chapters,
+  chapterTargets,
   preflight,
   timing,
 }: WorkflowJobInput) {
@@ -233,7 +238,7 @@ async function runWorkflowJob({
   });
   lifetime.registerResourceCleanup(runtime.dispose);
   try {
-    reserveWorkflowChapters(context, run, chapters);
+    reserveWorkflowChapters(context, run, chapterTargets);
     const result = await executePageWorkflow(
       {
         runId: run.id,
@@ -279,7 +284,7 @@ async function runWorkflowJob({
 function reserveWorkflowChapters(
   context: PageWorkflowJobContext,
   run: WorkflowRun,
-  chapters: Awaited<ReturnType<typeof openChapter>>[],
+  chapters: ChapterReservationTarget[],
 ) {
   const pageIds = (chapterId: string) =>
     run.request.selection.find((s) => s.chapterId === chapterId)?.pageIds ?? [];

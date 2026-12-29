@@ -61,6 +61,9 @@ it("separates each region's reference exclusions from the union used to repair t
 });
 
 it("keeps anti-aliased exclusion edges protected and rejects mismatched rasters before decoding", () => {
+  expect(
+    decodeRegionEditProtection(undefined, { width: 4, height: 2 }),
+  ).toBeUndefined();
   const png = new PNG({ width: 4, height: 2 });
   png.data.fill(255);
   png.data.fill(0, 0, 3);

@@ -1,9 +1,7 @@
 import { listLibrary, openChapter } from "./library";
 import { readMcpConfiguration } from "./mcp/mcpConfiguration";
 import { startMcpHttpServer } from "./mcp/mcpHttpServer";
-import { renderMcpPagePreview } from "./mcp/mcpPreviewImage";
 import { McpServerLifecycle } from "./mcp/mcpServerLifecycle";
-import { createMcpToolSet } from "./mcp/mcpToolSet";
 
 type RuntimeOptions = {
   env: NodeJS.ProcessEnv;
@@ -16,11 +14,15 @@ export function createMcpRuntime(options: RuntimeOptions): McpServerLifecycle {
   return new McpServerLifecycle(async () => {
     const config = readMcpConfiguration(options.env);
     if (!config) return null;
+    const { createMcpToolSet } = await import("./mcp/mcpToolSet.js");
+    const preview = config.allowImages
+      ? (await import("./mcp/mcpPreviewImage.js")).renderMcpPagePreview
+      : undefined;
     const server = await startMcpHttpServer({
       config,
       tools: createMcpToolSet(
         { listLibrary, openChapter },
-        config.allowImages ? renderMcpPagePreview : undefined,
+        preview,
         config.oauthPassword !== undefined,
       ),
       reportError: (error) => options.reportError("MCP read failed", error),

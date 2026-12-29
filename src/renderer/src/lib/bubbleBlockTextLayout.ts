@@ -3,7 +3,10 @@ import { applyInlineLineMetrics } from "./inlineLineMetrics";
 import { isAutomaticFontSize } from "./sourceFontSizeMatching";
 import { parseRichText } from "../../../shared/richTextMarkup";
 import { isGeneratedBubbleLayout } from "../../../shared/bubbleLayout";
-import { measureStyledGraphemes } from "./overlayTextWrapping";
+import {
+  measureStyledGraphemes,
+  resolveGraphemeSpacing,
+} from "./overlayTextWrapping";
 import {
   compareBalancedParagraphs,
   measureBalancedBubbleParagraph,
@@ -42,6 +45,7 @@ export function resolveBubbleWrappedText(
   innerWidth: number,
   innerHeight: number,
   fontCatalog: BlockFontCatalog,
+  intermediateCenters = false,
 ): ReturnType<typeof measureStyledWrappedTextInSlots> | null {
   if (block.curveLayout) return null;
   const context = createBubbleParagraphContext(
@@ -51,6 +55,7 @@ export function resolveBubbleWrappedText(
     innerWidth,
     innerHeight,
     fontCatalog,
+    intermediateCenters,
   );
   if (!context.plans.length) return null;
   // A failed balanced paragraph reaches size fitting, never greedy fallback.
@@ -82,6 +87,7 @@ function createBubbleParagraphContext(
   innerWidth: number,
   innerHeight: number,
   fontCatalog: BlockFontCatalog,
+  intermediateCenters: boolean,
 ) {
   const renderDirection = normalizeRenderDirection(
     block.renderDirection,
@@ -109,6 +115,7 @@ function createBubbleParagraphContext(
         : lineHeightPx,
     maximumSlotCount: resolveMaximumTextSlotCount(plainText),
     preferBodyCenter: balanceParagraph,
+    intermediateCenters,
     renderDirection,
   });
   return {
@@ -160,8 +167,10 @@ function measureBalancedPlans(
     fontFamily,
     resolveRunStyle,
   );
+  const { visible, minimumWidth } = paragraphBounds(graphemes, letterSpacingPx);
   let best: ReturnType<typeof measureBalancedBubbleParagraph> = null;
   for (const slots of plans) {
+    if (slots.length > visible) break;
     if (
       best &&
       best.wordSplitCount === 0 &&
@@ -169,6 +178,11 @@ function measureBalancedPlans(
       slots.length > best.lineCount
     )
       break;
+    if (
+      slots.reduce((sum, slot) => sum + slot.availableWidth + 1e-6, 0) <
+      minimumWidth
+    )
+      continue;
     const measured = measureBalancedBubbleParagraph(
       graphemes,
       slots,
@@ -180,6 +194,24 @@ function measureBalancedPlans(
       best = measured;
   }
   return best;
+}
+
+function paragraphBounds(
+  graphemes: ReturnType<typeof measureStyledGraphemes>,
+  letterSpacingPx: number,
+) {
+  // Every row must carry a visible glyph. Ignore all spaces and positive
+  // tracking so this stays a lower bound even when soft wraps trim them.
+  let visible = 0;
+  let minimumWidth = 0;
+  for (const glyph of graphemes) {
+    if (!/^\s+$/u.test(glyph.text)) {
+      visible++;
+      minimumWidth += glyph.width;
+    }
+    minimumWidth += Math.min(0, resolveGraphemeSpacing(glyph, letterSpacingPx));
+  }
+  return { visible, minimumWidth };
 }
 
 function measureBubbleTextPlan(

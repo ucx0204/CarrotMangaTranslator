@@ -1,4 +1,5 @@
 import type { MangaPage } from "../../shared/libraryTypes";
+import type { InpaintingBlockConstraints } from "./inpaintingEngine";
 import type {
   SoundWindows,
   SoundImage,
@@ -14,11 +15,7 @@ import { nativeInkSampler, captionParts } from "./ideogramSoundTip";
 
 export type ManualSoundEdit = {
   page: MangaPage;
-  options: CaptionOptions & {
-    sharedInpaintGroupIdsByBlock?: object;
-    sourceEraseConstraintsByBlock?: object;
-    bubbleLayoutConstraintBlockIds?: readonly string[];
-  };
+  options: CaptionOptions & InpaintingBlockConstraints;
   working: {
     assetPath?: string;
     width: number;

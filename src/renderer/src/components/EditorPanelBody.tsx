@@ -10,6 +10,7 @@ import {
   type CharacterFormatTarget,
 } from "./editorCharacterFormatTarget";
 import { EditorCharacterFormatSection } from "./EditorCharacterFormatSection";
+import { DeferredEditorControls } from "./DeferredEditorControls";
 import { TextBackgroundSettings } from "./EditorFormatControls";
 import {
   EditorFormatGroups,
@@ -50,16 +51,17 @@ export function EditorPanelBody(
     <div className="editor-panel-body" ref={bodyRef}>
       {props.generatedLetteringControls}
       <EditorTabPanel activeTab={activeTab} baseId={baseId} tab="layout">
-        <TransformEditorGroup
-          key={block.id}
-          block={block}
-          disabled={props.disabled}
-          mode={props.transformMode}
-          pageSize={props.pageSize ?? null}
-          templateMode={props.templateMode ?? false}
-          onSelectMode={props.onSelectTransformMode ?? NOOP_ACTION}
-          onUpdate={props.onUpdate}
-        />
+        <DeferredEditorControls key={block.id} visible={activeTab === "layout"}>
+          <TransformEditorGroup
+            block={block}
+            disabled={props.disabled}
+            mode={props.transformMode}
+            pageSize={props.pageSize ?? null}
+            templateMode={props.templateMode ?? false}
+            onSelectMode={props.onSelectTransformMode ?? NOOP_ACTION}
+            onUpdate={props.onUpdate}
+          />
+        </DeferredEditorControls>
       </EditorTabPanel>
       <EditorTabPanel activeTab={activeTab} baseId={baseId} tab="format">
         <EditorFormatTab {...props} />
@@ -145,7 +147,6 @@ function useFormatTargets(
   updateFormat: (patch: Partial<TranslationBlock>) => void;
 } {
   const { block } = props;
-  const [fontFamilyDraft, setFontFamilyDraft] = useBlockFontDraft(block);
   const updateFormat = (patch: Partial<TranslationBlock>): void => {
     props.presetSelection.clear();
     (props.onUpdateFormat ?? props.onUpdate)(patch);
@@ -156,7 +157,6 @@ function useFormatTargets(
     <EditorCharacterFormatSection
       block={block}
       disabled={props.disabled}
-      fontFamilyDraft={fontFamilyDraft}
       resolvedFontSizePx={props.resolvedFontSizePx ?? null}
       target={{
         ...target,
@@ -166,7 +166,6 @@ function useFormatTargets(
         },
       }}
       onAdjustFontSize={props.onAdjustFontSize}
-      onFontFamilyDraftChange={setFontFamilyDraft}
       onOpenFontManager={props.onOpenFontManager}
       blockControls={
         <>
@@ -191,26 +190,18 @@ function useFormatTargets(
   return { renderCharacterFormat, updateFormat };
 }
 
-/** Keeps a whole-block font choice visible while the patch round-trips. */
-function useBlockFontDraft(
-  block: TranslationBlock,
-): [string | undefined, (fontFamily?: string) => void] {
-  const [draft, setDraft] = React.useState(block.fontFamily);
-  React.useEffect(() => {
-    setDraft(block.fontFamily);
-  }, [block.id, block.fontFamily]);
-  return [draft, setDraft];
-}
-
 /** A request belongs to the selected block when it was issued, not the next
  * block mounted in this panel. Remounting also discards composition state. */
 function useBlockTextEditRequest(blockId: string, token: number): number {
   const previous = React.useRef(0);
-  const [request, setRequest] = React.useState({ blockId: "", token: 0 });
+  const [request, setRequest] = React.useState<{
+    blockId: string;
+    token: number;
+  } | null>(null);
   React.useEffect(() => {
     const changed = previous.current !== token;
     previous.current = token;
-    setRequest({ blockId, token: changed ? token : 0 });
+    setRequest(changed && token ? { blockId, token } : null);
   }, [blockId, token]);
-  return request.blockId === blockId ? request.token : 0;
+  return request?.blockId === blockId ? request.token : 0;
 }

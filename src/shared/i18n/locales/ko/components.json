@@ -42,6 +42,7 @@
     "method": "생성 방식",
     "guideOnly": "가이드만 만들기",
     "style": "가이드 서체",
+    "originalStyle": "원문 맞춤",
     "currentStyle": "현재 서식",
     "myeongjo": "나눔명조 굵게",
     "seed": "시드",

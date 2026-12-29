@@ -8,6 +8,8 @@ import type {
 } from "../../../shared/libraryTypes";
 import { loadChapterPickerPages } from "../api/libraryGateway";
 import { useMountedRef } from "../hooks/useMountedRef";
+import { useEventCallback } from "../hooks/useEventCallback";
+import type { PageThumbToggleInteraction } from "./PageThumbSelectionCard";
 import type { TriState } from "../lib/translationSelection";
 import { PageThumb, TriCheckbox } from "./ChapterPickerTiles";
 import {
@@ -82,10 +84,12 @@ function useChapterPagesLoader(
 
   React.useEffect(() => {
     setPages((prev) =>
-      new Map(prev).set(currentChapter.id, currentChapter.pages),
+      prev.get(currentChapter.id) === currentChapter.pages
+        ? prev
+        : new Map(prev).set(currentChapter.id, currentChapter.pages),
     );
     requested.current.add(currentChapter.id);
-  }, [currentChapter]);
+  }, [currentChapter.id, currentChapter.pages]);
 
   const ensureLoaded = React.useCallback(
     (chapterId: string) => {
@@ -348,6 +352,10 @@ function ChapterPages({
   onTogglePageRange,
 }: ChapterPagesProps): React.JSX.Element {
   const { t } = useTranslation("components");
+  const toggle = useEventCallback(
+    ({ range }: PageThumbToggleInteraction, pageId: string) =>
+      range ? onTogglePageRange(pageId) : onTogglePage(pageId),
+  );
   if (errored) {
     return (
       <p className="translate-picker-note">
@@ -378,10 +386,7 @@ function ChapterPages({
           selectionTooltip={getPageSelectionTooltip?.(chapter, page)}
           showTranslatedStatus={showTranslatedStatus}
           observeThumbnail={observeThumbnail}
-          onToggle={({ range }) => {
-            if (range) onTogglePageRange(page.id);
-            else onTogglePage(page.id);
-          }}
+          onToggle={toggle}
         />
       ))}
     </div>

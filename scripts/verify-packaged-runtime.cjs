@@ -21,6 +21,12 @@ const unpackedDir = process.argv[2]
   ? resolve(process.argv[2])
   : join(root, "dist", "win-unpacked");
 const resourcesDir = join(unpackedDir, "resources");
+const rasterFile = "carrot_raster.dll";
+deepStrictEqual(
+  readFileSync(join(resourcesDir, "app-runtime", rasterFile)),
+  readFileSync(join(root, "out", "app-runtime", rasterFile)),
+  "Installed raster runtime differs from the tested desktop build",
+);
 require("./prepare-seven-zip.cjs").verifySevenZip(resourcesDir);
 const asarUnpackedNodeModules = join(
   resourcesDir,

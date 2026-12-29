@@ -867,6 +867,8 @@ it("rescues only faint multiline guides on measured rows and never rewrites the 
     work,
     source: src,
     placement: src,
+    original: PNG.sync.write(src),
+    cleanPixels: PNG.sync.write(background),
     background,
     styleClean: undefined,
   };

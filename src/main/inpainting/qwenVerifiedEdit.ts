@@ -185,6 +185,7 @@ export async function writeVerifiedQwenEdit(
   native: Substrate | undefined,
   signal: AbortSignal,
   edit: (staged: FluxWorkerRequest) => Promise<FluxWorkerCropResult>,
+  guidedSoundStencil?: Uint8Array,
 ) {
   const substrate = control?.substrate ?? native;
   const ownership = request.compositeOwnership;
@@ -234,6 +235,7 @@ export async function writeVerifiedQwenEdit(
         fallback,
         signal,
         ownership,
+        guidedSoundStencil,
       );
     signal.throwIfAborted();
     await rename(staged.output, request.output);

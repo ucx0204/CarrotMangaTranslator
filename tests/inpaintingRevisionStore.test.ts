@@ -1,5 +1,6 @@
 import { assertRevisionLayoutPair } from "../src/main/inpainting/inpaintingRevisionHelpers";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { PNG } from "pngjs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,7 +11,10 @@ import type {
   MangaPage,
 } from "../src/shared/libraryTypes";
 import type { InpaintingMutationMaintenance } from "../src/main/libraryStore/libraryInpaintingMutations";
-import { createPageRevision } from "../src/shared/pageRevision";
+import {
+  createPageRevision,
+  createPageJobTargetSnapshot,
+} from "../src/shared/pageRevision";
 
 const tempDirs: string[] = [];
 
@@ -26,6 +30,88 @@ describe("InpaintingRevisionStore", () => {
     }
   });
 
+  it("saves a lettering bitmap, selected erasure and mask atomically and restores all three with one undo", async () => {
+    const root = await createTempLibrary();
+    const { afterA } = await seedLibrary(root);
+    const { InpaintingRevisionStore, library } = await loadModules(root);
+    const { createIdeogramEditorCommit } =
+      await import("../src/main/jobs/ideogramEditorCommit");
+    const { withIdeogramLettering } =
+      await import("../src/shared/ideogramLettering");
+    const { loadMaskArtifact } =
+      await import("../src/main/inpainting/inpaintMaskArtifact");
+    const history = new InpaintingRevisionStore();
+    const openPage = async () =>
+      firstPage(await library.openChapter(CHAPTER_A_ID));
+    const before = await openPage();
+    const image = new PNG({ width: 64, height: 96 });
+    image.data.fill(255);
+    const bytes = PNG.sync.write(image);
+    await writeFile(before.imagePath, bytes);
+    await writeFile(afterA, bytes);
+    const block = before.blocks[0];
+    const patch = new PNG({ width: 1, height: 1 });
+    patch.data.set([31, 62, 93, 255]);
+    const dataUrl =
+      "data:image/png;base64," + PNG.sync.write(patch).toString("base64");
+    const target = createPageJobTargetSnapshot(CHAPTER_A_ID, before);
+    const approved = {
+      target,
+      patches: [
+        {
+          blockId: block.id,
+          generatedLettering: withIdeogramLettering(block, dataUrl)
+            .generatedLettering,
+        },
+      ],
+    };
+    const backgrounds = [{ rect: { x: 14, y: 13, w: 1, h: 1 }, dataUrl }];
+    const commit = createIdeogramEditorCommit({
+      openPage,
+      history,
+      save: library.updatePagesAfterInpainting,
+    });
+    const cancelled = vi
+      .fn()
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {})
+      .mockImplementation(() => {
+        throw new Error("closed editor");
+      });
+    await expect(commit(approved, backgrounds, cancelled)).rejects.toThrow(
+      "closed editor",
+    );
+    expect(createPageRevision(await openPage())).toBe(target.revision);
+    const result = await commit(approved, backgrounds, () => {});
+    const id = result.historyTransaction?.transactionId;
+    if (!id) throw new Error("Expected transaction");
+    const after = await openPage();
+    expect(after.blocks).toEqual([
+      { ...block, generatedLettering: approved.patches[0].generatedLettering },
+    ]);
+    if (!after.inpaintedImagePath || !after.inpaintMaskPath)
+      throw new Error("Missing background");
+    expect(after.inpaintedImagePath).not.toBe(afterA);
+    const mask = await loadMaskArtifact(after.inpaintMaskPath, 64, 96);
+    const at = 13 * 64 + 14;
+    expect(mask.indexOf(1)).toBe(at);
+    expect(mask.lastIndexOf(1)).toBe(at);
+    const saved = PNG.sync.read(readFileSync(after.inpaintedImagePath));
+    expect([...saved.data.subarray(at * 4, at * 4 + 4)]).toEqual([
+      31, 62, 93, 255,
+    ]);
+    await expect(commit(approved, backgrounds, () => {})).rejects.toThrow(
+      /페이지가 변경/,
+    );
+    await history.applyTransaction({ transactionId: id, direction: "undo" });
+    expect(createPageRevision(await openPage())).toBe(target.revision);
+    await history.applyTransaction({ transactionId: id, direction: "redo" });
+    expect(createPageRevision(await openPage())).toBe(
+      createPageRevision(after),
+    );
+    expect(readFileSync(before.imagePath)).toEqual(bytes);
+    expect(readFileSync(afterA)).toEqual(bytes);
+  });
   it("appends a text batch in one undo step and rejects stale replays", async () => {
     const root = await createTempLibrary();
     await seedLibrary(root);
@@ -809,9 +895,11 @@ async function mockAppPaths(rootDir: string): Promise<void> {
   vi.doMock("electron", () => ({
     app: { isPackaged: false },
     nativeImage: {
-      createFromPath: () => ({
+      createFromPath: (path: string) => ({
         isEmpty: () => false,
         getSize: () => ({ width: 64, height: 96 }),
+        toPNG: () => readFileSync(path),
+        toBitmap: () => PNG.sync.read(readFileSync(path)).data,
       }),
     },
   }));

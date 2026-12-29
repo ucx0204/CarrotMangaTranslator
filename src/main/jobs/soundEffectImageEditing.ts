@@ -174,7 +174,7 @@ async function eraseReviewedBlocks(
   );
 }
 
-function reviewedErasureProtection(
+export function reviewedErasureProtection(
   reading: NonNullable<CodexImageEdit["reviewedReading"]>,
   page: MangaPage,
 ): Uint8Array | undefined {

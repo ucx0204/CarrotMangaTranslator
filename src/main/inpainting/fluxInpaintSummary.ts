@@ -22,6 +22,7 @@ export function reportFluxInpaintSummary(
   }: FluxInpaintSummary,
   diagnostics: { warn: (message: string, detail?: unknown) => void },
   requirePixelChange: boolean,
+  model = "Flux",
 ): void {
   const skippedWindows = Math.max(
     0,
@@ -30,8 +31,8 @@ export function reportFluxInpaintSummary(
   if (skippedWindows > 0) {
     diagnostics.warn(
       processedWindows === 0
-        ? "Flux inpainting skipped every eligible crop"
-        : "Flux inpainting skipped one or more eligible crops",
+        ? `${model} inpainting skipped every eligible crop`
+        : `${model} inpainting skipped one or more eligible crops`,
       {
         eligibleWindows,
         processedWindows,
@@ -40,7 +41,7 @@ export function reportFluxInpaintSummary(
   }
   if (processedWindows === 0) {
     if (eligibleWindows === 0) {
-      diagnostics.warn("Flux inpainting received no eligible crop", {
+      diagnostics.warn(`${model} inpainting received no eligible crop`, {
         eligibleWindows,
       });
     }
@@ -51,11 +52,11 @@ export function reportFluxInpaintSummary(
     }
     return;
   }
-  if (processedWindows <= 0 || unchangedWindows <= 0) return;
+  if (unchangedWindows <= 0) return;
   diagnostics.warn(
     unchangedWindows === processedWindows
-      ? "Flux inpainting left every masked crop effectively unchanged"
-      : "Flux inpainting left one or more masked crops effectively unchanged",
+      ? `${model} inpainting left every masked crop effectively unchanged`
+      : `${model} inpainting left one or more masked crops effectively unchanged`,
     { eligibleWindows, processedWindows, unchangedStats },
   );
   const changedWindows = processedWindows - unchangedWindows;

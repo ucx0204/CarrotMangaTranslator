@@ -42,6 +42,7 @@
     "method": "Generation method",
     "guideOnly": "Guide only",
     "style": "Guide typeface",
+    "originalStyle": "Match original",
     "currentStyle": "Current style",
     "myeongjo": "Nanum Myeongjo Bold",
     "seed": "Seed",

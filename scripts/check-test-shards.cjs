@@ -45,6 +45,22 @@ function binding() {
   };
 }
 
+// Successful push shards may be replayed only by the matching stable release.
+// Record the attempt of this shard, not the last attempt of the whole run.
+/** @param {NodeJS.ProcessEnv} env */
+function shardIssuer(env) {
+  if (env.GITHUB_EVENT_NAME !== "push") return;
+  return {
+    repositoryId: env.GITHUB_REPOSITORY_ID,
+    workflowRef: env.GITHUB_WORKFLOW_REF,
+    workflowSha: env.GITHUB_WORKFLOW_SHA,
+    runId: env.GITHUB_RUN_ID,
+    attempt: Number(env.GITHUB_RUN_ATTEMPT),
+    job: env.GITHUB_JOB,
+    node: process.version,
+  };
+}
+
 /** @param {string[]} args @param {string | undefined} [shard] */
 function runVitest(args, shard) {
   const env = { ...process.env };
@@ -113,6 +129,7 @@ function runShard(shard) {
       index,
       count: SHARD_COUNT,
       ...binding(),
+      issuer: shardIssuer(process.env),
       blobSha256: hashFile(blob),
       files,
     }),
@@ -219,7 +236,7 @@ function mergeShards() {
   );
 }
 
-module.exports = { validateShardReceipts };
+module.exports = { validateShardReceipts, shardIssuer };
 if (require.main === module) {
   try {
     const [command, shard, ...extra] = process.argv.slice(2);

@@ -1,5 +1,6 @@
 import { measureSplitTitle, reviewedDisplay } from "./ideogramSplitTitle";
 import { reviewedInk } from "./ideogramReviewedInk";
+import { completeRepeatedSound } from "./ideogramRepeatedSound";
 import type { TitleInput } from "./ideogramReviewedTitle";
 import { measureSelectedTitle } from "./ideogramSelectedTitle";
 import {
@@ -263,9 +264,10 @@ export function resolvePrintSelection(
 } {
   if (brush && !measure) return resolveBrush(options, brush);
   const selected = selectedSound(options, measure);
-  const plan = resolvePatternFluxCompositePlan(
+  const base = resolvePatternFluxCompositePlan(
     selected ? separateSoundReading(selected) : options,
   );
+  const plan = completeRepeatedSound(options, base, review);
   if (!selected || plan.speechBubble) return plan;
   const small =
     selected.page.blocks.length === 1 &&

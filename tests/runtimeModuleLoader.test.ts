@@ -96,6 +96,8 @@ describe("runtime module boundary", () => {
       [String.raw`re\u0071uire(modulePath)`, true],
       [String.raw`requ\u{69}re(modulePath)`, true],
       ["require?.(modulePath)", true],
+      ["require /* dynamic */ <string> (modulePath)", true],
+      ["required(modulePath); requireValue(modulePath)", false],
       ['require("literal")', false],
       ["// require(modulePath)\nconst value = 1;", false],
       ['const value = "require(modulePath)";', false],
@@ -140,9 +142,9 @@ function containsComputedRequire(
   file: string,
   text = readFileSync(file, "utf8"),
 ): boolean {
-  // An identifier spelling require is literal ASCII or contains a Unicode escape.
-  // Retain AST parsing for either spelling, including escapes in otherwise unrelated text.
-  if (!text.includes("require") && !text.includes("\\")) return false;
+  // Plain identifiers such as required, requires and requireValue cannot
+  // be require calls. An escaped spelling still goes through the AST.
+  if (!/require(?![a-zA-Z])/u.test(text) && !text.includes("\\u")) return false;
   const source = ts.createSourceFile(
     file,
     text,

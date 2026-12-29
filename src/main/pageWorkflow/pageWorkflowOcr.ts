@@ -19,10 +19,29 @@ import {
 } from "../textDetection/hayaiRegionPrepass";
 import type { HayaiRegionManifest } from "../textDetection/hayaiRegionManifest";
 import type { TranslationOptions } from "../appSettings";
+import type { InpaintingModel } from "../../shared/inpaintingSettingsTypes";
 import type { TranslationRuntimePort } from "../pipeline/translationRuntimePort";
 import { buildKeepBlocksOcrResult } from "../pipeline/keepBlocksResult";
+import { drawingGuideCache } from "../soundEffectDrawingGuides";
+import {
+  appendSideCrops,
+  markDialogueSides,
+  mergeSideReadings,
+} from "./workflowSideReadings";
 
 type DrawingHints = Map<string, MangaPage["blocks"][number]["bbox"][]>;
+
+export function saveWorkflowDrawingHints(
+  chapterId: string,
+  page: MangaPage,
+  pending: DrawingHints,
+  cache = drawingGuideCache,
+) {
+  const boxes = pending.get(page.id);
+  if (!boxes || !page.pageWorkflow?.steps.ocr) return;
+  pending.delete(page.id);
+  cache.remember(chapterId, page, boxes);
+}
 
 /** Keep drawing guides in the current workflow until ordinary OCR can verify script. */
 export function workflowDrawingHints(
@@ -58,19 +77,23 @@ export function workflowDrawingHints(
   };
 }
 
+function alreadyDetected(page: MangaPage, plan: PageWorkflowPlan) {
+  return (
+    !plan.overwrite.includes("detect") &&
+    (page.blocks.length > 0 ||
+      page.pageWorkflow?.emptyDetectionKey === workflowStageKey(page, "detect"))
+  );
+}
+
 export async function detectWorkflowBlocks(
   page: MangaPage,
   options: TranslationOptions,
   plan: PageWorkflowPlan,
   detect: typeof prepareHayaiRegions = prepareHayaiRegions,
   allowPanelOrder = false,
+  context?: Parameters<typeof markDialogueSides>[0],
 ): Promise<MangaPage> {
-  if (page.blocks.length && !plan.overwrite.includes("detect")) return page;
-  if (
-    !plan.overwrite.includes("detect") &&
-    page.pageWorkflow?.emptyDetectionKey === workflowStageKey(page, "detect")
-  )
-    return page;
+  if (alreadyDetected(page, plan)) return page;
   const { manifest, panelOrder } = await detect(options);
   const detectionId = randomUUID();
   const blocks = manifest.dialogueRegions.map((region, index) => {
@@ -107,7 +130,7 @@ export async function detectWorkflowBlocks(
       },
     };
   });
-  return {
+  const detected: MangaPage = {
     ...page,
     blocks,
     blockOrder:
@@ -137,6 +160,7 @@ export async function detectWorkflowBlocks(
       })),
     },
   };
+  return context ? markDialogueSides(context, detected, options) : detected;
 }
 
 export async function readWorkflowSource(
@@ -145,12 +169,14 @@ export async function readWorkflowSource(
   plan: PageWorkflowPlan,
   runtime: TranslationRuntimePort,
   runId?: string,
+  model?: InpaintingModel,
 ): Promise<MangaPage> {
   const targets = workflowTargetBlocks(page, "ocr", plan);
   if (!targets.length) return page;
   if (!runtime.collectPreparedHayaiHints)
     throw new Error("HayaiOCR 고정 영역 판독을 사용할 수 없습니다.");
   const manifest = manifestForBlocks(page, targets);
+  const probes = appendSideCrops(page, plan, options, runId, manifest, model);
   await mkdir(options.outputDir, { recursive: true });
   const path = join(options.outputDir, "workflow-regions.json");
   await writeFile(path, JSON.stringify(manifest), "utf8");
@@ -186,7 +212,7 @@ export async function readWorkflowSource(
     detection.inputKey !== detection.outputKey &&
     detection.outputKey === workflowStageKey(page, "detect") &&
     (!receipt.steps.ocr || receipt.steps.ocr.status === "failed");
-  return {
+  const output: MangaPage = {
     ...page,
     blocks: page.blocks.map((block) => {
       const hint = recognized.get(block.id);
@@ -217,6 +243,7 @@ export async function readWorkflowSource(
       };
     }),
   };
+  return mergeSideReadings(output, probes, hints, runId);
 }
 
 function manifestForBlocks(

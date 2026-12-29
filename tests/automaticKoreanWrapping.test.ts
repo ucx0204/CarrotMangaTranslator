@@ -7,6 +7,10 @@ import {
 import type { TranslationBlock } from "../src/shared/textTypes";
 import { DEFAULT_BLOCK_FONT_CATALOG } from "../src/renderer/src/lib/fonts";
 import { resolveBlockTextLayout } from "../src/renderer/src/lib/overlayLayout";
+import {
+  resolveOverlayTextContentStyle,
+  resolveOverlayTextWrapStyle,
+} from "../src/renderer/src/components/overlayTextStyles";
 import { clearSourceFontFaceRatioCache } from "../src/renderer/src/lib/sourceFontSizeMatching";
 import { resolveOutputLineRanges } from "../src/renderer/src/lib/inlineLineMetrics";
 import {
@@ -87,6 +91,21 @@ function layout(block: TranslationBlock, dialogueFontSizePx?: number) {
 }
 
 describe("automatic horizontal Korean dialogue", () => {
+  it("keeps feasible mask plans with negative tracking or spaces omitted by soft wrapping", () => {
+    const tracked = layout(
+      dialogue("가나", 36, { letterSpacing: -0.12 }, true),
+    );
+    expect(tracked.rows).toEqual(["가나"]);
+    expect(tracked.lines?.[0].slot).toBeDefined();
+    const wrapped = layout(dialogue("가나 다라", 38, {}, true));
+    expect(wrapped.rows).toEqual(["가나", "다라"]);
+    expect(resolveOutputLineRanges(wrapped.lines ?? [], "가나 다라")).toEqual([
+      { start: 0, end: 3 },
+      { start: 3, end: 5 },
+    ]);
+    expect(wrapped.lines?.every((line) => Boolean(line.slot))).toBe(true);
+  });
+
   it("keeps the nearest size that fits the final mark and preserves the space offset", () => {
     const block = dialogue("가가, 자자!", 105, { fontSizePx: 48 });
     const original = structuredClone(block);
@@ -275,5 +294,180 @@ describe("automatic horizontal Korean dialogue", () => {
       [48.5, "manual"],
     ]);
     expect(sheet.blocks[0].fontSizeIntent).toBe("source-match");
+  });
+});
+
+function narrowDialogue(
+  shaped: boolean,
+  patch: Partial<TranslationBlock> = {},
+) {
+  return dialogue(
+    "일어났어요!",
+    102,
+    {
+      renderBbox: { x: 100, y: 100, w: 102, h: 89 },
+      sourceText: "起きました！",
+      lineHeight: 1.18,
+      fontWidthScale: 1,
+      sourceFontFacePx: 46,
+      sourceFontSizeConfidence: 0.95,
+      sourceFontSizeMethod: "raster-core-v1",
+      ...patch,
+    },
+    shaped,
+  );
+}
+
+describe("automatic Korean spacing in narrow dialogue", () => {
+  it.each([false, true])(
+    "enlarges the measured face without escaping the existing limits (contour %s)",
+    (shaped) => {
+      const block = narrowDialogue(shaped);
+      const original = structuredClone(block);
+      const baseline = resolveBlockTextLayout(
+        block,
+        block.translatedText,
+        page,
+        page,
+        fonts,
+        { measuringDialoguePeers: true },
+      );
+      const fitted = layout(block);
+      expect(baseline.fontSizePx).toBe(35);
+      expect(fitted.fontSizePx).toBeGreaterThan(baseline.fontSizePx);
+      expect(fitted.rows?.join("")).toBe(block.translatedText);
+      expect(fitted.overflow).toBe(false);
+      expect(fitted.rect).toEqual(baseline.rect);
+      expect(block).toEqual(original);
+      const spacing = fitted.fittedSpacing;
+      if (!spacing) throw Error("Expected spacing");
+      expect(spacing.lineHeight).toBeGreaterThanOrEqual(1.12);
+      expect(spacing.fontWidthScale).toBeGreaterThanOrEqual(0.92);
+      expect(spacing.fontWidthScale * fitted.fontSizePx).toBeGreaterThanOrEqual(
+        35,
+      );
+      const pitch = fitted.fontSizePx * spacing.lineHeight;
+      expect((fitted.lines?.length ?? 0) * pitch).toBeLessThanOrEqual(
+        fitted.fitInnerHeight,
+      );
+      for (const line of fitted.lines ?? []) {
+        expect(Boolean(line.slot)).toBe(shaped);
+        expect(line.width * spacing.fontWidthScale).toBeLessThanOrEqual(
+          fitted.fitInnerWidth,
+        );
+        if (line.slot) {
+          expect(line.width).toBeLessThanOrEqual(line.slot.availableWidth);
+          expect(line.slot.blockOffsetPx + pitch).toBeLessThanOrEqual(
+            fitted.fitInnerHeight,
+          );
+        }
+      }
+      expect(
+        resolveOverlayTextWrapStyle(block, fitted, fonts, true).lineHeight,
+      ).toBe(spacing.lineHeight);
+      expect(
+        resolveOverlayTextContentStyle(block, fitted, "horizontal"),
+      ).toMatchObject({
+        transform: `scaleX(${spacing.fontWidthScale})`,
+        transformOrigin: "center center",
+        flexShrink: 0,
+        maxWidth: "none",
+      });
+      const zoomed = resolveBlockTextLayout(
+        block,
+        block.translatedText,
+        page,
+        { width: 500, height: 500 },
+        fonts,
+        { textLayoutStageSize: page },
+      );
+      expect(zoomed.lines).toEqual(fitted.lines);
+      expect(zoomed.fittedSpacing).toEqual(spacing);
+    },
+  );
+
+  it("keeps the displayed spacing when the first size step freezes automatic fitting", () => {
+    const block = narrowDialogue(true);
+    const fitted = layout(block);
+    const sheet = makePage({ blockPatch: block });
+    const result = adjustBlocksFontSizeInChapter(
+      makeChapter(sheet),
+      sheet.id,
+      [block.id],
+      -1,
+      fonts,
+    );
+    expect(resolveBlockFontSizeAtNaturalPageScale(block, sheet, fonts)).toBe(
+      fitted.fontSizePx,
+    );
+    expect(result.pages[0].blocks[0]).toMatchObject({
+      ...fitted.fittedSpacing,
+      fontSizePx: fitted.fontSizePx - 0.5,
+      fontSizeIntent: "manual",
+    });
+    expect(sheet.blocks[0].lineHeight).toBe(1.18);
+  });
+
+  it("recovers an overflowing fallback at the readable minimum without changing the stored contour", () => {
+    const block = narrowDialogue(true, {
+      translatedText: "이것도 정말 좋아요",
+      renderBbox: { x: 100, y: 100, w: 26.5, h: 39 },
+      sourceFontFacePx: 17,
+    });
+    if (!block.bubbleLayout) throw Error("Expected a contour");
+    const [span] = block.bubbleLayout.regions[0].spans;
+    span.inlineStart = 0.18;
+    span.inlineEnd = 0.82;
+    const original = structuredClone(block);
+    const prior = resolveBlockTextLayout(
+      block,
+      block.translatedText,
+      page,
+      page,
+      fonts,
+      { measuringDialoguePeers: true },
+    );
+    expect(prior).toMatchObject({ fontSizePx: 10, overflow: true });
+    expect(prior.lines?.length).toBeGreaterThan(3);
+    const fitted = layout(block);
+    expect(fitted).toMatchObject({
+      fontSizePx: 10,
+      overflow: false,
+      rect: prior.rect,
+      rows: ["이것도", "정말", "좋아요"],
+    });
+    expect(fitted.lines?.every((line) => !line.slot)).toBe(true);
+    expect(fitted.fittedSpacing?.fontWidthScale).toBeGreaterThanOrEqual(0.86);
+    expect(block).toEqual(original);
+    expect(
+      layout({ ...block, letterSpacing: 0.1 }).fittedSpacing,
+    ).toBeUndefined();
+  });
+
+  it("keeps manual geometry, formatting, unavailable metrics and peer sizes authoritative", () => {
+    const custom = narrowDialogue(true);
+    if (!custom.bubbleLayout) throw Error("Expected a contour");
+    custom.bubbleLayout.origin = "manual";
+    expect(layout(custom).fittedSpacing).toBeUndefined();
+    const protectedSettings: Partial<TranslationBlock>[] = [
+      { fontSizeIntent: "manual" },
+      { fontSizeIntent: undefined },
+      { fontWidthScale: 0.95 },
+      { letterSpacing: 0.01 },
+      { lineHeight: 1.19 },
+      { textRole: "sound" },
+      { rotationDeg: 8 },
+      { translatedText: "일어났\n어요!" },
+      { translatedText: "**일어났어요!**" },
+      { wordBreak: "break-all" },
+      { sourceFontSizeConfidence: 0.1 },
+      { sourceFontFacePx: 33 },
+    ];
+    for (const patch of protectedSettings) {
+      expect(layout(narrowDialogue(true, patch)).fittedSpacing).toBeUndefined();
+    }
+    expect(layout(narrowDialogue(true), 35).fittedSpacing).toBeUndefined();
+    vi.stubGlobal("CanvasRenderingContext2D", undefined);
+    expect(layout(narrowDialogue(true)).fittedSpacing).toBeUndefined();
   });
 });

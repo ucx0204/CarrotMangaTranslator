@@ -126,6 +126,7 @@ export async function acquireQwenInpaintingEngine(options: Options) {
         inpaint(bitmap, width, height, mask, windows, runOptions = {}) {
           return runFluxInpaint({
             bitmap,
+            diagnosticModel: "qwen-image-2.1",
             width,
             height,
             mask,

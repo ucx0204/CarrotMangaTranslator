@@ -10,16 +10,18 @@ import type {
   ApproveIdeogramLetteringRequest,
   ApprovedIdeogramLettering,
   CancelIdeogramLetteringRequest,
+  CommitIdeogramLetteringRequest,
   IdeogramLetteringPreview,
   IdeogramLetteringRequest,
 } from "./ideogramLettering";
+import type { InpaintingRetouchResult } from "./inpaintingTypes";
 import { PageJobTargetSnapshotSchema } from "./ipcJobSchemas";
 import { TranslationBlockObjectSchema, uuid } from "./ipcSchemaPrimitives";
 import { MAX_BLOCKS_PER_PAGE } from "./pageLimits";
 
 export type IdeogramLetteringProgress = {
   requestId: string;
-  phase: "preparing" | "downloading" | "waiting" | "rendering";
+  phase: "preparing" | "erasing" | "downloading" | "waiting" | "rendering";
   gpuWaitReason?: "memory" | "inference" | "telemetry";
   completed?: number;
   total?: number;
@@ -35,6 +37,9 @@ export type IdeogramApi = {
   approveIdeogramLettering: (
     request: ApproveIdeogramLetteringRequest,
   ) => Promise<ApprovedIdeogramLettering>;
+  commitIdeogramLettering: (
+    request: CommitIdeogramLetteringRequest,
+  ) => Promise<InpaintingRetouchResult>;
   cancelIdeogramLettering: (
     request: CancelIdeogramLetteringRequest,
   ) => Promise<void>;
@@ -51,8 +56,9 @@ const uniqueBlocks = (entries: { blockId: string }[]) =>
 
 export const CancelIdeogramLetteringSchema = z.strictObject({
   requestId: uuid,
+  retryId: uuid.optional(),
 });
-const letteringInput = z.strictObject({
+export const CommitIdeogramLetteringSchema = z.strictObject({
   requestId: uuid,
   target,
   blockIds: z
@@ -60,8 +66,12 @@ const letteringInput = z.strictObject({
     .min(1)
     .max(MAX_BLOCKS_PER_PAGE)
     .refine((ids) => new Set(ids).size === ids.length),
+});
+const letteringInput = CommitIdeogramLetteringSchema.extend({
   variant: z.enum(["guide", ...IDEOGRAM_MODELS]),
   guideStyle: ideogramGuideStyle,
+  matchOriginal: z.boolean().optional(),
+  eraseOriginal: z.boolean().optional(),
   seed: ideogramSeed,
 });
 
@@ -75,6 +85,17 @@ const candidate = z.strictObject({
   translatedText,
   guide: dataUrl.optional(),
   generated: dataUrl.optional(),
+  erased: z
+    .strictObject({
+      rect: z.strictObject({
+        x: z.number().int().nonnegative(),
+        y: z.number().int().nonnegative(),
+        w: z.number().int().positive(),
+        h: z.number().int().positive(),
+      }),
+      dataUrl,
+    })
+    .optional(),
   retrySeed: ideogramSeed.optional(),
   hollow: z.boolean().optional(),
   issue: z
@@ -118,6 +139,8 @@ export const IdeogramLetteringPreviewSchema = letteringInput
 
 export const ApproveIdeogramLetteringSchema = z.strictObject({
   requestId: uuid,
+  holdId: uuid.optional(),
+  retryId: uuid.optional(),
   target,
   selections: z
     .array(

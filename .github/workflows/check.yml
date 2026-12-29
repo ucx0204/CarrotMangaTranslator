@@ -31,6 +31,8 @@ jobs:
           phase: build
       - name: Run static, build and Electron checks
         run: npm run check -- --phase=build
+      - name: Test native raster parity on the host CPU
+        run: cargo test --locked --offline --manifest-path tools/carrot-raster/Cargo.toml
       - name: Verify updates are available in a standalone Windows directory build
         env:
           MGT_THIN_INSTALLER: "1"
@@ -198,6 +200,8 @@ jobs:
           phase: build
       - name: Run static, build and Electron checks
         run: npm run check -- --phase=build
+      - name: Test native raster parity on the host CPU
+        run: cargo test --locked --offline --manifest-path tools/carrot-raster/Cargo.toml
       - name: Validate published Apple Silicon command lines and native loader
         timeout-minutes: 15
         run: node scripts/verify-llama-runtime-cli.cjs

@@ -5,6 +5,12 @@ import * as detector from "../src/main/bubbleLayout/detector";
 import * as downloads from "../src/main/runtimeSupport/modelDownloads";
 import * as runtime from "../src/main/simplePageRuntime";
 import { prepareHayaiRegions } from "../src/main/textDetection/hayaiRegionPrepass";
+import type { WorkflowLayoutDetections } from "../src/main/bubbleLayout/workflowLayoutDetections";
+import { createWorkflowImages } from "../src/main/pageWorkflow/pageWorkflowImages";
+import type { PageWorkflowRuntimeContext } from "../src/main/pageWorkflow/pageWorkflowRuntimeTypes";
+import { resolveDefaultAppSettings } from "../src/main/settings/appSettingsDefaults";
+import { createPageWorkflowPlan } from "../src/shared/pageWorkflowTypes";
+import { makeChapter, makePage } from "./helpers/workspacePointerFixtures";
 import {
   basePipelineOptions,
   cleanupPipelineTempDirs,
@@ -23,6 +29,68 @@ const transfer = {
   progressPercent: 0.25,
   progressBytesPerSecond: 10,
 } as const;
+
+it("carries the Hayai page cache through the detector adapter and prepares that page only once for erase and layout", async () => {
+  const page = { ...makePage(), inpaintedImagePath: "clean.png" };
+  const chapter = makeChapter(page);
+  const dataRoot = basePipelineOptions([page], []).runPaths.runDir;
+  const signal = new AbortController().signal;
+  const plan = createPageWorkflowPlan(["detect", "erase", "layout"]);
+  plan.erasureEngine = "local";
+  plan.bubbleLayout = true;
+  const settings = resolveDefaultAppSettings();
+  settings.inpainting = { ...settings.inpainting, model: "ideogram-4.6-q4" };
+  const context = { plan, settings, signal, paths: { dataRoot } };
+  vi.spyOn(downloads, "ensureRemoteFile").mockResolvedValue("fixture.onnx");
+  const infer = vi.spyOn(detector, "detectKoharuPageLayout").mockResolvedValue({
+    imageWidth: page.width,
+    imageHeight: page.height,
+    detections: [],
+  });
+  let consumer: WorkflowLayoutDetections | undefined;
+  const preparePages = vi.fn(async () => {});
+  const runPage = vi.fn(async () => ({ patches: [] }));
+  const images = createWorkflowImages(context as PageWorkflowRuntimeContext, {
+    acquireInpaintingEngine: vi.fn(),
+    acquireCodexInpaintingEngine: vi.fn(),
+    createProductionBubbleLayoutRunner: ({ layoutPass }) => {
+      consumer = layoutPass?.consume;
+      return { preparePages, runPage };
+    },
+  });
+  try {
+    await images.prepareStage("detect", chapter, [page.id]);
+    await images.prepareRegions?.({
+      workingDir: dataRoot,
+      outputDir: dataRoot,
+      ocrPipeline: "hayai",
+      sourceLanguage: "ja",
+      imagePath: page.imagePath,
+      abortSignal: signal,
+    } as TranslationOptions);
+    expect(consumer).toBeDefined();
+    const original = infer.mock.calls[0][0];
+    expect(original.imagePath).toBe(page.imagePath);
+    expect(original.layoutPass?.capture).toBe(consumer);
+    await images.prepareStage("erase", chapter, [page.id]);
+    await images.prepareStage("layout", chapter, [page.id]);
+    await images.layout(page);
+    expect(infer).toHaveBeenCalledOnce();
+    expect(preparePages).toHaveBeenCalledExactlyOnceWith(
+      [page],
+      signal,
+      expect.any(Function),
+    );
+    expect(runPage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        imagePath: page.inpaintedImagePath,
+        targetBlockIds: [page.blocks[0].id],
+      }),
+    );
+  } finally {
+    await images.dispose();
+  }
+});
 
 it.each(["hayai", "hunyuan"] as const)(
   "restores %s preparation between real asset transfers and detection",

@@ -1,8 +1,12 @@
-import { unchangedSoundSelection } from "./ideogramLetteringFrame";
+import {
+  reviewedImageSample,
+  unchangedSoundSelection,
+} from "./ideogramLetteringFrame";
 import { letteringReferenceFrame } from "./ideogramLetteringTitleEvidence";
 import { nativeImage } from "electron";
 import { PNG } from "pngjs";
 import { normalizedSourceFrame } from "../ideogramReviewedSound";
+import { RegionCropMasks } from "../regionEditProtection";
 import type {
   CodexPageReading,
   CodexPageRegion,
@@ -53,6 +57,7 @@ export async function originalLetteringCrops(
   page: MangaPage,
   blocks: TranslationBlock[],
   reviewed?: CodexPageReading,
+  masks?: RegionCropMasks,
 ) {
   const protectedBlocks = page.blocks.filter(
     (block) => block.imageGenerationBlocked,
@@ -67,7 +72,12 @@ export async function originalLetteringCrops(
     ),
     editProtection: reviewed?.editProtection,
   };
-  const crops = await sourceRegionCrops([page], new Map([[page.id, reading]]));
+  const crops = await sourceRegionCrops(
+    [page],
+    new Map([[page.id, reading]]),
+    false,
+    masks,
+  );
   if (crops.length !== blocks.length)
     throw new Error("원본 글자 영역 개수가 다릅니다.");
   return crops.map(({ dataUrl }) => {
@@ -91,13 +101,16 @@ async function letteringBackgrounds(
   blocks: TranslationBlock[],
   reading: CodexPageReading | undefined,
   read: typeof originalLetteringCrops,
+  samples: Set<TranslationBlock>,
 ) {
   const path = page.inpaintedImagePath;
   if (!path || path === page.imagePath) return;
   const sounds = blocks.filter(
     (b) =>
       b.textRole === "sound" &&
-      (b.translatedText.replaceAll(" ", "").length >= 6 ||
+      (samples.has(b) ||
+        b.translatedText.replaceAll(" ", "").length >= 6 ||
+        reviewedImageSample(b, reading) ||
         unchangedSoundSelection(page, b)),
   );
   if (!sounds.length) return;
@@ -136,13 +149,27 @@ export async function letteringBatchCrops(
   page: MangaPage,
   blocks: TranslationBlock[],
   reading: CodexPageReading | undefined,
-  read: typeof originalLetteringCrops,
+  read: typeof originalLetteringCrops = originalLetteringCrops,
 ): Promise<LetteringCrop[]> {
+  if (reading?.editProtection && read === originalLetteringCrops) {
+    const masks = new RegionCropMasks();
+    read = (source, selected, reviewed) =>
+      originalLetteringCrops(source, selected, reviewed, masks);
+  }
   const match = groupReferences(page, reading);
   const refs = blocks.map(match);
   const unique = Array.from(new Set([...blocks, ...refs]));
   const images = await read(page, unique, reading);
-  const backgrounds = await letteringBackgrounds(page, unique, reading, read);
+  // A moved reference still supplies its protected source ink. Its
+  // display rectangle never determines where the other letters go.
+  const samples = new Set(refs.filter((ref, i) => ref !== blocks[i]));
+  const backgrounds = await letteringBackgrounds(
+    page,
+    unique,
+    reading,
+    read,
+    samples,
+  );
   const byId = new Map(unique.map((b, i) => [b.id, images[i]]));
   return blocks.map((block, i) => ({
     original: images[i],

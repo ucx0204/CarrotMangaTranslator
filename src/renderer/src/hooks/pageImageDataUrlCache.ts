@@ -3,10 +3,15 @@ import { libraryGateway as mangaGateway } from "../api/libraryGateway";
 const PAGE_IMAGE_CACHE_LIMIT = 6;
 const PAGE_IMAGE_PRELOAD_LIMIT = 4;
 
+type PendingDecode = {
+  image: HTMLImageElement;
+  ready: Promise<void>;
+};
+
 export type PageImageRequestCoordinator = {
   epoch: number;
   inFlightByPath: Map<string, Promise<string>>;
-  preloadInFlightByUrl: Map<string, Promise<HTMLImageElement>>;
+  preloadInFlightByUrl: Map<string, PendingDecode>;
   preloadedByUrl: Map<string, HTMLImageElement>;
 };
 
@@ -26,8 +31,26 @@ export function clearPageImageRequestCache(
   cache.clear();
   coordinator.epoch += 1;
   coordinator.inFlightByPath.clear();
+  for (const { image } of coordinator.preloadInFlightByUrl.values())
+    image.removeAttribute("src");
   coordinator.preloadInFlightByUrl.clear();
   clearPreloadedPageImages(coordinator.preloadedByUrl);
+}
+
+/** A URL on its own isn't enough to skip loading. Keep the decoded frame
+ * recent in both caches as it moves from neighbor to the active page. */
+export function getDecodedPageImage(
+  cache: Map<string, string>,
+  coordinator: PageImageRequestCoordinator,
+  cacheKey: string,
+) {
+  const url = cache.get(cacheKey);
+  if (!url) return;
+  const image = coordinator.preloadedByUrl.get(url);
+  if (!image) return;
+  setCachedImageDataUrl(cache, cacheKey, url);
+  setPreloadedPageImage(coordinator.preloadedByUrl, url, image);
+  return url;
 }
 
 export function getCachedPageImageDataUrl(
@@ -35,6 +58,7 @@ export function getCachedPageImageDataUrl(
   coordinator: PageImageRequestCoordinator,
   cacheKey: string,
   imagePath: string,
+  current: () => boolean,
 ): Promise<string> {
   const cached = cache.get(cacheKey);
   if (cached) {
@@ -45,7 +69,7 @@ export function getCachedPageImageDataUrl(
     coordinator.inFlightByPath.get(imagePath) ??
     createTrackedPageImageRequest(coordinator, imagePath);
   return request.then((dataUrl) => {
-    if (coordinator.epoch === epoch) {
+    if (coordinator.epoch === epoch && current()) {
       setCachedImageDataUrl(cache, cacheKey, dataUrl);
     }
     return dataUrl;
@@ -55,6 +79,7 @@ export function getCachedPageImageDataUrl(
 export function preloadPageImage(
   coordinator: PageImageRequestCoordinator,
   dataUrl: string,
+  current: () => boolean,
 ): Promise<void> {
   const preloaded = coordinator.preloadedByUrl.get(dataUrl);
   if (preloaded) {
@@ -70,12 +95,9 @@ export function preloadPageImage(
   const request =
     coordinator.preloadInFlightByUrl.get(dataUrl) ??
     createTrackedPageImagePreload(coordinator, dataUrl);
-  return request.then((image) => {
-    if (coordinator.epoch !== epoch) {
-      image.removeAttribute("src");
-      return;
-    }
-    setPreloadedPageImage(coordinator.preloadedByUrl, dataUrl, image);
+  return request.ready.then(() => {
+    if (coordinator.epoch !== epoch || !current()) return;
+    setPreloadedPageImage(coordinator.preloadedByUrl, dataUrl, request.image);
   });
 }
 
@@ -107,12 +129,12 @@ function clearTrackedPageImageRequest(
 function createTrackedPageImagePreload(
   coordinator: PageImageRequestCoordinator,
   dataUrl: string,
-): Promise<HTMLImageElement> {
+): PendingDecode {
   const image = new Image();
   image.decoding = "async";
-  const request = decodePageImage(image, dataUrl).then(() => image);
+  const request = { image, ready: decodePageImage(image, dataUrl) };
   coordinator.preloadInFlightByUrl.set(dataUrl, request);
-  void request.then(
+  void request.ready.then(
     () => clearTrackedPageImagePreload(coordinator, dataUrl, request),
     () => clearTrackedPageImagePreload(coordinator, dataUrl, request),
   );
@@ -145,7 +167,7 @@ function decodePageImage(
 function clearTrackedPageImagePreload(
   coordinator: PageImageRequestCoordinator,
   dataUrl: string,
-  request: Promise<HTMLImageElement>,
+  request: PendingDecode,
 ): void {
   if (coordinator.preloadInFlightByUrl.get(dataUrl) === request) {
     coordinator.preloadInFlightByUrl.delete(dataUrl);

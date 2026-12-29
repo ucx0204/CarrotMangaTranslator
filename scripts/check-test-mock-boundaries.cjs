@@ -127,6 +127,13 @@ function getVitestMockModuleName(node) {
  * @returns {MockBoundaryViolation[]}
  */
 function inspectSource(file, sourceText) {
+  // Parse every possible mock property, including escaped identifiers.
+  if (
+    !sourceText.includes("mock") &&
+    !sourceText.includes("doMock") &&
+    !sourceText.includes("\\u")
+  )
+    return [];
   const sourceFile = ts.createSourceFile(
     file,
     sourceText,

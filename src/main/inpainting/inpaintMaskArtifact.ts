@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { PNG } from "pngjs";
 import type { MangaPage } from "../../shared/libraryTypes";
+import { tryBitmapDifference } from "../runtimeSupport/nativeRaster";
 import { loadPageImage, resolveInpaintMaskPath } from "./imageIO";
 import type { ImageDecodeFallback } from "./inpaintingTypes";
 
@@ -160,6 +161,7 @@ export function buildMaskFromBitmapDifference(
     throw new Error("인페인팅 차이 마스크를 만들 이미지 데이터가 부족합니다.");
   }
   const mask = new Uint8Array(pixelCount);
+  if (tryBitmapDifference(originalBitmap, outputBitmap, mask)) return mask;
   for (let index = 0; index < pixelCount; index += 1) {
     const offset = index * 4;
     if (

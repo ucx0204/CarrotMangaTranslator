@@ -11,7 +11,7 @@ import {
   type PageThumbToggleInteraction,
 } from "./PageThumbSelectionCard";
 
-export function PageThumb({
+export const PageThumb = React.memo(function PageThumb({
   page,
   index,
   checked,
@@ -30,13 +30,14 @@ export function PageThumb({
   selectionTooltip?: string;
   showTranslatedStatus?: boolean;
   observeThumbnail: ObservePageThumbnail | null;
-  onToggle: (interaction: PageThumbToggleInteraction) => void;
+  onToggle: (interaction: PageThumbToggleInteraction, pageId: string) => void;
 }): React.JSX.Element {
   const done = showTranslatedStatus && page.analysisStatus === "completed";
   const selection = {
     checked,
     current,
-    onToggle,
+    onToggle: (interaction: PageThumbToggleInteraction) =>
+      onToggle(interaction, page.id),
     selectionState,
     selectionTooltip,
   };
@@ -81,7 +82,7 @@ export function PageThumb({
       </span>
     </PageThumbSelectionCard>
   );
-}
+});
 
 function PageFileLabel({
   name,

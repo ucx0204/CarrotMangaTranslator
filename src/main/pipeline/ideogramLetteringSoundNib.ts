@@ -363,7 +363,11 @@ function seatJoints(before: Letter["strokes"], after: Letter["strokes"]) {
 
 // A continuous change of coordinates keeps joined strokes joined. Each
 // gesture has its own waist and lift, with less pull in crowded syllables.
-function curve(glyph: Letter, nib: SoundNib, index: number) {
+export function swingSoundLetter(
+  glyph: Letter,
+  nib: Pick<SoundNib, "across" | "stem" | "swing" | "energy" | "narrow">,
+  index: number,
+) {
   const phase = index * 2.87 + nib.across * 0.12 + nib.stem * 0.09;
   const sweep = 0.24 + nib.swing * 0.56 + nib.energy * 0.2;
   const intensity = sweep * (glyph.components > 3 ? 0.72 : 1);
@@ -399,6 +403,6 @@ export function movingPen(
   hollow: boolean,
 ) {
   const brush = nibBrush(nib, weight, angle, hollow);
-  const lift = (g: Letter, i: number) => curve(g, nib, i);
+  const lift = (g: Letter, i: number) => swingSoundLetter(g, nib, i);
   return checkedPen(text, brush, weight, lift, hollow);
 }

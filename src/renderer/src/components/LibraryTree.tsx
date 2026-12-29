@@ -18,6 +18,8 @@ import type {
 } from "../../../shared/libraryTypes";
 import { useStandardDndSensors } from "../lib/dnd";
 import { filterLibraryIndex } from "../lib/libraryFilter";
+import { findWorkIdForChapter } from "../lib/libraryWorkDisclosure";
+import { useEventCallback } from "../hooks/useEventCallback";
 import { sortLibraryIndex, type LibrarySort } from "../lib/librarySort";
 import { useStoredLibrarySort } from "../hooks/useStoredLibrarySort";
 import {
@@ -304,6 +306,10 @@ function LibraryWorksList({
 }): React.JSX.Element {
   const { t } = useTranslation("components");
   const listRef = useLibrarySelectionFocus(contextActions?.selection.work?.id);
+  const toggleWork = useEventCallback(disclosure.toggleWork);
+  const activeWorkId = currentChapterId
+    ? findWorkIdForChapter(visibleLibrary, currentChapterId)
+    : null;
   return (
     <div
       ref={listRef}
@@ -314,7 +320,9 @@ function LibraryWorksList({
           <LibraryWorkGroup
             contextActions={contextActions}
             key={work.id}
-            currentChapterId={currentChapterId}
+            currentChapterId={
+              activeWorkId === work.id ? currentChapterId : null
+            }
             dragEnabled={dragEnabled}
             expanded={disclosure.isExpanded(work.id)}
             jobActive={jobActive}
@@ -322,7 +330,7 @@ function LibraryWorksList({
             onReorderChapter={onReorderChapter}
             onRenameChapter={onRenameChapter}
             onRenameWork={onRenameWork}
-            onToggleExpanded={disclosure.toggleWork}
+            onToggleExpanded={toggleWork}
             work={work}
           />
         ))

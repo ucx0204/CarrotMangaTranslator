@@ -3,6 +3,34 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { AppUpdateDownload } from "../src/main/appUpdateDownload";
+
+it("keeps a cancelled download from initializing an updater or exposing an installable path", async () => {
+  const release = {
+    version: "4.0.0",
+    tag: "v4.0.0",
+    name: "fixture.exe",
+    baseUrl: "https://example.invalid/",
+    url: "https://example.invalid/fixture.exe",
+    size: 1,
+    sha256: "0".repeat(64),
+  };
+  const download = new AppUpdateDownload(
+    (error) => {
+      throw error;
+    },
+    () => {
+      throw new Error("Unexpected native updater initialization");
+    },
+  );
+  const error = new Error("cancel before download");
+  await expect(
+    download.download(release, AbortSignal.abort(error), () => undefined),
+  ).rejects.toBe(error);
+  await expect(download.install(release)).rejects.toMatchObject({
+    code: "install",
+  });
+});
 
 it.skipIf(process.platform !== "win32")(
   "downloads with Electron, reuses verified cache after restart, replaces corruption and cancels without retry",

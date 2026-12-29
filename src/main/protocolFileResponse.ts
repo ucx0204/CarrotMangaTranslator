@@ -53,6 +53,7 @@ export async function createProtocolFileResponse(
       fileHandle.readableWebStream({
         autoClose: true,
       }),
+      Number(stats.size),
     );
     return new Response(body, {
       headers: {
@@ -79,12 +80,22 @@ export async function createProtocolFileResponse(
  */
 function createResponseBody(
   source: NodeReadableStream,
+  remaining: number,
 ): ReadableStream<Uint8Array<ArrayBuffer>> {
-  const reader = source.getReader();
+  // FileHandle's default 16 KiB reads each cross the Electron protocol
+  // boundary separately. Keep backpressure and a fixed per-pull limit.
+  const reader = source.getReader({ mode: "byob" });
   return new ReadableStream<Uint8Array<ArrayBuffer>>({
     async pull(controller) {
       try {
-        const result = await reader.read();
+        if (remaining === 0) {
+          await reader.cancel();
+          controller.close();
+          return;
+        }
+        const result = await reader.read(
+          new Uint8Array(Math.min(remaining, 128 * 1024)),
+        );
         if (result.done) {
           controller.close();
           return;
@@ -98,6 +109,7 @@ function createResponseBody(
           controller.error(error);
           return;
         }
+        remaining -= chunk.byteLength;
         controller.enqueue(chunk);
       } catch (error) {
         controller.error(error);

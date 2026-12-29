@@ -25,6 +25,10 @@ import {
 } from "./bubbleFontSizeFitting";
 import type { BlockTextLine } from "./textLineTypes";
 import { resolveSourceMatchedFontSizeCapPx } from "./sourceFontSizeMatching";
+import {
+  resolveAutomaticKoreanSpacing,
+  type FittedSpacing,
+} from "./automaticKoreanSpacing";
 
 const MIN_FONT_SIZE_PX = MIN_READABLE_FONT_SIZE_PX;
 const MAX_AUTOFIT_FONT_SIZE_PX = 256;
@@ -52,6 +56,7 @@ export type BlockTextLayout = {
   fitInnerWidth: number;
   fitInnerHeight: number;
   fontSizePx: number;
+  fittedSpacing?: FittedSpacing;
   textContentWidth: number;
   lines: BlockTextLine[] | null;
   textScaleX: number;
@@ -146,7 +151,7 @@ type BubbleMeasurer = (
 
 type FinalTextMetrics = Pick<
   BlockTextLayout,
-  "fontSizePx" | "textContentWidth" | "lines" | "overflow"
+  "fontSizePx" | "textContentWidth" | "lines" | "overflow" | "fittedSpacing"
 >;
 
 function resolveBlockTextMetrics(input: TextMetricsInput): FinalTextMetrics {
@@ -199,7 +204,8 @@ function resolveBlockTextMetrics(input: TextMetricsInput): FinalTextMetrics {
     fittedFontSizePx,
     bubbleMeasurer,
   );
-  return resolveFinalTextMetrics(input, fontSizePx, bubbleMeasurer);
+  const fitted = resolveFinalTextMetrics(input, fontSizePx, bubbleMeasurer);
+  return resolveAutomaticKoreanSpacing(input, fitted, maxFontSize) ?? fitted;
 }
 
 function createBubbleMeasurer(input: TextMetricsInput): BubbleMeasurer | null {

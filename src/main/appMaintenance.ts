@@ -3,8 +3,18 @@ import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { getAppPaths } from "./appPaths";
 import { isPathInside } from "./libraryStore/storage";
+import { cleanupInterruptedLayouts } from "./bubbleLayout/layoutScratch";
 
-export async function cleanupLegacyLogs(): Promise<void> {
+export async function cleanupStartupFiles(): Promise<void> {
+  await Promise.all([
+    cleanupLegacyLogs(),
+    cleanupInterruptedLayouts().catch((error) =>
+      console.warn("Could not inspect the temporary layout directory", error),
+    ),
+  ]);
+}
+
+async function cleanupLegacyLogs(): Promise<void> {
   const logsRoot = resolve(getAppPaths().logsDir);
   const targets = [
     join(logsRoot, "app-jobs"),

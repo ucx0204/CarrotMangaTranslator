@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { parseDocument, stringify } from "yaml";
 import {
   CONDITIONAL_BATCH_FILE_NAME,
   ConditionalBatchSchemeDraftV2Schema,
@@ -220,6 +219,7 @@ export class ConditionalBatchSchemeStore {
 }
 
 function parseSnapshotYaml(raw: string): ReadResult {
+  const { parseDocument } = require("yaml") as typeof import("yaml");
   const document = parseDocument(raw, {
     customTags: [],
     merge: false,
@@ -236,6 +236,7 @@ function parseSnapshotYaml(raw: string): ReadResult {
 }
 
 function serializeSnapshot(snapshot: ConditionalBatchSnapshotV2): string {
+  const { stringify } = require("yaml") as typeof import("yaml");
   return stringify(ConditionalBatchSnapshotV2Schema.parse(snapshot), {
     indent: 2,
     lineWidth: 100,

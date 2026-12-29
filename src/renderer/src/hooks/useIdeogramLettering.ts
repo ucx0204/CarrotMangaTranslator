@@ -3,6 +3,7 @@ import type { IdeogramLetteringProgress } from "../../../shared/ideogramContract
 import type { IdeogramModel } from "../../../shared/ideogramModels";
 import type {
   ApprovedIdeogramLettering,
+  CommitIdeogramLetteringRequest,
   IdeogramLetteringPreview,
   IdeogramLetteringRequest,
   IdeogramLetteringSelection,
@@ -23,6 +24,7 @@ export type LetteringEditor = {
   check: () => void;
   save: () => Promise<PageJobTargetSnapshot>;
   apply: (approved: ApprovedIdeogramLettering) => void;
+  commit?: (request: CommitIdeogramLetteringRequest) => Promise<void>;
   onClose: () => void;
 };
 
@@ -31,7 +33,12 @@ type Patch = ApprovedIdeogramLettering["patches"][number];
 type Held = { patch: Patch; choice: Choice; item: IdeogramLetteringCandidate };
 type Options = Pick<
   IdeogramLetteringRequest,
-  "variant" | "q4LowMemory" | "guideStyle" | "seed"
+  | "variant"
+  | "q4LowMemory"
+  | "guideStyle"
+  | "seed"
+  | "matchOriginal"
+  | "eraseOriginal"
 >;
 type Review = {
   held: Map<string, Held>;
@@ -69,17 +76,25 @@ function sameTarget(a: PageJobTargetSnapshot, b: PageJobTargetSnapshot) {
 
 /** A retry consumes the one-shot review. Keep only the explicitly approved
  * bitmap for each picked block until the final, single editor transaction. */
-async function collect(review: Review, target: PageJobTargetSnapshot) {
+async function collect(
+  review: Review,
+  target: PageJobTargetSnapshot,
+  holdId?: string,
+  retryId?: string,
+) {
   const { preview, choices } = review;
   if (!preview) return review.held;
   const { requestId } = preview;
+  const next = retryId ? { retryId } : {};
   if (!choices.size) {
-    await ideogramGateway.cancelIdeogramLettering({ requestId });
+    await ideogramGateway.cancelIdeogramLettering({ requestId, ...next });
     return review.held;
   }
   const result = await ideogramGateway.approveIdeogramLettering({
     target,
     requestId,
+    ...(holdId && { holdId }),
+    ...next,
     selections: Array.from(choices, ([blockId, choice]) => ({
       blockId,
       choice,
@@ -90,6 +105,15 @@ async function collect(review: Review, target: PageJobTargetSnapshot) {
     result.patches.length !== choices.size
   )
     throw new Error("Invalid lettering response");
+  return collectHeld(review, preview, result);
+}
+
+function collectHeld(
+  review: Review,
+  preview: IdeogramLetteringPreview,
+  result: ApprovedIdeogramLettering,
+) {
+  const { choices } = review;
   const held = new Map(review.held);
   for (const patch of result.patches) {
     const { blockId, generatedLettering } = patch;
@@ -109,6 +133,7 @@ async function collect(review: Review, target: PageJobTargetSnapshot) {
         blockId,
         sourceText: item.sourceText,
         translatedText: item.translatedText,
+        erased: item.erased,
         [choice]: generatedLettering.dataUrl,
         ...(choice === "generated"
           ? { hollow: item.hollow, retrySeed: item.retrySeed }
@@ -124,9 +149,12 @@ let closing = Promise.resolve();
 
 function release(requestId: string) {
   const task = ideogramGateway.cancelIdeogramLettering({ requestId });
-  closing = task.catch((error: unknown) =>
-    console.error("Could not cancel lettering", error),
-  );
+  closing = Promise.all([
+    closing,
+    task.catch((error: unknown) =>
+      console.error("Could not cancel lettering", error),
+    ),
+  ]).then(() => undefined);
   return task;
 }
 
@@ -134,6 +162,7 @@ type Run = {
   stage: Stage;
   pending?: boolean;
   requestId?: string;
+  retryId?: string;
   unsubscribe?: () => void;
 };
 
@@ -144,20 +173,25 @@ function useLetteringRequest(editor: LetteringEditor) {
   const [progress, setProgress] = React.useState<IdeogramLetteringProgress>();
   const active = React.useRef<Run | null>(null);
   const [initial] = React.useState(editor.target);
+  const [holdId] = React.useState(() =>
+    editor.commit ? crypto.randomUUID() : undefined,
+  );
   const changed = !sameTarget(initial, editor.target);
   const dispose = React.useCallback(() => {
     const run = active.current;
     active.current = null;
     run?.unsubscribe?.();
     if (run) run.unsubscribe = undefined;
+    if (run?.retryId) void release(run.retryId);
     if (run?.requestId) return release(run.requestId);
     return Promise.resolve();
   }, []);
   React.useLayoutEffect(
     () => () => {
       void dispose();
+      if (holdId) void release(holdId);
     },
-    [changed, dispose],
+    [changed, dispose, holdId],
   );
   React.useLayoutEffect(() => {
     if (!changed) return;
@@ -192,6 +226,7 @@ function useLetteringRequest(editor: LetteringEditor) {
 
   return {
     active,
+    holdId,
     review,
     setReview,
     busy,
@@ -204,6 +239,8 @@ function useLetteringRequest(editor: LetteringEditor) {
     setError,
     changed,
     close: () => {
+      if (active.current?.pending && active.current.stage === "applying")
+        return;
       void dispose();
       editor.onClose();
     },
@@ -211,12 +248,14 @@ function useLetteringRequest(editor: LetteringEditor) {
 }
 
 async function previewRequest(
-  request: IdeogramLetteringRequest,
+  input: Omit<IdeogramLetteringRequest, "requestId">,
   run: Run,
   state: ReturnType<typeof useLetteringRequest>,
 ) {
-  const { requestId } = request;
+  const requestId = run.retryId ?? crypto.randomUUID();
+  run.retryId = undefined;
   run.requestId = requestId;
+  const request = { ...input, requestId };
   const unsubscribe = ideogramGateway.onIdeogramLetteringProgress((event) => {
     if (state.active.current === run && requestId === event.requestId)
       state.setProgress(event);
@@ -236,6 +275,37 @@ async function previewRequest(
   }
 }
 
+async function applyHeld(
+  editor: LetteringEditor,
+  held: Review["held"],
+  target: PageJobTargetSnapshot,
+  holdId?: string,
+) {
+  if (Array.from(held.values()).some(({ item }) => item.erased)) {
+    if (!holdId || !editor.commit) throw new Error("Missing lettering commit");
+    await editor.commit({
+      requestId: holdId,
+      target,
+      blockIds: [...held.keys()],
+    });
+  } else {
+    editor.apply({
+      target,
+      patches: Array.from(held.values(), (entry) => entry.patch),
+    });
+  }
+  editor.onClose();
+}
+
+function nextRetry(
+  review: Review,
+  options: Options | undefined,
+  holdId: string | undefined,
+) {
+  if (options?.eraseOriginal && review.preview?.eraseOriginal && holdId)
+    return crypto.randomUUID();
+}
+
 export function useIdeogramLettering(editor: LetteringEditor) {
   const state = useLetteringRequest(editor);
   const { review, active, start, setBusy, setError, setReview } = state;
@@ -248,6 +318,7 @@ export function useIdeogramLettering(editor: LetteringEditor) {
     setError(job.stage);
     if (job.stage === "saving") return;
     if (job.requestId) void release(job.requestId);
+    if (job.retryId) void release(job.retryId);
     job.requestId = undefined;
     setReview((previous) => emptyReview(previous.held));
   };
@@ -269,24 +340,21 @@ export function useIdeogramLettering(editor: LetteringEditor) {
       if (!current()) return;
       editor.check();
       start(job, "approving");
-      const held = await collect(review, target);
+      job.retryId = nextRetry(review, options, state.holdId);
+      const held = await collect(review, target, state.holdId, job.retryId);
       if (!current()) return;
       job.requestId = undefined;
       setReview(emptyReview(held));
       editor.check();
       if (!options) {
         start(job, "applying");
-        editor.apply({
-          target,
-          patches: Array.from(held.values(), (entry) => entry.patch),
-        });
-        editor.onClose();
+        await applyHeld(editor, held, target, state.holdId);
         return;
       }
       const blockIds = editor.blockIds.filter((id) => !held.has(id));
       start(job, "preview");
       const preview = await previewRequest(
-        { ...options, target, blockIds, requestId: crypto.randomUUID() },
+        { ...options, target, blockIds },
         job,
         state,
       );

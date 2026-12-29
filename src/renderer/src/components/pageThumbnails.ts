@@ -1,5 +1,5 @@
 import React from "react";
-import { useThumbnailResolution } from "../hooks/useThumbnailResolution";
+import { observeThumbnailResolution } from "../hooks/useThumbnailResolution";
 import type { MangaPage } from "../../../shared/libraryTypes";
 import { libraryGateway } from "../api/libraryGateway";
 
@@ -7,7 +7,10 @@ import { libraryGateway } from "../api/libraryGateway";
 export type ObservePageThumbnail = (
   element: Element,
   onVisible: () => void,
+  onHidden?: () => void,
 ) => () => void;
+
+type Observation = { show: () => void; hide?: () => void; visible: boolean };
 
 type PageThumbnailStatus = "idle" | "loading" | "loaded" | "error";
 
@@ -63,7 +66,7 @@ function thumbnailScrollRoot(list: HTMLElement): HTMLElement {
 
 /**
  * One IntersectionObserver for a whole scrolling list, instead of one per row.
- * Rows register their frame and are told once when they come near the viewport.
+ * A row can opt into visibility changes or receive one notification only.
  */
 export function usePageThumbnailObserver(
   rootRef: React.RefObject<HTMLElement | null>,
@@ -72,20 +75,21 @@ export function usePageThumbnailObserver(
     enabled = true,
   }: { rootMargin?: string; enabled?: boolean } = {},
 ): ObservePageThumbnail {
-  const callbacksRef = React.useRef<Map<Element, () => void>>(new Map());
+  const callbacksRef = React.useRef<Map<Element, Observation>>(new Map());
   const observerRef = React.useRef<IntersectionObserver | null>(null);
 
   const observeThumbnail = React.useCallback<ObservePageThumbnail>(
-    (element, onVisible) => {
+    (element, onVisible, onHidden) => {
       if (typeof IntersectionObserver === "undefined") {
         onVisible();
         return () => undefined;
       }
 
-      callbacksRef.current.set(element, onVisible);
+      const entry = { show: onVisible, hide: onHidden, visible: false };
+      callbacksRef.current.set(element, entry);
       observerRef.current?.observe(element);
       return () => {
-        if (callbacksRef.current.get(element) !== onVisible) {
+        if (callbacksRef.current.get(element) !== entry) {
           return;
         }
         callbacksRef.current.delete(element);
@@ -107,16 +111,18 @@ export function usePageThumbnailObserver(
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
+          const callback = callbacksRef.current.get(entry.target);
+          if (!callback || callback.visible === entry.isIntersecting) continue;
+          callback.visible = entry.isIntersecting;
           if (!entry.isIntersecting) {
+            callback.hide?.();
             continue;
           }
-          const onVisible = callbacksRef.current.get(entry.target);
-          if (!onVisible) {
-            continue;
+          if (!callback.hide) {
+            callbacksRef.current.delete(entry.target);
+            observer.unobserve(entry.target);
           }
-          callbacksRef.current.delete(entry.target);
-          observer.unobserve(entry.target);
-          onVisible();
+          callback.show();
         }
       },
       { root: thumbnailScrollRoot(root), rootMargin, threshold: 0 },
@@ -153,25 +159,43 @@ export function usePageThumbnail<Element extends HTMLElement>(
   markErrored: (url: string) => void;
 } {
   const frameRef = React.useRef<Element>(null);
-  const shouldLoad = useThumbnailVisibility(frameRef, observeThumbnail);
-  const thumbnailMaxEdge = useThumbnailResolution(frameRef, original);
-  const load = useThumbnailLoad(page, shouldLoad, thumbnailMaxEdge);
+  const edge = useVisibleThumbnailEdge(
+    frameRef,
+    observeThumbnail,
+    original || !!page.dataUrl,
+  );
+  const load = useThumbnailLoad(page, edge !== null, edge ?? undefined);
   return { frameRef, ...load };
 }
 
-function useThumbnailVisibility(
+/** null means outside the preview margin, undefined requests original pixels.
+ * Measure before the first fetch so a wide tile never fetches two sizes. */
+function useVisibleThumbnailEdge(
   frameRef: React.RefObject<HTMLElement | null>,
   observeThumbnail: ObservePageThumbnail,
-): boolean {
-  const [shouldLoad, setShouldLoad] = React.useState(false);
+  original: boolean,
+) {
+  const [edge, setEdge] = React.useState<number | null | undefined>(null);
   React.useEffect(() => {
     const element = frameRef.current;
-    if (!element) {
-      return;
-    }
-    return observeThumbnail(element, () => setShouldLoad(true));
-  }, [frameRef, observeThumbnail]);
-  return shouldLoad;
+    if (!element) return;
+    let stop: (() => void) | undefined;
+    const show = () => {
+      if (original) setEdge(undefined);
+      else stop ??= observeThumbnailResolution(element, setEdge);
+    };
+    const hide = () => {
+      stop?.();
+      stop = undefined;
+      setEdge(null);
+    };
+    const unobserve = observeThumbnail(element, show, hide);
+    return () => {
+      stop?.();
+      unobserve();
+    };
+  }, [frameRef, observeThumbnail, original]);
+  return edge;
 }
 
 function useThumbnailLoad(
@@ -185,6 +209,7 @@ function useThumbnailLoad(
 } {
   const { imagePath } = page;
   const failureCountRef = React.useRef(0);
+  const ready = React.useRef<{ imagePath: string; edge?: number } | null>(null);
   const [requestRevision, setRequestRevision] = React.useState(0);
   const [state, setState] = React.useState<PageThumbnailState>(() =>
     initialState(page),
@@ -195,9 +220,15 @@ function useThumbnailLoad(
   }, [imagePath]);
 
   React.useEffect(() => {
-    if (!shouldLoad || page.dataUrl) {
+    if (!shouldLoad || page.dataUrl) return;
+    // Drop the offscreen img and its decoded pixels, but reuse an issued URL
+    // for the same file and physical size when the frame scrolls back.
+    if (
+      ready.current?.imagePath === imagePath &&
+      ready.current.edge === thumbnailMaxEdge
+    )
       return;
-    }
+    ready.current = null;
     let cancelled = false;
     setState((current) => ({
       imagePath,
@@ -211,7 +242,9 @@ function useThumbnailLoad(
     }
     void request
       .then((url) => {
-        if (!cancelled) setState({ imagePath, status: "loading", url });
+        if (cancelled) return;
+        ready.current = { imagePath, edge: thumbnailMaxEdge };
+        setState({ imagePath, status: "loading", url });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -224,11 +257,15 @@ function useThumbnailLoad(
   }, [imagePath, page.dataUrl, requestRevision, shouldLoad, thumbnailMaxEdge]);
 
   const currentState =
-    state.imagePath === imagePath ? state : initialState(page);
+    state.imagePath === imagePath && (shouldLoad || page.dataUrl)
+      ? state
+      : initialState(page);
 
   const markLoaded = (url: string): void => {
     setState((current) =>
-      current.imagePath === imagePath && current.url === url
+      current.imagePath === imagePath &&
+      current.url === url &&
+      current.status !== "loaded"
         ? { ...current, status: "loaded" }
         : current,
     );
@@ -237,6 +274,7 @@ function useThumbnailLoad(
     if (currentState.url !== url) return;
     if (failureCountRef.current === 0) {
       failureCountRef.current = 1;
+      ready.current = null;
       setState({ imagePath, status: "loading" });
       setRequestRevision((revision) => revision + 1);
       return;

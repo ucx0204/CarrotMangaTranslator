@@ -10,6 +10,7 @@ import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import { resolveBubbleLayoutPaddingRatio } from "../../shared/bubbleLayoutPadding";
 import type { ImageDecodeFallback } from "../regionCrop";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
+import type { LayoutDetectionPass } from "../bubbleLayout/workflowLayoutDetections";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { isUsableBubbleLayout } from "../../shared/bubbleLayout";
 import {
@@ -77,6 +78,7 @@ export interface BubbleLayoutRunner {
 }
 
 export type BubbleLayoutRunnerFactoryOptions = {
+  layoutPass?: LayoutDetectionPass;
   onAssetProgress?: (progress: RuntimeAssetProgress | undefined) => void;
   prepareQwenContext?: boolean;
   dataRoot: string;

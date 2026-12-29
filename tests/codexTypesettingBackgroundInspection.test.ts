@@ -35,11 +35,13 @@ vi.mock("node:fs/promises", () => ({
 }));
 vi.mock("electron", async () => {
   const { PNG: Raster } = await import("pngjs");
+  const { imageNativeBoundary } = await import("./mcpImageNative.fixture");
   function image(bytes: Buffer) {
     const png = Raster.sync.read(bytes);
     return {
       isEmpty: () => false,
       getSize: () => ({ width: png.width, height: png.height }),
+      toBitmap: () => imageNativeBoundary.createFromBuffer(bytes).toBitmap(),
       toPNG: () => bytes,
       toDataURL: () => `data:image/png;base64,${bytes.toString("base64")}`,
       crop: ({
@@ -66,6 +68,7 @@ vi.mock("electron", async () => {
   }
   return {
     nativeImage: {
+      createFromBitmap: imageNativeBoundary.createFromBitmap,
       createFromBuffer: image,
       createFromPath: (path: string) => image(fixtureBytes(path)),
     },

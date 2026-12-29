@@ -1,11 +1,13 @@
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import type {
-  InpaintingWindowMask,
+  InpaintingBlockConstraints,
   InpaintingEngine,
 } from "./inpaintingEngine";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PatternSourceGlyphResidualDiagnostic } from "./sourceGlyphResidual";
 import type { PatternSourceGlyphEvidenceReceipt } from "./sourceGlyphEvidenceReceipt";
+
+export type WorkflowDialogueSide = { regionId: string; blockId: string };
 
 export type PatternPageInpaintingResult = {
   page: MangaPage;
@@ -13,30 +15,28 @@ export type PatternPageInpaintingResult = {
   blocksIncomplete?: number;
   erasedBlockIds?: string[];
   incompleteBlockIds?: string[];
+  /** Only after both the primary dialogue and this detached reading are clear. */
+  resolvedDialogueSides?: WorkflowDialogueSide[];
   residualDiagnostics?: PatternSourceGlyphResidualDiagnostic[];
   sourceEvidenceReceipt?: PatternSourceGlyphEvidenceReceipt;
 };
 
 export type ImageDecodeFallback = (filePath: string) => Promise<Buffer | null>;
 
-export type PatternPageInpaintingOptions = {
+export type PatternPageInpaintingOptions = InpaintingBlockConstraints & {
   blockId?: string;
   /** Explicit batch selection. Selected excluded blocks become eligible. */
   blockIds?: readonly string[];
   /** Job-local proof of the first full automatic translation and erasure. */
   workflowDialogueRunId?: string;
+  /** Text independently confirmed on two crops before the layout prepass. */
+  workflowDialogueSides?: readonly WorkflowDialogueSide[];
   signal?: AbortSignal;
   decodeFallback?: ImageDecodeFallback;
   inpaintingEngine?: InpaintingEngine;
-  /** Accept only current zero-padding prepass or allowlisted manual geometry. */
-  bubbleLayoutConstraintBlockIds?: readonly string[];
   /** Block ids already committed by an earlier partial page run. */
   excludedBlockIds?: readonly string[];
-  sharedInpaintGroupIdsByBlock?: Readonly<Record<string, readonly string[]>>;
   typographySegmentation?: KoharuTypographySegmentation;
-  sourceEraseConstraintsByBlock?: Readonly<
-    Record<string, InpaintingWindowMask>
-  >;
   /** Production stays disabled; sealed QA/offline evidence opts in. */
   sourceEvidenceMode?: "disabled" | "required";
   /** Add this pass to the currently stored cleaned page instead of restarting. */

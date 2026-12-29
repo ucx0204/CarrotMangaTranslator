@@ -33,7 +33,7 @@ export function resolveOverlayTextWrapStyle(
     fontSize: `${layout.fontSizePx}px`,
     height: `${layout.layoutHeight}px`,
     left: 0,
-    lineHeight: block.lineHeight,
+    lineHeight: layout.fittedSpacing?.lineHeight ?? block.lineHeight,
     letterSpacing: block.letterSpacing ? `${block.letterSpacing}em` : undefined,
     right: "auto",
     // Plain blocks keep opacity on the root for the existing canvas contract.
@@ -60,7 +60,9 @@ export function resolveOverlayTextContentStyle(
   layout: BlockTextLayout,
   renderDirection: RenderTextDirection,
 ): React.CSSProperties {
-  const scaleX = resolveFontWidthScale(block.fontWidthScale);
+  const scaleX = resolveFontWidthScale(
+    layout.fittedSpacing?.fontWidthScale ?? block.fontWidthScale,
+  );
   const hasBubbleSlots = Boolean(
     layout.lines?.some((line) => line.slot !== undefined),
   );
@@ -121,7 +123,11 @@ function resolveTextContentGeometryStyle(
   return {
     height:
       renderDirection === "vertical" ? `${layout.fitInnerHeight}px` : undefined,
-    maxWidth: "100%",
+    // Fit the complete measured line before scaling. Flex shrink or a 100%
+    // cap would clip the unscaled plane and push long rows to the right.
+    ...(layout.fittedSpacing
+      ? { flexShrink: 0, maxWidth: "none" }
+      : { maxWidth: "100%" }),
     transformOrigin: resolveFontWidthOrigin(renderDirection, textAlign),
   };
 }

@@ -1,3 +1,4 @@
+import { deserialize, serialize } from "node:v8";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 import type { ImageDecodeFallback } from "../inpainting/inpaintingTypes";
 import { loadPageImage } from "../inpainting/imageIO";
@@ -13,7 +14,12 @@ import {
 import { tryCudaLayout } from "./cudaDetector";
 import type { LayoutAssetProgress } from "./assets";
 import { nativeLayoutProcess } from "./session";
-import { cacheNativeLayoutResults } from "./nativeResultCache";
+import { borrowLayoutSession } from "./layoutSessionOwner";
+import {
+  cacheNativeLayoutResults,
+  inputFingerprint,
+} from "./nativeResultCache";
+import type { LayoutDetectionPass } from "./workflowLayoutDetections";
 import {
   resolveKoharuInferenceBackend,
   runKoharuWasmInference,
@@ -41,11 +47,15 @@ const defaultDependencies: KoharuDetectorDependencies = {
   loadImage: loadPageImage,
   prepareImage: prepareComicDetectorImage,
   resolveBackend: resolveKoharuInferenceBackend,
-  runWasmInference: runKoharuWasmInference,
+  runWasmInference: (input) =>
+    borrowLayoutSession(() => runKoharuWasmInference(input)),
   runNativeInference: cacheNativeLayoutResults(
-    async (request, signal, onAssetProgress) =>
-      (await tryCudaLayout(request, signal, onAssetProgress)) ??
-      nativeLayoutProcess.run(request, signal),
+    (request, signal, onAssetProgress) =>
+      borrowLayoutSession(
+        async () =>
+          (await tryCudaLayout(request, signal, onAssetProgress)) ??
+          nativeLayoutProcess.run(request, signal),
+      ),
   ),
 };
 
@@ -67,6 +77,7 @@ async function detectKoharuPageLayoutNow(
     /** Already decoded original crop used for a second native-scale text pass. */
     originalCrop?: Electron.NativeImage;
     reviewLettering?: boolean;
+    layoutPass?: LayoutDetectionPass;
     modelPath: string;
     directMl?: DirectMlDeviceRequest;
     providerPreference?: readonly KoharuExecutionProvider[];
@@ -90,18 +101,9 @@ async function detectKoharuPageLayoutNow(
       options.signal,
     );
   const review = !options.originalCrop && options.reviewLettering;
+  const pass = options.originalCrop ? undefined : options.layoutPass;
   if (dependencies.resolveBackend() === "wasm-worker") {
-    const prepared = review
-      ? dependencies.prepareImage(image, options.signal, true)
-      : dependencies.prepareImage(image, options.signal);
-    const result = await dependencies.runWasmInference({
-      modelPath: options.modelPath,
-      imageWidth: prepared.imageWidth,
-      imageHeight: prepared.imageHeight,
-      rgbChw: prepared.rgbChw,
-      signal: options.signal,
-    });
-    return exposeHints(result, !!review && !!prepared.isOpaque);
+    return detectWasmLayout(image, options, dependencies, !!review, pass);
   }
   const bitmap = image.toBitmap();
   const result = await dependencies.runNativeInference(
@@ -115,8 +117,58 @@ async function detectKoharuPageLayoutNow(
     },
     options.signal,
     options.onAssetProgress,
+    ...(pass ? [pass] : []),
   );
   return exposeHints(result, !!review, bitmap);
+}
+
+async function detectWasmLayout(
+  image: Electron.NativeImage,
+  options: Parameters<typeof detectKoharuPageLayoutNow>[0],
+  dependencies: KoharuDetectorDependencies,
+  review: boolean,
+  pass?: LayoutDetectionPass,
+) {
+  const prepared = review
+    ? dependencies.prepareImage(image, options.signal, true)
+    : dependencies.prepareImage(image, options.signal);
+  const input = {
+    modelPath: options.modelPath,
+    imageWidth: prepared.imageWidth,
+    imageHeight: prepared.imageHeight,
+    rgbChw: prepared.rgbChw,
+    signal: options.signal,
+  };
+  const result = pass
+    ? await workflowWasmResult(input, pass, dependencies.runWasmInference)
+    : await dependencies.runWasmInference(input);
+  return exposeHints(result, review && !!prepared.isOpaque);
+}
+
+// WASM has no native result cache. Fingerprint the actual tensor before its
+// buffer is transferred to the worker and retain only the original inference.
+async function workflowWasmResult(
+  input: Parameters<typeof runKoharuWasmInference>[0],
+  pass: LayoutDetectionPass,
+  infer: typeof runKoharuWasmInference,
+) {
+  const data = input.rgbChw;
+  const key =
+    "wasm:" +
+    (await inputFingerprint({
+      width: input.imageWidth,
+      height: input.imageHeight,
+      modelPath: input.modelPath,
+      bitmap: new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+    }));
+  const saved = await pass.consume?.take(key);
+  input.signal?.throwIfAborted();
+  if (saved) return deserialize(saved) as ComicPageDetectionResult;
+  const result = await infer(input);
+  input.signal?.throwIfAborted();
+  await pass.capture?.spill(key, serialize(result));
+  input.signal?.throwIfAborted();
+  return result;
 }
 
 function exposeHints(

@@ -148,12 +148,44 @@ async function constrainFinishedPrint(
 
 export class UnverifiedQwenCropError extends Error {}
 
+// A sound that crosses a balloon rim can have several different backgrounds
+// inside its wide guide. The exposed edge of that guide alone may be entirely
+// white. An unchanged pixel outside the original lettering also samples
+// the background. Keep every edit and every original stroke under the same
+// verifier, without changing the compositor's ownership or source stencil.
+function supportedByUnchangedMargin(
+  inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
+  pixels: Buffer,
+  strokes: Uint8Array,
+) {
+  const { original, stencil } = inputs;
+  let owned = 0,
+    exposed = 0;
+  const active = Uint8Array.from(stencil);
+  for (let i = 0; i < active.length; i++) {
+    if (!active[i]) continue;
+    owned++;
+    if (
+      strokes[i] ||
+      original.readUInt32LE(i * 4) !== pixels.readUInt32LE(i * 4)
+    )
+      continue;
+    exposed++;
+    active[i] = 0;
+  }
+  return (
+    exposed >= Math.max(24, 0.1 * owned) &&
+    !unsupportedQwenPrediction(withNativeCropStencil(inputs, active), pixels)
+  );
+}
+
 export async function verifyQwenCrop(
   output: string,
   inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
   fallback: () => Promise<Buffer | undefined>,
   signal: AbortSignal,
   ownership?: Uint8Array,
+  guidedSoundStencil?: Uint8Array,
 ) {
   const { width, height, original } = inputs;
   const pixels = await readGeneratedBitmap(output, width, height, {
@@ -169,6 +201,11 @@ export async function verifyQwenCrop(
     }
   }
   if (!unsupportedQwenPrediction(inputs, pixels)) return;
+  if (
+    guidedSoundStencil &&
+    supportedByUnchangedMargin(inputs, pixels, guidedSoundStencil)
+  )
+    return;
   let repair = await fallback();
   if (!repair || unsupportedQwenPrediction(inputs, repair))
     repair = recoverQwenPaperInsideBorder(

@@ -103,7 +103,7 @@ function horizontalHangulProbe(
   return plainText.replace(/[^가-힣]/gu, "").slice(0, MAX_PROBE_GRAPHEMES);
 }
 
-function resolveUsableSourceFacePx(
+export function resolveUsableSourceFacePx(
   block: TranslationBlock,
   pageSize: Readonly<{ height: number; width: number }> | undefined,
   fallbackSourceFacePx: number | undefined,

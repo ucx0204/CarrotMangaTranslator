@@ -209,7 +209,7 @@ function coveredPixels(
 
 /** JPEG ringing can reach the far side of the 8x8 transform block. Align
  * these cells to the original page, even for a cropped text selection. */
-function printedCells(bounds: PixelRect, ink: Uint8Array) {
+export function printedCells(bounds: PixelRect, ink: Uint8Array) {
   const { w, h } = bounds;
   const width = Math.ceil((w + (bounds.x % 8)) / 8);
   const cell = (x: number, y: number) =>

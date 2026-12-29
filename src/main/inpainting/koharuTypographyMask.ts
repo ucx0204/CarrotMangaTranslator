@@ -338,7 +338,7 @@ function rasterizeInstanceMaskInto(
 export function nativeKoharuTextInstance(
   detection: KoharuTypographySegmentation["detections"][number],
   size: { width: number; height: number },
-  label: "text" | "onomatopoeia" = "text",
+  label: "text" | "onomatopoeia" | "bubble" = "text",
 ): InpaintingWindowMask | undefined {
   if (detection.label !== label || !detection.mask) return;
   const bounds = clampDetectionBox(detection.box, size);

@@ -9,6 +9,7 @@ export const THUMBNAIL_RENDERER_DOCUMENT_URL =
 export const THUMBNAIL_RENDERER_DOCUMENT = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'"><title>Image thumbnail</title>`;
 const PNG_PREFIX = "data:image/png;base64,";
 const MAX_RESULT_BYTES = 24 * 1024 * 1024;
+const MAX_SOURCE_PIXELS = 32_000_000;
 
 type ThumbnailWindow = Pick<
   BrowserWindow,
@@ -16,7 +17,11 @@ type ThumbnailWindow = Pick<
 > & {
   webContents: { executeJavaScript: (script: string) => Promise<unknown> };
 };
-type ThumbnailResource = { window: ThumbnailWindow; healthy: boolean };
+type ThumbnailResource = {
+  window: ThumbnailWindow;
+  healthy: boolean;
+  decodedPixels: number;
+};
 export type ImageThumbnailRenderer = ((
   originalUrl: string,
   maxEdge: number,
@@ -32,8 +37,11 @@ export function createImageThumbnailRenderer(
   const lifetime = new AbortController();
   const gate = new AbortableExclusiveGate();
   const active = new Set<Promise<Buffer | null>>();
+  const originals = new Map<string, number>();
   const pool = new LeasedIdleResourcePool<ThumbnailResource>({
-    idleTtlMs: 30_000,
+    // Keep the decoder through a scroll burst. The encoded PNG cache lives
+    // separately and still handles revisits after the hidden window closes.
+    idleTtlMs: 5_000,
     isReusable: ({ window, healthy }) => healthy && !window.isDestroyed(),
     dispose: async ({ window }) => {
       if (!window.isDestroyed()) window.destroy();
@@ -46,16 +54,24 @@ export function createImageThumbnailRenderer(
     if (!isThumbnailRequestAllowed(originalUrl, maxEdge)) return null;
     const turn = await gate.acquire(lifetime.signal);
     try {
+      if (maxEdge >= (originals.get(originalUrl) ?? Infinity)) return null;
       const lease = await pool.acquire("library-image-thumbnail", () =>
         createThumbnailResource(createWindow, lifetime.signal),
       );
       try {
-        return await executeThumbnailResource(
+        const value = await executeThumbnailResource(
           lease.resource,
           originalUrl,
           maxEdge,
           lifetime.signal,
         );
+        if (typeof value !== "string") return value;
+        rememberOriginal(
+          originals,
+          originalUrl,
+          value === "original" ? 1 : maxEdge,
+        );
+        return null;
       } finally {
         lease.release();
       }
@@ -73,9 +89,25 @@ export function createImageThumbnailRenderer(
   render.close = async () => {
     lifetime.abort();
     await Promise.allSettled([...active]);
+    originals.clear();
     await pool.dispose("app-terminal-cleanup");
   };
   return render;
+}
+
+// An incompatible profile always needs the original. A small image can
+// still benefit from a future thumbnail at a lower display resolution.
+function rememberOriginal(
+  originals: Map<string, number>,
+  url: string,
+  minimumEdge: number,
+) {
+  originals.delete(url);
+  if (originals.size >= 128) {
+    const first = originals.keys().next();
+    if (!first.done) originals.delete(first.value);
+  }
+  originals.set(url, minimumEdge);
 }
 
 function isThumbnailRequestAllowed(
@@ -108,7 +140,7 @@ async function createThumbnailResource(
       "Thumbnail renderer initialization timed out",
       signal,
     );
-    return { window, healthy: true };
+    return { window, healthy: true, decodedPixels: 0 };
   } catch (error) {
     if (!window.isDestroyed()) window.destroy();
     throw error;
@@ -120,7 +152,7 @@ async function executeThumbnailResource(
   originalUrl: string,
   maxEdge: number,
   signal: AbortSignal,
-): Promise<Buffer | null> {
+): Promise<Buffer | "original" | "small" | null> {
   try {
     signal.throwIfAborted();
     const value: unknown = await withTimeout(
@@ -131,7 +163,20 @@ async function executeThumbnailResource(
       "Thumbnail renderer timed out",
       signal,
     );
-    return decodeThumbnailResult(value, maxEdge);
+    if (value === "original" || value === null) return value;
+    if (!isThumbnailRaster(value))
+      throw new Error("Invalid thumbnail source dimensions.");
+    const png =
+      value.png === null ? "small" : decodeThumbnailResult(value.png, maxEdge);
+    // Blink can retain decoded images until this isolated renderer exits,
+    // even after URL.revokeObjectURL. Continuous scrolling has no idle gap.
+    resource.decodedPixels += value.pixels;
+    if (
+      resource.decodedPixels >= MAX_SOURCE_PIXELS &&
+      !resource.window.isDestroyed()
+    )
+      resource.window.destroy();
+    return png;
   } catch (error) {
     resource.healthy = false;
     if (!resource.window.isDestroyed()) resource.window.destroy();
@@ -139,8 +184,22 @@ async function executeThumbnailResource(
   }
 }
 
-function decodeThumbnailResult(value: unknown, maxEdge: number): Buffer | null {
-  if (value === null) return null;
+function isThumbnailRaster(
+  value: unknown,
+): value is { pixels: number; png: unknown } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "pixels" in value &&
+    typeof value.pixels === "number" &&
+    Number.isSafeInteger(value.pixels) &&
+    value.pixels >= 1 &&
+    value.pixels <= MAX_SOURCE_PIXELS &&
+    "png" in value
+  );
+}
+
+function decodeThumbnailResult(value: unknown, maxEdge: number): Buffer {
   if (
     typeof value !== "string" ||
     !value.startsWith(PNG_PREFIX) ||

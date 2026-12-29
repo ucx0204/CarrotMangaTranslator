@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const {
   existsSync,
@@ -20,6 +20,7 @@ const {
 } = require("node:path");
 
 const prettier = require("prettier");
+const { resolveWorkerResourceLimit } = require("./vitest-worker-profile.cjs");
 
 const repoRoot = resolve(__dirname, "..");
 const prettierCli = resolve(
@@ -134,9 +135,7 @@ async function collectPrettierInventory(options = {}) {
   const listFiles = options.listFiles ?? listGitWorktreeFiles;
   const getFileInfo = options.getFileInfo ?? prettier.getFileInfo;
   const lstat = options.lstat ?? lstatSync;
-  const candidates = listFiles(root)
-    .map(normalizeRepoPath)
-    .filter((path, index, paths) => paths.indexOf(path) === index)
+  const candidates = [...new Set(listFiles(root).map(normalizeRepoPath))]
     .filter((path) => !isPersonalLocalFile(path))
     .filter((path) => assertRealWorktreeFile(root, path, lstat));
   const inspected = await Promise.all(
@@ -265,10 +264,10 @@ function createPrettierCacheDescriptor(root, options = {}) {
   hash.update(`node-${process.versions.node}\0prettier-${prettier.version}\0`);
   hash.update(readFileSync(__filename));
   hash.update("\0");
-  const configurationPaths = listFiles(root)
-    .map(normalizeRepoPath)
+  const configurationPaths = [
+    ...new Set(listFiles(root).map(normalizeRepoPath)),
+  ]
     .filter(isPrettierConfigurationPath)
-    .filter((path, index, paths) => paths.indexOf(path) === index)
     .sort();
   for (const path of configurationPaths) {
     if (!assertRealWorktreeFile(root, path, lstat)) continue;
@@ -433,18 +432,40 @@ function updatePrettierCache(cache, verifiedDigests) {
 }
 
 /**
+ * @typedef {{status: number | null, error?: Error}} BatchResult
+ * @param {string} command
+ * @param {string[]} args
+ * @param {string} cwd
+ * @returns {Promise<BatchResult>}
+ */
+function runBatch(command, args, cwd) {
+  return new Promise((done, reject) => {
+    const child = spawn(command, args, {
+      cwd,
+      shell: false,
+      stdio: "inherit",
+      windowsHide: true,
+    });
+    child.once("error", reject);
+    child.once("close", (status) => done({ status }));
+  });
+}
+
+/**
  * @param {"check" | "write"} mode
  * @param {string[]} paths
  * @param {{
  *   root?: string;
- *   spawn?: typeof spawnSync;
+ *   spawn?: (command: string, args: string[], cwd: string) => BatchResult | Promise<BatchResult>;
+ *   system?: { logicalCpuCount?: number; freeMemory?: number };
+ *   maximumCharacters?: number;
  *   cacheEnabled?: boolean;
  *   env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
  * }} [options]
  */
-function runPrettier(mode, paths, options = {}) {
+async function runPrettier(mode, paths, options = {}) {
   const root = options.root ?? repoRoot;
-  const spawn = options.spawn ?? spawnSync;
+  const execute = options.spawn ?? runBatch;
   const env = options.env ?? process.env;
   const ignorePath = resolve(root, ".prettierignore");
   const cacheEnabled = options.cacheEnabled ?? env.MGT_CHECK_COLD !== "1";
@@ -461,30 +482,51 @@ function runPrettier(mode, paths, options = {}) {
       ...(cache ? { cacheFingerprint: cache.fingerprint } : {}),
     })}`,
   );
+  // The outer check scheduler may also be running lint and type checks.
+  // Reserve one CPU and one worker's memory headroom. Keep writes ordered.
+  const limit =
+    mode === "write"
+      ? 1
+      : Math.max(
+          1,
+          Math.min(3, resolveWorkerResourceLimit(options.system) - 1),
+        );
+  const batches = buildPathBatches(
+    pendingPaths,
+    Math.min(
+      options.maximumCharacters ?? MAX_BATCH_ARGUMENT_CHARACTERS,
+      MAX_BATCH_ARGUMENT_CHARACTERS,
+    ),
+  );
+  let cursor = 0;
   let failed = false;
-  for (const batch of buildPathBatches(pendingPaths)) {
-    const result = spawn(
-      process.execPath,
-      [prettierCli, `--${mode}`, "--ignore-path", ignorePath, "--", ...batch],
-      {
-        cwd: root,
-        shell: false,
-        stdio: "inherit",
-      },
-    );
-    if (result.error) throw result.error;
-    if (result.status !== 0) {
-      failed = true;
-      continue;
+  async function worker() {
+    while (cursor < batches.length) {
+      const batch = batches[cursor++];
+      const result = await execute(
+        process.execPath,
+        [prettierCli, `--${mode}`, "--ignore-path", ignorePath, "--", ...batch],
+        root,
+      );
+      if (result.error) throw result.error;
+      if (result.status !== 0) {
+        failed = true;
+        continue;
+      }
+      recordVerifiedPrettierBatch(
+        mode,
+        root,
+        batch,
+        currentDigests,
+        verifiedDigests,
+      );
     }
-    recordVerifiedPrettierBatch(
-      mode,
-      root,
-      batch,
-      currentDigests,
-      verifiedDigests,
-    );
   }
+  const results = await Promise.allSettled(
+    Array.from({ length: Math.min(limit, batches.length) }, worker),
+  );
+  for (const result of results)
+    if (result.status === "rejected") throw result.reason;
   updatePrettierCache(cache, verifiedDigests);
   return failed ? 1 : 0;
 }
@@ -493,7 +535,7 @@ async function main() {
   const mode = parseCliMode(process.argv.slice(2));
   const paths = await collectPrettierInventory();
   console.log(`Prettier ${mode} inventory: ${paths.length} files.`);
-  process.exitCode = runPrettier(mode, paths);
+  process.exitCode = await runPrettier(mode, paths);
 }
 
 module.exports = {

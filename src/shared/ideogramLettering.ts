@@ -3,6 +3,7 @@ import { getActiveGeneratedLettering } from "./generatedLettering";
 import type { IdeogramModel } from "./ideogramModels";
 import type { MangaPage } from "./libraryTypes";
 import type { createPageRevision, PageJobTargetSnapshot } from "./pageRevision";
+import type { PixelRect } from "./region";
 import type { TranslationBlock } from "./textTypes";
 
 export type IdeogramLetteringRequest = {
@@ -13,6 +14,9 @@ export type IdeogramLetteringRequest = {
   /** Q4 only. Omission inherits the saved lettering preference. */
   q4LowMemory?: boolean;
   guideStyle?: "current" | "myeongjo-bold";
+  /** Editor only. Use the selected frame as a reviewed sound effect. */
+  matchOriginal?: boolean;
+  eraseOriginal?: boolean;
   seed: number;
 };
 
@@ -22,6 +26,8 @@ export type IdeogramLetteringCandidate = {
   translatedText: string;
   guide?: string;
   generated?: string;
+  /** Temporary page pixels beneath this lettering, never part of its bitmap. */
+  erased?: { rect: PixelRect; dataUrl: string };
   /** Present only when a second seed supplied the displayed model output. */
   retrySeed?: number;
   /** The first output still needs checking for unintended hollow strokes. */
@@ -51,9 +57,17 @@ export type IdeogramLetteringSelection = {
 
 export type ApproveIdeogramLetteringRequest = {
   requestId: string;
+  holdId?: string;
+  retryId?: string;
   target: PageJobTargetSnapshot;
   selections: IdeogramLetteringSelection[];
 };
+
+/** Only the main process may supply the approved background pixels and lettering. */
+export type CommitIdeogramLetteringRequest = Pick<
+  IdeogramLetteringRequest,
+  "requestId" | "target" | "blockIds"
+>;
 
 export type ApprovedIdeogramLettering = {
   target: PageJobTargetSnapshot;
@@ -63,7 +77,10 @@ export type ApprovedIdeogramLettering = {
   }[];
 };
 
-export type CancelIdeogramLetteringRequest = { requestId: string };
+export type CancelIdeogramLetteringRequest = {
+  requestId: string;
+  retryId?: string;
+};
 
 export function assertIdeogramLetteringTarget(
   chapterId: string,

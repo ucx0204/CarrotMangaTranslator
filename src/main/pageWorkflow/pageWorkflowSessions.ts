@@ -1,4 +1,29 @@
 import type { TranslationRuntimePort } from "../pipeline/translationRuntimePort";
+import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
+import { createLayoutSessionOwner } from "../bubbleLayout/layoutSessionOwner";
+import { disposeCachedKoharuLayoutSessions } from "../bubbleLayout/session";
+import { withModelWorkload } from "../runtimeSupport/modelWorkload";
+import { withPatternMaskBatch } from "../inpainting/patternMaskWorker";
+
+export function createWorkflowStageGroup(signal: AbortSignal) {
+  const detector = createLayoutSessionOwner(disposeCachedKoharuLayoutSessions);
+  return {
+    dispose: detector.dispose,
+    group: async <T>(stage: PageWorkflowStage, run: () => Promise<T>) => {
+      if (stage === "detect" || stage === "layout") return detector.run(run);
+      // Detection-only jobs can keep one worker across chapters. Before
+      // loading another model, release it even when OCR/translation was skipped.
+      await detector.release();
+      if (stage === "erase")
+        return withModelWorkload("inpainting", signal, () =>
+          withPatternMaskBatch(run),
+        );
+      if (stage.endsWith("-rules") || stage === "review")
+        return withModelWorkload("page-renderer", signal, run);
+      return run();
+    },
+  };
+}
 
 type Sessions = {
   endpoint?: ReturnType<TranslationRuntimePort["startEndpointSession"]>;

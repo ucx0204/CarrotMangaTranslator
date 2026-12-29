@@ -1,3 +1,4 @@
+import { neutralCrop } from "./neutralBitmap";
 import type {
   selectedPaperGradient,
   MeasuredPaperPatch,
@@ -13,17 +14,6 @@ type Options = Parameters<typeof selectedPaperGradient>[0] & {
   measureIdeogramOutline?: boolean;
   measureQwenBrush?: boolean;
 };
-
-export function neutralCrop({ bitmap, width }: Options, b: PixelRect) {
-  const gray = new Uint8Array(b.w * b.h);
-  for (let i = 0; i < gray.length; i++) {
-    const j = ((Math.floor(i / b.w) + b.y) * width + b.x + (i % b.w)) * 4;
-    const g = bitmap[j + 1];
-    if (bitmap[j + 3] !== 255 || g !== bitmap[j] || g !== bitmap[j + 2]) return;
-    gray[i] = g;
-  }
-  return gray;
-}
 
 // The holes in a halftone face repeat in two directions. Random grain
 // and parallel hatching must not authorise a direct repair.

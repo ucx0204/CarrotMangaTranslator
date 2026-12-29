@@ -78,9 +78,43 @@ async function smokePackagedOnnxNodeRuntime(
     );
   }
   await assertWorkerCanLoadCrossScriptProxy(crossScriptProxyModulePath);
+  smokePackagedRaster(
+    resolve(dirname(nativeRuntimeModulePath), "nativeRaster.js"),
+  );
   options.log?.(
     `packaged-onnx-node-runtime-ok:${EXPECTED_BACKENDS.join(",")},font-proxy`,
   );
+}
+
+/** Also check the real packaged FFI bridge, including nonzero byte offsets.
+ * @param {string} modulePath
+ */
+function smokePackagedRaster(modulePath) {
+  const raster = require(modulePath);
+  const pixels = 128 * 128;
+  const before = Buffer.alloc(pixels * 4 + 7).subarray(7);
+  const after = Buffer.alloc(pixels * 4 + 3, 2).subarray(3);
+  const changed = new Uint8Array(pixels);
+  after[3] = 3;
+  after[after.length - 2] = 255;
+  if (
+    !raster.tryBitmapDifference(before, after, changed) ||
+    changed[0] !== 1 ||
+    changed[1] !== 0 ||
+    changed[pixels - 1] !== 1
+  ) {
+    throw new Error("Packaged native bitmap comparison failed");
+  }
+  const distance = new Uint16Array(pixels);
+  changed[0] = 255;
+  if (
+    !raster.tryInkDistances(changed, 128, distance, false) ||
+    distance[0] !== 0 ||
+    distance[1] !== 4096 ||
+    distance[129] !== 17
+  ) {
+    throw new Error("Packaged native distance transform failed");
+  }
 }
 
 /**

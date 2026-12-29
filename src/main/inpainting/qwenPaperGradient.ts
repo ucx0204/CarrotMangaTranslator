@@ -2,7 +2,7 @@ import { measureRuledDisplay } from "./ruledDisplayPaper";
 import type { PixelRect, bboxToPixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
-import type { MangaPage } from "../../shared/libraryTypes";
+import { measureDetachedDialogue } from "./detachedDialoguePaper";
 import { ideogramRinging } from "./ideogramPaperRinging";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
@@ -314,17 +314,17 @@ export function pasteQwenPaperGradient(
   }
 }
 
+type Block = PaperSelection["page"]["blocks"][number];
+const brushes = { parts: maskComponents, dilate: dilateBinaryMaskDisk };
+
 export function selectedPaperGradient(
   options: PaperSelection,
-  block: MangaPage["blocks"][number],
+  block: Block,
   selection: PixelRect,
   bounds: PixelRect,
   project?: typeof bboxToPixelRect,
 ) {
-  const display = measureRuledDisplay(options, block, project, {
-    parts: maskComponents,
-    dilate: dilateBinaryMaskDisk,
-  });
+  const display = measureRuledDisplay(options, block, project, brushes);
   if (!display && !canMeasurePaper(options, block)) return;
   const { bitmap, width, height } = options;
   const finish = ideogramRinging(options, block, selection, bounds);
@@ -332,19 +332,24 @@ export function selectedPaperGradient(
   const complete = (sample: InkSample) => {
     remeasure ??= finish?.(sample);
   };
-  const probe = (frame: PixelRect) =>
-    measureQwenPaperGradient(bitmap, width, frame, selection, true, complete);
+  const probe = (frame: PixelRect, word = selection) =>
+    measureQwenPaperGradient(bitmap, width, frame, word, true, complete);
   const repeat = () =>
     options.sharedInpaintGroupIdsByBlock?.[block.id]?.length
       ? undefined
       : measureRepeatingDialoguePaper(bitmap, width, height, selection);
+  const retry = () =>
+    options.conditionOnTypography
+      ? retryDialoguePaper(probe(bounds), options, block, selection, probe)
+      : undefined;
+  const boundary = options.sourceEraseConstraintsByBlock?.[block.id];
+  const title = () => boundary?.captionPaper ?? display;
   const patch =
-    display ??
+    title() ??
+    measureDetachedDialogue(options, block, selection) ??
     measureFlatDialoguePaper(bitmap, width, bounds, selection) ??
     repeat() ??
-    (options.conditionOnTypography
-      ? retryDialoguePaper(probe(bounds), options, block, selection, probe)
-      : undefined);
+    retry();
   if (!patch) return;
   const plan = {
     modelMask: patch,
@@ -354,7 +359,6 @@ export function selectedPaperGradient(
   };
   protectUnselectedFluxPlan(plan, options, bitmap);
   const data = plan.compositeMask.data;
-  const boundary = options.sourceEraseConstraintsByBlock?.[block.id];
   if (!clipPaperOwnership(patch, data, boundary, options)) return;
   // Do not finish a word when peer protection would leave a selected stroke intact.
   if (
@@ -368,10 +372,7 @@ export function selectedPaperGradient(
   return clipped;
 }
 
-function canMeasurePaper(
-  options: PaperSelection,
-  block: Parameters<typeof selectedPaperGradient>[1],
-) {
+function canMeasurePaper(options: PaperSelection, block: Block) {
   return (
     (options.mode === "glyph" ||
       (options.mode === "flux-region" && options.typographySegmentation)) &&

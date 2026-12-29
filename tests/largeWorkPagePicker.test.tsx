@@ -67,14 +67,18 @@ class MockIntersectionObserver implements IntersectionObserver {
   }
 
   intersect(...targets: Element[]): void {
+    this.visibility(true, ...targets);
+  }
+
+  visibility(visible: boolean, ...targets: Element[]): void {
     const entries = targets.map((target) => ({
       time: 0,
       target,
       rootBounds: null,
       boundingClientRect: target.getBoundingClientRect(),
       intersectionRect: target.getBoundingClientRect(),
-      isIntersecting: true,
-      intersectionRatio: 1,
+      isIntersecting: visible,
+      intersectionRatio: visible ? 1 : 0,
     }));
     this.callback(entries, this);
   }
@@ -183,6 +187,88 @@ afterEach(() => {
 });
 
 describe("large WorkPagePicker thumbnails", () => {
+  it("uses the latest click handler without rendering every unmodified tile again", () => {
+    const pages = Array.from({ length: 6 }, (_, i) => makePage(i + 1));
+    const readName = vi.fn(() => "5.png");
+    Object.defineProperty(pages[4], "name", { get: readName });
+    const old = vi.fn(),
+      next = vi.fn();
+    const view = render(pickerElement(pages, old));
+    expect(readName).toHaveBeenCalled();
+    readName.mockClear();
+    view.rerender(pickerElement(pages, next));
+    expect(readName).not.toHaveBeenCalled();
+    const input = screen
+      .getByText("3.png")
+      .closest("label")
+      ?.querySelector("input");
+    if (!input) throw Error("Missing page");
+    fireEvent.click(input);
+    expect(next).toHaveBeenCalledWith(CHAPTER_ID, pages[2].id, pages);
+    expect(old).not.toHaveBeenCalled();
+  });
+
+  it("shares size and density watches only near visible pages, reusing a URL when a tile scrolls back", async () => {
+    const tracked = new Set<Element>();
+    const observed = vi.fn((el: Element) => tracked.add(el));
+    const media = new EventTarget();
+    const matchMedia = vi.fn(() => media);
+    const disconnect = vi.fn(() => tracked.clear());
+    vi.stubGlobal("matchMedia", matchMedia);
+    vi.stubGlobal("devicePixelRatio", 1);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = observed;
+        unobserve = (target: Element) => tracked.delete(target);
+        disconnect = disconnect;
+      },
+    );
+    const pages = Array.from({ length: 12 }, (_, i) => makePage(i + 1));
+    const view = render(pickerElement(pages));
+    const observer = observerInstances[0];
+    const frames = view.container.querySelectorAll(".translate-page-thumb-img");
+    vi.spyOn(frames[0], "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 202, 300),
+    );
+    expect(matchMedia).not.toHaveBeenCalled();
+    expect(observed).not.toHaveBeenCalled();
+    await act(async () => observer.intersect(frames[0], frames[3]));
+    expect(matchMedia).toHaveBeenCalledOnce();
+    expect(tracked).toEqual(new Set([frames[0], frames[3]]));
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenNthCalledWith(
+      1,
+      pages[0].imagePath,
+      320,
+    );
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenCalledTimes(2);
+    expect(frames[0].querySelector("img")).toBeTruthy();
+    await act(async () => observer.visibility(false, frames[0]));
+    expect(tracked).toEqual(new Set([frames[3]]));
+    expect(frames[0].querySelector("img")).toBeNull();
+    await act(async () => observer.intersect(frames[0]));
+    expect(frames[0].querySelector("img")).toBeTruthy();
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenCalledTimes(2);
+    await act(async () => observer.visibility(false, frames[0]));
+    await act(async () => {
+      vi.stubGlobal("devicePixelRatio", 2);
+      media.dispatchEvent(new Event("change"));
+    });
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenCalledTimes(3);
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenLastCalledWith(
+      pages[3].imagePath,
+      256,
+    );
+    await act(async () => observer.intersect(frames[0]));
+    expect(gatewayMocks.getPageImageDataUrl).toHaveBeenLastCalledWith(
+      pages[0].imagePath,
+      640,
+    );
+    view.unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(tracked.size).toBe(0);
+  });
+
   it("never mounts image loaders for high-resolution pages in list mode, including inline images and expanded chapters", async () => {
     const pages = Array.from({ length: 80 }, (_, index) => ({
       ...makePage(index + 1),

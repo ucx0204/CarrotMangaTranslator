@@ -128,6 +128,7 @@ export async function acquireIdeogramInpaintingEngine(
           : (signal ?? request);
       await runFluxInpaint({
         bitmap,
+        diagnosticModel: model,
         width,
         height,
         mask,

@@ -26,6 +26,22 @@ export type InpaintingWindowMask = {
   selectedArtwork?: PixelRect;
   /** Ink straddling a freshly detected balloon on the original page. */
   outlinedReading?: { bounds: PixelRect; data: Uint8Array };
+  /** A fresh detected column cuts across several glyphs. Probe the verified
+   * extent again on the current working pixels before using it. */
+  clippedReading?: PixelRect;
+  /** Untouched page only. Registered caption rules over a periodic screen. */
+  captionPaper?: { bounds: PixelRect; data: Uint8Array; pixels: Uint8Array };
+};
+
+/** Selection and ownership passed to an erasure. Manual sound checks only
+ * need this geometry, never an entire page result or its evidence receipt. */
+export type InpaintingBlockConstraints = {
+  /** Accept only current zero-padding prepass or allowlisted manual geometry. */
+  bubbleLayoutConstraintBlockIds?: readonly string[];
+  sharedInpaintGroupIdsByBlock?: Readonly<Record<string, readonly string[]>>;
+  sourceEraseConstraintsByBlock?: Readonly<
+    Record<string, InpaintingWindowMask>
+  >;
 };
 
 /** Native bitmap work owned by one Codex erasure invocation. */

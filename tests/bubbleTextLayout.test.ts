@@ -11,6 +11,54 @@ import { assessWrappedTextQuality } from "../src/renderer/src/lib/bubbleTextQual
 import type { BlockTextLine } from "../src/renderer/src/lib/textLineTypes";
 
 describe("bubble text slot geometry", () => {
+  it("keeps every single-region centre in order and scopes repeated bands to this fit", () => {
+    const region = makeRegion(0.25, 0.75);
+    const shape = makeLayout([region]);
+    const input = {
+      blockExtentPx: 100,
+      inlineExtentPx: 200,
+      fontWidthScale: 1,
+      lineHeightPx: 20,
+      maximumSlotCount: 4,
+      preferBodyCenter: true,
+      renderDirection: "horizontal" as const,
+    };
+    const plans = resolveBubbleTextSlotPlans(shape, input);
+    expect(plans.map((plan) => plan.map((slot) => slot.blockOffsetPx))).toEqual(
+      [
+        [40],
+        [30],
+        [50],
+        [30, 50],
+        [20, 40],
+        [40, 60],
+        [20, 40, 60],
+        [10, 30, 50],
+        [30, 50, 70],
+        [10, 30, 50, 70],
+        [0, 20, 40, 60],
+        [20, 40, 60, 80],
+      ],
+    );
+    expect(plans.flat().every((slot) => slot.availableWidth === 100)).toBe(
+      true,
+    );
+    const finer = resolveBubbleTextSlotPlans(shape, {
+      ...input,
+      intermediateCenters: true,
+      maximumSlotCount: 1,
+    });
+    expect(finer.map((plan) => plan[0].blockOffsetPx)).toEqual([
+      40, 30, 50, 35, 45,
+    ]);
+    region.spans[0].inlineEnd = 0.5;
+    const edited = resolveBubbleTextSlotPlans(shape, input);
+    expect(edited.flat().every((slot) => slot.availableWidth === 50)).toBe(
+      true,
+    );
+    expect(plans[0][0].availableWidth).toBe(100);
+  });
+
   it("intersects every scanline band touched by the full line height", () => {
     const region: BubbleShapeRegion = {
       spans: [

@@ -1,5 +1,6 @@
 import React from "react";
 import { CollapsibleSection } from "./ui/Section";
+import { DeferredEditorControls } from "./DeferredEditorControls";
 import styles from "./EditorDisclosure.module.css";
 
 const STORAGE_PREFIX = "editor.section.";
@@ -12,6 +13,7 @@ export function EditorDisclosure({
   children,
   headerExtra,
   initiallyOpen = true,
+  deferUntilOpen = false,
   revealToken = 0,
 }: {
   id: string;
@@ -22,6 +24,7 @@ export function EditorDisclosure({
   /** Status or actions that stay in the header while collapsed. */
   headerExtra?: React.ReactNode;
   initiallyOpen?: boolean;
+  deferUntilOpen?: boolean;
   revealToken?: number;
 }): React.JSX.Element {
   const [open, setOpen] = usePersistedDisclosure(
@@ -47,7 +50,13 @@ export function EditorDisclosure({
       expanded={open}
       onExpandedChange={setOpen}
     >
-      {children}
+      {deferUntilOpen ? (
+        <DeferredEditorControls visible={open}>
+          {children}
+        </DeferredEditorControls>
+      ) : (
+        children
+      )}
     </CollapsibleSection>
   );
 }

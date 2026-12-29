@@ -145,6 +145,40 @@ describe("library startup load", () => {
     );
   });
 
+  it("invalidates loaded summaries on deletion, replacement and broken ownership", async () => {
+    const { libraryDir, workIds, chapterIds } = await createLibraryFixture(1);
+    const workId = workIds[0];
+    const chapterId = chapterIds[0];
+    const path = join(
+      libraryDir,
+      "works",
+      workId,
+      "chapters",
+      chapterId,
+      "chapter.json",
+    );
+    const chapter = JSON.parse(await readFile(path, "utf8"));
+    vi.doMock("../src/main/appPaths", () => ({
+      getAppPaths: () => ({ libraryDir }),
+    }));
+    const { listLibrary } =
+      await import("../src/main/library/libraryReadFacade");
+
+    const titles = async () =>
+      (await listLibrary()).works[0].chapters.map((item) => item.title);
+    expect(await titles()).toEqual([chapter.title]);
+    await rm(path);
+    expect(await titles()).toEqual([]);
+    await writeJson(path, { ...chapter, title: "새 제목" });
+    expect(await titles()).toEqual(["새 제목"]);
+    await writeJson(path, { ...chapter, id: randomUUID() });
+    await expect(titles()).rejects.toThrow("화 파일 ID와 저장 경로");
+    await writeJson(path, { ...chapter, workId: randomUUID() });
+    await expect(titles()).rejects.toThrow("화 파일의 작품 ID와 저장 경로");
+    await writeJson(path, chapter);
+    expect(await titles()).toEqual([chapter.title]);
+  });
+
   it("finds the first indexed owner and returns null for a missing chapter", async () => {
     const fixture = await createLibraryFixture(3, {
       shareChapterId: true,

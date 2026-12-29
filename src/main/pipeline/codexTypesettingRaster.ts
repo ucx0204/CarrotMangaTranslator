@@ -28,7 +28,10 @@ import {
 } from "../../shared/naturalTextLayoutSegmentation";
 import { serializeRichTextRuns } from "../../shared/richTextMarkup";
 import { assertExactMembership } from "../application/codexTypesettingValidation";
-import { readingEditProtection } from "../regionEditProtection";
+import {
+  readingEditProtection,
+  RegionCropMasks,
+} from "../regionEditProtection";
 import { flattenImageRedaction } from "../imageRedactionPixels";
 
 export function typesettingPageImages(
@@ -79,10 +82,48 @@ export async function restoreSourceRegions(
   return page;
 }
 
+/** Electron preserves a source profile on every crop. Using its raw BGRA
+ * buffer would drop that profile. Check one pixel once and use the original
+ * PNG round trip whenever there is metadata or the probe is inconclusive. */
+function plainCropColors(source: NativeImage) {
+  try {
+    const png = source.crop({ x: 0, y: 0, width: 1, height: 1 }).toPNG();
+    // PNG header, fixed 13-byte IHDR payload and CRC, then first chunk.
+    return (
+      png.length >= 45 &&
+      png.toString("hex", 0, 8) === "89504e470d0a1a0a" &&
+      png.readUInt32BE(8) === 13 &&
+      png.toString("ascii", 12, 16) === "IHDR" &&
+      png.toString("ascii", 37, 41) === "IDAT"
+    );
+  } catch (_error) {
+    // A failed optional probe must not change the crop's color handling.
+    return false;
+  }
+}
+
+function redactSourceCrop(
+  crop: NativeImage,
+  excluded: Uint8Array,
+  plain: boolean,
+) {
+  if (plain) {
+    if (!excluded.some(Boolean)) return crop;
+    return nativeImage.createFromBitmap(
+      flattenImageRedaction(crop.toBitmap(), excluded),
+      crop.getSize(),
+    );
+  }
+  const pixels = PNG.sync.read(crop.toPNG());
+  pixels.data = flattenImageRedaction(pixels.data, excluded);
+  return nativeImage.createFromBuffer(PNG.sync.write(pixels));
+}
+
 export async function sourceRegionCrops(
   pages: MangaPage[],
   readings: Map<string, CodexPageReading>,
   includeContext = false,
+  batchMasks?: RegionCropMasks,
 ): Promise<TypesettingImage[]> {
   const crops = await Promise.all(
     pages.map(async (page) => {
@@ -98,6 +139,14 @@ export async function sourceRegionCrops(
       const size = original.getSize();
       if (size.width !== page.width || size.height !== page.height)
         throw new Error(`원본 해상도가 페이지 정보와 다릅니다: ${page.name}`);
+      // Only the shared mask can repeat in a single pass. Scoped masks
+      // benefit when Ideogram requests the corresponding clean crops.
+      const masks =
+        batchMasks ??
+        (reading.editProtection && !reading.editProtection.regions
+          ? new RegionCropMasks()
+          : undefined);
+      let plain: boolean | undefined;
       return reading.regions
         .filter((region) => region.action !== "keep")
         .map((region) => {
@@ -109,6 +158,7 @@ export async function sourceRegionCrops(
             page,
             region.id,
             rect,
+            masks,
           );
           let crop = original.crop({
             x: rect.x,
@@ -116,11 +166,12 @@ export async function sourceRegionCrops(
             width: rect.w,
             height: rect.h,
           });
-          if (excluded) {
-            const pixels = PNG.sync.read(crop.toPNG());
-            pixels.data = flattenImageRedaction(pixels.data, excluded);
-            crop = nativeImage.createFromBuffer(PNG.sync.write(pixels));
-          }
+          if (excluded)
+            crop = redactSourceCrop(
+              crop,
+              excluded,
+              (plain ??= plainCropColors(original)),
+            );
           return {
             label: `${region.id}; original ${includeContext ? "context" : "source"} crop ${rect.w}x${rect.h}; ${region.direction}; sourceText=${JSON.stringify(region.sourceText)}; native page=${page.width}x${page.height}; page-pixel crop=${JSON.stringify(rect)}; input-image boundaries (not necessarily physical page edges)=${JSON.stringify({ left: rect.x === 0, top: rect.y === 0, right: rect.x + rect.w === page.width, bottom: rect.y + rect.h === page.height })}${excluded ? "; User-excluded reference pixels have been blanked white. Ignore those areas when identifying source lettering; the blanking is not a cutout to reproduce in the generated lettering." : ""}`,
             dataUrl: crop.toDataURL(),

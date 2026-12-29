@@ -7,6 +7,7 @@ import type { MangaPage } from "../../shared/libraryTypes";
 import { normalizeTranslationCompletionReferences } from "../translationCompletionReferences";
 import { getAppPaths } from "../appPaths";
 import { inpaintPatternPage } from "../inpainting";
+import { withPatternMaskBatch } from "../inpainting/patternMaskWorker";
 import {
   acquireInpaintingEngine,
   erasureRuntimeProgress,
@@ -94,20 +95,22 @@ export async function inpaintCreatedSoundEffectBlocks(
   try {
     const pages = new Map(chapter.value.pages.map((page) => [page.id, page]));
     const outcomes: PageInpaintingOutcome[] = [];
-    for (const target of createdBlocksByPage) {
-      throwIfAborted(signal);
-      outcomes.push(
-        await inpaintPageTarget({
-          decodeFallback,
-          dependencies,
-          engineLease: prepared.lease,
-          page: pages.get(target.pageId),
-          runner: prepared.runner,
-          signal,
-          target,
-        }),
-      );
-    }
+    await withPatternMaskBatch(async () => {
+      for (const target of createdBlocksByPage) {
+        throwIfAborted(signal);
+        outcomes.push(
+          await inpaintPageTarget({
+            decodeFallback,
+            dependencies,
+            engineLease: prepared.lease,
+            page: pages.get(target.pageId),
+            runner: prepared.runner,
+            signal,
+            target,
+          }),
+        );
+      }
+    });
     return await persistInpaintedPages(
       chapterId,
       outcomes,

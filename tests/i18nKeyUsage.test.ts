@@ -7,8 +7,13 @@ import { SUPPORTED_UI_LOCALES, type UiLocale } from "../src/shared/uiLocales";
 
 const ROOT = process.cwd();
 type Namespace = keyof (typeof APP_I18N_RESOURCES)["ko"];
+type LiteralCall = { file: string; namespace: Namespace; key: string };
 
 describe("i18n key usage", () => {
+  // Only the catalog changes between locales. Keep the small set of calls,
+  // not the source trees or ASTs, for this test suite.
+  let rendererCalls: LiteralCall[] | undefined;
+  let mainCalls: LiteralCall[] | undefined;
   it("resolves typed translators per function without treating missing keys as valid", () => {
     const source = `
       function components(t: TFunction<"components">) { t("manualRedaction.preparationHint"); }
@@ -55,80 +60,84 @@ describe("i18n key usage", () => {
   it.each(SUPPORTED_UI_LOCALES)(
     "has catalog entries for literal renderer translation calls in %s",
     (locale) => {
-      const componentFiles = sourceFiles(
-        join(ROOT, "src", "renderer", "src", "components"),
-      );
-      const rendererFiles = sourceFiles(
-        join(ROOT, "src", "renderer", "src"),
-      ).filter(
-        (file) => !componentFiles.includes(file) && !file.endsWith("i18n.tsx"),
-      );
-      expectMissingKeys(componentFiles, "components", locale, [
-        /\bt\(\s*["']([^"']+)["']/g,
-        /\btranslate\(\s*t\s*,\s*["']([^"']+)["']/g,
-      ]);
-      expectMissingKeys(rendererFiles, "renderer", locale, [
-        /\bt\(\s*["']([^"']+)["']/g,
-        /\btranslate\(\s*t\s*,\s*["']([^"']+)["']/g,
-      ]);
-      expectMissingKeys(
-        [join(ROOT, "src", "renderer", "src", "i18n.tsx")],
-        "common",
-        locale,
-        [/\bappI18n\.t\(\s*["']([^"']+)["']/g],
-      );
+      rendererCalls ??= rendererLiteralCalls();
+      expectMissingKeys(rendererCalls, locale);
     },
   );
 
   it.each(SUPPORTED_UI_LOCALES)(
     "has catalog entries for main-process translation calls in %s",
     (locale) => {
-      const files = sourceFiles(join(ROOT, "src", "main"));
-      expectMissingKeys(files, "main", locale, [
-        /\btMain\(\s*["']([^"']+)["']/g,
+      mainCalls ??= literalCalls(sourceFiles(join(ROOT, "src", "main")), [
+        ["main", /\btMain\(\s*["']([^"']+)["']/g],
+        ["common", /\btMainCommon\(\s*["']([^"']+)["']/g],
       ]);
-      expectMissingKeys(files, "common", locale, [
-        /\btMainCommon\(\s*["']([^"']+)["']/g,
-      ]);
+      expectMissingKeys(mainCalls, locale);
     },
   );
 });
 
-function expectMissingKeys(
-  files: string[],
-  fallback: Namespace,
-  locale: UiLocale,
-  patterns: RegExp[],
-): void {
-  const missing: string[] = [];
+function rendererLiteralCalls() {
+  const root = join(ROOT, "src", "renderer", "src");
+  const components = new Set(sourceFiles(join(root, "components")));
+  const renderer = sourceFiles(root).filter(
+    (file) => !components.has(file) && !file.endsWith("i18n.tsx"),
+  );
+  function calls(files: Iterable<string>, fallback: Namespace) {
+    return literalCalls(files, [
+      [fallback, /\bt\(\s*["']([^"']+)["']/g],
+      [fallback, /\btranslate\(\s*t\s*,\s*["']([^"']+)["']/g],
+    ]);
+  }
+  return [
+    ...calls(components, "components"),
+    ...calls(renderer, "renderer"),
+    ...literalCalls(
+      [join(root, "i18n.tsx")],
+      [["common", /\bappI18n\.t\(\s*["']([^"']+)["']/g]],
+    ),
+  ];
+}
+
+function literalCalls(
+  files: Iterable<string>,
+  patterns: [Namespace, RegExp][],
+) {
+  const calls: LiteralCall[] = [];
   for (const file of files) {
     const source = readFileSync(file, "utf8");
-    const scopes = typedTranslatorScopes(source);
-    for (const pattern of patterns) {
+    let scopes: TranslatorScope[] | undefined;
+    for (const [fallback, pattern] of patterns) {
       pattern.lastIndex = 0;
       for (const match of source.matchAll(pattern)) {
+        scopes ??= typedTranslatorScopes(source);
         const namespace = literalTranslatorNamespace(
           scopes,
           match.index,
           fallback,
         );
-        const key = match[1];
-        const parts = key?.split(":");
-        const explicitNamespace = parts?.length === 2 ? parts[0] : undefined;
-        const catalog =
-          explicitNamespace && explicitNamespace in APP_I18N_RESOURCES[locale]
-            ? (explicitNamespace as Namespace)
-            : namespace;
-        const knownKeys = catalogKeys(catalog, locale);
-        if (
-          key &&
-          !knownKeys.has(
-            explicitNamespace === catalog ? (parts?.[1] ?? key) : key,
-          )
-        ) {
-          missing.push(`${relativeSourcePath(file)}: ${key}`);
-        }
+        calls.push({ file, namespace, key: match[1] });
       }
+    }
+  }
+  return calls;
+}
+
+function expectMissingKeys(calls: LiteralCall[], locale: UiLocale) {
+  const missing: string[] = [];
+  for (const { file, namespace, key } of calls) {
+    const parts = key?.split(":");
+    const explicitNamespace = parts?.length === 2 ? parts[0] : undefined;
+    const catalog =
+      explicitNamespace && explicitNamespace in APP_I18N_RESOURCES[locale]
+        ? (explicitNamespace as Namespace)
+        : namespace;
+    const knownKeys = catalogKeys(catalog, locale);
+    if (
+      key &&
+      !knownKeys.has(explicitNamespace === catalog ? (parts?.[1] ?? key) : key)
+    ) {
+      missing.push(`${relativeSourcePath(file)}: ${key}`);
     }
   }
   expect(missing).toEqual([]);

@@ -173,6 +173,36 @@ function listSourceFiles(repoRoot = process.cwd()) {
     );
 }
 
+/** Every re-export begins with export, optional type, then { or *.
+ * Use TypeScript to skip intervening comments and whitespace. Inspect all
+ * possible spellings even inside strings, and defer all escapes to the AST.
+ * @param {string} text
+ */
+function mayReexport(text) {
+  if (text.includes("\\u")) return true;
+  let offset = text.indexOf("export");
+  if (offset === -1) return false;
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    true,
+    ts.LanguageVariant.Standard,
+    text,
+  );
+  while (offset !== -1) {
+    offset += "export".length;
+    scanner.resetTokenState(offset);
+    let token = scanner.scan();
+    if (token === ts.SyntaxKind.TypeKeyword) token = scanner.scan();
+    if (
+      token === ts.SyntaxKind.OpenBraceToken ||
+      token === ts.SyntaxKind.AsteriskToken
+    )
+      return true;
+    offset = text.indexOf("export", offset);
+  }
+  return false;
+}
+
 /**
  * @param {string} file
  * @param {string} sourceText
@@ -184,6 +214,7 @@ function inspectSource(
   sourceText,
   approvedBoundaries = APPROVED_REEXPORT_BOUNDARIES,
 ) {
+  if (!mayReexport(sourceText)) return [];
   const normalizedFile = normalizePath(file);
   const sourceFile = ts.createSourceFile(
     normalizedFile,

@@ -9,6 +9,7 @@ import { isIdeogramCudaBackend } from "../../shared/inpaintingSettingsTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { AppSettings } from "../../shared/settingsTypes";
 import type { AppPaths } from "../appPaths";
+import { backgroundSoundInk } from "../inpainting/backgroundSoundInk";
 import { prepareIdeogramAssets } from "../inpainting/ideogramAssets";
 import { resolveIdeogramBackend } from "../inpainting/ideogramBackend";
 import { acquireIdeogramEngine } from "../inpainting/ideogramEngine";
@@ -18,9 +19,9 @@ import {
   ideogramWaitProgress,
   type GpuWaitReporter,
 } from "../inpainting/inpaintingEnginePool";
-import {
+import type {
   prepareIdeogramLetteringPreview,
-  type IdeogramLetteringOptions,
+  IdeogramLetteringOptions,
 } from "../pipeline/ideogramLettering";
 import { LetteringGuideSession } from "../pipeline/ideogramLetteringTemplate";
 import { runLocalInference } from "../runtimeSupport/localInferenceSection";
@@ -38,7 +39,11 @@ type Job = Pick<IdeogramLetteringOptions, "reviewedReading" | "onCandidate"> & {
 };
 
 const native = {
-  prepare: prepareIdeogramLetteringPreview,
+  async prepare(...args: Parameters<typeof prepareIdeogramLetteringPreview>) {
+    const { prepareIdeogramLetteringPreview } =
+      await import("../pipeline/ideogramLettering.js");
+    return prepareIdeogramLetteringPreview(...args);
+  },
   backend: resolveIdeogramBackend,
   releaseIdle: disposeCachedInpaintingEngines,
   acquire: acquireIdeogramEngine,
@@ -251,6 +256,7 @@ async function preparePage(
   const render = () => progress({ phase: "rendering", completed, total });
   return runtime.prepare(page, request, signal, {
     dataRoot: appPaths.dataRoot,
+    detectBackgroundSound: backgroundSoundInk,
     guideSession: session?.guides,
     reviewedReading: job.reviewedReading,
     onCandidate: job.onCandidate,

@@ -6,8 +6,10 @@ import {
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
 import { PageWorkflowPartialFailure } from "../application/pageWorkflowPartialFailure";
-import { workflowReceipt } from "../application/pageWorkflowReceipts";
-import { initialDialogueRun } from "../inpainting/qwenAutomaticDialogue";
+import {
+  workflowDialogueProof,
+  resolveDialogueSides,
+} from "./workflowSideReadings";
 import {
   workflowRegionKey,
   workflowTargetBlocks,
@@ -19,11 +21,11 @@ import {
 import { acquireCodexInpaintingEngine } from "../inpainting/codexInpaintingEngine";
 import { inpaintPatternPage } from "../inpainting/patternPage";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
+import { createWorkflowLayout } from "./pageWorkflowLayout";
 import {
   bubbleLayoutJobOptions,
   runBubbleLayoutMaskPrepass,
 } from "../jobs/bubbleLayoutJob";
-import { emitInpaintingMaskPreparation } from "../jobs/inpaintingJobProgress";
 import { runBubbleLayoutPostprocess } from "../inpainting/bubbleLayoutRunner";
 import { applyInpaintingLayoutStates } from "../inpainting/inpaintingLayoutState";
 import { applyNaturalTextLayout } from "../../shared/naturalTextLayout";
@@ -56,6 +58,7 @@ function workflowAssetProgress(context: PageWorkflowRuntimeContext) {
 function workflowBubbleRunner(
   context: PageWorkflowRuntimeContext,
   runtime: typeof productionRuntime,
+  layout: ReturnType<typeof createWorkflowLayout>,
 ) {
   const { plan, settings } = context;
   const options = bubbleLayoutJobOptions(
@@ -64,6 +67,7 @@ function workflowBubbleRunner(
     context.decodeImage,
   );
   options.onAssetProgress = workflowAssetProgress(context);
+  if (layout.replay) options.layoutPass = layout.replay;
   // Prepare weak text crops with the same detector as standalone erasure,
   // before releasing its session and loading the inpainting model.
   if (
@@ -81,7 +85,14 @@ export function createWorkflowImages(
   context: PageWorkflowRuntimeContext,
   runtime = productionRuntime,
 ) {
-  const runner = workflowBubbleRunner(context, runtime);
+  const { plan } = context;
+  const needsRegionMasks =
+    plan.erasureEngine !== "codex" &&
+    usesRegionInpainting(
+      context.settings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL,
+    );
+  const layout = createWorkflowLayout(context, needsRegionMasks);
+  const runner = workflowBubbleRunner(context, runtime, layout);
   let preparedPaths: Set<string> | undefined;
   const prepare = async (pages: readonly MangaPage[]) => {
     if (
@@ -89,32 +100,20 @@ export function createWorkflowImages(
       pages.every((page) => preparedPaths?.has(page.imagePath))
     )
       return;
-    if (
-      context.plan.erasureEngine !== "codex" &&
-      usesRegionInpainting(
-        context.settings.inpainting?.model ?? DEFAULT_INPAINTING_MODEL,
-      )
-    ) {
-      await runner.preparePages?.(pages, context.signal, (page, index) =>
-        emitInpaintingMaskPreparation(
-          context.runId,
-          context.emit,
-          page,
-          index,
-          pages.length,
-          "gemma-analysis",
-        ),
-      );
+    if (needsRegionMasks) {
+      await layout.prepare(runner, pages);
       preparedPaths = new Set(pages.map((page) => page.imagePath));
     }
   };
   return {
+    prepareRegions: layout.prepareRegions,
     prepare,
     prepareStage: async (
       stage: PageWorkflowStage,
       chapter: ChapterSnapshot,
       pageIds: string[],
     ) => {
+      if (stage === "detect" || stage === "review") await layout.dispose();
       if (
         stage === "erase" ||
         (stage === "layout" && context.plan.bubbleLayout)
@@ -124,7 +123,11 @@ export function createWorkflowImages(
         );
     },
     dispose: async () => {
-      await runner.dispose?.();
+      try {
+        await runner.dispose?.();
+      } finally {
+        await layout.dispose();
+      }
     },
     erase: async (page: MangaPage) => {
       if (!preparedPaths) await prepare([page]);
@@ -132,20 +135,6 @@ export function createWorkflowImages(
     },
     layout: (page: MangaPage) => layoutWorkflowPage(context, page, runner),
   };
-}
-
-function firstDialogueRun(
-  context: PageWorkflowRuntimeContext,
-  page: MangaPage,
-  blockIds: string[],
-) {
-  if (
-    context.initialErasurePages?.has(page.id) &&
-    context.initialErasurePages.get(page.id) === page.imagePath &&
-    context.plan.erasureEngine === "local" &&
-    !context.plan.overwrite.length
-  )
-    return initialDialogueRun(page, workflowReceipt(context, page), blockIds);
 }
 
 async function eraseWorkflowPage(
@@ -159,9 +148,9 @@ async function eraseWorkflowPage(
   const lease = await acquireWorkflowErasure(context, runtime);
   try {
     const blockIds = targets.map((block) => block.id);
-    const workflowDialogueRunId = usesTypographyInpainting(lease.engine.model)
-      ? firstDialogueRun(context, page, blockIds)
-      : undefined;
+    const proof = usesTypographyInpainting(lease.engine.model)
+      ? workflowDialogueProof(context, page, blockIds)
+      : {};
     const prepass = usesRegionInpainting(lease.engine.model)
       ? await runBubbleLayoutMaskPrepass({
           model: lease.engine.model,
@@ -179,7 +168,7 @@ async function eraseWorkflowPage(
     } = prepass ?? {};
     const result = await inpaintPatternPage(maskPage, {
       ...maskOptions,
-      ...(workflowDialogueRunId && { workflowDialogueRunId }),
+      ...proof,
       blockIds,
       signal: context.signal,
       inpaintingEngine: lease.engine,
@@ -191,7 +180,12 @@ async function eraseWorkflowPage(
       ? applyInpaintingLayoutStates(result.page, restoreLayout)
       : result.page;
     const committed = {
-      ...output,
+      ...resolveDialogueSides(
+        output,
+        proof.workflowDialogueSides,
+        result.resolvedDialogueSides,
+        erased,
+      ),
       erasedWorkflowRegions: {
         ...page.erasedWorkflowRegions,
         ...Object.fromEntries(

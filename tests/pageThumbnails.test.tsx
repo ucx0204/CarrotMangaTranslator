@@ -6,13 +6,74 @@ import {
   usePageThumbnail,
   useScrollToCurrentPage,
 } from "../src/renderer/src/components/pageThumbnails";
-import { useThumbnailResolution } from "../src/renderer/src/hooks/useThumbnailResolution";
+import {
+  observeThumbnailResolution,
+  useThumbnailResolution,
+} from "../src/renderer/src/hooks/useThumbnailResolution";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("shares live border sizes across subscribers without reviving detached frames", () => {
+  type Change = {
+    target: HTMLElement;
+    borderBoxSize?: Array<{ inlineSize: number; blockSize: number }>;
+  };
+  const observe = vi.fn(),
+    disconnect = vi.fn(),
+    unobserve = vi.fn();
+  let notify!: (entries: Change[]) => void;
+  vi.stubGlobal("devicePixelRatio", 1);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = observe;
+      unobserve = unobserve;
+      disconnect = disconnect;
+      constructor(callback: typeof notify) {
+        notify = callback;
+      }
+    },
+  );
+  const frame = document.createElement("div"),
+    other = document.createElement("div");
+  const first = vi.fn(),
+    second = vi.fn(),
+    last = vi.fn();
+  const detach = observeThumbnailResolution(frame, first);
+  const stop = observeThumbnailResolution(frame, second);
+  const finish = observeThumbnailResolution(other, last);
+  try {
+    expect(observe).toHaveBeenCalledTimes(2);
+    const entry = {
+      target: frame,
+      borderBoxSize: [{ inlineSize: 95, blockSize: 170 }],
+    };
+    notify([entry, entry]);
+    expect(first.mock.calls).toEqual([[128], [192]]);
+    expect(second.mock.calls).toEqual(first.mock.calls);
+    expect(last).toHaveBeenCalledExactlyOnceWith(128);
+    detach();
+    detach();
+    expect(unobserve).not.toHaveBeenCalled();
+    notify([{ target: frame }]);
+    expect(second).toHaveBeenLastCalledWith(128);
+    expect(first).toHaveBeenCalledTimes(2);
+    stop();
+    expect(unobserve).toHaveBeenCalledExactlyOnceWith(frame);
+    notify([entry]);
+    expect(second).toHaveBeenCalledTimes(3);
+    expect(disconnect).not.toHaveBeenCalled();
+  } finally {
+    detach();
+    stop();
+    finish();
+  }
+  expect(disconnect).toHaveBeenCalledOnce();
 });
 
 it("waits until a collapsed page list opens before scrolling to the current page once", () => {
@@ -89,6 +150,25 @@ it("uses the original above the derivative size ceiling to avoid blur", () => {
   expect(result.current).toBeUndefined();
 });
 
+it("releases the size listener when switching to original images", () => {
+  vi.stubGlobal("devicePixelRatio", 1);
+  vi.stubGlobal("matchMedia", undefined);
+  const { result, rerender } = renderHook(
+    (original) => useThumbnailResolution(undefined, original),
+    { initialProps: false },
+  );
+  expect(result.current).toBe(128);
+  rerender(true);
+  expect(result.current).toBeUndefined();
+  vi.stubGlobal("devicePixelRatio", 2);
+  act(() => {
+    window.dispatchEvent(new Event("resize"));
+  });
+  expect(result.current).toBeUndefined();
+  rerender(false);
+  expect(result.current).toBe(256);
+});
+
 it("tracks size changes on window resize when matchMedia is unavailable", () => {
   vi.stubGlobal("matchMedia", undefined);
   vi.stubGlobal("ResizeObserver", undefined);
@@ -133,7 +213,7 @@ it("uses the observed frame and a 1x media query when display density is missing
   bounds.mockReturnValue(new DOMRect(0, 0, 90, 100));
   const ref = { current: frame };
   const { result, unmount } = renderHook(() => useThumbnailResolution(ref));
-  expect(observe).toHaveBeenCalledWith(frame);
+  expect(observe).toHaveBeenCalledWith(frame, { box: "border-box" });
   expect(matchMedia).toHaveBeenCalledWith("(resolution: 1dppx)");
   expect(result.current).toBe(128);
   bounds.mockReturnValue(new DOMRect(0, 0, 90, 300));

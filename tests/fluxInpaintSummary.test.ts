@@ -2,6 +2,28 @@ import { describe, expect, it, vi } from "vitest";
 import { reportFluxInpaintSummary } from "../src/main/inpainting/fluxInpaintSummary";
 
 describe("Flux inpainting completion summary", () => {
+  it.each(["qwen-image-2.1", "ideogram-4.6-q4"])(
+    "names the active %s engine when a shared crop is skipped",
+    (model) => {
+      const warn = vi.fn();
+      reportFluxInpaintSummary(
+        {
+          coveredWindows: 0,
+          eligibleWindows: 1,
+          processedWindows: 0,
+          unchangedWindows: 0,
+          unchangedStats: [],
+        },
+        { warn },
+        false,
+        model,
+      );
+      expect(warn).toHaveBeenCalledWith(
+        `${model} inpainting skipped every eligible crop`,
+        { eligibleWindows: 1, processedWindows: 0 },
+      );
+    },
+  );
   it("keeps a required run when one target window succeeds and another is skipped", () => {
     const warn = vi.fn();
 

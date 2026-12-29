@@ -7,6 +7,7 @@ import type { ChapterSnapshot, MangaPage } from "../../../shared/libraryTypes";
 import { parseRichText } from "../../../shared/richTextMarkup";
 import type { TranslationBlock } from "../../../shared/textTypes";
 import { resolveBlockFontSizeAtNaturalPageScale } from "./blockFontSizeAdjustment";
+import { resolvePageDialogueFontSizes } from "./dialogueFontSizeMatching";
 import type { BlockFontCatalog } from "./fonts";
 import { resolvePageSourceFontFaceFallbacks } from "./sourceFontSizeMatching";
 import { createBlockFontLoadKey } from "./blockFontLoading";
@@ -102,6 +103,7 @@ export function createConditionalBatchFontSizeResolver(
     MangaPage,
     {
       fallbacks: ReadonlyMap<string, number>;
+      dialogueSizes: ReadonlyMap<string, number>;
       sizes: WeakMap<TranslationBlock, number>;
     }
   >();
@@ -110,6 +112,7 @@ export function createConditionalBatchFontSizeResolver(
     if (!cached) {
       cached = {
         fallbacks: resolvePageSourceFontFaceFallbacks(page.blocks, page),
+        dialogueSizes: resolvePageDialogueFontSizes(page.blocks, page, catalog),
         sizes: new WeakMap(),
       };
       pages.set(page, cached);
@@ -121,7 +124,7 @@ export function createConditionalBatchFontSizeResolver(
       page,
       catalog,
       cached.fallbacks.get(block.id),
-      page.blocks,
+      cached.dialogueSizes,
     );
     cached.sizes.set(block, size);
     return size;

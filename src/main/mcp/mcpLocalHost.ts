@@ -5,8 +5,6 @@ import type { ReviewedLinkedOutputPort } from "../linkedWorkspace/linkedWorkspac
 import type { McpLibraryChangedEvent } from "../../shared/mcpEditingTypes";
 import { DEFAULT_MCP_PREFERENCES } from "../../shared/mcpDesktopTypes";
 import { McpEditorGuard } from "../application/mcpEditorGuard";
-import { createMcpPageOperationSession } from "./mcpPageOperationSession";
-import { createMcpAppTools } from "./mcpAppTools";
 import { createMcpPageEditScope } from "./mcpPageEditScope";
 import { createMcpServerInfoTool } from "./mcpServerInfoTool";
 import { startMcpHttpServer } from "./mcpHttpServer";
@@ -88,6 +86,11 @@ export class McpLocalHost {
     }
   }
   private async start() {
+    // Public MCP and local chat share this one activation. Observing editor
+    // state alone does not require the editing and job modules.
+    const { createMcpPageOperationSession } =
+      await import("./mcpPageOperationSession.js");
+    const { createMcpAppTools } = await import("./mcpAppTools.js");
     const tools: McpTool[] = [];
     const identity = await this.store.identity();
     const state: {

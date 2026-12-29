@@ -22,6 +22,60 @@ const slots = (widths: number[]): TextLineSlot[] =>
   }));
 
 describe("balanced source-matched paragraph", () => {
+  it("keeps a short exclamation with its punctuation even in a narrow first line", () => {
+    const phrase = glyphs("어라!");
+    const measure = (widths: number[]) =>
+      measureBalancedBubbleParagraph(
+        phrase,
+        slots(widths),
+        24,
+        0,
+        "break-all",
+        true,
+      );
+    expect(measure([40, 20])).toBeNull();
+    expect(measure([20, 40])?.lines.map((line) => line.width)).toEqual([
+      20, 40,
+    ]);
+    const single = measure([60]);
+    assert(single);
+    expect(single.fragmentLineCount).toBe(0);
+    expect(
+      compareBalancedParagraphs(single, {
+        ...single,
+        layoutCost: single.layoutCost + 1,
+      }),
+    ).toBeLessThan(0);
+  });
+  it("does not spend a text slot on invisible whitespace", () => {
+    expect(
+      measureBalancedBubbleParagraph(
+        glyphs("가  "),
+        slots([40, 40]),
+        24,
+        0,
+        "break-all",
+      ),
+    ).toBeNull();
+    expect(
+      measureBalancedBubbleParagraph(
+        glyphs("  "),
+        slots([40]),
+        24,
+        0,
+        "break-all",
+      ),
+    ).toBeNull();
+    const visible = measureBalancedBubbleParagraph(
+      glyphs("가 나"),
+      slots([40, 40]),
+      24,
+      0,
+      "break-all",
+    );
+    expect(visible?.lines.map((line) => line.width)).toEqual([20, 20]);
+  });
+
   it("reuses only word boundaries across slot plans and invalidates in-place edits", () => {
     const text = glyphs("가 다라");
     const lines = slots([40, 40]);

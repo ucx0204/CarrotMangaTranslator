@@ -1,4 +1,5 @@
 import type { PNG } from "pngjs";
+import { tryInkDistances } from "../runtimeSupport/nativeRaster";
 import { percentile, type RGB } from "./ideogramLetteringPixels";
 import {
   difference,
@@ -221,30 +222,30 @@ export function letteringDistances(
   d: Uint16Array = new Uint16Array(mask.length),
   inside = false,
 ) {
+  if (tryInkDistances(mask, w, d, inside)) return d;
   for (let i = 0; i < d.length; i++) {
     const a = inside ? 255 - mask[i] : mask[i];
     d[i] = a >= 48 ? Math.round(((255 - a) * 12) / 255) : 4096;
   }
-  for (let i = w + 1; i < d.length - w - 1; i++) {
-    if (i % w === 0 || i % w === w - 1) continue;
-    d[i] = Math.min(
-      d[i],
-      d[i - 1] + 12,
-      d[i - w] + 12,
-      d[i - w - 1] + 17,
-      d[i - w + 1] + 17,
-    );
+
+  // Sweep the same four neighbors in opposite scan orders.
+  const end = d.length - w - 2;
+  function sweep(first: number, step: number) {
+    const row = w * step;
+    for (let i = first; i >= w + 1 && i <= end; i += step) {
+      const x = i % w;
+      if (x === 0 || x === w - 1) continue;
+      d[i] = Math.min(
+        d[i],
+        d[i - step] + 12,
+        d[i - row] + 12,
+        d[i - row - 1] + 17,
+        d[i - row + 1] + 17,
+      );
+    }
   }
-  for (let i = d.length - w - 2; i >= w + 1; i--) {
-    if (i % w === 0 || i % w === w - 1) continue;
-    d[i] = Math.min(
-      d[i],
-      d[i + 1] + 12,
-      d[i + w] + 12,
-      d[i + w - 1] + 17,
-      d[i + w + 1] + 17,
-    );
-  }
+  sweep(w + 1, 1);
+  sweep(end, -1);
   return d;
 }
 

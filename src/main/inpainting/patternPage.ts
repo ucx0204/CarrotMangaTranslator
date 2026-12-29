@@ -1,3 +1,4 @@
+import { finishPatternChanges } from "./patternPageChanges";
 import {
   usesRegionInpainting,
   usesTypographyInpainting,
@@ -6,12 +7,9 @@ import { nativeImage } from "electron";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { MangaPage } from "../../shared/libraryTypes";
-import type { InpaintingEngine } from "./inpaintingEngine";
 import { removeArtifactAfterFailure } from "../artifactCleanup";
 import { restoreHiddenPixels } from "../imageRedactionPixels";
-import { logInpaintingRuntimeInfo } from "./inpaintingRuntimeLogger";
 import { loadPageImage, resolveInpaintedImagePath } from "./imageIO";
-import { measureWindowMaskedRegionChange } from "./fluxChangeStats";
 import {
   resolveEligiblePatternBlocks,
   shouldUseOriginalPatternImage,
@@ -48,10 +46,11 @@ export async function inpaintPatternPage(
   const working = await loadPatternWorkingBitmap(page, options);
   const size = { width: working.width, height: working.height };
   assertProtectionDimensions(page, size, options.protectedMask);
-  const bitmap = Buffer.from(working.bitmap);
-
-  const maskContext = await planPageMasks(page, bitmap, size, options);
+  // Raster planning only reads the page. Delay the writable copy until its
+  // worker has finished with the source and the page actually has edits.
+  const maskContext = await planPageMasks(page, working.bitmap, size, options);
   if (maskContext.blocksErased === 0) return { page, blocksErased: 0 };
+  const bitmap = Buffer.from(working.bitmap);
   await runner.runPatternInpaintingEngine({
     ...options,
     ...size,
@@ -68,13 +67,14 @@ export async function inpaintPatternPage(
     loadPageImage,
   });
   restoreHiddenPixels(working.bitmap, bitmap, options.protectedMask);
-  const changes = resolvePatternPixelChanges(
-    working.bitmap,
+  const changes = finishPatternChanges({
+    page,
+    options,
+    source: working.bitmap,
     bitmap,
     maskContext,
-    options.inpaintingEngine,
-    size.width,
-  );
+    ...size,
+  });
   const diagnostics = {
     afterBitmap: bitmap,
     maskContext,
@@ -131,7 +131,7 @@ function assertProtectionDimensions(
 
 async function persistPatternResult(input: {
   bitmap: Buffer;
-  changes: ReturnType<typeof resolvePatternPixelChanges>;
+  changes: ReturnType<typeof finishPatternChanges>;
   maskContext: PatternMaskContext;
   options: PatternPageInpaintingOptions;
   page: MangaPage;
@@ -285,11 +285,6 @@ async function loadPatternBitmapBaseline(
   });
 }
 
-type PatternPixelChanges = {
-  erasedBlockIds: string[];
-  incompleteBlockIds: string[];
-};
-
 type PatternInpaintedOutput = { bytes: Buffer; path: string };
 
 async function attachRequiredSourceDiagnostics(
@@ -332,58 +327,6 @@ async function attachRequiredSourceDiagnostics(
     if (!context.output) throw error;
     return cleanupStrictDiagnosticOutput(context.output.path, error);
   }
-}
-
-function resolvePatternPixelChanges(
-  before: Buffer,
-  after: Buffer,
-  mask: PatternMaskContext,
-  engine: InpaintingEngine | undefined,
-  width: number,
-): PatternPixelChanges {
-  const stats = mask.validationWindowMasks.map((windowMask, index) => {
-    const blockId = mask.validationBlockIds[index];
-    if (!blockId)
-      throw new Error("Pattern validation block binding is incomplete.");
-    return {
-      blockId,
-      ...measureWindowMaskedRegionChange(
-        before,
-        after,
-        width,
-        windowMask,
-        engine?.model === "flux-klein",
-      ),
-    };
-  });
-  const unchangedTargets = stats.filter((item) => item.changedPixels <= 0);
-  const incompleteBlockIds = unchangedTargets.map((item) => item.blockId);
-  if (unchangedTargets.length > 0) {
-    logInpaintingRuntimeInfo(
-      "Selected inpainting model left one or more target masks unchanged",
-      {
-        model: engine?.model,
-        blocks: mask.blocksErased,
-        targetMasks: stats.length,
-        unchangedTargetMasks: unchangedTargets.length,
-        unchangedStats: unchangedTargets,
-      },
-    );
-  }
-  if (stats.length > incompleteBlockIds.length)
-    logInpaintingRuntimeInfo("Selected inpainting model processing completed", {
-      model: engine?.model,
-      blocks: mask.blocksErased,
-      blocksErased: stats.length - incompleteBlockIds.length,
-      blocksIncomplete: incompleteBlockIds.length,
-      otsuBlocks: mask.otsuBlocks,
-    });
-  return {
-    erasedBlockIds: stats
-      .filter((item) => item.changedPixels > 0)
-      .map((item) => item.blockId),
-    incompleteBlockIds,
-  };
 }
 
 async function writePatternInpaintedImage(

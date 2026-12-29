@@ -20,7 +20,7 @@ import {
   resolveKoharuTypographyCoreDilationPx,
 } from "./koharuTypographyMask";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
-import { neutralCrop } from "./screenedSoundPaper";
+import { neutralCrop } from "./neutralBitmap";
 import { fitDialogueScreen } from "./screenedSoundTexture";
 import { screenPrint, type ScreenReading } from "./screenedDialogueInk";
 

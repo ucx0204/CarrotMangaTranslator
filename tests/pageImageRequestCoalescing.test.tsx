@@ -20,6 +20,198 @@ afterEach(() => {
 });
 
 describe("page image request coalescing", () => {
+  it.each(["url", "recovery"])(
+    "ignores a stale selected page failure during %s after switching pages",
+    async (phase) => {
+      const old = deferred<string>(),
+        recovery = deferred<boolean>();
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const recoverUnavailableImage = vi.fn(() => recovery.promise);
+      installImageGateway(async (path) =>
+        path === "old.png" ? old.promise : path,
+      );
+      const view = renderHook(
+        ({ page }) =>
+          usePageImageDataUrls({
+            chapterId: "c",
+            selectedPage: page,
+            selectedPageImagePath: page.imagePath,
+            recoverUnavailableImage,
+          }),
+        { initialProps: { page: makePage("p1", "old.png") } },
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      if (phase === "recovery") {
+        await act(async () => old.reject(new Error("obsolete")));
+        expect(recoverUnavailableImage).toHaveBeenCalledExactlyOnceWith(
+          "p1",
+          "old.png",
+        );
+      }
+      view.rerender({ page: makePage("p2", "next.png") });
+      await waitFor(() =>
+        expect(view.result.current.selectedPageImageDataUrl).toBe("next.png"),
+      );
+      await act(async () => {
+        if (phase === "url") old.reject(new Error("obsolete"));
+        else recovery.resolve(false);
+      });
+      expect(error).not.toHaveBeenCalled();
+      if (phase === "url")
+        expect(recoverUnavailableImage).not.toHaveBeenCalled();
+      expect(view.result.current.selectedPageImageDataUrl).toBe("next.png");
+    },
+  );
+
+  it.each(["handled", "failed", "unmounted"])(
+    "reports a missing neighboring image only after a current unsuccessful recovery (%s)",
+    async (mode) => {
+      const recovery = deferred<boolean>(),
+        failure = new Error("old neighboring image");
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const recoverUnavailableImage = vi.fn(() => recovery.promise);
+      installImageGateway(async () => {
+        throw failure;
+      });
+      const view = renderHook(() =>
+        usePageImageDataUrls({
+          chapterId: "chapter",
+          selectedPage: null,
+          selectedPageImagePath: null,
+          neighborTargets: [{ pageId: "nearby", imagePath: "gone.png" }],
+          recoverUnavailableImage,
+        }),
+      );
+      await waitFor(() =>
+        expect(recoverUnavailableImage).toHaveBeenCalledExactlyOnceWith(
+          "nearby",
+          "gone.png",
+        ),
+      );
+      if (mode === "unmounted") view.unmount();
+      await act(async () => {
+        if (mode === "failed") recovery.reject(new Error("recovery failed"));
+        else recovery.resolve(mode === "handled");
+      });
+      if (mode === "failed")
+        expect(warning).toHaveBeenCalledWith(
+          "이웃 페이지 미리 불러오기 실패",
+          failure,
+        );
+      else expect(warning).not.toHaveBeenCalled();
+    },
+  );
+  it("does not start stale full-size decodes when a quick page switch beats the URL response", async () => {
+    const stale = deferred<string>();
+    const attempts: string[] = [];
+    class RecordingImage extends ImmediateDecodingImage {
+      override async decode() {
+        attempts.push(this.src);
+      }
+    }
+    vi.stubGlobal("Image", RecordingImage);
+    installImageGateway(async (path) =>
+      path.startsWith("previous") ? stale.promise : path,
+    );
+    const view = renderHook(
+      ({ page }) =>
+        usePageImageDataUrls({
+          chapterId: "chapter-1",
+          selectedPage: page,
+          selectedPageImagePath: page.id + "-edited",
+        }),
+      { initialProps: { page: makePage("previous", "previous.png") } },
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    view.rerender({ page: makePage("active", "active.png") });
+    await waitFor(() =>
+      expect(view.result.current.selectedPageOriginalImageDataUrl).toBe(
+        "active.png",
+      ),
+    );
+    await act(async () => {
+      stale.resolve("obsolete");
+      await stale.promise;
+    });
+    expect(attempts.sort()).toEqual(["active-edited", "active.png"]);
+    expect(view.result.current.selectedPageImageDataUrl).toBe("active-edited");
+  });
+
+  it("releases pending decodes when the editor clears the cache or unmounts", async () => {
+    const pending = deferred<void>();
+    const images: ImmediateDecodingImage[] = [];
+    class DelayedImage extends ImmediateDecodingImage {
+      override decode() {
+        images.push(this);
+        return pending.promise;
+      }
+    }
+    vi.stubGlobal("Image", DelayedImage);
+    installImageGateway(async (path) => path);
+    const page = makePage("p", "scan");
+    const view = renderHook(() =>
+      usePageImageDataUrls({
+        chapterId: "chapter-1",
+        selectedPage: page,
+        selectedPageImagePath: null,
+      }),
+    );
+    await waitFor(() => expect(images).toHaveLength(1));
+    expect(images[0].src).toBe("scan");
+    act(() => view.result.current.clearPageImageCache());
+    expect(images[0].src).toBe("");
+    await waitFor(() => expect(images).toHaveLength(2));
+    expect(images[1].src).toBe("scan");
+    view.unmount();
+    expect(images[1].src).toBe("");
+    pending.resolve();
+    await pending.promise;
+  });
+
+  it("reuses decoded edited and raw images with one state update after a prefetched navigation", async () => {
+    const a = makePage("a", "a.png");
+    const b = makePage("b", "b.png");
+    const gateway = vi.fn(async (path: string) => path);
+    installImageGateway(gateway);
+    const neighborTargets = [
+      {
+        pageId: b.id,
+        imagePath: "b-edited.png",
+        originalImagePath: b.imagePath,
+      },
+    ];
+    let renders = 0;
+    const view = renderHook(
+      ({ page }) => {
+        renders++;
+        return usePageImageDataUrls({
+          chapterId: "chapter-1",
+          selectedPage: page,
+          selectedPageImagePath: page.id + "-edited.png",
+          neighborTargets,
+        });
+      },
+      { initialProps: { page: a } },
+    );
+    await waitFor(() =>
+      expect(view.result.current.selectedPageImageDataUrl).toBe("a-edited.png"),
+    );
+    expect(gateway).toHaveBeenCalledTimes(4);
+    renders = 0;
+    await act(async () => {
+      view.rerender({ page: b });
+    });
+    expect(view.result.current.selectedPageImageDataUrl).toBe("b-edited.png");
+    expect(view.result.current.selectedPageOriginalImageDataUrl).toBe("b.png");
+    expect(view.result.current.selectedPageOriginalImageLoading).toBe(false);
+    expect(gateway).toHaveBeenCalledTimes(4);
+    expect(renders).toBeLessThanOrEqual(2);
+  });
+
   it("retains chapter counts during progress and updates them after page content changes", () => {
     installImageGateway(vi.fn(async () => "image-url"));
     const imageRef = React.createRef<HTMLImageElement>();

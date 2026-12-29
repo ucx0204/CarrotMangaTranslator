@@ -26,6 +26,30 @@ afterEach(() => {
 });
 
 describe("library work disclosure", () => {
+  it("updates the active chapter without rendering unrelated sortable rows again", () => {
+    const library = makeLibrary();
+    const readBeta = vi.fn(() => "B-1");
+    Object.defineProperty(library.works[1].chapters[0], "title", {
+      get: readBeta,
+    });
+    const view = renderTree({ library, currentChapterId: "a1" });
+    expect(readBeta).toHaveBeenCalled();
+    readBeta.mockClear();
+    rerender(view, { library, currentChapterId: "a2" });
+    expect(readBeta).not.toHaveBeenCalled();
+    expect(
+      view.container.querySelector(".chapter-item.active")?.textContent,
+    ).toContain("A-2");
+    rerender(view, { library, currentChapterId: "b1" });
+    expect(readBeta).toHaveBeenCalled();
+    expect(
+      view.container.querySelectorAll(".chapter-item.active"),
+    ).toHaveLength(1);
+    expect(
+      view.container.querySelector(".chapter-item.active")?.textContent,
+    ).toContain("B-1");
+  });
+
   it("keeps search available for zero matches but hides unused tools before import", () => {
     const view = renderTree({ library: { workOrder: [], works: [] } });
     expect(screen.queryByRole("textbox", { name: "보관함 검색" })).toBeNull();

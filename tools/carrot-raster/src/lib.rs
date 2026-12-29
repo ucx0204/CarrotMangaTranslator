@@ -1,0 +1,176 @@
+//! Raster primitives shared by native clients and the desktop host.
+//! Buffers belong to the caller. No files, threads, runtime or GPU required.
+#![deny(unsafe_op_in_unsafe_fn)]
+mod ffi;
+
+const OUTSIDE: u16 = 4096;
+
+const fn seed_table() -> [u16; 256] {
+    let mut table = [OUTSIDE; 256];
+    let mut i = 48;
+    while i < 256 {
+        table[i] = ((255 - i as u16) * 12 + 127) / 255;
+        i += 1;
+    }
+    table
+}
+
+const SEEDS: [u16; 256] = seed_table();
+
+/// Two-pass distance from a stroke or its inverse in twelfths of a pixel.
+/// Exactly as in the renderer, the four edges keep their initial values.
+/// Returns false on a malformed grid without modifying the destination.
+pub fn ink_distances(mask: &[u8], width: usize, inside: bool, out: &mut [u16]) -> bool {
+    if width == 0 || mask.len() != out.len() || !mask.len().is_multiple_of(width) {
+        return false;
+    }
+    let invert = if inside { u8::MAX } else { 0 };
+    for (d, &opacity) in out.iter_mut().zip(mask) {
+        *d = SEEDS[(opacity ^ invert) as usize];
+    }
+    let height = mask.len() / width;
+    if width < 3 || height < 3 {
+        return true;
+    }
+    for y in 1..height - 1 {
+        let (prefix, suffix) = out.split_at_mut(y * width);
+        let prev = &prefix[prefix.len() - width..];
+        let row = &mut suffix[..width];
+        let mut left = row[0];
+        for (value, edge) in row[1..width - 1].iter_mut().zip(prev.windows(3)) {
+            left = (*value)
+                .min(left + 12)
+                .min(edge[1] + 12)
+                .min(edge[0].min(edge[2]) + 17);
+            *value = left;
+        }
+    }
+    for y in (1..height - 1).rev() {
+        let (prefix, suffix) = out.split_at_mut((y + 1) * width);
+        let next = &suffix[..width];
+        let row = &mut prefix[y * width..];
+        let mut right = row[width - 1];
+        for (value, edge) in row[1..width - 1].iter_mut().zip(next.windows(3)).rev() {
+            right = (*value)
+                .min(right + 12)
+                .min(edge[1] + 12)
+                .min(edge[0].min(edge[2]) + 17);
+            *value = right;
+        }
+    }
+    true
+}
+
+/// Binary mask of changed pixels. Small colour and alpha variations up to
+/// two levels are rounding noise. Inputs may be views of a larger bitmap.
+pub fn bitmap_difference(before: &[u8], after: &[u8], out: &mut [u8]) -> bool {
+    if out.len() > before.len().min(after.len()) / 4 {
+        return false;
+    }
+    let (before, _) = before.as_chunks::<4>();
+    let (after, _) = after.as_chunks::<4>();
+    let (left, rest_a) = before[..out.len()].as_chunks::<16>();
+    let (right, rest_b) = after[..out.len()].as_chunks::<16>();
+    let (groups, tail) = out.as_chunks_mut::<16>();
+    // Most of the page was not touched. Skip whole cache lines and let
+    // LLVM vectorize the fixed-size comparison in changed areas.
+    for ((a, b), dst) in left.iter().zip(right).zip(groups) {
+        if a == b {
+            dst.fill(0);
+        } else {
+            for i in 0..16 {
+                dst[i] = pixel_changed(&a[i], &b[i]);
+            }
+        }
+    }
+    for ((a, b), value) in rest_a.iter().zip(rest_b).zip(tail) {
+        *value = pixel_changed(a, b);
+    }
+    true
+}
+
+fn pixel_changed(a: &[u8; 4], b: &[u8; 4]) -> u8 {
+    let maximum = a[0]
+        .abs_diff(b[0])
+        .max(a[1].abs_diff(b[1]))
+        .max(a[2].abs_diff(b[2]))
+        .max(a[3].abs_diff(b[3]));
+    u8::from(maximum > 2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distance_seeds_cover_all_opacity_values_and_inverse() {
+        let ramp: Vec<_> = (0..=255u8).collect();
+        let mut out = [0; 256];
+        for inside in [false, true] {
+            assert!(ink_distances(&ramp, 1, inside, &mut out));
+            for (&input, actual) in ramp.iter().zip(out) {
+                let a = if inside { 255 - input } else { input };
+                let seed = if a < 48 {
+                    4096
+                } else {
+                    ((255 - a) as f64 * 12. / 255.).round() as u16
+                };
+                assert_eq!(actual, seed);
+            }
+        }
+    }
+
+    #[test]
+    fn distance_sweeps_both_ways_and_keeps_border() {
+        let mut alpha = [0; 9 * 13];
+        alpha[4 + 6 * 9] = 255;
+        let mut out = [0; 9 * 13];
+        assert!(ink_distances(&alpha, 9, false, &mut out));
+        for (i, v) in out.into_iter().enumerate() {
+            let x = (i % 9).abs_diff(4);
+            let y = (i / 9).abs_diff(6);
+            let d = x.min(y) * 17 + x.abs_diff(y) * 12;
+            assert_eq!(v, if x == 4 || y == 6 { OUTSIDE } else { d as u16 });
+        }
+        assert!(!ink_distances(&alpha, 0, true, &mut out));
+        assert!(!ink_distances(&alpha, 5, true, &mut out));
+        assert!(!ink_distances(&alpha, 9, true, &mut out[1..]));
+    }
+
+    #[test]
+    fn sparse_and_dense_masks_include_partial_last_groups() {
+        let mut a = [22u8; 257];
+        let mut b = [22u8; 265];
+        for i in 64..a.len() {
+            a[i] = (i as u8).wrapping_mul(173);
+            b[i] = if i % 9 == 0 {
+                a[i].wrapping_add(3)
+            } else {
+                a[i].saturating_sub(2)
+            };
+        }
+        for n in 0..=64 {
+            let mut out = [9u8; 65];
+            assert!(bitmap_difference(&a[1..], &b[1..], &mut out[..n]));
+            assert_eq!(out[n], 9);
+            for (i, value) in out.iter().take(n).enumerate() {
+                let diff = (1 + 4 * i..5 + 4 * i).any(|p| a[p].abs_diff(b[p]) > 2);
+                assert_eq!(*value, u8::from(diff));
+            }
+        }
+    }
+
+    #[test]
+    fn checks_all_four_channels_including_alpha() {
+        let before = [120u8; 32];
+        let mut after = before;
+        for i in 0..8 {
+            after[i * 4 + i % 4] = if i < 4 { 118 } else { 123 };
+        }
+        let mut out = [9u8; 8];
+        assert!(!bitmap_difference(&before, &after[..31], &mut out));
+        assert_eq!(out, [9; 8]);
+        assert!(bitmap_difference(&before, &after, &mut out));
+        assert_eq!(out, [0, 0, 0, 0, 1, 1, 1, 1]);
+    }
+}

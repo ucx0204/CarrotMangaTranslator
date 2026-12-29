@@ -607,7 +607,8 @@ describe("production cleanup coverage floor gate", () => {
     // Issue #216 splits local and remote time limits in the measured network budgets module.
     // The font catalog, model download utilities and Koharu runner use their original measurements.
     // Registered font coverage, font matching contracts and Gemma memory estimates.
-    expect(scope.existing).toHaveLength(914);
+    // App maintenance, image protocol, page image cache and drag handling.
+    expect(scope.existing).toHaveLength(918);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -664,7 +665,8 @@ describe("production cleanup coverage floor gate", () => {
     // Ideogram SFX layout, style sampling and glyph verification.
     // Region lettering, review frames and shared generator options.
     // Reviewed ink, colour title detection and title lettering.
-    expect(scope.added).toHaveLength(2054);
+    // Selected-block lettering, background sounds, dialogue repair and layout reuse.
+    expect(scope.added).toHaveLength(2108);
     expect(scope.deleted).toHaveLength(12);
   });
 });

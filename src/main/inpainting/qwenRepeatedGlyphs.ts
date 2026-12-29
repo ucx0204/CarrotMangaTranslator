@@ -207,7 +207,8 @@ function similarTypeSize(a: Glyph, b: Glyph) {
   );
 }
 
-function shapeAgreement(a: Glyph, b: Glyph) {
+type InkShape = Pick<Glyph, "bounds" | "data" | "shape">;
+export function shapeAgreement(a: InkShape, b: InkShape) {
   const u = (a.shape ??= normalizedInk(a)),
     v = (b.shape ??= normalizedInk(b));
   let intersection = 0,
@@ -220,7 +221,7 @@ function shapeAgreement(a: Glyph, b: Glyph) {
 }
 
 /** Area resampling retains the subpixel alignment of narrow stems. */
-function normalizedInk(s: Glyph) {
+function normalizedInk(s: InkShape) {
   const side = 24,
     grid = new Float32Array(side * side),
     { w, h } = s.bounds;

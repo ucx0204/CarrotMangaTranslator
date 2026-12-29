@@ -14,7 +14,7 @@ import {
   paperColor,
 } from "./flatDialoguePaper";
 import { isStandaloneEllipsis } from "./qwenBalloonEllipsis";
-import { neutralCrop } from "./screenedSoundPaper";
+import { neutralCrop } from "./neutralBitmap";
 
 type Part = ReturnType<typeof measurePaperInk>["parts"][number];
 type Scope = { center: Rect; text: Uint8Array; print: Uint8Array };

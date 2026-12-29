@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveBubbleLayoutBlockRevision } from "../src/main/bubbleLayout/bubbleLayoutPageProcessor";
+import { WorkflowLayoutDetections } from "../src/main/bubbleLayout/workflowLayoutDetections";
 import type { BubbleLayout } from "../src/shared/bubbleLayout";
 import type { MangaPage } from "../src/shared/libraryTypes";
 import { makeRasterPng } from "./helpers/imageFixtures";
@@ -176,11 +177,13 @@ describe("production bubble layout failure fallback", () => {
       );
       const { createProductionBubbleLayoutRunner } =
         await import("../src/main/bubbleLayout/bubbleLayoutFacade");
+      const signal = new AbortController().signal;
+      const consume = new WorkflowLayoutDetections(signal);
       const runner = createProductionBubbleLayoutRunner({
         dataRoot: files.root,
         prepareQwenContext: prepared,
+        layoutPass: { consume },
       });
-      const signal = new AbortController().signal;
       const detect = bubbleRuntimeMocks.detectKoharuPageLayout;
       try {
         if (prepared) {
@@ -207,8 +210,12 @@ describe("production bubble layout failure fallback", () => {
           ).toBeGreaterThan(290);
         expect(providers).toEqual(crops);
         expect(detect).toHaveBeenCalledTimes(crops.length + 1);
+        const [full, ...contexts] = detect.mock.calls.map(([input]) => input);
+        expect(full.layoutPass.consume).toBe(consume);
+        for (const crop of contexts) expect(crop.layoutPass).toBeUndefined();
       } finally {
         await runner.dispose?.();
+        await consume.dispose();
       }
     },
   );

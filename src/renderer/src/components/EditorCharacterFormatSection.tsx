@@ -25,12 +25,9 @@ import styles from "./EditorCharacterFormatSection.module.css";
 export type EditorCharacterFormatSectionProps = {
   block: TranslationBlock;
   disabled: boolean;
-  /** Optimistic block font while a whole-block change round-trips. */
-  fontFamilyDraft?: string;
   resolvedFontSizePx: number | null;
   target: CharacterFormatTarget;
   onAdjustFontSize: (adjustment: -1 | 1) => void;
-  onFontFamilyDraftChange?: (fontFamily?: string) => void;
   onOpenFontManager?: () => void;
   /**
    * Block-wide presets and text-area background, fenced off above the letter
@@ -67,6 +64,7 @@ export function EditorCharacterFormatSection(
         label={t("format.characterFormat.effects")}
         headerExtra={<ActiveEffectSummary target={props.target} />}
         initiallyOpen={false}
+        deferUntilOpen
       >
         <EditorCharacterEffectControls
           disabled={props.disabled}
@@ -174,12 +172,20 @@ function CharacterEmphasisButtons({
 }
 
 function CharacterFontField({
+  block,
   disabled,
-  fontFamilyDraft,
-  onFontFamilyDraftChange,
   onOpenFontManager,
   target,
 }: EditorCharacterFormatSectionProps): React.JSX.Element {
+  // The text editor remounts per block. Keep the optimistic font local so the
+  // next block never renders with the previous block's selected family.
+  const [fontFamilyDraft, setFontFamilyDraft] = React.useState(
+    block.fontFamily,
+  );
+  React.useEffect(
+    () => setFontFamilyDraft(block.fontFamily),
+    [block.fontFamily],
+  );
   const blockWide = isBlockWideCharacterScope(target.scope);
   const mixed = target.mixed.has("fontFamily");
   return (
@@ -190,7 +196,7 @@ function CharacterFontField({
         mixed={mixed}
         onOpenManager={onOpenFontManager}
         onChange={(fontFamily) => {
-          if (blockWide) onFontFamilyDraftChange?.(fontFamily);
+          if (blockWide) setFontFamilyDraft(fontFamily);
           target.apply({
             fontFamily:
               fontFamily ?? (target.codeMode ? DEFAULT_BLOCK_FONT_ID : null),

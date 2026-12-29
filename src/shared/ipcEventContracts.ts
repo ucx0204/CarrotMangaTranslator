@@ -138,7 +138,7 @@ export const ipcEventContracts = {
     payload: z.discriminatedUnion("phase", [
       z.strictObject({
         ...ideogramBlockProgress,
-        phase: z.enum(["preparing", "downloading", "rendering"]),
+        phase: z.enum(["preparing", "erasing", "downloading", "rendering"]),
         progressPercent: z.number().min(0).max(1).optional(),
         progressBytes: z.number().finite().nonnegative().optional(),
         progressTotalBytes: z.number().finite().nonnegative().optional(),

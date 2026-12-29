@@ -23,6 +23,7 @@ jobs:
       MGT_VITEST_MAX_WORKERS: "1"
     permissions:
       contents: read
+      actions: read
     outputs:
       tag: ${{ steps.release_meta.outputs.tag }}
       target: ${{ steps.release_meta.outputs.target }}
@@ -53,9 +54,6 @@ jobs:
           key: check-${{ runner.os }}-node26-npm12-v1-${{ hashFiles('package-lock.json', 'scripts/run-prettier.cjs', 'scripts/dev-build-cache.cjs', 'scripts/build.cjs') }}-${{ github.sha }}
           restore-keys: |
             check-${{ runner.os }}-node26-npm12-v1-${{ hashFiles('package-lock.json', 'scripts/run-prettier.cjs', 'scripts/dev-build-cache.cjs', 'scripts/build.cjs') }}-
-
-      - name: Run checks
-        run: npm run check
 
       - name: Resolve and verify release metadata
         id: release_meta
@@ -92,6 +90,9 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "target=${{ github.sha }}" >> $env:GITHUB_OUTPUT
           "notes_path=$notesPath" >> $env:GITHUB_OUTPUT
+
+      - name: Run checks
+        uses: ./.github/actions/release-check
 
       - name: Verify built-in Hugging Face assets
         run: npm run verify:hf-assets

@@ -469,6 +469,38 @@ describe("integrated character formatting scope", () => {
     expect(scopeStatus()).toBe("적용 대상: 선택한 글자");
   });
 
+  it("creates hidden controls only when used and keeps them until the block changes", () => {
+    const view = renderPanel(makeBlock());
+    const effects = screen.getByRole("button", { name: "상세 문자 효과" });
+    const body = document.getElementById(
+      effects.getAttribute("aria-controls") ?? "",
+    );
+    expect(body?.childElementCount).toBe(0);
+    expect(view.container.querySelector(".transform-editor-group")).toBeNull();
+
+    fireEvent.click(effects);
+    const shadow = screen.getByRole("checkbox", { name: "그림자 사용" });
+    fireEvent.click(effects);
+    expect(body?.contains(shadow)).toBe(true);
+    fireEvent.click(effects);
+    expect(screen.getByRole("checkbox", { name: "그림자 사용" })).toBe(shadow);
+    fireEvent.click(effects);
+
+    fireEvent.click(screen.getByRole("tab", { name: "배치" }));
+    const rotation = screen.getByRole("slider", { name: "회전 슬라이더" });
+    // This standalone panel has no canvas controller to enter perspective.
+    const perspective = screen.getByRole("button", { name: "원근" });
+    fireEvent.click(perspective);
+    expect(perspective.getAttribute("aria-pressed")).toBe("false");
+    expect(rotation.isConnected).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "서식" }));
+    expect(rotation.isConnected).toBe(true);
+    view.rerender(panelView(makeBlock({ id: "next" })));
+    expect(rotation.isConnected).toBe(false);
+    expect(shadow.isConnected).toBe(false);
+    expect(view.container.querySelector(".transform-editor-group")).toBeNull();
+  });
+
   it("names active effects on the folded effects header", () => {
     renderPanel(
       makeBlock({

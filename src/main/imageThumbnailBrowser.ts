@@ -10,6 +10,7 @@ export function buildImageThumbnailScript(
     readThumbnailJpegSegment,
     thumbnailJpegFrameAllowed,
     thumbnailJpegAllowed,
+    thumbnailHeaderAllowed,
     readThumbnailBlob,
     drawThumbnailBlob,
     renderThumbnailInPage,
@@ -131,7 +132,14 @@ function thumbnailJpegAllowed(prefix: Uint8Array): boolean {
   return false;
 }
 
-async function readThumbnailBlob(originalUrl: string): Promise<Blob | null> {
+export function thumbnailHeaderAllowed(prefix: Uint8Array, mime: string) {
+  if (mime === "image/jpeg") return thumbnailJpegAllowed(prefix);
+  return mime === "image/png" && thumbnailPngAllowed(prefix);
+}
+
+async function readThumbnailBlob(
+  originalUrl: string,
+): Promise<Blob | "original" | null> {
   const response = await fetch(originalUrl, {
     redirect: "error",
     credentials: "omit",
@@ -152,17 +160,13 @@ async function readThumbnailBlob(originalUrl: string): Promise<Blob | null> {
   const blob = await response.blob();
   if (blob.size > 64 * 1024 * 1024) return null;
   const prefix = new Uint8Array(await blob.slice(0, 64 * 1024).arrayBuffer());
-  const allowed =
-    mime === "image/png"
-      ? thumbnailPngAllowed(prefix)
-      : thumbnailJpegAllowed(prefix);
-  return allowed ? blob : null;
+  if (thumbnailHeaderAllowed(prefix, mime)) return blob;
+  // Only a complete response identifies an immutable source that cannot be
+  // resized (e.g. an embedded ICC profile). A short read must be retried.
+  return declared > 0 && declared === blob.size ? "original" : null;
 }
 
-async function drawThumbnailBlob(
-  blob: Blob,
-  maxEdge: number,
-): Promise<string | null> {
+async function drawThumbnailBlob(blob: Blob, maxEdge: number) {
   const objectUrl = URL.createObjectURL(blob);
   const image = new Image();
   const canvas = document.createElement("canvas");
@@ -171,8 +175,9 @@ async function drawThumbnailBlob(
     await image.decode();
     const width = image.naturalWidth,
       height = image.naturalHeight;
-    if (width < 1 || height < 1 || Math.max(width, height) <= maxEdge)
-      return null;
+    if (width < 1 || height < 1) return null;
+    if (Math.max(width, height) <= maxEdge)
+      return { pixels: width * height, png: null };
     const scale = maxEdge / Math.max(width, height);
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -181,7 +186,7 @@ async function drawThumbnailBlob(
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/png");
+    return { pixels: width * height, png: canvas.toDataURL("image/png") };
   } finally {
     image.src = "";
     canvas.width = canvas.height = 0;
@@ -189,10 +194,8 @@ async function drawThumbnailBlob(
   }
 }
 
-async function renderThumbnailInPage(
-  originalUrl: string,
-  maxEdge: number,
-): Promise<string | null> {
+async function renderThumbnailInPage(originalUrl: string, maxEdge: number) {
   const blob = await readThumbnailBlob(originalUrl);
-  return blob ? drawThumbnailBlob(blob, maxEdge) : null;
+  if (!blob || blob === "original") return blob;
+  return drawThumbnailBlob(blob, maxEdge);
 }

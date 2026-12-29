@@ -1,7 +1,61 @@
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { detectKoharuPageLayout } from "../src/main/bubbleLayout/detector";
+import { nativeLayoutProcess } from "../src/main/bubbleLayout/session";
 
 describe("KoharuLayout detector backend", () => {
+  it("reuses an untouched native CPU result and redetects a changed source crop", async () => {
+    const folder = mkdtempDisposableSync(join(tmpdir(), "koharu-cpu-crop-"));
+    const modelPath = join(folder.path, "fixture.onnx");
+    const bitmap = Buffer.alloc(4 * 3 * 4, 255);
+    const originalCrop = {
+      getSize: () => ({ width: 4, height: 3 }),
+      toBitmap: () => bitmap,
+    } as Electron.NativeImage;
+    // Use the production routing and cache. Replace just the worker boundary.
+    const transport = vi
+      .spyOn(nativeLayoutProcess, "run")
+      .mockImplementation(async ({ bitmap, width, height }) => ({
+        imageWidth: width,
+        imageHeight: height,
+        executionProvider: "cpu",
+        detections: [
+          {
+            labelId: 0,
+            label: "text",
+            box: [1, 0, 4, 3],
+            score: bitmap[0] / 255,
+          },
+        ],
+      }));
+    try {
+      vi.stubEnv("MANGA_TRANSLATOR_BUBBLE_LAYOUT_BACKEND", "native");
+      writeFileSync(modelPath, "v1");
+      const detect = () =>
+        detectKoharuPageLayout({
+          imagePath: "original.png",
+          originalCrop,
+          modelPath,
+          providerPreference: ["cpu"],
+        });
+      const first = await detect();
+      first.detections[0].box[0] = 3;
+      expect((await detect()).detections[0]).toMatchObject({
+        box: [1, 0, 4, 3],
+        score: 1,
+      });
+      expect(transport).toHaveBeenCalledTimes(1);
+      bitmap[0] = 51;
+      expect((await detect()).detections[0].score).toBe(0.2);
+      expect(transport).toHaveBeenCalledTimes(2);
+    } finally {
+      transport.mockRestore();
+      vi.unstubAllEnvs();
+      folder.remove();
+    }
+  });
   it("routes the prepared page through the isolated WASM worker", async () => {
     const loadImage = vi.fn(
       async () =>
