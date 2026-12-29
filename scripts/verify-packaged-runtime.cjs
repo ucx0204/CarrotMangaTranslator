@@ -21,12 +21,13 @@ const unpackedDir = process.argv[2]
   ? resolve(process.argv[2])
   : join(root, "dist", "win-unpacked");
 const resourcesDir = join(unpackedDir, "resources");
-const rasterFile = "carrot_raster.dll";
-deepStrictEqual(
-  readFileSync(join(resourcesDir, "app-runtime", rasterFile)),
-  readFileSync(join(root, "out", "app-runtime", rasterFile)),
-  "Installed raster runtime differs from the tested desktop build",
-);
+const rasterFiles = ["carrot_raster.dll"];
+for (const rasterFile of rasterFiles)
+  deepStrictEqual(
+    readFileSync(join(resourcesDir, "app-runtime", rasterFile)),
+    readFileSync(join(root, "out", "app-runtime", rasterFile)),
+    "Installed raster runtime differs from the tested desktop build",
+  );
 require("./prepare-seven-zip.cjs").verifySevenZip(resourcesDir);
 const asarUnpackedNodeModules = join(
   resourcesDir,
@@ -377,13 +378,14 @@ if (
 const packageStats = countFiles(unpackedDir);
 const editorialRuntime = verifyEditorialRuntimeFiles();
 const hayaiInference = verifyHayaiInferenceModule();
-// Count only the byte-verified local inference module separately. The existing
-// payload and size limits still apply in full. Model weights remain external.
+// Count the byte-verified inference and Rust image modules separately.
+// Both still count toward the original size limit.
 const fileBudget =
   MAX_PACKAGED_FILES +
   verifyNsisUpdaterFiles() +
   editorialRuntime.files +
-  hayaiInference.files;
+  hayaiInference.files +
+  rasterFiles.length;
 const byteBudget = MAX_PACKAGED_BYTES + editorialRuntime.bytes;
 if (packageStats.files > fileBudget) {
   throw new Error(
