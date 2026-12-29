@@ -3,7 +3,6 @@ import {
   startClaudeEndpoint,
   isClaudeEndpoint,
 } from "../claude/claudeEndpoint";
-import { getAppPaths } from "../appPaths";
 import {
   startCodexAppServerEndpoint,
   stopCodexAppServerEndpoint,
@@ -17,11 +16,12 @@ import {
 import {
   assertRuntimeFunctions,
   loadRuntimeModuleFromDirectory,
+  resolveAppRuntimeDirectory,
 } from "../runtimeModuleLoader";
 import type { ModelEndpointHandle, RuntimeModules } from "./types";
 
 export function loadRuntimeModules(
-  runtimeDir: string = getAppPaths().runtimeDir,
+  runtimeDir: string = resolveAppRuntimeDirectory(),
 ): RuntimeModules {
   const runtime = {
     animeTextRelations: loadRuntimeModuleFromDirectory(

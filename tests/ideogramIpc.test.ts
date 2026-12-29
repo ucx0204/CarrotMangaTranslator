@@ -673,11 +673,24 @@ describe("Ideogram model reservation and cancellation", () => {
       const { request, runtime, operations, initial, context, gate, approval } =
         harness();
       const control = stall(runtime);
+      // Node can deliver abort without calling signal.dispatchEvent.
+      // Fail at the controller boundary after the real signal has fired.
+      let failOn: AbortSignal | undefined;
+      vi.stubGlobal(
+        "AbortController",
+        class extends AbortController {
+          override abort(reason?: unknown) {
+            super.abort(reason);
+            if (this.signal === failOn) {
+              failOn = undefined;
+              throw new Error("Worker cancellation channel closed");
+            }
+          }
+        },
+      );
       const pending = api.previewIdeogramLettering(request);
       const { signal } = await control.started;
-      vi.spyOn(signal, "dispatchEvent").mockImplementationOnce(() => {
-        throw new Error("Worker cancellation channel closed");
-      });
+      failOn = signal;
       if (source === "status")
         expect(operations.requestCancel(operations.current?.id ?? "")).toBe(
           true,
