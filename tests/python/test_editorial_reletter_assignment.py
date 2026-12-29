@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import sys
 import unittest
@@ -71,4 +70,3 @@ class EditorialReletterAssignmentTest(unittest.TestCase):
             self.assertEqual(outer, {})
             model.assign(np.eye(4)[classes], classes)
         self.assertEqual(outer, {2: 0})
-

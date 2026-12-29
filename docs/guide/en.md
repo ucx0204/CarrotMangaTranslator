@@ -60,6 +60,8 @@ Under **AI models**, choose the translation method, OCR, text removal, lettering
 
 Open **Settings → AI models → Downloaded models** to check each file’s purpose and size. Select files, then choose **Delete selected → Delete permanently**. Shared files and files in use are protected. To remove the current model, switch models and save your settings first. Your library, originals and exports stay intact.
 
+If previews take a long time to load, select **Settings → General → Page selection → Hide thumbnails** and save. Choose pages by number and file name when translating, erasing text or exporting. The editor sidebar still shows previews.
+
 <a id="import"></a>
 
 ## Importing and the library
