@@ -1,3 +1,4 @@
+import { tryExpressionCells } from "../runtimeSupport/nativeFontPixels";
 import type { BBox } from "../../shared/textTypes";
 import {
   prepareFontMatchingInkComponents,
@@ -24,6 +25,11 @@ export function prepareFontExpressionSupport(
   const values = new Float32Array(
     components.length * FONT_EXPRESSION_COMPONENT_SIZE ** 2,
   );
+  signal?.throwIfAborted();
+  if (tryExpressionCells(ink.labels, ink.width, components, values)) {
+    signal?.throwIfAborted();
+    return { values, count: components.length, threshold: ink.threshold };
+  }
   for (const [index, component] of components.entries()) {
     signal?.throwIfAborted();
     renderComponent(values, index, component, ink);

@@ -1,5 +1,5 @@
 import type { InpaintingModel } from "../../shared/inpaintingSettingsTypes";
-import type { PixelRect } from "./maskGeometry";
+import type { PixelRect } from "../../shared/region";
 import type { IdeogramPrint, IllustratedTitleHint } from "./fluxWorkerTypes";
 import type { QwenGpuStatus } from "./qwenGpuBudget";
 import type { CodexErasureTarget } from "../application/codexTypesettingContracts";

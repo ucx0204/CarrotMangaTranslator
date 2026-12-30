@@ -1,3 +1,4 @@
+import { tryBalloonFlood } from "../runtimeSupport/nativeBalloon";
 import type { BBox } from "../../shared/textTypes";
 import { erodeBinaryMask } from "./bubbleDistanceTransform";
 import { extractPromptedMaskRegions } from "./bubbleMaskComponents";
@@ -34,18 +35,20 @@ export function refineBubbleSafeMask(
     ? selectOriginalInkReference(samples)
     : medianRgb(samples);
   const tolerance = resolveColorTolerance(samples, reference);
-  const eligible = buildEligibleMask(input, crop, reference, tolerance);
-  const hasUnrepairablePromptInk = input.repairOriginalTextInk
-    ? repairOriginalTextInk({ input, crop, eligible, reference })
-    : false;
-  const filled = floodFromPrompts(input, crop, eligible);
-  const promptCoverage = measurePromptCoverage(input, crop, filled);
-  const edgeTouch = measureEdgeTouch(filled, crop.width, crop.height);
-  if (!isCredibleFlood(filled, promptCoverage, edgeTouch)) return null;
+  const {
+    filled,
+    filledArea,
+    promptCoverage,
+    edgeTouch,
+    hasUnrepairablePromptInk,
+  } =
+    tryBalloonFlood(input, crop, reference, tolerance) ??
+    portableFlood(input, crop, reference, tolerance);
+  if (!isCredibleFlood(filledArea / filled.length, promptCoverage, edgeTouch))
+    return null;
 
   const insetPx = resolveSafeInsetPx(input);
   const safeMask = erodeBinaryMask(filled, crop.width, crop.height, insetPx);
-  const filledArea = countMask(filled);
   const minimumArea = Math.max(24, Math.floor(filledArea * 0.025));
   const regions = extractPromptedMaskRegions({
     mask: safeMask,
@@ -72,6 +75,28 @@ export function refineBubbleSafeMask(
     insetPx,
     promptCoverage,
     confidence: resolveRefinementConfidence(promptCoverage, edgeTouch, regions),
+  };
+}
+
+function portableFlood(
+  input: BubbleMaskRefinementInput,
+  crop: PixelCrop,
+  reference: Rgb,
+  tolerance: number,
+) {
+  const eligible = buildEligibleMask(input, crop, reference, tolerance);
+  const hasUnrepairablePromptInk = input.repairOriginalTextInk
+    ? repairOriginalTextInk({ input, crop, eligible, reference })
+    : false;
+  const filled = floodFromPrompts(input, crop, eligible);
+  const promptCoverage = measurePromptCoverage(input, crop, filled);
+  const edgeTouch = measureEdgeTouch(filled, crop.width, crop.height);
+  return {
+    filled,
+    filledArea: countMask(filled),
+    promptCoverage,
+    edgeTouch,
+    hasUnrepairablePromptInk,
   };
 }
 
@@ -302,11 +327,10 @@ function measureEdgeTouch(
 }
 
 function isCredibleFlood(
-  mask: Uint8Array,
+  areaRatio: number,
   promptCoverage: number,
   edgeTouch: number,
 ): boolean {
-  const areaRatio = countMask(mask) / Math.max(1, mask.length);
   return (
     promptCoverage >= 0.32 &&
     areaRatio >= 0.08 &&

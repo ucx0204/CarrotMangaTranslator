@@ -1,3 +1,5 @@
+import type { BubbleMaskOwnership } from "./bubbleMaskTypes";
+import { tryOwnershipField } from "../runtimeSupport/nativeOwnership";
 import type { BBox } from "../../shared/textTypes";
 import { restoreStripMask, type KoharuInstanceMask } from "./contracts";
 import { distanceFromMaskBoundary } from "./bubbleDistanceTransform";
@@ -12,17 +14,6 @@ const PATH_NEIGHBORS = [
   [0, 1],
   [1, 1],
 ] as const;
-
-export type BubbleMaskOwnership = {
-  width: number;
-  height: number;
-  scaleX: number;
-  scaleY: number;
-  originY: number;
-  costs: Float32Array;
-  distances: readonly Float64Array[];
-  ownerIndex: number;
-};
 
 /** One shared field per detector mask, independent of each font's safe inset. */
 export function createBubbleMaskOwnershipResolver(
@@ -88,9 +79,21 @@ function buildField(
   const extent = mask.strip?.height ?? imageHeight;
   if (mask.width * (mask.strip?.rows ?? mask.height) > 1_000_000) return null;
   mask = restoreStripMask(mask);
-  const binary = thresholdMaskLogits(mask.logits);
   const scaleX = mask.width / imageWidth;
   const scaleY = mask.height / extent;
+  const native = tryOwnershipField(mask, owners, scaleX, scaleY, originY);
+  if (native !== undefined) return native;
+  return portableOwnership(mask, owners, scaleX, scaleY, originY);
+}
+
+function portableOwnership(
+  mask: KoharuInstanceMask,
+  owners: readonly BBox[],
+  scaleX: number,
+  scaleY: number,
+  originY: number,
+) {
+  const binary = thresholdMaskLogits(mask.logits);
   const seeds = owners.map((box) =>
     findSeed(
       { ...box, y: box.y - originY },

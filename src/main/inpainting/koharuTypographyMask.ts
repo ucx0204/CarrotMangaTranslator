@@ -1,3 +1,4 @@
+import { tryInstanceMask } from "../runtimeSupport/nativeWindows";
 import { bboxOverlapRatio } from "../../shared/geometry";
 import {
   maskRow,
@@ -319,6 +320,9 @@ function rasterizeInstanceMaskInto(
     sampleBounds.y + sampleBounds.h,
     clipRect.y + clipRect.h,
   );
+  const clip = { x: left, y: top, w: right - left, h: bottom - top };
+  const native = tryInstanceMask(output, bounds, mask, imageSize, clip);
+  if (native !== undefined) return native;
   let found = false;
   for (let y = top; y < bottom; y += 1) {
     const maskY = maskRow(mask, y + 0.5, height);

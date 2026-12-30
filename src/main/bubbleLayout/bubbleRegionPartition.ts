@@ -1,3 +1,4 @@
+import { tryOwnershipPartition } from "../runtimeSupport/nativeOwnership";
 import type { BBox } from "../../shared/textTypes";
 import type {
   BlockBubbleCandidate,
@@ -88,6 +89,13 @@ function clipRegionToOwnershipCell(
   region: RefinedBubbleRegion,
   partition: BubbleOwnershipPartition,
 ): RefinedBubbleRegion | null {
+  const native = tryOwnershipPartition(region, partition, [
+    TEXT_SHAPE_WEIGHT,
+    MIN_TEXT_RADIUS_SCALE,
+    MAX_TEXT_RADIUS_SCALE,
+    OWNERSHIP_GUTTER_SCALE,
+  ]);
+  if (native) return trimRegionToMask(native);
   const mask = new Uint8Array(region.width * region.height);
   let area = 0;
   for (let localY = 0; localY < region.height; localY += 1) {

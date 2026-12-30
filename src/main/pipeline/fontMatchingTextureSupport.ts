@@ -1,3 +1,4 @@
+import { tryTextureCells } from "../runtimeSupport/nativeFontPixels";
 import type { BBox } from "../../shared/textTypes";
 import {
   prepareFontMatchingInkComponents,
@@ -17,6 +18,20 @@ export function prepareFontTextureSupport(
   if (!ink) return null;
   const components = selectFontExpressionComponents(ink).slice(0, 8);
   if (!components.length) return null;
+  const values = new Float32Array(components.length * 96 * 96);
+  signal?.throwIfAborted();
+  if (
+    tryTextureCells(
+      ink.grayscale,
+      ink.width,
+      ink.foregroundPolarity === "dark",
+      components,
+      values,
+    )
+  ) {
+    signal?.throwIfAborted();
+    return { values, count: components.length, threshold: ink.threshold };
+  }
   const extents = components
     .map((c) => Math.max(c.x2 - c.x1, c.y2 - c.y1))
     .sort((a, b) => a - b);
@@ -26,7 +41,6 @@ export function prepareFontTextureSupport(
       ? extents[middle]
       : (extents[middle - 1] + extents[middle]) / 2;
   const scale = Math.fround(96 / Math.max(8, extent * 2));
-  const values = new Float32Array(components.length * 96 * 96);
   const source = Float32Array.from(ink.grayscale, (v) => {
     const dark = Math.fround(1 - Math.fround(v / 255));
     return ink.foregroundPolarity === "dark" ? dark : Math.fround(1 - dark);

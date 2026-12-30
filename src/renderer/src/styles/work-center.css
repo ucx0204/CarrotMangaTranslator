@@ -194,6 +194,7 @@
   right: calc(100% + 8px);
   bottom: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
   gap: var(--sp-3);
   width: 380px;
@@ -205,6 +206,7 @@
   background: var(--status-popover-background);
   box-shadow: var(--shadow-overlay);
   overflow-y: auto;
+  font-variant-numeric: tabular-nums;
   transform-origin: right bottom;
   animation: ui-surface-enter var(--motion-surface) var(--ease-enter) both;
 }
@@ -217,6 +219,10 @@
 }
 
 .status-popover > header > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
   min-width: 0;
 }
 
@@ -246,14 +252,15 @@
 }
 
 .status-task-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   min-width: 0;
 }
 
 .status-task-list > button {
   min-width: 0;
+  min-height: calc(2lh + 12px);
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -274,15 +281,15 @@
 .status-popover-log {
   --status-log-row-height: 40px;
   min-height: 0;
-  overflow-y: visible;
+  max-height: calc(var(--status-log-row-height) * 5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: var(--sp-1);
 }
 
 .status-popover-log.scrollable {
-  max-height: calc(var(--status-log-row-height) * 5);
   overflow-y: scroll;
   scrollbar-gutter: stable;
-  overscroll-behavior: contain;
 }
 
 .status-popover-log p {

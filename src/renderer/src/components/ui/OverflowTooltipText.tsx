@@ -18,7 +18,7 @@ const VIEWPORT_PADDING = 12;
 const TOOLTIP_GAP = 8;
 const TOOLTIP_MAX_WIDTH = 420;
 
-/** Shows an app-rendered tooltip only when its single-line text is truncated. */
+/** Shows an app-rendered tooltip only when the text is clipped or line-clamped. */
 export function OverflowTooltipText({
   children,
   className,
@@ -31,7 +31,12 @@ export function OverflowTooltipText({
   const hideTooltip = React.useCallback(() => setAnchor(null), []);
   const showTooltip = React.useCallback(() => {
     const element = textRef.current;
-    if (!content || !element || element.scrollWidth <= element.clientWidth) {
+    if (
+      !content ||
+      !element ||
+      (element.scrollWidth <= element.clientWidth &&
+        element.scrollHeight <= element.clientHeight)
+    ) {
       return;
     }
     setAnchor(resolveTooltipAnchor(element.getBoundingClientRect()));

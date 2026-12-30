@@ -78,6 +78,38 @@ pub fn mask_distances(mask: &[u8], width: usize, out: &mut [f32]) -> bool {
     true
 }
 
+/// Balloon fitting measures clearance *inside* the ink. Every pixel of
+/// the outer ring counts as boundary, even if the mask covers the page.
+pub fn boundary_distances(mask: &[u8], width: usize, out: &mut [f32]) -> bool {
+    if width == 0 || mask.is_empty() || out.len() != mask.len() || !mask.len().is_multiple_of(width)
+    {
+        return false;
+    }
+    let height = mask.len() / width;
+    if width < 3 || height < 3 {
+        out.fill(0.);
+        return true;
+    }
+    let far = (width + height) as f32;
+    out[..width].fill(0.);
+    out[(height - 1) * width..].fill(0.);
+    for y in 1..height - 1 {
+        let (prefix, tail) = out.split_at_mut(y * width);
+        let row = &mut tail[..width];
+        for (d, &v) in row.iter_mut().zip(&mask[y * width..]) {
+            *d = if v == 0 { 0. } else { far };
+        }
+        row[0] = 0.;
+        row[width - 1] = 0.;
+        sweep(row, &prefix[prefix.len() - width..], false);
+    }
+    for y in (1..height - 1).rev() {
+        let (prefix, tail) = out.split_at_mut((y + 1) * width);
+        sweep(&mut prefix[y * width..], &tail[..width], true);
+    }
+    true
+}
+
 const MAX_RADIUS: usize = 64;
 
 /// A horizontal run sweeps one interval on every row of the disk. Use

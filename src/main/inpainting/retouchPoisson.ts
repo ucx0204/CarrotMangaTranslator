@@ -1,7 +1,12 @@
+import {
+  tryPoissonPlan,
+  tryPoissonStep,
+} from "../runtimeSupport/nativePoisson";
 export class PoissonConvergenceError extends Error {}
 
 /** Sparse geometric multigrid. Missing cells are Dirichlet boundaries, never tile edges. */
 type Level = {
+  plan?: Int32Array;
   positions: Int32Array;
   neighbors: Int32Array;
   order: Int32Array;
@@ -19,6 +24,18 @@ export function createPoissonDomain(
   positions: Int32Array,
   width: number,
 ): Level {
+  const info = tryPoissonPlan(positions, width);
+  if (!info) return portableDomain(positions, width);
+  return {
+    ...info,
+    positions,
+    width,
+    values: new Float32Array(positions.length),
+    rhs: new Float32Array(positions.length),
+  };
+}
+
+function portableDomain(positions: Int32Array, width: number): Level {
   const n = positions.length;
   const indices = createDomainIndex(positions, width);
   const neighbors = new Int32Array(n * 4).fill(-1);
@@ -70,10 +87,7 @@ export function createPoissonDomain(
   children.forEach((child, i) => {
     parents[child] = Math.floor(i / 4);
   });
-  level.coarse = createPoissonDomain(
-    Int32Array.from(coarsePositions),
-    coarseWidth,
-  );
+  level.coarse = portableDomain(Int32Array.from(coarsePositions), coarseWidth);
   return level;
 }
 
@@ -166,8 +180,26 @@ export function solvePoissonChannel(
     level.rhs[i] = rhs;
   }
   if (identical) return level.values;
+  level.solved = false;
   plane.initialize(level.positions, level.values);
   for (let iteration = 0; iteration < 80; iteration++) {
+    if (level.plan) {
+      check();
+      const solved = tryPoissonStep(level.plan, level.values, level.rhs);
+      if (solved === true) {
+        level.solved = true;
+        return level.values;
+      }
+      if (solved === false) continue;
+      // A disabled native runtime may disappear between channels. Resume
+      // from the same fine-grid values with a portable hierarchy.
+      const { values, rhs, positions, width } = level;
+      Object.assign(level, portableDomain(positions, width), {
+        values,
+        rhs,
+        plan: undefined,
+      });
+    }
     let error = 0;
     for (let i = 0; i < level.values.length; i++)
       error = Math.max(error, Math.abs(residual(level, i)));

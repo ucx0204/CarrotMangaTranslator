@@ -258,6 +258,45 @@ describe("job progress helpers", () => {
     });
   });
 
+  it("retains chapter progress through per-page setup but respects actual transfers and explicit waits", () => {
+    const step = {
+      status: "running",
+      workflowProgress: { pageCount: 60, stageCount: 7 },
+      progressCurrent: 27,
+      progressTotal: 420,
+    } as const;
+    const progress = resolveProgressSnapshot({
+      ...step,
+      phase: "page_running",
+    });
+    expect(progress).toMatchObject({
+      mode: "determinate",
+      current: 27,
+      total: 420,
+    });
+    const restart = { ...step, phase: "booting" as const };
+    expect(resolveProgressSnapshot(restart)).toEqual(progress);
+    for (const override of [
+      { workflowProgress: undefined },
+      { progressCurrent: 0 },
+      { progressTotal: 0 },
+      { progressMode: "indeterminate" as const },
+      { phase: "font_matching_running" as const },
+    ]) {
+      expect(resolveProgressSnapshot({ ...restart, ...override })).toEqual({
+        mode: "indeterminate",
+      });
+    }
+    expect(
+      resolveProgressSnapshot({
+        ...step,
+        phase: "model_downloading",
+        progressBytes: 220,
+        progressTotalBytes: 500,
+      }),
+    ).toMatchObject({ mode: "determinate", current: 44, total: 100 });
+  });
+
   it("keeps explicit log-only install progress out of fake percent mode", () => {
     expect(
       resolveProgressSnapshot({

@@ -1,3 +1,4 @@
+import { trySourceFontCore } from "../runtimeSupport/nativeBalloon";
 import type { BBox } from "../../shared/textTypes";
 import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
 
@@ -32,6 +33,17 @@ export function buildSourceFontCoreMask(
   const width = rect.x2 - rect.x1;
   const height = rect.y2 - rect.y1;
   if (width * height > MAX_CROP_PIXELS) return null;
+  throwIfAborted(signal);
+  const native = trySourceFontCore(page.bgra, page.width, {
+    x: rect.x1,
+    y: rect.y1,
+    w: width,
+    h: height,
+  });
+  if (native) {
+    throwIfAborted(signal);
+    return native;
+  }
   const { grayscale, histogram } = cropGrayscale(
     page,
     rect,

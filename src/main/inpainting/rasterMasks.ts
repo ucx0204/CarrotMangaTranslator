@@ -1,4 +1,4 @@
-import { consumeMaskRuns, cropMaskRuns } from "../maskRowRuns";
+import { visitMaskRuns, cropMaskRuns } from "../maskRowRuns";
 import { clamp } from "../../shared/geometry";
 import type {
   InpaintingMaskStroke,
@@ -77,7 +77,7 @@ export function visitMaskComponents(
   visit: (runs: readonly number[], area: number, rect: PixelRect) => void,
 ): void {
   if (!Number.isSafeInteger(width) || width <= 0 || height <= 0) return;
-  consumeMaskRuns(new Uint8Array(mask), width, height, 8, minArea, visit);
+  visitMaskRuns(mask, width, height, 8, minArea, visit);
 }
 
 export function readRgb(

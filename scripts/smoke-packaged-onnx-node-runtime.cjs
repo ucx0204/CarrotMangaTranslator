@@ -146,6 +146,44 @@ function smokePackagedRaster(modulePath) {
   verifyPackagedPatternMasks(modulePath);
   verifyPackagedBytePlanes(modulePath);
   verifyPackagedChapterIndex(modulePath);
+  verifyPackagedRegions(dirname(modulePath));
+}
+
+/** @param {string} directory */
+function verifyPackagedRegions(directory) {
+  const regions = require(resolve(directory, "nativeOcrRegions.js"));
+  const { tryVisitComponents } = require(
+    resolve(directory, "nativeMaskComponents.js"),
+  );
+  const width = 64,
+    height = 64;
+  const logits = new Float32Array(width * height + 3).subarray(3);
+  logits.fill(1, 65, 68);
+  logits[130] = 1;
+  logits[4095] = 1;
+  const region = regions.tryDetectionMask({ width, height, logits }, 0, 1.25);
+  if (
+    !region ||
+    region.area !== 5 ||
+    region.box.join() !== "1,1,64,64" ||
+    regions.tryMaskIntersection(region.mask, region.mask) !== 5
+  )
+    throw new Error("Packaged native OCR region projection failed");
+  /** @type {number[]} */
+  const areas = [];
+  if (
+    !tryVisitComponents(
+      region.mask,
+      width,
+      height,
+      2,
+      /** @param {readonly number[]} runs @param {number} area */
+      (runs, area) => areas.push(runs.length, area),
+      4,
+    ) ||
+    areas.join() !== "4,4"
+  )
+    throw new Error("Packaged native component ranges failed");
 }
 
 /** @param {string} modulePath */

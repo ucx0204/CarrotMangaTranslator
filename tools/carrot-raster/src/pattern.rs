@@ -1,7 +1,12 @@
 //! Exact photometry for rectangular views of a strided BGRA page.
 //! The caller chooses the sampling step, thresholds and retry policy.
 
-fn rows(input: &[u8], stride: usize, width: usize, pixels: usize) -> Option<(usize, usize)> {
+pub(crate) fn rows(
+    input: &[u8],
+    stride: usize,
+    width: usize,
+    pixels: usize,
+) -> Option<(usize, usize)> {
     if width == 0 || stride < width || pixels == 0 || !pixels.is_multiple_of(width) {
         return None;
     }
@@ -9,6 +14,11 @@ fn rows(input: &[u8], stride: usize, width: usize, pixels: usize) -> Option<(usi
     let pitch = stride.checked_mul(4)?;
     let length = pitch.checked_mul(height - 1)?.checked_add(width * 4)?;
     (input.len() == length).then_some((height, pitch))
+}
+
+pub(crate) fn rounded_luma(p: &[u8; 4]) -> u8 {
+    let weighted = 29 * u16::from(p[0]) + 150 * u16::from(p[1]) + 77 * u16::from(p[2]);
+    ((weighted + 128) >> 8) as u8
 }
 
 /// Integer BGRA lightness used for printed lettering. The sum including
@@ -20,8 +30,7 @@ pub fn lettering_gray(input: &[u8], stride: usize, width: usize, output: &mut [u
     for (row, tones) in input.chunks(pitch).zip(output.chunks_exact_mut(width)) {
         let (pixels, _) = row[..width * 4].as_chunks::<4>();
         for (p, tone) in pixels.iter().zip(tones) {
-            let weighted = 29 * u16::from(p[0]) + 150 * u16::from(p[1]) + 77 * u16::from(p[2]);
-            *tone = ((weighted + 128) >> 8) as u8;
+            *tone = rounded_luma(p);
         }
     }
     true

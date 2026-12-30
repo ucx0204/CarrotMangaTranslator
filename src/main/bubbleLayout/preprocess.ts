@@ -1,3 +1,4 @@
+import { tryDetectorInput } from "../runtimeSupport/nativeDetectorInput";
 import { KOHARU_LAYOUT_INPUT_SIZE } from "./constants";
 
 export type PreparedComicDetectorImage = {
@@ -102,8 +103,18 @@ export function convertBgraBitmapToRgbChw(
   const resizedWidth = Math.max(1, roundEven(width * scale));
   const resizedHeight = Math.max(1, roundEven(height * scale));
   const stride = canvasSide ?? width;
-  const plane = stride * (canvasSide ?? height);
+  const lines = canvasSide ?? height;
+  const plane = stride * lines;
   const output = new Float32Array(plane * 3);
+  if (
+    tryDetectorInput(
+      bitmap,
+      output,
+      { width, height, stride, lines, resizedWidth, resizedHeight },
+      () => throwIfAborted(signal),
+    )
+  )
+    return output;
   const columns = resizeWeights(width, resizedWidth);
   const rows = resizeWeights(height, resizedHeight);
   const horizontal = new Float32Array(resizedWidth * height);

@@ -6,6 +6,7 @@ import type { ProgressSnapshot } from "../lib/jobProgress";
 import { formatModelBytes } from "../lib/jobProgressFormatting";
 import { useEtaText } from "../hooks/useEtaText";
 import { ProgressBar } from "./ui/ProgressBar";
+import { OverflowTooltipText } from "./ui/OverflowTooltipText";
 import { CodexJobPreview } from "./CodexJobPreview";
 import { formatWorkflowProgress } from "../lib/workflowJobProgress";
 
@@ -64,7 +65,7 @@ export function JobProgressReadout({
   return (
     <>
       <div className="progress-meta">
-        <span>{headline}</span>
+        <OverflowTooltipText content={headline}>{headline}</OverflowTooltipText>
         {valueText && <strong>{valueText}</strong>}
       </div>
       <ProgressNotes detail={detail} etaText={showEta ? etaText : null} />
@@ -154,7 +155,11 @@ function ProgressNotes({
   return (
     <>
       {trimmedDetail ? (
-        <small className="progress-detail">{trimmedDetail}</small>
+        <small className="progress-detail">
+          <OverflowTooltipText content={trimmedDetail}>
+            {trimmedDetail}
+          </OverflowTooltipText>
+        </small>
       ) : null}
       {etaText ? <small className="progress-eta">{etaText}</small> : null}
     </>

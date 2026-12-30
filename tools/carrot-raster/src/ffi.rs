@@ -1,9 +1,15 @@
 //! Synchronous C ABI. The host keeps the views pinned for the whole call.
 use std::{mem, ops::Range, slice};
 
+mod analysis;
+mod composite;
+mod detector;
+mod regions;
+mod registration;
+mod retouch;
 #[unsafe(no_mangle)]
 pub extern "C" fn carrot_raster_abi() -> u32 {
-    8
+    9
 }
 
 fn span<T>(ptr: *const T, len: usize) -> Option<Range<usize>> {
@@ -23,6 +29,86 @@ fn independent(views: &[Range<usize>]) -> bool {
         .iter()
         .enumerate()
         .all(|(i, left)| views[i + 1..].iter().all(|right| separate(left, right)))
+}
+
+// A packed record result is the number of words used. Valid empty results
+// must be distinguishable from an insufficient destination or bad shape.
+fn record_count(words: Option<usize>) -> i32 {
+    words.and_then(|n| i32::try_from(n).ok()).unwrap_or(-1)
+}
+
+/// # Safety
+/// The caller pins a readable mask and an exclusive word buffer. The
+/// destination must be discarded on any negative return value.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn carrot_mask_components(
+    mask: *const u8,
+    pixels: usize,
+    width: usize,
+    neighbors: u32,
+    minimum: usize,
+    words: *mut u32,
+    slots: usize,
+) -> i32 {
+    let (Some(src), Some(out)) = (span(mask, pixels), span(words, slots)) else {
+        return -1;
+    };
+    let kind = match neighbors {
+        4 => super::Neighbors::Four,
+        8 => super::Neighbors::Eight,
+        _ => return -1,
+    };
+    if !separate(&src, &out) {
+        return -1;
+    }
+    // SAFETY: the host owns both disjoint views for the complete scan.
+    unsafe {
+        record_count(super::mask_components(
+            slice::from_raw_parts(mask, pixels),
+            width,
+            kind,
+            minimum,
+            slice::from_raw_parts_mut(words, slots),
+        ))
+    }
+}
+
+/// # Safety
+/// The strided source and packed selection are pinned for reading and the
+/// destination is exclusively writable for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn carrot_printed_glyphs(
+    page: *const u8,
+    bytes: usize,
+    stride: usize,
+    width: usize,
+    selection: *const u8,
+    pixels: usize,
+    margin: usize,
+    words: *mut u32,
+    slots: usize,
+) -> i32 {
+    let (Some(src), Some(mask), Some(dst)) = (
+        span(page, bytes),
+        span(selection, pixels),
+        span(words, slots),
+    ) else {
+        return -1;
+    };
+    if !independent(&[src, mask, dst]) {
+        return -1;
+    }
+    // SAFETY: verified all spans and alignment before borrowing the views.
+    unsafe {
+        record_count(super::printed_glyphs(
+            slice::from_raw_parts(page, bytes),
+            stride,
+            width,
+            slice::from_raw_parts(selection, pixels),
+            margin,
+            slice::from_raw_parts_mut(words, slots),
+        ))
+    }
 }
 
 /// # Safety
@@ -475,6 +561,44 @@ fn scanlines_reject_inconsistent_views_before_writing() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn packed_operations_distinguish_empty_results_from_failed_calls() {
+        let page = [255; 64];
+        let mask = [0; 16];
+        let mut words = [0u32; 32];
+        let dest = words.as_mut_ptr();
+        unsafe {
+            assert_eq!(
+                carrot_mask_components(mask.as_ptr(), 16, 4, 8, 1, dest, 32),
+                0
+            );
+            assert_eq!(
+                carrot_mask_components(mask.as_ptr(), 16, 4, 6, 1, dest, 32),
+                -1
+            );
+            assert_eq!(
+                carrot_mask_components(mask.as_ptr(), 16, 4, 4, 1, std::ptr::null_mut(), 32),
+                -1
+            );
+            assert_eq!(
+                carrot_mask_components(dest.cast(), 16, 4, 8, 1, dest, 32),
+                -1
+            );
+            assert_eq!(
+                carrot_printed_glyphs(page.as_ptr(), 64, 4, 4, mask.as_ptr(), 16, 6, dest, 32),
+                0
+            );
+            assert_eq!(
+                carrot_printed_glyphs(page.as_ptr(), 64, 4, 4, dest.cast(), 16, 6, dest, 32),
+                -1
+            );
+            assert_eq!(
+                carrot_printed_glyphs(page.as_ptr(), 64, 4, 4, mask.as_ptr(), 16, 6, dest, 0),
+                -1
+            );
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -571,7 +695,7 @@ mod tests {
     fn rejects_bad_dimensions_and_overlapping_output_before_writing() {
         let pixels = [255u8; 16];
         let mut dest = [77u16; 16];
-        assert_eq!(carrot_raster_abi(), 8);
+        assert_eq!(carrot_raster_abi(), 9);
         // SAFETY: all nonempty views use live arrays, invalid arguments are
         // rejected by the ABI before slices can be constructed.
         unsafe {

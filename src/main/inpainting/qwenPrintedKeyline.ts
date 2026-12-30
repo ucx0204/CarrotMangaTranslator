@@ -1,3 +1,4 @@
+import { tryPrintedKeyline } from "../runtimeSupport/nativePaper";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { expandRect, mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
@@ -85,6 +86,8 @@ export function measuredPrintedKeyline(
   soundEffect = false,
 ): InpaintingWindowMask | undefined {
   const { w, h } = bounds;
+  const native = tryPrintedKeyline(bounds, instance, tone, soundEffect);
+  if (native !== undefined) return native ?? undefined;
   const ink = instance.map((v, i) => Number(v && tone[i] < 180));
   const parts = maskComponents(ink, w, h, 20).filter(
     ({ rect, area }) =>

@@ -1,3 +1,4 @@
+import { tryInstanceMask } from "../runtimeSupport/nativeWindows";
 import type { BubbleLayoutPolicy } from "../../shared/inpaintingTypes";
 import type { BBox } from "../../shared/textTypes";
 import { erodeBinaryMask } from "./bubbleDistanceTransform";
@@ -70,6 +71,17 @@ function rasterizeMaskLogits(
   imageSize: { imageWidth: number; imageHeight: number },
 ): Uint8Array {
   const output = new Uint8Array(crop.width * crop.height);
+  const bounds = { x: crop.x, y: crop.y, w: crop.width, h: crop.height };
+  if (
+    tryInstanceMask(
+      output,
+      bounds,
+      mask,
+      { width: imageSize.imageWidth, height: imageSize.imageHeight },
+      bounds,
+    ) !== undefined
+  )
+    return output;
   for (let localY = 0; localY < crop.height; localY += 1) {
     const pageY = crop.y + localY + 0.5;
     const maskY = maskRow(mask, pageY, imageSize.imageHeight);

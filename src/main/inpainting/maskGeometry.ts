@@ -1,3 +1,4 @@
+import { tryProjectMask } from "../runtimeSupport/nativeWindows";
 import {
   bboxToPixels,
   clamp,
@@ -20,6 +21,15 @@ export function mergeMaskIntoPage(
   rect: PixelRect,
   rectMask: Uint8Array,
 ): void {
+  if (
+    tryProjectMask(rectMask, rect, pageMask, {
+      x: 0,
+      y: 0,
+      w: pageWidth,
+      h: pageMask.length / pageWidth,
+    })
+  )
+    return;
   for (let y = 0; y < rect.h; y += 1) {
     for (let x = 0; x < rect.w; x += 1) {
       if (rectMask[y * rect.w + x]) {

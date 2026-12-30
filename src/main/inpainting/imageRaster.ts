@@ -1,6 +1,12 @@
+import { tryBlendPatch } from "../runtimeSupport/nativeComposite";
+import {
+  tryMaskBounds,
+  tryProjectMask,
+  trySquareDilation,
+} from "../runtimeSupport/nativeWindows";
 import { readFile, writeFile } from "node:fs/promises";
 import { clamp } from "../../shared/geometry";
-import { fluxFeatherDistanceSq } from "./fluxFeather";
+import { fluxFeatherDistanceSq, maskSoftAlphaAt } from "./fluxFeather";
 import type { PixelRect } from "./maskGeometry";
 
 export function cropBitmapFromPage(
@@ -127,20 +133,34 @@ export function compositeFluxOutput(
   compositeConstraint?: Uint8Array,
   useGeneratedAlpha = false,
 ): void {
-  const channels = useGeneratedAlpha ? 4 : 3;
   const startX = clamp(writeBounds.x - rect.x, 0, rect.w);
   const startY = clamp(writeBounds.y - rect.y, 0, rect.h);
   const endX = clamp(writeBounds.x + writeBounds.w - rect.x, startX, rect.w);
   const endY = clamp(writeBounds.y + writeBounds.h - rect.y, startY, rect.h);
+  const writable = {
+    x: rect.x + startX,
+    y: rect.y + startY,
+    w: endX - startX,
+    h: endY - startY,
+  };
+  if (
+    tryBlendPatch(
+      bitmap,
+      generated,
+      pageMask,
+      pageWidth,
+      rect,
+      writable,
+      featherPx,
+      compositeConstraint,
+      useGeneratedAlpha,
+    )
+  )
+    return;
   const distance = fluxFeatherDistanceSq(
     pageMask,
     pageWidth,
-    {
-      x: rect.x + startX,
-      y: rect.y + startY,
-      w: endX - startX,
-      h: endY - startY,
-    },
+    writable,
     featherPx,
     compositeConstraint,
   );
@@ -167,22 +187,35 @@ export function compositeFluxOutput(
       }
       const targetOffset = (pageY * pageWidth + pageX) * 4;
       const sourceOffset = (y * rect.w + x) * 4;
-      for (let channel = 0; channel < channels; channel++) {
-        bitmap[targetOffset + channel] = blendByte(
-          bitmap[targetOffset + channel] ?? 0,
-          generated[sourceOffset + channel] ?? 0,
-          alpha,
-        );
-      }
-      // Qwen supplies opaque RGB. Give its opacity the same weight as
-      // its premultiplied colour to avoid dark rims on a transparent page.
-      if (!useGeneratedAlpha)
-        bitmap[targetOffset + 3] = blendByte(
-          bitmap[targetOffset + 3],
-          255,
-          alpha,
-        );
+      blendGeneratedPixel(
+        bitmap,
+        generated,
+        targetOffset,
+        sourceOffset,
+        alpha,
+        useGeneratedAlpha,
+      );
     }
+  }
+}
+
+function blendGeneratedPixel(
+  bitmap: Buffer,
+  generated: Buffer,
+  targetOffset: number,
+  sourceOffset: number,
+  alpha: number,
+  useGeneratedAlpha: boolean,
+) {
+  // Qwen supplies opaque RGB. Weight opacity and premultiplied colour equally.
+  for (let c = 0; c < 4; c++) {
+    const value =
+      c === 3 && !useGeneratedAlpha ? 255 : (generated[sourceOffset + c] ?? 0);
+    bitmap[targetOffset + c] = blendByte(
+      bitmap[targetOffset + c] ?? 0,
+      value,
+      alpha,
+    );
   }
 }
 
@@ -198,6 +231,8 @@ export function maskBoundsInRect(
   pageWidth: number,
   rect: PixelRect,
 ): PixelRect | null {
+  const native = tryMaskBounds(mask, pageWidth, rect);
+  if (native !== undefined) return native;
   let x1 = Number.POSITIVE_INFINITY;
   let y1 = Number.POSITIVE_INFINITY;
   let x2 = -1;
@@ -226,6 +261,20 @@ export function buildLocalMask(
   paddingPx: number,
 ): Uint8Array {
   const output = new Uint8Array(rect.w * rect.h);
+  const page = { x: 0, y: 0, w: pageWidth, h: pageMask.length / pageWidth };
+  if (!tryProjectMask(pageMask, page, output, rect))
+    copyLocalMask(pageMask, pageWidth, rect, output);
+  return paddingPx > 0
+    ? dilateMaskSquare(output, rect.w, rect.h, paddingPx)
+    : output;
+}
+
+function copyLocalMask(
+  pageMask: Uint8Array,
+  pageWidth: number,
+  rect: PixelRect,
+  output: Uint8Array,
+) {
   for (let y = 0; y < rect.h; y += 1) {
     for (let x = 0; x < rect.w; x += 1) {
       if (pageMask[(rect.y + y) * pageWidth + rect.x + x]) {
@@ -233,9 +282,6 @@ export function buildLocalMask(
       }
     }
   }
-  return paddingPx > 0
-    ? dilateMaskSquare(output, rect.w, rect.h, paddingPx)
-    : output;
 }
 
 export function isolateMaskToWindow(
@@ -255,67 +301,6 @@ function blendByte(base: number, next: number, alpha: number): number {
   return clamp(Math.round(base * (1 - alpha) + next * alpha), 0, 255);
 }
 
-function maskSoftAlphaAt(
-  mask: Uint8Array,
-  width: number,
-  x: number,
-  y: number,
-  featherPx: number,
-  constraint?: Uint8Array,
-  distance?: (x: number, y: number) => number,
-): number {
-  if (mask[y * width + x]) {
-    return 1;
-  }
-  if (featherPx <= 0) {
-    return 0;
-  }
-  const bestDistanceSq =
-    distance?.(x, y) ??
-    findNearestMaskDistanceSq(
-      mask,
-      width,
-      x,
-      y,
-      Math.max(1, featherPx),
-      constraint,
-    );
-  return clamp(1 - Math.sqrt(bestDistanceSq) / Math.max(1, featherPx), 0, 1);
-}
-
-function findNearestMaskDistanceSq(
-  mask: Uint8Array,
-  width: number,
-  x: number,
-  y: number,
-  radius: number,
-  constraint?: Uint8Array,
-): number {
-  // Exactly on the radius the blend weight is zero. Clipping each scanline
-  // also prevents the final column from wrapping into the next row.
-  let bestDistanceSq = radius * radius;
-  const left = Math.max(0, x - radius),
-    right = Math.min(width - 1, x + radius);
-  const top = Math.max(0, y - radius),
-    bottom = Math.min(Math.ceil(mask.length / width) - 1, y + radius);
-  for (let row = top; row <= bottom; row++) {
-    const dySq = (row - y) ** 2;
-    if (dySq >= bestDistanceSq) continue;
-    const offset = row * width;
-    for (let col = left; col <= right; col++) {
-      if (
-        !mask[offset + col] ||
-        !allowsCompositePixel(constraint, offset + col)
-      )
-        continue;
-      const distanceSq = dySq + (col - x) ** 2;
-      if (distanceSq === 1) return 1;
-      bestDistanceSq = Math.min(bestDistanceSq, distanceSq);
-    }
-  }
-  return bestDistanceSq;
-}
-
 function dilateMaskSquare(
   mask: Uint8Array,
   width: number,
@@ -323,6 +308,8 @@ function dilateMaskSquare(
   radius: number,
 ): Uint8Array {
   if (radius <= 0) return mask;
+  const native = trySquareDilation(mask, width, radius);
+  if (native) return native;
   return dilateMaskVertically(
     dilateMaskHorizontally(mask, width, height, radius),
     width,

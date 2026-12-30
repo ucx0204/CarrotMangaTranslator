@@ -3,6 +3,17 @@ import type {
   ComicPageDetection,
   ComicPageDetectionResult,
 } from "../bubbleLayout/contracts";
+import {
+  tryDetectionMask,
+  tryMaskProfile,
+  tryMaskIntersection,
+  tryMaskUnion,
+  tryLosslessCut,
+} from "../runtimeSupport/nativeOcrRegions";
+import {
+  tryMaskBounds,
+  trySquareDilation,
+} from "../runtimeSupport/nativeWindows";
 import { buildStripManifest } from "./stripManifest";
 
 import {
@@ -334,24 +345,38 @@ function isolateDisjointChildCompositeMasks(
   });
 }
 
+function portableDetection(
+  source: NonNullable<ComicPageDetection["mask"]>,
+  text: boolean,
+) {
+  const mask = new Uint8Array(source.logits.length);
+  let area = 0;
+  for (let pixel = 0; pixel < source.logits.length; pixel += 1) {
+    if ((source.logits[pixel] ?? -1) > 0) {
+      mask[pixel] = 1;
+      area += 1;
+    }
+  }
+  const rawGridBox = findMaskBox(mask, source.width, source.height);
+  if (!rawGridBox || area === 0) return null;
+  return text
+    ? trimTextMaskOutliers(mask, source.width, source.height, rawGridBox)
+    : { area, box: rawGridBox, mask };
+}
+
 function prepareDetections(result: ComicPageDetectionResult): MaskDetection[] {
   return result.detections.flatMap((detection, index) => {
     const source = detection.mask;
     if (!source) return [];
-    const mask = new Uint8Array(source.logits.length);
-    let area = 0;
-    for (let pixel = 0; pixel < source.logits.length; pixel += 1) {
-      if ((source.logits[pixel] ?? -1) > 0) {
-        mask[pixel] = 1;
-        area += 1;
-      }
-    }
-    const rawGridBox = findMaskBox(mask, source.width, source.height);
-    if (!rawGridBox || area === 0) return [];
+    const text = detection.label === "text";
+    const native = tryDetectionMask(
+      source,
+      text ? TEXT_MASK_OUTLIER_TAIL_RATIO : 0,
+      TEXT_MASK_OUTLIER_MIN_AREA_GAIN,
+    );
     const quantileRefined =
-      detection.label === "text"
-        ? trimTextMaskOutliers(mask, source.width, source.height, rawGridBox)
-        : { area, box: rawGridBox, mask };
+      native === undefined ? portableDetection(source, text) : native;
+    if (!quantileRefined) return [];
     const detectorRefined =
       detection.label === "text"
         ? trimDetectorUnsupportedTextMaskTail(
@@ -374,7 +399,7 @@ function prepareDetections(result: ComicPageDetectionResult): MaskDetection[] {
           )
         : detectorRefined;
     const gridBox = refined.box;
-    area = refined.area;
+    const area = refined.area;
     const prefix =
       detection.label === "text"
         ? "T"
@@ -746,6 +771,8 @@ function maskAxisAreas(
   height: number,
   axis: 0 | 1,
 ): number[] {
+  const native = tryMaskProfile(mask, width, height);
+  if (native) return Array.from(axis === 0 ? native.columns : native.rows);
   const areas = Array.from({ length: axis === 0 ? width : height }, () => 0);
   for (let index = 0; index < mask.length; index += 1) {
     if (!mask[index]) continue;
@@ -927,7 +954,10 @@ function maskQuantileBox(
 }
 
 function countMaskPixels(mask: Uint8Array): number {
-  return mask.reduce((sum, value) => sum + (value ? 1 : 0), 0);
+  return (
+    tryMaskIntersection(mask, mask) ??
+    mask.reduce((sum, value) => sum + (value ? 1 : 0), 0)
+  );
 }
 
 function rejectBroadSparseText(
@@ -1583,6 +1613,8 @@ function findLosslessCut(
   height: number,
   separationMargin: number,
 ): { first: PixelBox; second: PixelBox } | null {
+  const native = tryLosslessCut(first, second, width, height, separationMargin);
+  if (native !== undefined) return native;
   const candidates: Array<{
     score: [number, number, number];
     first: PixelBox;
@@ -1802,6 +1834,8 @@ function maskContainment(
 }
 
 function maskIntersection(first: MaskDetection, second: MaskDetection): number {
+  const native = tryMaskIntersection(first.mask, second.mask);
+  if (native !== undefined) return native;
   let count = 0;
   for (let index = 0; index < first.mask.length; index += 1) {
     if (first.mask[index] && second.mask[index]) count += 1;
@@ -1834,6 +1868,15 @@ function findMaskBox(
   width: number,
   height: number,
 ): PixelBox | null {
+  const native = tryMaskBounds(mask, width, {
+    x: 0,
+    y: 0,
+    w: width,
+    h: height,
+  });
+  if (native === null) return null;
+  if (native)
+    return [native.x, native.y, native.x + native.w, native.y + native.h];
   let left = width;
   let top = height;
   let right = -1;
@@ -1872,15 +1915,17 @@ function maskCentroid(
   width: number,
   height: number,
 ): [number, number] {
-  let sumX = 0;
-  let sumY = 0;
-  let count = 0;
-  for (let index = 0; index < mask.length; index += 1) {
-    if (!mask[index]) continue;
-    sumX += index % maskWidth;
-    sumY += Math.floor(index / maskWidth);
-    count += 1;
-  }
+  const native = tryMaskProfile(mask, maskWidth, maskHeight);
+  let sumX = native?.sumX ?? 0;
+  let sumY = native?.sumY ?? 0;
+  let count = native?.area ?? 0;
+  if (!native)
+    for (let index = 0; index < mask.length; index += 1) {
+      if (!mask[index]) continue;
+      sumX += index % maskWidth;
+      sumY += Math.floor(index / maskWidth);
+      count += 1;
+    }
   return [
     ((sumX / Math.max(1, count) + 0.5) / maskWidth) * width,
     ((sumY / Math.max(1, count) + 0.5) / maskHeight) * height,
@@ -1888,6 +1933,8 @@ function maskCentroid(
 }
 
 function unionMasks(masks: Uint8Array[]): Uint8Array {
+  const native = tryMaskUnion(masks);
+  if (native) return native;
   const output = new Uint8Array(masks[0]?.length ?? 0);
   for (const mask of masks) {
     for (let index = 0; index < output.length; index += 1) {
@@ -1903,6 +1950,11 @@ function dilateMask(
   height: number,
   iterations: number,
 ): Uint8Array {
+  const native =
+    width * height === mask.length
+      ? trySquareDilation(mask, width, iterations)
+      : undefined;
+  if (native) return native;
   let current = mask;
   for (let iteration = 0; iteration < iterations; iteration += 1) {
     const next = current.slice();

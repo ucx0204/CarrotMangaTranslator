@@ -34,3 +34,14 @@ export type BubbleMaskRefinementResult = {
   insetPx: number;
   promptCoverage: number;
 };
+
+export type BubbleMaskOwnership = {
+  width: number;
+  height: number;
+  scaleX: number;
+  scaleY: number;
+  originY: number;
+  costs: Float32Array;
+  distances: readonly Float64Array[];
+  ownerIndex: number;
+};

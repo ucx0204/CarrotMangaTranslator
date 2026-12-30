@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JobState } from "../../../shared/jobTypes";
 import type { AppOperationActivityEvent } from "../../../shared/appOperationTypes";
 import { appGateway } from "../api/appGateway";
 import { analysisGateway } from "../api/analysisGateway";
 import {
+  isDownloadPhase,
   isLogOnlyEvent,
   isTerminalJobStatus,
 } from "../../../shared/jobContracts";
 import { isAppOperationActive } from "../lib/appOperationPresentation";
+import type { ProgressSnapshot } from "../lib/jobProgress";
+import type { StatusLogEntry } from "./useStatusLog";
 
 const RECENT_TASK_LIMIT = 60;
+const PROGRESS_SETTLE_MS = 220;
+const MAX_PROGRESS_DELAY_MS = 500;
 
 type TaskVersion = {
   updatedAt?: number;
@@ -79,20 +84,129 @@ export function useStatusCenterTasks(
       unsubOperation();
     };
   }, []);
-  const selection = resolveStatusCenterSelection(
-    tasks,
-    selectedId,
-    foreground,
-    operation,
+  return useMemo(() => {
+    const selection = resolveStatusCenterSelection(
+      tasks,
+      selectedId,
+      foreground,
+      operation,
+    );
+    return {
+      ...selection,
+      // With no visible task, selection is the foreground placeholder.
+      idle:
+        selection.tasks.length === 0 &&
+        selection.selected.job?.status === "idle",
+      completed: tasks.filter(isFinishedTask),
+      select,
+    };
+  }, [tasks, selectedId, foreground, operation]);
+}
+
+export type StatusCenterFrame = {
+  currentLine?: string;
+  taskController: ReturnType<typeof useStatusCenterTasks>;
+  jobState: JobState;
+  progressSnapshot: ProgressSnapshot | null;
+  showProgressBar: boolean;
+  statusEntries: StatusLogEntry[];
+};
+
+// Task events and the foreground progress/log reducer arrive on different clocks.
+// Sample them together without delaying the underlying job, history or controls.
+export function useStatusCenterFrame({
+  taskController,
+  jobState,
+  progressSnapshot,
+  showProgressBar,
+  currentLine,
+  statusEntries,
+}: StatusCenterFrame): StatusCenterFrame {
+  const next = useMemo(
+    () => ({
+      taskController,
+      jobState,
+      progressSnapshot,
+      showProgressBar,
+      currentLine,
+      statusEntries,
+    }),
+    [
+      taskController,
+      jobState,
+      progressSnapshot,
+      showProgressBar,
+      currentLine,
+      statusEntries,
+    ],
   );
-  return {
-    ...selection,
-    // With no visible task, selection is the foreground placeholder.
-    idle:
-      selection.tasks.length === 0 && selection.selected.job?.status === "idle",
-    completed: tasks.filter(isFinishedTask),
-    select,
-  };
+  const [shown, setShown] = useState(next);
+  const pendingSince = useRef<number | null>(null);
+  const pending = shown !== next && canGroupProgress(shown, next);
+  useLayoutEffect(() => {
+    if (!pending) {
+      pendingSince.current = null;
+      if (shown !== next) setShown(next);
+      return;
+    }
+    // Prefer the end of a burst, but never starve a continuous stream.
+    const now = performance.now();
+    pendingSince.current ??= now;
+    const remaining = MAX_PROGRESS_DELAY_MS - (now - pendingSince.current);
+    const timer = window.setTimeout(
+      () => {
+        pendingSince.current = null;
+        setShown(next);
+      },
+      Math.max(0, Math.min(PROGRESS_SETTLE_MS, remaining)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [pending, next, shown]);
+  return pending ? shown : next;
+}
+
+function canGroupProgress(
+  previous: StatusCenterFrame,
+  next: StatusCenterFrame,
+) {
+  const before = previous.taskController;
+  const { selected, tasks } = next.taskController;
+  return (
+    (selected.job?.status === "running" ||
+      selected.operation?.status === "running") &&
+    before.selected.id === selected.id &&
+    sameJobStage(previous.jobState, next.jobState) &&
+    (next.statusEntries.length > 0 || previous.statusEntries.length === 0) &&
+    before.tasks.length === tasks.length &&
+    tasks.every((task, i) => {
+      const old = before.tasks[i];
+      return (
+        old.id === task.id &&
+        sameJobStage(old.job, task.job) &&
+        old.operation?.status === task.operation?.status &&
+        old.operation?.cancellable === task.operation?.cancellable &&
+        old.operation?.waitingForUser === task.operation?.waitingForUser
+      );
+    })
+  );
+}
+
+function sameJobStage(before?: JobState, after?: JobState): boolean {
+  if (!before || !after) return before === after;
+  if (
+    before.id !== after.id ||
+    before.executionId !== after.executionId ||
+    before.status !== after.status
+  )
+    return false;
+  // Show a transfer as soon as it starts, gains a known total, or ends.
+  if (!isDownloadPhase(before.phase) && !isDownloadPhase(after.phase))
+    return true;
+  return (
+    before.phase === after.phase &&
+    before.progressMode === after.progressMode &&
+    before.progressTotalBytes === after.progressTotalBytes
+  );
 }
 
 function advanceTaskVersion(

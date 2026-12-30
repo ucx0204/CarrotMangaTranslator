@@ -1,3 +1,4 @@
+import { tryPaperFit } from "../runtimeSupport/nativePaper";
 import { readWindowMaskPixel } from "./koharuTypographyMask";
 import { dottedColumn } from "./dottedDialoguePaper";
 import { type ReviewInk, cleanPrintDust } from "./dialogueRingingEvidence";
@@ -14,7 +15,11 @@ import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
 import { measureRepeatingDialoguePaper } from "./repeatingDialoguePaper";
 import { retryDialoguePaper } from "./qwenDialoguePaperRetry";
-import type { PaperSelection, InkSample } from "./qwenAutomaticDialogue";
+import {
+  canMeasurePaper,
+  type PaperSelection,
+  type InkSample,
+} from "./qwenAutomaticDialogue";
 import {
   includePaperRinging,
   measureFlatDialoguePaper,
@@ -184,6 +189,18 @@ function measureFit(
   };
 }
 
+function bestPaperFit(field: PaperField) {
+  const { bounds, original, stride, word } = field;
+  const native = tryPaperFit(original, stride, bounds, word);
+  if (native !== undefined) return native;
+  const fits = [false, true].flatMap((vertical) => {
+    const banks = paperBanks(field, vertical);
+    const fit = banks && measureFit(field, banks);
+    return fit ? [fit] : [];
+  });
+  return fits.sort((a, b) => b.score - a.score)[0];
+}
+
 function inside(r: PixelRect, x: number, y: number) {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
@@ -264,12 +281,7 @@ export function measureQwenPaperGradient(
     y: selection.y - bounds.y,
   };
   const field = { original, stride, bounds, word };
-  const fits = [false, true].flatMap((vertical) => {
-    const banks = paperBanks(field, vertical);
-    const fit = banks && measureFit(field, banks);
-    return fit ? [fit] : [];
-  });
-  const best = fits.sort((a, b) => b.score - a.score)[0];
+  const best = bestPaperFit(field);
   // Compression noise is never evidence to enlarge a detected balloon.
   const patch =
     best &&
@@ -376,18 +388,6 @@ export function selectedPaperGradient(
   remeasure?.(clipped);
   preserveBalloonAccents(options, block, selection, clipped);
   return clipped;
-}
-
-function canMeasurePaper(options: PaperSelection, block: Block) {
-  return (
-    (options.mode === "glyph" ||
-      (options.mode === "flux-region" && options.typographySegmentation)) &&
-    (!options.bubbleLayoutConstraintBlockIds?.includes(block.id) ||
-      options.sourceEraseConstraintsByBlock?.[block.id]) &&
-    block.textRole === "ordinary" &&
-    block.bubbleLayout?.origin !== "manual" &&
-    Boolean(block.sourceText?.trim())
-  );
 }
 
 function isBoldChange(

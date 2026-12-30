@@ -1,3 +1,4 @@
+import { tryFlatDialogue } from "../runtimeSupport/nativePaper";
 import type { PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { printMaskGrid } from "./qwenPrintedPigment";
@@ -411,6 +412,8 @@ export function measureFlatDialoguePaper(
   maxChroma: 8 | 18 = 8,
 ) {
   if (bounds.w * bounds.h > 260_000 || Math.min(word.w, word.h) < 12) return;
+  const native = tryFlatDialogue(original, stride, bounds, word, maxChroma);
+  if (native !== undefined) return native ?? undefined;
   const field = { original, stride, bounds, word, maxChroma };
   const color = paperColor(field);
   if (!color) return;

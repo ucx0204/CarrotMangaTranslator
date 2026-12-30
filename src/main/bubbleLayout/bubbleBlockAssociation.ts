@@ -1,5 +1,5 @@
 import type { BBox } from "../../shared/textTypes";
-import type { BubbleMaskOwnership } from "./bubbleMaskOwnership";
+import type { BubbleMaskOwnership } from "./bubbleMaskTypes";
 import type {
   AssociatedComicBubble,
   ComicDetectionAssociations,

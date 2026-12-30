@@ -1,3 +1,7 @@
+import {
+  tryBinaryBlend,
+  tryCompositeWindows,
+} from "../runtimeSupport/nativeComposite";
 import { tryMaskDistances } from "../runtimeSupport/nativeRaster";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -14,9 +18,23 @@ export function compositeGeneratedPageWithWindowMasks(options: {
   width: number;
 }): void {
   assertCompositeOptions(options);
+  const layers = options.compositeMasks.map((core, index) =>
+    windowLayer(options, core, index),
+  );
+  if (
+    tryCompositeWindows(
+      options.bitmap,
+      options.generated,
+      options.width,
+      options.height,
+      layers,
+      options.pageMask,
+    )
+  )
+    return;
   const alpha = new Float32Array(options.width * options.height);
-  for (const [index, core] of options.compositeMasks.entries()) {
-    const prepared = prepareWindowComposite(options, core, index);
+  for (const layer of layers) {
+    const prepared = prepareWindowComposite(options, layer);
     if (prepared) accumulateProjectedAlpha(alpha, options.width, prepared);
   }
   blendGeneratedPage(
@@ -27,7 +45,7 @@ export function compositeGeneratedPageWithWindowMasks(options: {
   );
 }
 
-function prepareWindowComposite(
+function windowLayer(
   options: Parameters<typeof compositeGeneratedPageWithWindowMasks>[0],
   core: InpaintingWindowMask,
   index: number,
@@ -40,6 +58,13 @@ function prepareWindowComposite(
   const bounds =
     constraint?.bounds ??
     expandRect(core.bounds, options.width, options.height, featherPx);
+  return { core, bounds, constraint, featherPx };
+}
+
+function prepareWindowComposite(
+  options: Parameters<typeof compositeGeneratedPageWithWindowMasks>[0],
+  { core, bounds, constraint, featherPx }: ReturnType<typeof windowLayer>,
+) {
   const localCore = projectWindowMask(core, bounds);
   const localConstraint = constraint?.data;
   // Only owned ink can seed a feather. An empty core has no finite distance,
@@ -196,6 +221,7 @@ export function blendGeneratedPage(
     (pageMask && pageMask.length !== alpha.length)
   )
     throw new Error("Generated-page composite bitmap size drifted.");
+  if (tryBinaryBlend(bitmap, generated, alpha, pageMask)) return;
   for (let index = 0; index < alpha.length; index += 1) {
     const value = alpha[index];
     if (value <= 0 || (pageMask && !pageMask[index])) continue;

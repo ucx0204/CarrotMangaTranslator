@@ -1,6 +1,8 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "./ui/Button";
+import { OverflowTooltipText } from "./ui/OverflowTooltipText";
+import styles from "./StatusPopover.module.css";
 import { CurrentStatusContent } from "./StatusPopoverDetails";
 import type { useStatusCenterTasks } from "../hooks/useStatusCenterTasks";
 import { useAppActivities } from "../hooks/useAppActivities";
@@ -30,20 +32,28 @@ export function ConcurrentTaskStatus(
           role="group"
           aria-label={rendererT("statusDock.concurrentTasks")}
         >
-          {tasks.map((task) => (
-            <Button
-              key={task.id}
-              size="sm"
-              aria-pressed={task.id === selected.id}
-              onClick={() => select(task.id)}
-            >
-              {task.operation
-                ? formatAppOperationActivity(task.operation, rendererT)
-                : task.job
-                  ? task.job.progressText || formatJobLabel(task.job, rendererT)
-                  : task.id}
-            </Button>
-          ))}
+          {tasks.map((task) => {
+            const label = task.operation
+              ? formatAppOperationActivity(task.operation, rendererT)
+              : task.job
+                ? task.job.progressText || formatJobLabel(task.job, rendererT)
+                : task.id;
+            return (
+              <Button
+                key={task.id}
+                size="sm"
+                aria-pressed={task.id === selected.id}
+                onClick={() => select(task.id)}
+              >
+                <OverflowTooltipText
+                  className={styles.taskLabel}
+                  content={label}
+                >
+                  {label}
+                </OverflowTooltipText>
+              </Button>
+            );
+          })}
         </div>
       ) : null}
       <CurrentStatusContent

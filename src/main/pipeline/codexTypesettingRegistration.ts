@@ -1,4 +1,8 @@
 import {
+  tryFitRegistration,
+  tryCompositeRegistered,
+} from "../runtimeSupport/nativeRegistration";
+import {
   grayscale,
   smooth,
   sampleGray,
@@ -10,15 +14,9 @@ import type { PixelRect } from "../../shared/region";
 import {
   registerTypesettingSeams,
   typesettingSeamOffset,
-  type TypesettingSeamWarp,
+  type TypesettingTransform as Transform,
 } from "./codexTypesettingSeamRegistration";
 
-type Transform = {
-  dx: number;
-  dy: number;
-  scale: number;
-  seams?: TypesettingSeamWarp;
-};
 type Sample = { x: number; y: number; value: number; weight: number };
 
 /** Experimental gate: geometric agreement is necessary, not a semantic quality score. */
@@ -32,29 +30,11 @@ export function registerTypesettingPatch(
   const original = grayscale(source);
   const candidate = grayscale(generated);
   const samples = contextSamples(original, erase, permission);
-  const soft = smooth(original);
-  const fitSamples = contextSamples(soft, erase, permission);
-  const weights = weightSum(fitSamples);
-  const fitCandidate = smooth(candidate);
-  const identity = { dx: 0, dy: 0, scale: 1 };
-  const before = sampleError(candidate, samples, identity);
-  let transform: Transform = identity;
-  let error = sampleError(fitCandidate, fitSamples, identity, weights);
-  for (const step of [2, 0.5, 0.125]) {
-    if (!weights || !error) break;
-    const result = searchTransform(
-      fitCandidate,
-      fitSamples,
-      transform,
-      step,
-      erase,
-      weights,
-      error,
-    );
-    if (result.error < error) ({ transform, error } = result);
-  }
-  transform = refineSeams(soft, fitCandidate, permission, transform);
-  error = sampleError(candidate, samples, transform);
+  const before = sampleError(candidate, samples, { dx: 0, dy: 0, scale: 1 });
+  const transform =
+    tryFitRegistration(original, candidate, erase, permission) ??
+    portableRegistration(original, candidate, erase, permission);
+  const error = sampleError(candidate, samples, transform);
   const boundary = boundaryErrors(candidate, original, erase, transform);
   const maskBoundary = permission
     ? permissionBoundaryErrors(candidate, original, permission, transform)
@@ -81,6 +61,35 @@ export function registerTypesettingPatch(
     opaque,
     reason: registrationReason(enoughContext, supported && opaque, accepted),
   };
+}
+
+function portableRegistration(
+  original: GrayRaster,
+  candidate: GrayRaster,
+  erase: PixelRect,
+  permission?: Uint8Array,
+): Transform {
+  const soft = smooth(original);
+  const fitSamples = contextSamples(soft, erase, permission);
+  const weights = weightSum(fitSamples);
+  const fitCandidate = smooth(candidate);
+  const identity = { dx: 0, dy: 0, scale: 1 };
+  let transform: Transform = identity;
+  let error = sampleError(fitCandidate, fitSamples, identity, weights);
+  for (const step of [2, 0.5, 0.125]) {
+    if (!weights || !error) break;
+    const result = searchTransform(
+      fitCandidate,
+      fitSamples,
+      transform,
+      step,
+      erase,
+      weights,
+      error,
+    );
+    if (result.error < error) ({ transform, error } = result);
+  }
+  return refineSeams(soft, fitCandidate, permission, transform);
 }
 
 function refineSeams(
@@ -213,6 +222,18 @@ export function compositeRegisteredPatch(
     blendOpacity.length !== generated.width * generated.height
   )
     throw new Error("배경 접합 alpha의 해상도가 다릅니다.");
+  if (
+    tryCompositeRegistered(
+      base,
+      generated,
+      erase,
+      offset,
+      transform,
+      permission,
+      blendOpacity,
+    )
+  )
+    return;
   for (let y = erase.y; y < erase.y + erase.h; y++) {
     for (let x = erase.x; x < erase.x + erase.w; x++) {
       if (permission && !permission[y * generated.width + x]) continue;

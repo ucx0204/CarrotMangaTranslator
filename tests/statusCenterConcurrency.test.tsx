@@ -8,6 +8,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
@@ -19,6 +20,7 @@ import type { AppOperationActivityEvent } from "../src/shared/appOperationTypes"
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   window.localStorage.clear();
 });
 const model: JobState = {
@@ -280,4 +282,133 @@ it("does not resurrect finished tasks from stale foreground props", async () => 
   act(() => events.operation(operation("other")));
   expect(result.current.tasks.map((task) => task.id)).toEqual(["other"]);
   expect(result.current.selected.id).toBe("other");
+});
+
+function progressCenter(job: JobState, lines: string[], cancel = vi.fn()) {
+  const current = job.progressCurrent ?? 0;
+  return (
+    <StatusDockButton
+      jobState={job}
+      progressSnapshot={{
+        mode: "determinate",
+        current,
+        total: 100,
+        ratio: current / 100,
+      }}
+      showProgressBar
+      statusLines={lines}
+      onCancelJob={cancel}
+      onClear={vi.fn()}
+    />
+  );
+}
+
+it("presents a page burst once with its count and history and keeps old rows mounted", async () => {
+  vi.useFakeTimers();
+  const events = bridge();
+  const view = render(progressCenter(model, ["이전 페이지"]));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "작업 센터 열기" }));
+  const center = within(screen.getByRole("region", { name: "작업 센터" }));
+  const previousRow = center.getByText("이전 페이지");
+  const bar = center.getByRole("progressbar");
+  const lines = ["이전 페이지"];
+  for (const [index, progressText] of [
+    "결과 확인",
+    "결과 정리",
+    "글자 인식",
+    "다음 페이지 분석",
+  ].entries()) {
+    const job = { ...model, progressText, progressCurrent: index + 1 };
+    act(() => events.job(job));
+    act(() => vi.advanceTimersByTime(20));
+    lines.unshift(progressText);
+    view.rerender(progressCenter(job, [...lines]));
+    expect(bar.getAttribute("aria-label")).toBe(model.progressText);
+    expect(bar.getAttribute("aria-valuenow")).toBe("0");
+    expect(center.queryByText("결과 확인")).toBeNull();
+  }
+  act(() => vi.advanceTimersByTime(300));
+  expect(bar.getAttribute("aria-label")).toBe("다음 페이지 분석");
+  expect(bar.getAttribute("aria-valuenow")).toBe("4");
+  expect(center.getAllByText("다음 페이지 분석")).toHaveLength(1);
+  expect(center.getByText("이전 페이지")).toBe(previousRow);
+  expect(within(center.getByRole("log")).getByText("결과 확인")).not.toBeNull();
+});
+
+it("bounds updates during continuous traffic and never replays buffered progress after cancellation", async () => {
+  vi.useFakeTimers();
+  const events = bridge();
+  const cancel = vi.fn();
+  const view = render(progressCenter(model, [], cancel));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "작업 센터 열기" }));
+  const bar = screen.getByRole("progressbar");
+  const seen = new Set<string | null>();
+  for (let i = 1; i <= 20; i++) {
+    const job = {
+      ...model,
+      progressCurrent: i,
+      progressText: `원문 제거 ${i}`,
+    };
+    act(() => events.job(job));
+    view.rerender(progressCenter(job, [], cancel));
+    act(() => vi.advanceTimersByTime(50));
+    seen.add(bar.getAttribute("aria-valuenow"));
+  }
+  expect(seen.size).toBeLessThanOrEqual(4);
+  expect(Number(bar.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(10);
+  act(() => events.job({ ...model, progressText: "대기 중이던 문구" }));
+  fireEvent.click(screen.getByRole("button", { name: "현재 작업 취소" }));
+  expect(cancel).toHaveBeenCalledOnce();
+  act(() =>
+    events.job({ ...model, status: "cancelling", progressText: "취소 중" }),
+  );
+  expect(screen.getByRole("button", { name: "취소 요청 중…" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  const failed = {
+    ...model,
+    status: "failed" as const,
+    progressText: "처리 실패",
+  };
+  act(() => events.job(failed));
+  view.rerender(progressCenter(failed, []));
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  act(() => vi.advanceTimersByTime(800));
+  expect(screen.queryByText("대기 중이던 문구")).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("shows a fresh attempt and cleared history immediately, including after reopening", async () => {
+  vi.useFakeTimers();
+  window.mangaApi = createTestMangaGatewayStub();
+  const view = render(progressCenter(model, ["지난 기록"]));
+  await act(async () => {});
+  const toggle = screen.getByRole("button", { name: "작업 센터 열기" });
+  fireEvent.click(toggle);
+  const resumed = { ...model, executionId: "new", progressText: "다시 시작" };
+  view.rerender(progressCenter(resumed, ["지난 기록"]));
+  expect(screen.getByRole("progressbar").getAttribute("aria-label")).toBe(
+    "다시 시작",
+  );
+  view.rerender(progressCenter({ ...resumed, progressText: "한 단계 더" }, []));
+  expect(screen.queryByRole("log")).toBeNull();
+  const long = "17.1화 · 번역 · 긴 원고 파일명 · 다음 페이지 번역 결과 확인 중";
+  view.rerender(progressCenter({ ...resumed, progressText: long }, []));
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  const label = within(
+    screen.getByRole("region", { name: "작업 센터" }),
+  ).getByText(long);
+  Object.defineProperties(label, {
+    clientHeight: { value: 34 },
+    scrollHeight: { value: 51 },
+  });
+  fireEvent.pointerEnter(label);
+  expect(screen.getByRole("tooltip").textContent).toBe(long);
+  fireEvent.pointerLeave(label);
+  act(() => vi.advanceTimersByTime(800));
+  expect(screen.getByRole("progressbar").getAttribute("aria-label")).toBe(long);
 });

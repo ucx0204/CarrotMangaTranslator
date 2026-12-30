@@ -6,6 +6,7 @@ import type { ProgressSnapshot } from "../lib/jobProgress";
 import { JobProgressReadout } from "./JobProgressReadout";
 import { Button } from "./ui/Button";
 import { InlineMessage } from "./ui/InlineMessage";
+import styles from "./StatusPopover.module.css";
 
 export function RunJobFeedback({
   jobState,
@@ -49,7 +50,7 @@ export function RunJobFeedback({
   }
   if (!showProgressBar || !progressSnapshot) return null;
   return (
-    <div className="progress-card">
+    <div className={`progress-card ${styles.progress}`}>
       <JobProgressReadout
         jobState={jobState}
         progressSnapshot={progressSnapshot}

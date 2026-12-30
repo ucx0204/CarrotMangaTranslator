@@ -3,6 +3,11 @@ type Offset = { dx: number; dy: number };
 type ContextSample = { x: number; y: number; value: number; weight: number };
 type Candidate = (x: number, y: number, dx: number, dy: number) => number;
 
+export type TypesettingTransform = Offset & {
+  scale: number;
+  seams?: TypesettingSeamWarp;
+};
+
 export type TypesettingSeamWarp = {
   spacing: number;
   columns: number;

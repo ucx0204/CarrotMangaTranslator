@@ -1,4 +1,5 @@
 /* eslint-disable complexity, max-depth, max-lines -- deterministic pixel traversal and glyph extraction stay auditable in one unit */
+import { tryGlyphSupport } from "../runtimeSupport/nativeFontPixels";
 import type { BBox } from "../../shared/textTypes";
 import type { FontMatchingSourceGlyphInputV1 } from "./fontMatchingPagePixelInferenceTypes";
 import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
@@ -35,6 +36,16 @@ export function prepareCrossScriptProxySupport(
   signal?: AbortSignal,
 ): Float32Array | null {
   throwIfAborted(signal);
+  const native = tryGlyphSupport(
+    page,
+    bbox,
+    input,
+    CROSS_SCRIPT_PROXY_SUPPORT_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2,
+  );
+  if (native !== undefined) {
+    throwIfAborted(signal);
+    return native;
+  }
   const lineComponents = extractLineComponents(page, input, signal);
   const components =
     lineComponents.length >= Math.min(3, input.fallbackGlyphCount)

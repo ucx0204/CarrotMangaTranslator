@@ -1,3 +1,4 @@
+import { tryGrowAlpha } from "../runtimeSupport/nativeLettering";
 import { PNG } from "pngjs";
 
 export type RGB = [number, number, number];
@@ -87,6 +88,8 @@ function growLine(
 
 /** Separable max filter keeps the partial alpha of an antialiased outline. */
 export function grow(a: Uint8Array, w: number, h: number, r: number) {
+  const native = tryGrowAlpha(a, w, h, r);
+  if (native) return native;
   const out = new Uint8Array(a.length);
   const grown = new Uint8Array(a.length);
 

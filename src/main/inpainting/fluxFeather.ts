@@ -115,3 +115,64 @@ function scanRows(
     return (x - col) ** 2 + squares[col];
   };
 }
+
+function findNearestMaskDistanceSq(
+  mask: Uint8Array,
+  width: number,
+  x: number,
+  y: number,
+  radius: number,
+  constraint?: Uint8Array,
+): number {
+  // Exactly on the radius the blend weight is zero. Clipping each scanline
+  // also prevents the final column from wrapping into the next row.
+  let bestDistanceSq = radius * radius;
+  const left = Math.max(0, x - radius),
+    right = Math.min(width - 1, x + radius);
+  const top = Math.max(0, y - radius),
+    bottom = Math.min(Math.ceil(mask.length / width) - 1, y + radius);
+  for (let row = top; row <= bottom; row++) {
+    const dySq = (row - y) ** 2;
+    if (dySq >= bestDistanceSq) continue;
+    const offset = row * width;
+    for (let col = left; col <= right; col++) {
+      if (!mask[offset + col] || (constraint && !constraint[offset + col]))
+        continue;
+      const distanceSq = dySq + (col - x) ** 2;
+      if (distanceSq === 1) return 1;
+      bestDistanceSq = Math.min(bestDistanceSq, distanceSq);
+    }
+  }
+  return bestDistanceSq;
+}
+
+export function maskSoftAlphaAt(
+  mask: Uint8Array,
+  width: number,
+  x: number,
+  y: number,
+  featherPx: number,
+  constraint?: Uint8Array,
+  distance?: (x: number, y: number) => number,
+): number {
+  if (mask[y * width + x]) {
+    return 1;
+  }
+  if (featherPx <= 0) {
+    return 0;
+  }
+  const bestDistanceSq =
+    distance?.(x, y) ??
+    findNearestMaskDistanceSq(
+      mask,
+      width,
+      x,
+      y,
+      Math.max(1, featherPx),
+      constraint,
+    );
+  // A nonnegative distance caps the weight at 1. Invalid distances
+  // must leave the pixel untouched, as in the portable compositor.
+  const weight = 1 - Math.sqrt(bestDistanceSq) / Math.max(1, featherPx);
+  return weight > 0 ? weight : 0;
+}

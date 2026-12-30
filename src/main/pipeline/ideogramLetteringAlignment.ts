@@ -1,3 +1,4 @@
+import { tryAlignInk, tryFollowInk } from "../runtimeSupport/nativeLettering";
 import type { PNG } from "pngjs";
 import { alpha } from "./ideogramLetteringPixels";
 import { visitLetteringCounters } from "./ideogramLetteringStroke";
@@ -355,6 +356,7 @@ export function alignLetteringStrokes(
   contrast: number,
 ) {
   const { width, height, data } = layer;
+  if (tryAlignInk(guide.data, data, width, height, contrast)) return;
   const size = { w: width, h: height };
   const modelMask = alpha(layer);
   const guideMask = new Uint8Array(modelMask.length);
@@ -395,6 +397,8 @@ export function followLetteringInk(
   w: number,
   stroke: number,
 ) {
+  const native = tryFollowInk(guide, ink, w, stroke);
+  if (native) return native;
   const h = ink.length / w;
   const step = Math.max(
     2,

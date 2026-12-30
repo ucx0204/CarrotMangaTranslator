@@ -734,6 +734,23 @@ it("keeps every cache byte if the native transform writes a partial tile then fa
   expect(warning).toHaveBeenCalledTimes(attempted);
 });
 
+it("loads both the old and new raster entry points from a single ABI 9 binary", async () => {
+  version.mockReturnValue(9);
+  const { acquireRaster } =
+    await import("../src/main/runtimeSupport/nativeRasterBinding");
+  const raster = acquireRaster();
+  expect(raster).toMatchObject({
+    chapterBlocks,
+    patternInk: classify,
+    maskComponents: expect.any(Function),
+    fontView: expect.any(Function),
+    detectionMask: expect.any(Function),
+    poissonStep: expect.any(Function),
+  });
+  expect(acquireRaster()).toBe(raster);
+  expect(load).toHaveBeenCalledOnce();
+});
+
 it("keeps ABI 7 pixel operations when the chapter range export is unavailable", async () => {
   version.mockReturnValue(7);
   const { tryBytePlanes, tryChapterBlockRanges } = await native();

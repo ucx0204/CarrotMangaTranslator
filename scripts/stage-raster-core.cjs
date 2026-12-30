@@ -1,6 +1,6 @@
 // @ts-check
 const { spawnSync } = require("node:child_process");
-const { copyFileSync, existsSync } = require("node:fs");
+const { copyFileSync, existsSync, readdirSync } = require("node:fs");
 const { join } = require("node:path");
 
 const libraryName =
@@ -16,17 +16,12 @@ function rasterCoreInputs(root) {
   if (!libraryName || !existsSync(join(crate, "Cargo.toml"))) return [];
   return [
     join(root, "scripts", "stage-raster-core.cjs"),
-    ...[
-      "Cargo.toml",
-      "Cargo.lock",
-      "src/lib.rs",
-      "src/ffi.rs",
-      "src/byte_planes.rs",
-      "src/chapter_blocks.rs",
-      "src/masks.rs",
-      "src/pattern.rs",
-      "src/scanlines.rs",
-    ].map((p) => join(crate, p)),
+    join(crate, "Cargo.toml"),
+    join(crate, "Cargo.lock"),
+    ...readdirSync(join(crate, "src"), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".rs"))
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort(),
   ];
 }
 

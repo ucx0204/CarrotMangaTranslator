@@ -219,10 +219,16 @@ export function resolveProgressSnapshot(
   if (explicitSnapshot !== undefined) {
     return explicitSnapshot;
   }
-  if (isIndeterminatePhase(job.phase)) {
+  if (job.phase === "font_matching_running") {
     return { mode: "indeterminate" };
   }
-  return resolveCountProgressSnapshot(job);
+  // A model may restart between pages. Keep the chapter ETA once real work
+  // has been counted, while initial startup still shows an unknown duration.
+  const counts = resolveCountProgressSnapshot(job);
+  if (job.phase === "booting" && !(job.workflowProgress && counts?.current)) {
+    return { mode: "indeterminate" };
+  }
+  return counts;
 }
 
 function resolveExplicitProgressSnapshot(
@@ -262,7 +268,7 @@ function progressPercentSnapshot(progressPercent: number): ProgressSnapshot {
 
 function resolveCountProgressSnapshot(
   job: JobWithProgress,
-): ProgressSnapshot | null {
+): Extract<ProgressSnapshot, { mode: "determinate" }> | null {
   if (
     !Number.isFinite(job.progressCurrent) ||
     !Number.isFinite(job.progressTotal) ||
@@ -282,10 +288,6 @@ function resolveCountProgressSnapshot(
     total,
     ratio: current / total,
   };
-}
-
-function isIndeterminatePhase(phase: JobPhase | undefined): boolean {
-  return phase === "booting" || phase === "font_matching_running";
 }
 
 function formatPageLabel(

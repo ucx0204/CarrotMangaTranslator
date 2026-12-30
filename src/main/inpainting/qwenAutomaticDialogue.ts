@@ -46,6 +46,21 @@ export type Reading = {
   sample: InkSample;
 };
 
+export function canMeasurePaper(
+  options: PaperSelection,
+  block: PaperSelection["page"]["blocks"][number],
+) {
+  return (
+    (options.mode === "glyph" ||
+      (options.mode === "flux-region" && options.typographySegmentation)) &&
+    (!options.bubbleLayoutConstraintBlockIds?.includes(block.id) ||
+      options.sourceEraseConstraintsByBlock?.[block.id]) &&
+    block.textRole === "ordinary" &&
+    block.bubbleLayout?.origin !== "manual" &&
+    Boolean(block.sourceText?.trim())
+  );
+}
+
 export function automaticQwenDialogue(
   o: DialogueSelection,
   b: TranslationBlock,

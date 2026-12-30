@@ -196,7 +196,11 @@ export function unfilterColorScanlines(
 
 // Keep the page stride between rows, but expose only the interval from the
 // first selected pixel through the last. No copy and no shared memory.
-function patternCrop(bitmap: Buffer, width: number, box: PixelRect) {
+export function nativeBitmapView(
+  bitmap: Uint8Array,
+  width: number,
+  box: PixelRect,
+) {
   const { x, y, w, h } = box;
   if (rasterDisabled() || !(bitmap instanceof Uint8Array) || !local(bitmap))
     return;
@@ -244,7 +248,7 @@ export function tryLetteringGray(
   width: number,
   box: PixelRect,
 ) {
-  const pixels = patternCrop(bitmap, width, box);
+  const pixels = nativeBitmapView(bitmap, width, box);
   if (!pixels) return;
   try {
     const lib = binding();
@@ -264,7 +268,7 @@ export function tryPatternSamples(
   box: PixelRect,
   step: number,
 ) {
-  const pixels = patternCrop(bitmap, width, box);
+  const pixels = nativeBitmapView(bitmap, width, box);
   if (!pixels || !Number.isSafeInteger(step) || step < 1) return;
   const count = Math.ceil(box.w / step) * Math.ceil(box.h / step);
   if (count * 8 > 0x7fffffff) return;
@@ -339,7 +343,7 @@ export function tryPatternInk(
   luminances: Float32Array,
   thresholds: PatternTextThresholds,
 ) {
-  const pixels = patternCrop(bitmap, width, box);
+  const pixels = nativeBitmapView(bitmap, width, box);
   if (
     !pixels ||
     !(luminances instanceof Float32Array) ||

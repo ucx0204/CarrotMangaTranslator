@@ -686,7 +686,20 @@ describe("dev content build cache", () => {
     const native =
       (process.platform === "win32" && process.arch === "x64") ||
       (process.platform === "darwin" && process.arch === "arm64");
-    for (const name of ["pattern.rs", "byte_planes.rs", "chapter_blocks.rs"]) {
+    mkdirSync(join(crate, "src", "ffi"));
+    writeFileSync(
+      join(crate, "src", "ffi", "analysis.rs"),
+      "extra native operations",
+    );
+    const unrelated = join(crate, "src", "ffi", "analysis.txt");
+    writeFileSync(unrelated, "notes");
+    expect(step.getInputFiles()).not.toContain(unrelated);
+    for (const name of [
+      "pattern.rs",
+      "byte_planes.rs",
+      "chapter_blocks.rs",
+      "ffi/analysis.rs",
+    ]) {
       const path = join(crate, "src", name);
       expect(step.getInputFiles().includes(path)).toBe(native);
       const before = cache.planCachedBuildStep(step).inputFingerprint;

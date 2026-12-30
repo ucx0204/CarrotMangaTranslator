@@ -1,5 +1,6 @@
+import { tryBalloonMask } from "../runtimeSupport/nativeBalloon";
 import type { BBox } from "../../shared/textTypes";
-import { consumeMaskRuns, cropMaskRuns } from "../maskRowRuns";
+import { consumeMaskRuns, cropMaskRuns, visitMaskRuns } from "../maskRowRuns";
 import type { RefinedBubbleRegion } from "./bubbleMaskTypes";
 
 /** Fill detector holes surrounded by the balloon, never exterior concavities. */
@@ -8,6 +9,8 @@ export function fillEnclosedMaskHoles(
   width: number,
   height: number,
 ): Uint8Array {
+  const native = tryBalloonMask(mask, width, height, "fill");
+  if (native) return native;
   const filled = new Uint8Array(mask);
   if (width < 3 || height < 3) return filled;
   const empty = new Uint8Array(mask.length);
@@ -43,22 +46,15 @@ export function extractPromptedMaskRegions(options: {
     rect: BBox;
     bounds: BBox;
   }> = [];
-  consumeMaskRuns(
-    new Uint8Array(mask),
-    width,
-    height,
-    4,
-    minimumArea,
-    (runs, area, rect) => {
-      const bounds = {
-        x: rect.x + cropX,
-        y: rect.y + cropY,
-        w: rect.w,
-        h: rect.h,
-      };
-      components.push({ runs: runs.slice(), area, rect, bounds });
-    },
-  );
+  visitMaskRuns(mask, width, height, 4, minimumArea, (runs, area, rect) => {
+    const bounds = {
+      x: rect.x + cropX,
+      y: rect.y + cropY,
+      w: rect.w,
+      h: rect.h,
+    };
+    components.push({ runs: runs.slice(), area, rect, bounds });
+  });
   return components
     .sort((a, b) => b.area - a.area)
     .filter(

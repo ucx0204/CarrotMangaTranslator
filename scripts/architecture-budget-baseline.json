@@ -582,8 +582,8 @@
       "reason": "An optional shared column reread uses the existing translation worker, cancellation, diagnostic logging, and runtime failure contracts. Contour-backed OCR probes are appended and reconciled within the original batch, separately from detached dialogue."
     },
     "src/main/inpainting/qwenPaperGradient.ts": {
-      "maxRuntimeImports": 15,
-      "reason": "The paper selection pass checks native pixel ownership, printed dust and adjacent screentone samples before accepting a patch. Matching and mask publication stay separate."
+      "maxRuntimeImports": 17,
+      "reason": "The paper selection pass checks native pixel ownership, printed dust and adjacent screentone samples before accepting a patch. Matching and mask publication stay separate. The gradient pass delegates sample fitting to nativePaper and checks eligibility in qwenAutomaticDialogue. Both paths retain the same paper and ink decisions."
     },
     "src/main/bubbleLayout/detector.ts": {
       "maxRuntimeImports": 14,

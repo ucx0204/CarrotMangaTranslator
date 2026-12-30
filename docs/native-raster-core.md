@@ -9,9 +9,9 @@
 - `lib.rs`, `masks.rs`, `pattern.rs`, `scanlines.rs`, `byte_planes.rs`,
   `chapter_blocks.rs`의 안전한 함수를 Rust에서 직접 호출할 수 있다.
   호스트가 입력과 출력용 메모리를 소유한다. 파일, 백그라운드 스레드, CUDA와 Electron 의존성은 없다.
-- `ffi.rs`는 길이, 정렬, 겹침을 확인한다. C 호출자는 유효한 메모리를 고정하고
+- `ffi.rs`와 `ffi/`의 진입점은 길이, 정렬, 겹침을 확인한다. C 호출자는 유효한 메모리를 고정하고
   호출이 끝나기 전까지 같은 메모리를 다른 곳에서 변경하지 않아야 한다.
-- Node 쪽 경계는 `src/main/runtimeSupport/nativeRaster.ts`다.
+- Node 쪽 경계는 `src/main/runtimeSupport/`의 화상 처리 모듈이다.
   `nativeRasterBinding.ts`는 Windows x64와 macOS arm64에서 앱의 빌드 출력에 포함된 바이너리만 연다.
   호환되는 바이너리가 없는 경우, 지원하지 않는 호스트, 작거나 공유된 배열은
   기존 구현으로 처리한다. 모델이나 보관함에서 코드를 불러오지 않는다.
@@ -21,18 +21,19 @@
 
 ## 버전 경계
 
-| ABI | 추가된 처리                                      | 결과                                        |
-| --- | ------------------------------------------------ | ------------------------------------------- |
-| 1   | 글자 윤곽까지의 거리, 두 비트맵의 차이           | 1/12픽셀 단위의 거리와 변경 마스크          |
-| 2   | 마스크 거리 변환, 원형 팽창                      | 기존 부동소수점 거리와 동일한 원형 이웃     |
-| 3   | 원문 제거 마스크 PNG의 행 필터 선택과 역변환     | 기존 인코더와 같은 필터와 무채색 픽셀       |
-| 4   | 글자 생성과 도장에 쓰는 RGBA PNG의 행 필터       | 투명 픽셀의 RGB를 포함한 동일 PNG 바이트    |
-| 5   | RGB·RGBA PNG의 행 역필터                         | 원래 색과 투명도를 보존하는 RGBA 8비트 픽셀 |
-| 6   | 무늬 위 글자 영역의 명도·색 분포와 초기 획 판정  | 기존과 같은 통계, 명도 격자와 초기 마스크   |
-| 7   | 효과음 영역의 명도 변환, 검출 캐시의 바이트 정렬 | 같은 명도와 압축·복원 바이트                |
-| 8   | 보관함 목록용 화 파일의 블록 배열 위치 확인      | 상태 판정과 무관한 본문 구간의 바이트 위치  |
+| ABI | 추가된 처리                                                                  | 결과                                        |
+| --- | ---------------------------------------------------------------------------- | ------------------------------------------- |
+| 1   | 글자 윤곽까지의 거리, 두 비트맵의 차이                                       | 1/12픽셀 단위의 거리와 변경 마스크          |
+| 2   | 마스크 거리 변환, 원형 팽창                                                  | 기존 부동소수점 거리와 동일한 원형 이웃     |
+| 3   | 원문 제거 마스크 PNG의 행 필터 선택과 역변환                                 | 기존 인코더와 같은 필터와 무채색 픽셀       |
+| 4   | 글자 생성과 도장에 쓰는 RGBA PNG의 행 필터                                   | 투명 픽셀의 RGB를 포함한 동일 PNG 바이트    |
+| 5   | RGB·RGBA PNG의 행 역필터                                                     | 원래 색과 투명도를 보존하는 RGBA 8비트 픽셀 |
+| 6   | 무늬 위 글자 영역의 명도·색 분포와 초기 획 판정                              | 기존과 같은 통계, 명도 격자와 초기 마스크   |
+| 7   | 효과음 영역의 명도 변환, 검출 캐시의 바이트 정렬                             | 같은 명도와 압축·복원 바이트                |
+| 8   | 보관함 목록용 화 파일의 블록 배열 위치 확인                                  | 상태 판정과 무관한 본문 구간의 바이트 위치  |
+| 9   | 검출 입력, OCR 영역, 말풍선 소유권, 서식용 픽셀, 글자 정렬, 원문 제거와 합성 | 동일한 텐서·영역·마스크·픽셀                |
 
-v4.1.0에 포함된 것은 ABI 1이다. ABI 2부터는 후속 개발판에 적용한다.
+v4.1.0은 ABI 1, v4.1.1은 ABI 8을 포함한다. ABI 9는 v4.1.1 이후 개발판에서 사용한다.
 저장된 마스크에 버전 이전이나 재처리가 필요하지 않다.
 
 ## 보관함 목록 읽기
@@ -301,12 +302,29 @@ Rust ABI나 설치 파일의 의존성은 바뀌지 않았다.
   두 파일 78개 테스트의 본문 시간 합계는 변경 전후 각 4회 평균 9,928→8,530ms였다.
   앞서 설명한 가이드 계산 개선도 이 시간에 포함된다.
 
+## ABI 9의 앱 연결과 회귀 검사
+
+- 호스트가 처리 순서, 좌표계, 반올림 규칙과 작업 취소를 관리한다. 동기 호출 중에만
+  배열을 빌린다. ABI 7·8에는 새 함수가 없으므로 새 계산은 기존 TypeScript로 처리한다.
+  판정 결과를 반환하는 함수에서 `undefined`는 기존 구현으로 재시도를 요청하며
+  `null`은 유효한 결과가 없다는 판정을 뜻한다.
+- 말풍선이 맞닿으면 검출 마스크 하나에서 글자 영역별 거리 지도를 한 번만 계산한다.
+  합성은 대상 행의 필요한 구간에만 부동소수점 가중치를 할당한다.
+  치유 도구는 한 주기마다 취소 여부를 확인하며 네이티브 처리가 중단되면 현재 픽셀 값에서 이어 간다.
+- `nativeRasterParity.test.ts`는 Windows x64와 Apple Silicon에서 Cargo로 현재 코드를
+  빌드하고 같은 입력을 두 경로로 처리한다. 실제 호출 여부와 출력값을 함께 검사한다.
+  패키지 검사도 오프셋이 있는 검출 배열과 분리된 두 영역을 사용해 새 함수의 연결을 확인한다.
+- Windows 개발 환경에서 v4.1.1과 비교한 27쪽, 217개 블록의 원문 제거 마스크,
+  534개 검출 결과를 사용한 OCR 영역과 서식용 모델 입력이 일치했다.
+  별도 테스트에서 기존 효과음 이미지와 가이드 71쌍을 대조했다. 크기가 다른 17쌍은
+  같은 크기를 받는 정렬 함수의 비교에서 제외했다. 모델 추론 시간은 측정에 포함하지 않았다.
+
 ## 검증
 
 ```sh
 cargo test --offline --locked --manifest-path tools/carrot-raster/Cargo.toml
 cargo clippy --offline --locked --manifest-path tools/carrot-raster/Cargo.toml --all-targets -- -D warnings
-node node_modules/vitest/vitest.mjs run tests/nativeRaster.test.ts tests/librarySummaryCache.test.ts tests/libraryStartupLoad.test.ts tests/storage.test.ts tests/layoutCacheCodec.test.ts tests/koharuNativeResultCache.test.ts tests/patternTextMask.test.ts tests/inpaintMaskArtifact.test.ts tests/ideogramEngine.test.ts tests/codexTypesettingInspection.test.ts tests/efficiencyRasterParity.test.ts tests/sampledRetouchWorker.test.ts tests/codexTypesettingErasurePreview.test.ts tests/ideogramLetteringSoundRetouch.test.ts tests/ideogramLetteringReference.test.ts tests/ideogramLetteringComposition.test.ts tests/ideogramLetteringMarks.test.ts tests/ideogramLetteringRaster.test.ts tests/ideogramLetteringPipeline.test.ts tests/regionEditProtection.test.ts tests/ideogramEditorPreview.test.ts
+node node_modules/vitest/vitest.mjs run tests/nativeRasterKernels.test.ts tests/nativeRasterParity.test.ts tests/nativeRaster.test.ts tests/librarySummaryCache.test.ts tests/libraryStartupLoad.test.ts tests/storage.test.ts tests/layoutCacheCodec.test.ts tests/koharuNativeResultCache.test.ts tests/patternTextMask.test.ts tests/inpaintMaskArtifact.test.ts tests/ideogramEngine.test.ts tests/codexTypesettingInspection.test.ts tests/efficiencyRasterParity.test.ts tests/sampledRetouchWorker.test.ts tests/codexTypesettingErasurePreview.test.ts tests/ideogramLetteringSoundRetouch.test.ts tests/ideogramLetteringReference.test.ts tests/ideogramLetteringComposition.test.ts tests/ideogramLetteringMarks.test.ts tests/ideogramLetteringRaster.test.ts tests/ideogramLetteringPipeline.test.ts tests/regionEditProtection.test.ts tests/ideogramEditorPreview.test.ts
 node node_modules/vitest/vitest.mjs run tests/pageExportCancellation.test.ts tests/pageExportSecurity.test.ts tests/pagePsdExportRunner.test.ts tests/pagePsdExport.test.ts tests/nativeImagePng.test.ts tests/codexTypesettingPaintedBounds.test.ts tests/codexTypesettingFontSamples.test.ts tests/codexInpaintingEngine.test.ts
 node node_modules/vitest/vitest.mjs run tests/mcpPsdExport.test.ts tests/mcpPsdExportHttp.test.ts tests/mcpPsdDisclosure.test.ts tests/mcpPsdRetention.test.ts tests/psdFontResolver.test.ts
 ```

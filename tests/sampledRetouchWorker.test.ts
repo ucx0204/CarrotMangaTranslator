@@ -22,6 +22,7 @@ beforeAll(async () => {
     "main/runtimeSupport/rasterPng",
     "main/runtimeSupport/nativeRaster",
     "main/runtimeSupport/nativeRasterBinding",
+    "main/runtimeSupport/nativePoisson",
     "main/inpainting/retouchPoisson",
     "main/inpainting/sampledRetouchDecode",
     "main/runtimeModuleLoader",

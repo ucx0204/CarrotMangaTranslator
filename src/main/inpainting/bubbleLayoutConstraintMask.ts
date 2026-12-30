@@ -1,3 +1,4 @@
+import { tryProjectMask } from "../runtimeSupport/nativeWindows";
 import {
   isUsableBubbleLayout,
   type BubbleLayout,
@@ -56,6 +57,7 @@ export function projectWindowMask(
   target: PixelRect,
   output: Uint8Array = new Uint8Array(target.w * target.h),
 ): Uint8Array {
+  if (tryProjectMask(source.data, source.bounds, output, target)) return output;
   const left = Math.max(source.bounds.x, target.x);
   const top = Math.max(source.bounds.y, target.y);
   const right = Math.min(

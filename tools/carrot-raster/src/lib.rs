@@ -1,18 +1,66 @@
 //! Raster primitives shared by native clients and the desktop host.
 //! Buffers belong to the caller. No files, threads, runtime or GPU required.
 #![deny(unsafe_op_in_unsafe_fn)]
+mod balloon;
 mod byte_planes;
 mod chapter_blocks;
+mod components;
+mod composite;
+mod detector;
+mod dialogue;
 mod ffi;
+mod flood;
+mod flow;
+mod font_ink;
+mod font_view;
+mod glyphs;
+mod keyline;
+mod layout;
+mod lettering;
 mod masks;
+mod ocr;
+mod ownership;
+mod paper;
+mod partition;
+mod patch;
 mod pattern;
+mod pigment;
+mod poisson;
+mod registration;
 mod scanlines;
+mod support;
+mod texture;
+mod windows;
 
+pub use balloon::{erode_one, fill_enclosed, source_font_core};
 pub use byte_planes::reorder_byte_planes;
 pub use chapter_blocks::chapter_block_ranges;
-pub use masks::{dilate_disk, mask_distances};
+pub use components::{Component, Neighbors, mask_components};
+pub use composite::{Layer, accumulate_alpha, blend_binary, blend_sparse, plan_alpha};
+pub use detector::{DetectorSize, detector_input};
+pub use dialogue::flat_dialogue;
+pub use flood::{Flood, balloon_flood};
+pub use flow::follow_ink;
+pub use font_ink::{Grayscale, font_ink_components, font_morphology};
+pub use font_view::{font_foreground, font_view};
+pub use glyphs::printed_glyphs;
+pub use keyline::printed_keyline;
+pub use layout::{claim_logits, clip_logits, layout_mask, merge_logits};
+pub use lettering::{align_ink, grow_alpha};
+pub use masks::{boundary_distances, dilate_disk, mask_distances};
+pub use ocr::{RegionMask, detection_mask, mask_intersection, mask_profile, union_into};
+pub use ownership::{Partition, ownership_field, partition_mask};
+pub use paper::fit_paper;
+pub use partition::lossless_cut;
+pub use patch::{Patch, blend_patch, dilate_square};
 pub use pattern::{classify_pattern, lettering_gray, sample_pattern};
+pub use pigment::printed_pigment;
+pub use poisson::{poisson_plan, poisson_step};
+pub use registration::{RegisteredPatch, composite_registered, fit_registration};
 pub use scanlines::{filter_mask, filter_rgba, unfilter_mask, unfilter_rgb, unfilter_rgba};
+pub use support::glyph_support;
+pub use texture::{expression_cells, texture_cells};
+pub use windows::{InstanceGrid, Rect, mask_bounds, project_mask, rasterize_instance};
 
 const OUTSIDE: u16 = 4096;
 

@@ -1,10 +1,18 @@
+import {
+  tryBalloonMask,
+  tryBalloonDistances,
+} from "../runtimeSupport/nativeBalloon";
 export function erodeBinaryMask(
   mask: Uint8Array,
   width: number,
   height: number,
   insetPx: number,
 ): Uint8Array {
-  if (insetPx === 1) return erodeOnePixel(mask, width, height);
+  if (insetPx === 1)
+    return (
+      tryBalloonMask(mask, width, height, "erode") ??
+      erodeOnePixel(mask, width, height)
+    );
   const distances = distanceFromMaskBoundary(mask, width, height);
   const threshold = Math.max(1, insetPx);
   const eroded = new Uint8Array(mask.length);
@@ -39,6 +47,8 @@ export function distanceFromMaskBoundary(
   width: number,
   height: number,
 ): Float32Array {
+  const native = tryBalloonDistances(mask, width, height);
+  if (native) return native;
   const distances = initializeDistances(mask, width, height);
   runForwardPass(distances, width, height);
   runBackwardPass(distances, width, height);

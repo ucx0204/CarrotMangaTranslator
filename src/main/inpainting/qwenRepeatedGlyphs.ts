@@ -1,3 +1,5 @@
+import { tryPrintedGlyphs } from "../runtimeSupport/nativeMaskComponents";
+import { cropMaskRuns } from "../maskRowRuns";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -111,6 +113,26 @@ export class QwenRepeatedGlyphs {
       box = expandRect(instance.bounds, width, height, 45);
     if (box.w * box.h > 1_300_000) return [];
     const selected = projectWindowMask(instance, box);
+    const glyphs: Glyph[] = [];
+    if (
+      tryPrintedGlyphs(
+        this.bitmap,
+        width,
+        box,
+        selected,
+        margin,
+        (runs, area, rect, owned, nearInk) => {
+          glyphs.push({
+            bounds: { ...rect, x: rect.x + box.x, y: rect.y + box.y },
+            area,
+            owned,
+            nearInk,
+            data: cropMaskRuns(runs, box.w, rect),
+          });
+        },
+      )
+    )
+      return glyphs.sort((a, b) => b.area - a.area);
     // The detector often samples the dark center of a typeset stroke.
     // Verify its antialias shoulder separately from direct ink ownership.
     const core = dilateBinaryMaskDisk(selected, box.w, box.h, 3);
@@ -129,7 +151,6 @@ export class QwenRepeatedGlyphs {
             172 * 256,
       );
     });
-    const glyphs: Glyph[] = [];
     for (const s of maskComponents(dark, box.w, box.h, 45)) {
       if (!isPrintableComponent(s, box)) continue;
       const { x, y, w, h } = s.rect;

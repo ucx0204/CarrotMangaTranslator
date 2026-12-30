@@ -1,4 +1,26 @@
+import { tryVisitComponents } from "./runtimeSupport/nativeMaskComponents";
 import type { PixelRect } from "../shared/region";
+
+/** Read a mask without changing it. The callback borrows its runs for one visit. */
+export function visitMaskRuns(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  neighbors: 4 | 8,
+  minArea: number,
+  visit: Parameters<typeof consumeMaskRuns>[5],
+) {
+  if (tryVisitComponents(mask, width, height, minArea, visit, neighbors))
+    return;
+  consumeMaskRuns(
+    new Uint8Array(mask),
+    width,
+    height,
+    neighbors,
+    minArea,
+    visit,
+  );
+}
 
 /**
  * Consume a private copy of a mask from top to bottom, left to right.

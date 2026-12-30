@@ -1,102 +1,13 @@
+import type { NativeRasterBase } from "./nativeRasterBase";
+import type { NativeRasterKernels } from "./nativeRasterKernels";
+import type { NativeRasterExtended } from "./nativeRasterExtended";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { loadRuntimeModuleFromDirectory } from "../runtimeModuleLoader";
 
-type NativeRaster = {
-  chapterBlocks?: (
-    source: Uint8Array,
-    bytes: number,
-    slots: Uint32Array,
-    capacity: number,
-  ) => number;
-  bytePlanes: (
-    source: Uint8Array,
-    output: Uint8Array,
-    bytes: number,
-    inverse: number,
-  ) => number;
-  letteringGray: (
-    source: Uint8Array,
-    bytes: number,
-    stride: number,
-    width: number,
-    output: Uint8Array,
-    pixels: number,
-  ) => number;
-  patternSamples: (
-    source: Uint8Array,
-    bytes: number,
-    stride: number,
-    width: number,
-    step: number,
-    grid: Float32Array,
-    pixels: number,
-    samples: Float64Array,
-    count: number,
-    histogram: Uint32Array,
-    bins: number,
-  ) => number;
-  patternInk: (
-    source: Uint8Array,
-    bytes: number,
-    stride: number,
-    width: number,
-    grid: Float32Array,
-    mask: Uint8Array,
-    pixels: number,
-    limits: Float64Array,
-    size: number,
-  ) => number;
-  colorScanlines: (
-    source: Uint8Array,
-    sourceLength: number,
-    output: Uint8Array,
-    outputLength: number,
-    width: number,
-    channels: number,
-  ) => number;
-  rgbaScanlines: (
-    source: Uint8Array,
-    sourceLength: number,
-    output: Uint8Array,
-    outputLength: number,
-    width: number,
-  ) => number;
-  scanlines: (
-    source: Uint8Array,
-    sourceLength: number,
-    output: Uint8Array,
-    outputLength: number,
-    width: number,
-    decode: number,
-  ) => number;
-  distance: (
-    mask: Uint8Array,
-    target: Uint16Array,
-    length: number,
-    width: number,
-    inverse: number,
-  ) => number;
-  maskDistance: (
-    mask: Uint8Array,
-    target: Float32Array,
-    length: number,
-    width: number,
-  ) => number;
-  disk: (
-    mask: Uint8Array,
-    target: Uint8Array,
-    length: number,
-    width: number,
-    radius: number,
-  ) => number;
-  difference: (
-    before: Uint8Array,
-    after: Uint8Array,
-    target: Uint8Array,
-    length: number,
-  ) => number;
-};
+type NativeRaster = NativeRasterBase &
+  NativeRasterExtended &
+  NativeRasterKernels;
 type NativeFfi = typeof import("koffi", {
   with: { "resolution-mode": "import" },
 });
@@ -109,6 +20,155 @@ function rasterBinary() {
     : process.platform === "darwin" && process.arch === "arm64"
       ? "libcarrot_raster.dylib"
       : undefined;
+}
+
+function analysisRaster(
+  lib: ReturnType<NativeFfi["load"]>,
+): NativeRasterKernels {
+  return {
+    fitRegistration: lib.func(
+      "uint32_t carrot_fit_registration(const float *, const float *, size_t, size_t, const uint32_t *, size_t, const uint8_t *, size_t, double *, size_t)",
+    ),
+    compositeRegistered: lib.func(
+      "uint32_t carrot_composite_registered(uint8_t *, size_t, const uint8_t *, size_t, const uint32_t *, size_t, const double *, size_t, const uint8_t *, size_t, const double *, size_t)",
+    ),
+    ownershipField: lib.func(
+      "int32_t carrot_ownership_field(const float *, size_t, size_t, const double *, size_t, float *, double *, size_t)",
+    ),
+    partitionMask: lib.func(
+      "int32_t carrot_partition_mask(const uint8_t *, uint8_t *, size_t, size_t, const double *, size_t, const float *, size_t, const double *, size_t)",
+    ),
+    layoutMask: lib.func(
+      "uint32_t carrot_layout_mask(const float *, size_t, size_t, double, double, float *, size_t)",
+    ),
+    clipLogits: lib.func(
+      "uint32_t carrot_clip_logits(float *, size_t, size_t, double, double, double, double)",
+    ),
+    claimLogits: lib.func(
+      "uint32_t carrot_claim_logits(float *, uint8_t *, size_t)",
+    ),
+    mergeLogits: lib.func(
+      "uint32_t carrot_merge_logits(float *, const float *, size_t)",
+    ),
+    losslessCut: lib.func(
+      "int32_t carrot_lossless_cut(const uint8_t *, const uint8_t *, const uint8_t *, size_t, const double *, size_t, double *, size_t)",
+    ),
+    detectionMask: lib.func(
+      "int32_t carrot_detection_mask(const float *, uint8_t *, size_t, size_t, double, double, uint32_t *, size_t)",
+    ),
+    maskProfile: lib.func(
+      "uint32_t carrot_mask_profile(const uint8_t *, size_t, size_t, double *, size_t)",
+    ),
+    maskIntersection: lib.func(
+      "int32_t carrot_mask_intersection(const uint8_t *, const uint8_t *, size_t)",
+    ),
+    maskUnion: lib.func(
+      "uint32_t carrot_mask_union(const uint8_t *, uint8_t *, size_t)",
+    ),
+    expressionCells: lib.func(
+      "uint32_t carrot_expression_cells(const int32_t *, size_t, size_t, const uint32_t *, size_t, float *, size_t)",
+    ),
+    textureCells: lib.func(
+      "uint32_t carrot_texture_cells(const uint8_t *, size_t, size_t, uint32_t, const uint32_t *, size_t, float *, size_t)",
+    ),
+    alignInk: lib.func(
+      "int32_t carrot_align_ink(const uint8_t *, uint8_t *, size_t, size_t, double)",
+    ),
+    growAlpha: lib.func(
+      "uint32_t carrot_grow_alpha(const uint8_t *, uint8_t *, size_t, size_t, size_t)",
+    ),
+    followInk: lib.func(
+      "uint32_t carrot_follow_ink(const uint8_t *, const uint8_t *, uint8_t *, size_t, size_t, double)",
+    ),
+    glyphSupport: lib.func(
+      "int32_t carrot_glyph_support(const uint8_t *, size_t, size_t, const double *, size_t, float *, size_t)",
+    ),
+    balloonFlood: lib.func(
+      "uint32_t carrot_balloon_flood(const uint8_t *, size_t, size_t, const uint32_t *, size_t, const double *, size_t, uint8_t *, size_t, double *, size_t)",
+    ),
+    poissonPlan: lib.func(
+      "uint32_t carrot_poisson_plan(const int32_t *, size_t, size_t, int32_t *, size_t)",
+    ),
+    poissonStep: lib.func(
+      "int32_t carrot_poisson_step(const int32_t *, size_t, float *, const float *, size_t)",
+    ),
+    printedKeyline: lib.func(
+      "int32_t carrot_printed_keyline(const uint8_t *, const float *, uint8_t *, size_t, size_t, uint32_t)",
+    ),
+    flatDialogue: lib.func(
+      "int32_t carrot_flat_dialogue(const uint8_t *, size_t, const uint32_t *, size_t, uint8_t *, size_t, uint8_t *, size_t)",
+    ),
+  };
+}
+
+function extendedRaster(
+  lib: ReturnType<NativeFfi["load"]>,
+): NativeRasterExtended {
+  return {
+    fitPaper: lib.func(
+      "int32_t carrot_fit_paper(const uint8_t *, size_t, size_t, size_t, size_t, size_t, size_t, size_t, uint8_t *, size_t, uint8_t *, size_t, double *, size_t)",
+    ),
+    printedPigment: lib.func(
+      "int32_t carrot_printed_pigment(const uint8_t *, size_t, size_t, uint8_t *)",
+    ),
+    projectMask: lib.func(
+      "uint32_t carrot_project_mask(const uint8_t *, size_t, uint8_t *, size_t, const uint32_t *, size_t)",
+    ),
+    maskBounds: lib.func(
+      "int32_t carrot_mask_bounds(const uint8_t *, size_t, size_t, uint32_t *, size_t)",
+    ),
+    instanceMask: lib.func(
+      "int32_t carrot_instance_mask(const float *, size_t, uint8_t *, size_t, const uint32_t *, size_t)",
+    ),
+    alphaPlan: lib.func(
+      "int32_t carrot_alpha_plan(size_t, size_t, const uint32_t *, size_t, uint32_t *, size_t)",
+    ),
+    alphaLayer: lib.func(
+      "uint32_t carrot_alpha_layer(const uint32_t *, size_t, const uint32_t *, size_t, float *, size_t, const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t *, size_t)",
+    ),
+    blendSparse: lib.func(
+      "uint32_t carrot_blend_sparse(uint8_t *, const uint8_t *, size_t, size_t, const uint32_t *, size_t, const float *, size_t, const uint8_t *, size_t)",
+    ),
+    blendBinary: lib.func(
+      "uint32_t carrot_blend_binary(uint8_t *, const uint8_t *, size_t, const uint8_t *, size_t)",
+    ),
+    blendPatch: lib.func(
+      "uint32_t carrot_blend_patch(uint8_t *, size_t, const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t *, size_t, const uint32_t *, size_t)",
+    ),
+    square: lib.func(
+      "uint32_t carrot_dilate_square(const uint8_t *, uint8_t *, size_t, size_t, size_t)",
+    ),
+    detectorInput: lib.func(
+      "uint32_t carrot_detector_input(const uint8_t *, size_t, float *, size_t, const uint32_t *, size_t, size_t, size_t)",
+    ),
+    fontInk: lib.func(
+      "int32_t carrot_font_ink(const uint8_t *, size_t, size_t, uint32_t, uint8_t *, int32_t *, size_t, uint32_t *, size_t)",
+    ),
+    fontMorphology: lib.func(
+      "uint32_t carrot_font_morphology(const uint8_t *, size_t, size_t, double *, size_t)",
+    ),
+    fontForeground: lib.func(
+      "int32_t carrot_font_foreground(const uint8_t *, size_t, size_t, uint8_t *, size_t)",
+    ),
+    fontView: lib.func(
+      "uint32_t carrot_font_view(const uint8_t *, size_t, size_t, const double *, size_t, float *, size_t)",
+    ),
+    balloonMask: lib.func(
+      "uint32_t carrot_balloon_mask(const uint8_t *, uint8_t *, size_t, size_t, uint32_t)",
+    ),
+    balloonDistances: lib.func(
+      "uint32_t carrot_balloon_distances(const uint8_t *, float *, size_t, size_t)",
+    ),
+    fontCore: lib.func(
+      "uint32_t carrot_font_core(const uint8_t *, size_t, size_t, size_t, uint8_t *, size_t, uint32_t *, size_t)",
+    ),
+    maskComponents: lib.func(
+      "int32_t carrot_mask_components(const uint8_t *, size_t, size_t, uint32_t, size_t, uint32_t *, size_t)",
+    ),
+    printedGlyphs: lib.func(
+      "int32_t carrot_printed_glyphs(const uint8_t *, size_t, size_t, size_t, const uint8_t *, size_t, size_t, uint32_t *, size_t)",
+    ),
+  };
 }
 
 function connectNativeRaster(): NativeRaster | null {
@@ -131,12 +191,13 @@ function connectNativeRaster(): NativeRaster | null {
   const lib = ffi.load(file);
   try {
     const abi = lib.func("uint32_t carrot_raster_abi(void)")();
-    if (abi !== 7 && abi !== 8)
+    if (![7, 8, 9].includes(abi))
       throw new Error("Unsupported Carrot raster ABI");
     return {
+      ...(abi === 9 ? { ...extendedRaster(lib), ...analysisRaster(lib) } : {}),
       // ABI 7 has the same pixel kernels, but no chapter indexer.
       chapterBlocks:
-        abi === 8
+        abi >= 8
           ? lib.func(
               "uint32_t carrot_chapter_blocks(const uint8_t *, size_t, uint32_t *, size_t)",
             )
@@ -183,7 +244,9 @@ function connectNativeRaster(): NativeRaster | null {
 
 // Koffi calls are synchronous. Never give Rust an aliased, resizable or
 // concurrently writable view. All operations fill preallocated JS memory.
-export function isPrivateView(view: Uint8Array | Uint16Array | Float32Array) {
+export function isPrivateView(
+  view: Float64Array | Int32Array | Uint8Array | Uint16Array | Float32Array,
+) {
   const memory = view.buffer;
   return (
     memory instanceof ArrayBuffer &&

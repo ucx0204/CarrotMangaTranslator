@@ -79,11 +79,9 @@ export function StatusDockButton({
     operationActivity,
     rendererT,
   );
-  const resolvedStatusEntries =
-    statusEntries ?? statusLines.map((message) => ({ message }));
-  const visibleStatusEntries = removeCurrentStatusEntry(
-    resolvedStatusEntries,
-    operationLine ?? resolveActiveJobLine(jobState),
+  const resolvedStatusEntries = React.useMemo(
+    () => statusEntries ?? statusLines.map((message) => ({ message })),
+    [statusEntries, statusLines],
   );
   const latest = useAppUpdateNotice(
     resolveLatestStatusLine(operationLine, resolvedStatusEntries),
@@ -167,7 +165,8 @@ export function StatusDockButton({
           }
           progressSnapshot={progressSnapshot}
           showProgressBar={showProgressBar}
-          statusEntries={visibleStatusEntries}
+          statusEntries={resolvedStatusEntries}
+          currentLine={operationLine ?? resolveActiveJobLine(jobState)}
           failedPages={failedPages}
           jobHistory={resolveVisibleHistory(jobHistory.entries, jobState)}
           onCancelJob={onCancelJob}
@@ -218,19 +217,6 @@ function resolveActiveJobLine(jobState: JobState): string | undefined {
   return ["starting", "running", "cancelling"].includes(jobState.status)
     ? jobState.progressText
     : undefined;
-}
-
-function removeCurrentStatusEntry(
-  statusEntries: readonly StatusLogEntry[],
-  currentLine: string | undefined,
-): StatusLogEntry[] {
-  const normalizedCurrent = currentLine?.trim();
-  if (!normalizedCurrent) return [...statusEntries];
-  const currentIndex = statusEntries.findIndex(
-    (entry) => entry.message.trim() === normalizedCurrent,
-  );
-  if (currentIndex < 0) return [...statusEntries];
-  return statusEntries.filter((_, index) => index !== currentIndex);
 }
 
 const NOOP_COMPLETION_SOUND_CHANGE = (

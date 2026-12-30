@@ -4,11 +4,11 @@ import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import type { BubbleLayoutBlockPatch } from "../inpainting/bubbleLayoutRunnerPatches";
 import type { BlockBubbleCandidate } from "./bubbleBlockAssociation";
 import { extractPromptedMaskRegions } from "./bubbleMaskComponents";
-import {
-  isMaskOwnedPoint,
-  type BubbleMaskOwnership,
-} from "./bubbleMaskOwnership";
-import type { RefinedBubbleRegion } from "./bubbleMaskTypes";
+import { isMaskOwnedPoint } from "./bubbleMaskOwnership";
+import type {
+  BubbleMaskOwnership,
+  RefinedBubbleRegion,
+} from "./bubbleMaskTypes";
 import { buildBubbleShapeProfile } from "./bubbleShapeProfileBuilder";
 import { refineKoharuBubbleMask } from "./koharuMaskRefinement";
 import { joinedPair } from "./workflowJoinedDialogue";

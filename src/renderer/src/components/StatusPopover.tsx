@@ -4,7 +4,6 @@ import { hasAppUpdateNews, useAppUpdate } from "../hooks/useAppUpdate";
 import { IconBug, IconRefresh, IconTrash, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { JobState } from "../../../shared/jobTypes";
-import type { ProgressSnapshot } from "../lib/jobProgress";
 import type { CompletionSoundPreferences } from "../hooks/useCompletionSound";
 import { IconButton } from "./ui/IconButton";
 import { Button } from "./ui/Button";
@@ -14,6 +13,10 @@ import { StatusJobHistory } from "./StatusPopoverDetails";
 import { ConcurrentTaskStatus } from "./ConcurrentTaskStatus";
 import { CompletionSoundControl } from "./CompletionSoundControl";
 import type { StatusLogContext, StatusLogEntry } from "../hooks/useStatusLog";
+import {
+  useStatusCenterFrame,
+  type StatusCenterFrame,
+} from "../hooks/useStatusCenterTasks";
 import { ControlTooltip } from "./ui/ControlTooltip";
 
 const STATUS_LOG_BATCH_SIZE = 16;
@@ -25,16 +28,9 @@ export type StatusFailedPage = {
   error?: string;
 };
 
-type StatusPopoverProps = {
-  taskController: React.ComponentProps<
-    typeof ConcurrentTaskStatus
-  >["taskController"];
+type StatusPopoverProps = StatusCenterFrame & {
   id: string;
-  jobState: JobState;
   operationActivity?: AppOperationActivityEvent | null;
-  progressSnapshot: ProgressSnapshot | null;
-  showProgressBar: boolean;
-  statusEntries: StatusLogEntry[];
   completionSoundMuted: boolean;
   completionSoundVolume: number;
   completionSoundTranslationMuted: boolean;
@@ -56,13 +52,8 @@ type StatusPopoverProps = {
 };
 
 export function StatusPopover({
-  taskController,
   id,
-  jobState,
   operationActivity = null,
-  progressSnapshot,
-  showProgressBar,
-  statusEntries,
   completionSoundMuted,
   completionSoundVolume,
   completionSoundTranslationMuted,
@@ -81,7 +72,17 @@ export function StatusPopover({
   onReviewResults,
   failedPages = [],
   jobHistory = [],
+  ...progress
 }: StatusPopoverProps): React.JSX.Element {
+  const {
+    statusEntries: entries,
+    currentLine,
+    ...display
+  } = useStatusCenterFrame(progress);
+  const statusEntries = React.useMemo(
+    () => removeCurrentStatusEntry(entries, currentLine),
+    [entries, currentLine],
+  );
   const titleId = React.useId();
   const updateVisible = hasAppUpdateNews(useAppUpdate());
   const soundPreferences = {
@@ -112,12 +113,9 @@ export function StatusPopover({
       />
       <AppUpdateStatus />
       <ConcurrentTaskStatus
-        taskController={taskController}
+        {...display}
         hideIdle={updateVisible}
-        jobState={jobState}
         operationActivity={operationActivity}
-        progressSnapshot={progressSnapshot}
-        showProgressBar={showProgressBar}
         onCancelJob={onCancelJob}
         onCancelOperation={onCancelOperation}
         onOpenExport={onOpenExport}
@@ -126,10 +124,22 @@ export function StatusPopover({
       <FailedPageList pages={failedPages} onRetryPage={onRetryPage} />
       <StatusJobHistory entries={jobHistory} />
       <StatusPopoverLog
-        entries={isDedicatedResearchProgress(jobState) ? [] : statusEntries}
+        entries={
+          isDedicatedResearchProgress(display.jobState) ? [] : statusEntries
+        }
       />
     </section>
   );
+}
+
+function removeCurrentStatusEntry(
+  entries: StatusLogEntry[],
+  currentLine: string | undefined,
+): StatusLogEntry[] {
+  const current = currentLine?.trim();
+  if (!current) return entries;
+  const index = entries.findIndex((entry) => entry.message.trim() === current);
+  return index < 0 ? entries : entries.filter((_, i) => i !== index);
 }
 
 function isDedicatedResearchProgress(jobState: JobState): boolean {
@@ -246,7 +256,7 @@ function FailedPageList({
   );
 }
 
-function StatusPopoverLog({
+const StatusPopoverLog = React.memo(function StatusPopoverLog({
   entries,
 }: {
   entries: StatusLogEntry[];
@@ -260,6 +270,7 @@ function StatusPopoverLog({
   }, [entries.length]);
   if (entries.length === 0) return null;
   const visibleEntries = entries.slice(0, visibleCount);
+  const occurrences = new Map<string, number>();
   const hasOlderLines = visibleCount < entries.length;
   const scrollable = visibleEntries.length > 5;
   const loadOlderLinesAtBottom = (event: React.UIEvent<HTMLDivElement>) => {
@@ -289,18 +300,21 @@ function StatusPopoverLog({
         data-loaded-count={visibleEntries.length}
         onScroll={loadOlderLinesAtBottom}
       >
-        {visibleEntries.map((entry, index) => (
-          <p
-            key={`${entry.message}-${entry.context?.chapterId ?? "global"}-${index}`}
-          >
-            <span className="status-log-message">{entry.message}</span>
-            <StatusLogContextLabel context={entry.context} />
-          </p>
-        ))}
+        {visibleEntries.map((entry) => {
+          const key = JSON.stringify([entry.context?.chapterId, entry.message]);
+          const occurrence = occurrences.get(key) ?? 0;
+          occurrences.set(key, occurrence + 1);
+          return (
+            <p key={`${key}-${occurrence}`}>
+              <span className="status-log-message">{entry.message}</span>
+              <StatusLogContextLabel context={entry.context} />
+            </p>
+          );
+        })}
       </div>
     </section>
   );
-}
+});
 
 function StatusLogContextLabel({
   context,

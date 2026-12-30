@@ -1,4 +1,10 @@
 /* eslint-disable max-lines -- the three-view pixel recipe is kept in one auditable unit */
+import {
+  tryFontInk,
+  tryFontMorphology,
+  tryFontForeground,
+  tryFontView,
+} from "../runtimeSupport/nativeFontPixels";
 import type { BBox } from "../../shared/textTypes";
 
 export const FONT_MATCHING_PIXEL_INPUT_SIZE = 224;
@@ -115,6 +121,11 @@ export function prepareFontMatchingInkComponents(
   const rectangle = normalizedBboxToPixels(bbox, page.width, page.height);
   if (!rectangle) return null;
   const image = cropBgraToRgb(page, rectangle);
+  const native = tryFontInk(image, grayscaleMode);
+  if (native) {
+    throwIfAborted(signal);
+    return native;
+  }
   const { grayscale, histogram } = buildMorphologyGrayscale(
     image,
     signal,
@@ -151,6 +162,19 @@ function buildGlyphMorphology(
   image: RgbImage,
   signal?: AbortSignal,
 ): FontMatchingGlyphMorphologyV1 {
+  const native = tryFontMorphology(image);
+  if (native) {
+    throwIfAborted(signal);
+    return {
+      contractVersion: FONT_MATCHING_GLYPH_MORPHOLOGY_CONTRACT_VERSION,
+      maskSource: "raw_grayscale_otsu_minority_area3",
+      distanceTransform: "opencv_dist_l2_mask5",
+      connectivity: 8,
+      maskWidth: image.width,
+      maskHeight: image.height,
+      ...native,
+    };
+  }
   const { grayscale, histogram } = buildMorphologyGrayscale(image, signal);
   const { threshold, foregroundPolarity, mask } = buildMorphologyMask(
     grayscale,
@@ -575,6 +599,15 @@ function extractForegroundMask(
   image: RgbImage,
   signal?: AbortSignal,
 ): Uint8Array | null {
+  const native = tryFontForeground(image);
+  if (native !== undefined) {
+    throwIfAborted(signal);
+    return native;
+  }
+  return portableForegroundMask(image, signal);
+}
+
+function portableForegroundMask(image: RgbImage, signal?: AbortSignal) {
   const background = medianBorderColor(image);
   const histogram = new Uint32Array(256);
   const distances = new Uint8Array(image.width * image.height);
@@ -821,6 +854,11 @@ function letterboxToSiglipChw(
   } else {
     const across = buildResampleWeights(image.width, width);
     const down = buildResampleWeights(image.height, height);
+    const destination = output.subarray(outputOffset, outputOffset + plane * 3);
+    if (tryFontView(image, destination, across, down, channels)) {
+      throwIfAborted(signal);
+      return;
+    }
     const horizontal = new Float32Array(width * image.height);
     for (let channel = 0; channel < channels; channel += 1) {
       resampleAcross(image, channel, across, horizontal, signal);

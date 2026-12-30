@@ -1,3 +1,4 @@
+import { tryPrintedPigment } from "../runtimeSupport/nativePaper";
 import { solveLinearSystem } from "../../shared/thinPlateSpline";
 import { distanceToMask } from "./pageMaskComposite";
 import { maskComponents } from "./rasterMasks";
@@ -64,6 +65,11 @@ function groupError(group: Pigment, coef: number[]) {
 /** Dark gradient lettering shares one smooth printed colour field across
  * otherwise disconnected characters. Give each character the same vote. */
 export function recoverQwenPigment(tone: Uint8Array, w: number, h: number) {
+  const native = tryPrintedPigment(tone, w, h);
+  if (native !== undefined) return native ?? undefined;
+  return findPrintedPigment(tone, w, h);
+}
+function findPrintedPigment(tone: Uint8Array, w: number, h: number) {
   const seeds = flatPigmentSeeds(tone, w, h);
   const groups: Pigment[] = [];
   for (const part of seeds) {
