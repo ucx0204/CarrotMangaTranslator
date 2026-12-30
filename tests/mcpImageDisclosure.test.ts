@@ -7,11 +7,12 @@ import { editingChapter } from "./mcpEditing.fixture";
 import { mcpAppEnvironment } from "./mcpAppEnvironment.fixture";
 import { imageNativeBoundary } from "./mcpImageNative.fixture";
 
+const { width, height } = editingChapter().pages[0];
+const originalPng = PNG.sync.write(new PNG({ width, height }));
+
 async function fixture() {
   const page = editingChapter().pages[0];
-  const png = PNG.sync.write(
-    new PNG({ width: page.width, height: page.height }),
-  );
+  const png = Buffer.from(originalPng);
   const encode = vi.fn(() => png);
   const image = {
     getSize: () => ({ width: page.width, height: page.height }),

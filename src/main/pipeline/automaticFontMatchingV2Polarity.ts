@@ -3,8 +3,8 @@ import {
   type FontMatchingGlyphMorphologyV1,
 } from "./fontMatchingPagePixelPreprocessing";
 
-const INVERSE_TEXT_COLOR = "#f7f7f2";
-const INVERSE_OUTLINE_COLOR = "#141414";
+export const INVERSE_TEXT_COLOR = "#f7f7f2";
+export const INVERSE_OUTLINE_COLOR = "#141414";
 const MINIMUM_FOREGROUND_LUMA = 210;
 const MAXIMUM_BACKGROUND_LUMA = 70;
 const MINIMUM_LUMA_GAP = 150;
@@ -18,6 +18,7 @@ export type AutomaticInverseTextStyleV1 = Readonly<{
   source: "pixel_glyph_morphology_v1";
   textColor: typeof INVERSE_TEXT_COLOR;
   outlineColor: typeof INVERSE_OUTLINE_COLOR;
+  defaultColorsOnly?: true;
 }>;
 
 /**
@@ -27,6 +28,7 @@ export type AutomaticInverseTextStyleV1 = Readonly<{
  */
 export function resolveAutomaticInverseTextStyle(
   morphology: FontMatchingGlyphMorphologyV1 | undefined,
+  purpose: "anchor" | "display" = "anchor",
 ): AutomaticInverseTextStyleV1 | undefined {
   if (!morphology || !isSupportedLightForegroundMask(morphology)) {
     return undefined;
@@ -34,12 +36,19 @@ export function resolveAutomaticInverseTextStyle(
   const pixelCount = morphology.maskWidth * morphology.maskHeight;
   const foregroundShare = morphology.foregroundPixelCount / pixelCount;
   const lumaGap = morphology.foregroundMeanLuma - morphology.backgroundMeanLuma;
-  if (!hasStrongInverseLuma(morphology, lumaGap)) return undefined;
+  const strong = hasStrongInverseLuma(morphology, lumaGap);
+  if (
+    !strong &&
+    (purpose !== "display" ||
+      !fineWhiteStrokes(morphology, foregroundShare, lumaGap))
+  )
+    return undefined;
   if (!hasGlyphLikeForeground(morphology, foregroundShare)) {
     return undefined;
   }
   return {
     source: "pixel_glyph_morphology_v1",
+    ...(!strong && { defaultColorsOnly: true as const }),
     textColor: INVERSE_TEXT_COLOR,
     outlineColor: INVERSE_OUTLINE_COLOR,
   };
@@ -82,5 +91,26 @@ function hasGlyphLikeForeground(
     morphology.connectedComponentCount <= MAXIMUM_COMPONENT_COUNT &&
     Number.isFinite(morphology.medianComponentFill) &&
     morphology.medianComponentFill >= MINIMUM_MEDIAN_COMPONENT_FILL
+  );
+}
+
+// Antialiasing lowers the mean brightness of hairline strokes. Accept them
+// only on near-black paper and never as evidence for another block's face.
+function fineWhiteStrokes(
+  morphology: FontMatchingGlyphMorphologyV1,
+  share: number,
+  lumaGap: number,
+) {
+  const width = morphology.medianComponentDistanceMean;
+  return (
+    Number.isFinite(lumaGap) &&
+    lumaGap >= 160 &&
+    morphology.backgroundMeanLuma >= 0 &&
+    morphology.backgroundMeanLuma <= 20 &&
+    morphology.connectedComponentCount >= 4 &&
+    width >= 1 &&
+    width <= 1.5 &&
+    share >= 0.04 &&
+    share <= 0.25
   );
 }

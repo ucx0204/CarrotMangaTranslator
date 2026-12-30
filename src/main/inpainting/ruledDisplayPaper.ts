@@ -341,7 +341,7 @@ export function measureRuledDisplay(
   if (!color) return;
   const display = displayPaper(o, bounds, color, grid);
   if (!display) return;
-  return combinedPaper(o, bounds, color, grid, display);
+  return combinedPaper(o, bounds, color, grid, display, b.sourceText);
 }
 function combinedPaper(
   o: Target,
@@ -349,6 +349,7 @@ function combinedPaper(
   color: number[],
   grid: Grid,
   display: NonNullable<ReturnType<typeof displayPaper>>,
+  source: string,
 ) {
   const { data, joins } = display;
   const ribbons = measurePrintedRibbons(
@@ -357,6 +358,7 @@ function combinedPaper(
     bounds,
     grid.parts,
     grid.dilate,
+    source,
   );
   if (!ribbons && !joins.length)
     return { bounds, data, pixels: Uint8Array.from(color) };

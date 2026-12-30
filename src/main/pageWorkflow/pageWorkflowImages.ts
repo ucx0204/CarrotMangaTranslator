@@ -4,6 +4,7 @@ import {
   usesTypographyInpainting,
 } from "../../shared/inpaintingSettingsTypes";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
+import type { BBox } from "../../shared/textTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
 import { PageWorkflowPartialFailure } from "../application/pageWorkflowPartialFailure";
 import {
@@ -21,6 +22,7 @@ import {
 import { acquireCodexInpaintingEngine } from "../inpainting/codexInpaintingEngine";
 import { inpaintPatternPage } from "../inpainting/patternPage";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
+import { layoutWorkflowCaptionColumns } from "./pageWorkflowCaptionColumns";
 import { createWorkflowLayout } from "./pageWorkflowLayout";
 import {
   bubbleLayoutJobOptions,
@@ -133,7 +135,8 @@ export function createWorkflowImages(
       if (!preparedPaths) await prepare([page]);
       return eraseWorkflowPage(context, page, runner, runtime);
     },
-    layout: (page: MangaPage) => layoutWorkflowPage(context, page, runner),
+    layout: (page: MangaPage, outlines?: ReadonlyMap<string, BBox>) =>
+      layoutWorkflowPage(context, page, runner, outlines),
   };
 }
 
@@ -148,9 +151,12 @@ async function eraseWorkflowPage(
   const lease = await acquireWorkflowErasure(context, runtime);
   try {
     const blockIds = targets.map((block) => block.id);
-    const proof = usesTypographyInpainting(lease.engine.model)
+    const proof = usesRegionInpainting(lease.engine.model)
       ? workflowDialogueProof(context, page, blockIds)
       : {};
+    // Flux can use the original-page proof for measured ink. Separate side
+    // readings require the contextual masks of the typography editors.
+    if (lease.engine.model === "flux-klein") delete proof.workflowDialogueSides;
     const prepass = usesRegionInpainting(lease.engine.model)
       ? await runBubbleLayoutMaskPrepass({
           model: lease.engine.model,
@@ -210,13 +216,14 @@ async function layoutWorkflowPage(
   context: PageWorkflowRuntimeContext,
   page: MangaPage,
   runner: ReturnType<typeof workflowBubbleRunner>,
+  outlines?: ReadonlyMap<string, BBox>,
 ): Promise<MangaPage> {
   let output = page;
   if (context.plan.bubbleLayout) {
     const blockIds = workflowTargetBlocks(page, "layout", context.plan).map(
       (block) => block.id,
     );
-    if (blockIds.length)
+    if (blockIds.length) {
       output = (
         await runBubbleLayoutPostprocess({
           page,
@@ -232,6 +239,14 @@ async function layoutWorkflowPage(
           },
         })
       ).page;
+      output = await layoutWorkflowCaptionColumns(
+        context,
+        page,
+        output,
+        blockIds,
+        outlines,
+      );
+    }
   } else if (context.plan.naturalLayout) {
     const targets = new Set(
       workflowTargetBlocks(page, "layout", context.plan).map(

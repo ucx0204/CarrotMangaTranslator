@@ -63,6 +63,87 @@ describe("OCR bbox pipeline boundaries", () => {
     ]);
   });
 
+  it("retains Japanese ranks, printed labels, units and names across recognition segments", () => {
+    const lines = [
+      "僕はA級冒険者だ",
+      "ランクはBだ",
+      "CとDクラスの子",
+      "A ランクに昇格",
+      "魔力もMPもなくて",
+      "『実験対象X』",
+      "彼女のLv99",
+      "距離は千二百kmです",
+      "HP:5しかない",
+      "好感度 5% down",
+      "作者：sora",
+      "原作 YUKI",
+      "公式X→@test123",
+      "映画『Black Cat』の世界",
+      "『ジャンプ』のDr.STONE",
+      "飛行機の速度は毎時 50 km",
+      "色は 3D 対応",
+    ];
+    for (const line of lines) {
+      const ocrText = line + " eSso 達人";
+      const [hint] = hintsRuntime.normalizeOcrBboxHintPayload(
+        {
+          coordinateSpace: "pixels",
+          width: 700,
+          height: 1000,
+          items: [
+            {
+              id: 1,
+              label: "text",
+              x1: 100,
+              y1: 20,
+              x2: 400,
+              y2: 420,
+              ocrText,
+              recognitionSegments: [
+                { x1: 260, y1: 20, x2: 400, y2: 420, ocrText: line },
+                { x1: 100, y1: 20, x2: 255, y2: 420, ocrText: "誤読 abc" },
+              ],
+            },
+          ],
+        },
+        { imageWidth: 700, imageHeight: 1000, sourceLanguage: "ja" },
+      );
+      expect(hint?.ocrText, line).toBe(line + " 達人");
+      expect(hint?.recognitionSegments).toMatchObject([
+        { ocrText: line },
+        { ocrText: "誤読" },
+      ]);
+    }
+  });
+
+  it("does not invent meaning for ungrounded OCR fragments or change non-Japanese text", () => {
+    const normalize = (sourceLanguage: string, ocrText: string) =>
+      hintsRuntime.normalizeOcrBboxHintPayload(
+        {
+          coordinateSpace: "pixels",
+          width: 700,
+          height: 1000,
+          items: [
+            {
+              id: 1,
+              label: "text",
+              x1: 100,
+              y1: 20,
+              x2: 400,
+              y2: 420,
+              ocrText,
+            },
+          ],
+        },
+        { imageWidth: 700, imageHeight: 1000, sourceLanguage },
+      )[0]?.ocrText;
+    expect(normalize("ja", "おSし eSso 誤読 abc")).toBe("お し 誤読");
+    expect(normalize("ja", "Nキン")).toBe("キン");
+    expect(normalize("ja", "読み取り eSso")).toBe("読み取り");
+    expect(normalize("ja", "see you tomorrow")).toBe("see you tomorrow");
+    expect(normalize("en", "読み取り eSso")).toBe("読み取り eSso");
+  });
+
   it("preserves only fully contained Hayai recognition segments", () => {
     const valid = hintsRuntime.normalizeOcrBboxHintPayload(
       {

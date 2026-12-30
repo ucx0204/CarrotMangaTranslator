@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import React from "react";
+import Markdown from "react-markdown";
 import {
   act,
   cleanup,
@@ -23,6 +24,8 @@ import type {
   CurrentViewContext,
 } from "../src/shared/chatTypes";
 import type { CodexAccountModel } from "../src/shared/codexAccountTypes";
+
+vi.mock("react-markdown", { spy: true });
 
 afterEach(cleanup);
 const DEFAULT_MODELS: CodexAccountModel[] = [
@@ -302,19 +305,30 @@ it("keeps a draft on panel/navigation changes and sends the new view only at sen
   view.rerender(
     <ChatPanel enabled={false} context={{ ...context, workTitle: "작품 B" }} />,
   );
+  const nextContext = { ...context, workTitle: "작품 B", pageId: "new-page" };
+  const prepareSend = vi.fn(() => ({
+    ...nextContext,
+    revision: "page-v1:0123456789abcdef",
+  }));
   view.rerender(
-    <ChatPanel enabled context={{ ...context, workTitle: "작품 B" }} />,
+    <ChatPanel enabled context={nextContext} getContextForSend={prepareSend} />,
   );
   expect((input as HTMLTextAreaElement).value).toBe("이 화 번역해줘");
   fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
   expect(f.send).not.toHaveBeenCalled();
+  expect(prepareSend).not.toHaveBeenCalled();
   fireEvent.keyDown(input, { key: "Enter" });
   await waitFor(() => expect(f.send).toHaveBeenCalledOnce());
   expect(f.send.mock.calls[0][0]).toMatchObject({
-    context: { workTitle: "작품 B" },
+    context: {
+      workTitle: "작품 B",
+      pageId: "new-page",
+      revision: "page-v1:0123456789abcdef",
+    },
     model: "gpt-6.1-sol",
     effort: "high",
   });
+  expect(prepareSend).toHaveBeenCalledOnce();
   fireEvent.click(await screen.findByRole("button", { name: "중지" }));
   await waitFor(() => expect(f.stop).toHaveBeenCalledWith(f.session.id));
 });
@@ -346,6 +360,51 @@ it("ignores stale session events and preserves text typed while a send is awaiti
   expect((input as HTMLTextAreaElement).value).toBe("추가로 쓴 요청");
   expect(screen.getByRole("button", { name: "추가 지시" })).toBeTruthy();
 });
+it("only reparses changed replies when a new transcript snapshot arrives", () => {
+  const parse = vi.mocked(Markdown).mockClear();
+  const { session } = setup();
+  const transcript = (text: string, title: string) => (
+    <ChatTranscript
+      session={{
+        ...session,
+        items: [
+          {
+            id: "first",
+            role: "assistant",
+            state: "completed",
+            createdAt: 1,
+            text: "**earlier answer**",
+            context: { ...context, chapterTitle: title },
+          },
+          {
+            id: "next",
+            role: "assistant",
+            state: "completed",
+            createdAt: 2,
+            text,
+          },
+        ],
+      }}
+      onUndo={vi.fn()}
+    />
+  );
+  try {
+    const view = render(transcript("*in progress*", "1화"));
+    expect(screen.getByText("earlier answer").tagName).toBe("STRONG");
+    expect(parse).toHaveBeenCalledTimes(2);
+    parse.mockClear();
+    view.rerender(transcript("*in progress*", "2화"));
+    expect(screen.getByText(/2화/)).toBeTruthy();
+    expect(parse).not.toHaveBeenCalled();
+    view.rerender(transcript("**finished**", "2화"));
+    expect(parse).toHaveBeenCalledOnce();
+    expect(screen.getByText("finished").tagName).toBe("STRONG");
+    expect(screen.queryByText("in progress")).toBeNull();
+  } finally {
+    parse.mockClear();
+  }
+});
+
 it("renders tables while excluding model-supplied remote images, raw controls, and scripts", () => {
   const view = render(
     <ChatMarkdown

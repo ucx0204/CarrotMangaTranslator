@@ -11,7 +11,10 @@ import {
   workflowDialogueProof,
   resolveDialogueSides,
 } from "../src/main/pageWorkflow/workflowSideReadings";
-import { japaneseDialoguePrefix } from "../src/main/pageWorkflow/japaneseDialogueSide";
+import {
+  japaneseDialoguePrefix,
+  dialogueSides,
+} from "../src/main/pageWorkflow/japaneseDialogueSide";
 import { workflowRegionKey } from "../src/shared/pageWorkflowPolicy";
 import { resolvePendingSoundEffectReviewRegions } from "../src/shared/soundEffectReview";
 import { PageExportDocumentDataSchema } from "../src/shared/pageExportContracts";
@@ -267,6 +270,11 @@ it("rejects stale or edited receipts before the prepass, even on a matching run"
 it("requires a grammatical connection, agrees across punctuation and rejects repeated syllables", () => {
   const check = (word: string, body: string) =>
     japaneseDialoguePrefix(word, word, body);
+  expect(check("じゃ", "映画は来週だね")).toBe("じゃ");
+  expect(check("じゃあ、", "会議に出かけよう")).toBe("じゃあ、");
+  expect(
+    japaneseDialoguePrefix("じゃ", "ちゃ", "駅まで歩こう"),
+  ).toBeUndefined();
   expect(check("何が", "起きた")).toBe("何が");
   expect(check("しかし…", "次の朝になった")).toBe("しかし…");
   expect(check("ねえ", "マリさん大丈夫？")).toBe("ねえ");
@@ -276,6 +284,9 @@ it("requires a grammatical connection, agrees across punctuation and rejects rep
     ["それでは", "れでは行こう"],
     ["では", "では帰ります"],
     ["しかし", "帰る"],
+    ["じゃ", "帰る"],
+    ["ジャ", "駅まで歩こう"],
+    ["じゃ", "じゃ明日は休むね"],
     ["ホッ", "今から行きます"],
     ["ザッ", "雨が降った"],
     ["うん", "壁が動いた"],
@@ -285,4 +296,77 @@ it("requires a grammatical connection, agrees across punctuation and rejects rep
     ["では", "どうするの"],
   ])
     expect(check(word, body)).toBeUndefined();
+});
+it("keeps an ambiguous or already read effect out of the dialogue prefix", async () => {
+  const { detect } = await sideFixture();
+  const page = await detect();
+  const review = page.soundEffectReview;
+  assert(review);
+  const [effect] = review.regions;
+  expect(dialogueSides(page)).toHaveLength(1);
+  for (const regions of [
+    [],
+    [{ ...effect, recognizedText: "でも" }],
+    [{ ...effect, detectorConfidence: 0.39 }],
+    [{ ...effect, sourceDetectionIds: ["a", "b"] }],
+    [{ ...effect, bbox: { ...effect.bbox, x: 0 } }],
+  ]) {
+    expect(
+      dialogueSides({ ...page, soundEffectReview: { ...review, regions } }),
+    ).toEqual([]);
+  }
+  const other = {
+    ...page.blocks[0],
+    id: "neighbour",
+    bbox: { ...effect.bbox },
+    sourceBbox: { ...effect.bbox },
+  };
+  expect(dialogueSides({ ...page, blocks: [...page.blocks, other] })).toEqual(
+    [],
+  );
+});
+
+it("confirms an angled utterance crossing the top corner on both crops", async () => {
+  const { detect, read, requests, regions } = await sideFixture();
+  const corner = regions.effectRegions[0];
+  corner.bbox = [259, 168, 297, 245];
+  const page = await detect();
+  const hints = [
+    { id: 1, ocrText: "その場所に気付かなかった" },
+    { id: 2, ocrText: "うむ..." },
+    { id: 3, ocrText: "うむ…" },
+  ];
+  const result = await read(page, hints);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].dialogueRegions).toHaveLength(3);
+  expect(result.blocks[0].sourceText).toBe("うむ...その場所に気付かなかった");
+  expect(result.blocks[0].workflowOrigin?.sideReading?.regionId).toBe(
+    corner.regionId,
+  );
+  expect(dialogueSides(result)[0].acrossCorner).toBe(true);
+  const unchanged = await read(page, [
+    ...hints.slice(0, 2),
+    { id: 3, ocrText: "うみ..." },
+  ]);
+  expect(unchanged.blocks[0].sourceText).toBe(hints[0].ocrText);
+  for (const w of [
+    "あの",
+    "うん",
+    "ドン…",
+    "ふむ！",
+    "ぐっ…",
+    "カッ",
+    "…",
+    "フン",
+  ]) {
+    expect(
+      japaneseDialoguePrefix(w, w, hints[0].ocrText, false, true),
+    ).toBeUndefined();
+  }
+  expect(
+    japaneseDialoguePrefix("ふむ…", "ふむ…", hints[0].ocrText, false, true),
+  ).toBe("ふむ…");
+  expect(
+    japaneseDialoguePrefix("ふむ…", "ふむ…", hints[0].ocrText, false, false),
+  ).toBeUndefined();
 });

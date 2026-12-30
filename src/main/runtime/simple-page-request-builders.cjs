@@ -16,6 +16,7 @@
  */
 const {
   applyApiConnectionHeaders,
+  applyOfficialChatOptions,
 } = require("./transport/api-conversation.cjs");
 const { DEFAULT_API_KEY } = require("./simple-page-defaults.cjs");
 const {
@@ -25,6 +26,7 @@ const {
 } = require("./simple-page-prompts.cjs");
 const {
   isOpenAIApiProvider,
+  isOfficialOpenAiApiBaseUrl,
   usesResponsesTransport,
   isOllamaOpenAiCompatibleEndpoint,
   resolveConfiguredApiBaseUrl,
@@ -353,9 +355,10 @@ function isGoogleOpenAiCompatibleEndpoint(options) {
   }
 }
 
-/** @param {RequestOptions} options */
 /** @param {RequestOptions} options @param {JsonRecord} body */
 function sanitizeOpenAiCompatibleRequestBody(options, body) {
+  if (isOfficialOpenAiApiBaseUrl(resolveConfiguredApiBaseUrl(options)))
+    return applyOfficialChatOptions(body);
   if (isGoogleOpenAiCompatibleEndpoint(options)) {
     removeRequestFields(body, GOOGLE_OPENAI_UNSUPPORTED_REQUEST_FIELDS);
   }

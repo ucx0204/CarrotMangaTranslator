@@ -309,14 +309,16 @@ export function workspaceHistoryBasisMatches(
       return (
         page &&
         (!saved.imageBasis || saved.imageBasis === historyImageBasis(page)) &&
-        hashStableValue({
-          blocks: page.blocks,
-          blockOrder: page.blockOrder,
-        }) ===
+        ((page.blocks === saved.blocks &&
+          page.blockOrder === saved.blockOrder) ||
           hashStableValue({
-            blocks: saved.blocks,
-            blockOrder: saved.blockOrder,
-          })
+            blocks: page.blocks,
+            blockOrder: page.blockOrder,
+          }) ===
+            hashStableValue({
+              blocks: saved.blocks,
+              blockOrder: saved.blockOrder,
+            }))
       );
     })
   );

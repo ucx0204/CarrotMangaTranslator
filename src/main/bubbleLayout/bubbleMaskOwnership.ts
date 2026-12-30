@@ -72,6 +72,12 @@ export function isMaskOwnedPoint(
   );
 }
 
+function thresholdMaskLogits(logits: Float32Array): Uint8Array {
+  const binary = new Uint8Array(logits.length);
+  for (let i = 0; i < binary.length; i++) binary[i] = logits[i] > 0 ? 1 : 0;
+  return binary;
+}
+
 function buildField(
   mask: KoharuInstanceMask,
   owners: readonly BBox[],
@@ -82,7 +88,7 @@ function buildField(
   const extent = mask.strip?.height ?? imageHeight;
   if (mask.width * (mask.strip?.rows ?? mask.height) > 1_000_000) return null;
   mask = restoreStripMask(mask);
-  const binary = Uint8Array.from(mask.logits, (value) => (value > 0 ? 1 : 0));
+  const binary = thresholdMaskLogits(mask.logits);
   const scaleX = mask.width / imageWidth;
   const scaleY = mask.height / extent;
   const seeds = owners.map((box) =>
@@ -102,10 +108,11 @@ function buildField(
     1,
     Math.min(...seeds.map((seed) => clearance[seed])),
   );
-  const costs = Float32Array.from(
-    clearance,
-    (distance) => 1 + (reference / (distance + reference * 0.2)) ** 2,
-  );
+  // All seed clearances have been read. Reuse this private grid for costs.
+  const costs = clearance;
+  for (let i = 0; i < costs.length; i++) {
+    costs[i] = 1 + (reference / (costs[i] + reference * 0.2)) ** 2;
+  }
   const distances = seeds.map((seed) =>
     measureMaskPaths(binary, mask.width, mask.height, costs, seed),
   );

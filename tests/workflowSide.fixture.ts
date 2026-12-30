@@ -1,3 +1,6 @@
+import type { ClippedReading } from "../src/main/bubbleLayout/contracts";
+import type { ConfirmedClippedReading } from "../src/main/pageWorkflow/workflowClippedReadings";
+import type { RimReading } from "../src/shared/pageWorkflowBlockMetadata";
 import { strict as assert } from "node:assert";
 import { readFile } from "node:fs/promises";
 import {
@@ -84,7 +87,7 @@ export const agreed = [
   { id: 3, ocrText: "では" },
 ];
 
-export async function sideFixture() {
+export async function sideFixture(rimReadings?: RimReading[]) {
   const { dependencies } = await loadPipeline();
   const settings = await dependencies.settings.getAppSettings();
   settings.ocr.pipeline = "hayai";
@@ -111,7 +114,7 @@ export async function sideFixture() {
       blank,
       options,
       plan,
-      async () => ({ manifest: regions, manifestPath: "" }),
+      async () => ({ manifest: regions, manifestPath: "", rimReadings }),
       false,
       start ? context : undefined,
     );
@@ -123,21 +126,35 @@ export async function sideFixture() {
     );
   };
   const requests: HayaiRegionManifest[] = [];
-  const read = async (page: MangaPage, hints: Hint[] = agreed, id = runId) => {
+  const read = async (
+    page: MangaPage,
+    hints: Hint[] | ((outputDir: string) => Hint[]) = agreed,
+    id = runId,
+    clips?: ClippedReading[],
+    accepted?: ConfirmedClippedReading[],
+  ) => {
     const next = await readWorkflowSource(
       page,
       options,
       plan,
       {
         ...dependencies.runtime,
-        collectPreparedHayaiHints: async ({ ocrBboxRegionsPath }) => {
+        collectPreparedHayaiHints: async ({
+          ocrBboxRegionsPath,
+          outputDir,
+        }) => {
           assert(ocrBboxRegionsPath);
           requests.push(JSON.parse(await readFile(ocrBboxRegionsPath, "utf8")));
-          return { hints, diagnostics: [] };
+          return {
+            hints: typeof hints === "function" ? hints(outputDir) : hints,
+            diagnostics: [],
+          };
         },
       },
       id,
       context.settings.inpainting?.model,
+      clips,
+      accepted,
     );
     return completeWorkflowReceipt(
       workflowReceipt(context, page),

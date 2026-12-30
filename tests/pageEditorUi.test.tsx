@@ -8,11 +8,13 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChapterSnapshot } from "../src/shared/libraryTypes";
 import { PageEditorModal } from "../src/renderer/src/components/PageEditorModal";
 import { usePageEditor } from "../src/renderer/src/components/pageEditor/usePageEditor";
+import { useStandardDndSensors } from "../src/renderer/src/lib/dnd";
 import { DEFAULT_PAGE_RENAME_RULE } from "../src/renderer/src/lib/pageEditorRename";
 import { chooseCustomSelectOption } from "./testUtils/customSelect";
 import { AppModals } from "../src/renderer/src/components/AppModals";
@@ -180,12 +182,15 @@ describe("page editor selection and history", () => {
 });
 
 describe("page editor dialog", () => {
-  function mount(onSave = vi.fn().mockResolvedValue(undefined)) {
+  function mount(
+    onSave = vi.fn().mockResolvedValue(undefined),
+    source = chapter,
+  ) {
     const onClose = vi.fn(),
-      onReload = vi.fn().mockResolvedValue(chapter);
+      onReload = vi.fn().mockResolvedValue(source);
     render(
       <PageEditorModal
-        chapter={chapter}
+        chapter={source}
         workTitle="작품"
         onSave={onSave}
         onClose={onClose}
@@ -194,6 +199,115 @@ describe("page editor dialog", () => {
     );
     return { onSave, onClose, onReload };
   }
+  it("keeps both activation thresholds stable across normal updates", () => {
+    const view = renderHook(
+      ({ distance }: { distance?: number }) => useStandardDndSensors(distance),
+      { initialProps: { distance: undefined } as { distance?: number } },
+    );
+    const standard = view.result.current;
+    expect(standard[0].options).toMatchObject({
+      activationConstraint: { distance: 6 },
+    });
+    view.rerender({ distance: undefined });
+    expect(view.result.current).toBe(standard);
+    view.rerender({ distance: 5 });
+    const editor = view.result.current;
+    expect(editor[0].options).toMatchObject({
+      activationConstraint: { distance: 5 },
+    });
+    expect(editor[1]).toBe(standard[1]);
+    view.rerender({ distance: 5 });
+    expect(view.result.current).toBe(editor);
+  });
+
+  it("leaves unrelated thumbnails alone while keeping edits and conflicts current across rows", async () => {
+    const pages = chapter.pages.slice();
+    const readPreview = vi.fn(() => chapter.pages[3].dataUrl);
+    pages[3] = Object.defineProperty({ ...pages[3] }, "dataUrl", {
+      get: readPreview,
+      enumerable: false,
+    });
+    const save = vi.fn().mockResolvedValue(undefined);
+    const props = mount(save, { ...chapter, pages });
+    expect(readPreview).toHaveBeenCalled();
+    readPreview.mockClear();
+    const first = screen.getByRole("textbox", { name: "바꿀 이름 1" });
+    const second = screen.getByRole("textbox", { name: "바꿀 이름 2" });
+    fireEvent.change(first, { target: { value: "앞표지" } });
+    fireEvent.blur(first);
+    fireEvent.change(second, { target: { value: "앞표지" } });
+    expect(first.getAttribute("aria-invalid")).toBe("true");
+    expect(second.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(second, { target: { value: "차례" } });
+    expect(first.getAttribute("aria-invalid")).toBe("false");
+    fireEvent.click(screen.getByRole("checkbox", { name: "선택 1" }));
+    expect(readPreview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "선택 4" }));
+    expect(readPreview).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "맨 뒤" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pageIds: ["b", "c", "a", "d"],
+        names: [
+          { pageId: "b", baseName: "차례" },
+          { pageId: "a", baseName: "앞표지" },
+        ],
+      }),
+    );
+  });
+  it("keeps keyboard drag and group moves working after the selection changes", async () => {
+    const { onSave } = mount();
+    const rows = screen.getAllByRole("row").slice(1) as HTMLTableRowElement[];
+    for (const row of rows) {
+      vi.spyOn(row, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(40, 20 + row.rowIndex * 52, 330, 52),
+      );
+    }
+    const drag = async (
+      from: HTMLTableRowElement,
+      to: HTMLTableRowElement,
+      code?: "ArrowDown" | "ArrowUp",
+    ) => {
+      const handle = within(from).getByRole("button");
+      handle.focus();
+      fireEvent.keyDown(handle, { key: " ", code: "Space" });
+      await waitFor(() => expect(from.dataset.dragging).toBe("true"));
+      if (code) {
+        fireEvent.keyDown(document, { key: code, code });
+        await waitFor(() =>
+          expect(to.dataset.drop).toBe(
+            code === "ArrowDown" ? "after" : "before",
+          ),
+        );
+      }
+      fireEvent.keyDown(document, { key: " ", code: "Space" });
+      await waitFor(() => expect(from.dataset.dragging).toBe("false"));
+    };
+    await drag(rows[0], rows[0]);
+    expect(
+      (screen.getByRole("button", { name: "실행 취소" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(rows[0]);
+    fireEvent.click(rows[3]);
+    await drag(rows[0], rows[1], "ArrowDown");
+    expect(
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.dataset.pageId),
+    ).toEqual(["b", "a", "d", "c"]);
+    await drag(rows[2], rows[3], "ArrowUp");
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ pageIds: ["b", "a", "c", "d"] }),
+      ),
+    );
+  });
+
   it("edits one name, saves an atomic request and closes only after success", async () => {
     const props = mount();
     const input = screen.getByRole("textbox", { name: "바꿀 이름 1" });

@@ -4,7 +4,7 @@
 
 这款桌面应用能识别漫画里的台词，翻译后将文字排回原来的气泡。您可以修改译文和文字位置，再导出为图片或 PSD 文件。
 
-**[Windows 10/11 安装程序 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.0.0/CarrotMangaTranslator-Setup-v4.0.0.exe)** · **[Apple Silicon Mac 安装包 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.0.0/CarrotMangaTranslator-4.0.0-macOS-arm64.dmg)** · [v4.0.0 更新说明](docs/release-notes/v4.0.0.md)
+**[Windows 10/11 安装程序 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.1.1/CarrotMangaTranslator-Setup-v4.1.1.exe)** · **[Apple Silicon Mac 安装包 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.1.1/CarrotMangaTranslator-4.0.0-macOS-arm64.dmg)** · [v4.1.1 更新说明](docs/release-notes/v4.1.1.md)
 
 |                                日文原稿                                |                                 简体中文译稿                                  |
 | :--------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
@@ -16,7 +16,7 @@
 
 ## 1. 安装并设置翻译引擎
 
-Windows 用户运行安装程序。macOS 14 及以上版本的用户打开 DMG，将应用拖到「应用程序」文件夹。暂不支持 Intel Mac。[安装包与签名信息](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v4.0.0)
+Windows 用户运行安装程序。macOS 14 及以上版本的用户打开 DMG，将应用拖到「应用程序」文件夹。暂不支持 Intel Mac。[安装包与签名信息](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v4.1.1)
 
 1. 在[起始页面](docs/images/readme-v312/zh-Hans/start.png)选择 **打开设置 → 翻译**。
 2. 将 **原文语言** 设为 **自动**，**目标语言** 设为 **简体中文**。

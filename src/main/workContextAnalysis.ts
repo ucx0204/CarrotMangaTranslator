@@ -4,7 +4,7 @@ import type {
   AnalyzeWorkContextResult,
   WorkContextAnalysisScope,
 } from "../shared/workContextAnalysisTypes";
-import type { ChapterSnapshot } from "../shared/libraryTypes";
+import type { WorkTextChapter } from "./workContextAiTypes";
 import type {
   ChapterStoryMemory,
   WorkStyleGuide,
@@ -28,6 +28,7 @@ import { runSequentialWorkAnalysis } from "./workContextSequentialAnalysis";
 import {
   buildWorkContextAnalysisPrompt,
   buildWorkContextJsonRepairPrompt,
+  projectWorkTextChapter,
   selectWorkTextForAnalysis,
   type WorkTextSelection,
 } from "./workContextAnalysisPrompt";
@@ -51,7 +52,7 @@ export async function analyzeWorkContextWithAi(
   signal?: AbortSignal,
 ): Promise<AnalyzeWorkContextResult> {
   signal?.throwIfAborted();
-  const chapters = await loadWorkChapters(request.chapterId);
+  const chapters = await loadWorkChapters(request.chapterId, signal);
   signal?.throwIfAborted();
   const currentChapter = chapters.find(
     (chapter) => chapter.id === request.chapterId,
@@ -219,16 +220,21 @@ async function persistAiAnalysisResult({
   };
 }
 
-async function loadWorkChapters(chapterId: string): Promise<ChapterSnapshot[]> {
-  const currentChapter = await openChapter(chapterId);
+async function loadWorkChapters(
+  chapterId: string,
+  signal?: AbortSignal,
+): Promise<WorkTextChapter[]> {
+  const currentChapter = projectWorkTextChapter(await openChapter(chapterId));
+  signal?.throwIfAborted();
   const library = await listLibrary();
   const work = library.works.find((item) => item.id === currentChapter.workId);
   if (!work) {
     return [currentChapter];
   }
-  const chapters: ChapterSnapshot[] = [];
+  const chapters: WorkTextChapter[] = [];
   for (const chapter of work.chapters) {
-    chapters.push(await openChapter(chapter.id));
+    signal?.throwIfAborted();
+    chapters.push(projectWorkTextChapter(await openChapter(chapter.id)));
   }
   return chapters;
 }

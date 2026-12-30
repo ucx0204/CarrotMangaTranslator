@@ -5,6 +5,7 @@ import {
 } from "../src/main/pipeline/sourceFontSizeEstimator";
 import type { FontMatchingRasterPage } from "../src/main/pipeline/fontMatchingPagePixelPreprocessing";
 import type { OverlayItem } from "../src/main/pipeline/types";
+import { captionWarnings } from "./workflowDialogueLayout.fixture";
 
 describe("source font-size raster estimator", () => {
   it.each([1, 2])(
@@ -156,6 +157,243 @@ describe("source font-size raster estimator", () => {
     expect(estimates[1]?.method).toBe("raster-core-v1");
     expect(estimates[2]).toBeUndefined();
   });
+
+  it.each([1, 2])(
+    "recovers the body of thin vertical kana across %i column(s) only for Korean reading",
+    async (columns) => {
+      // Narrow vertical stems and short crossbars understate the visible height.
+      const raster = createRaster(32 * columns, 96, (setBlack) => {
+        for (let col = 0; col < columns; col++)
+          for (let line = 0; line < 3; line++) {
+            const x = 4 + 32 * col,
+              y = 4 + 32 * line;
+            fillRect(setBlack, x, y, 3, 23);
+            fillRect(setBlack, x, y + 21, 20, 2);
+          }
+      });
+      const text = "サイト".repeat(columns);
+      const item = makeItem({
+        jp: text,
+        sourceText: text,
+        direction: "vertical",
+      });
+      const page = {
+        id: "vertical-ink",
+        width: raster.width,
+        height: raster.height,
+      } as never;
+      const read = vi.fn(async () => raster);
+      const items = [
+        item,
+        { ...item, id: 2, fontRole: "dialogue" as const },
+        { ...item, id: 3, translatedText: "영역\n번역" },
+        { ...item, id: 4, translatedText: "Title" },
+        { ...item, id: 5, sourceText: "日曜日".repeat(columns) },
+        { ...item, id: 6, sourceText: "ト!!".repeat(columns) },
+        { ...item, id: 7, translatedText: "<b>제목</b>" },
+        { ...item, id: 8, textRole: "sound" },
+        { ...item, id: 9, sourceText: "あ" },
+        { ...item, id: 10, sourceText: undefined, translatedText: undefined },
+      ];
+      const input = { enabled: true, page, items, loadRaster: read };
+      const raw = await estimatePageSourceFontSizes(input);
+      expect(raw[0]?.facePx).toBeCloseTo(16, 0);
+      read.mockClear();
+      const matched = await estimatePageSourceFontSizes({
+        ...input,
+        matchKoreanReading: true,
+      });
+      expect(read).toHaveBeenCalledOnce();
+      expect(matched[0]?.facePx).toBeCloseTo(20);
+      expect(matched[0]?.method).toEqual(raw[0]?.method);
+      expect(matched.slice(1, 9)).toEqual(raw.slice(1, 9));
+      expect(matched[9]).toEqual(matched[0]);
+      expect(await estimatePageSourceFontSizes(input)).toEqual(raw);
+    },
+  );
+
+  it("matches the dominant ink when a second column mixes letters and six small dots", async () => {
+    const raster = createRaster(68, 150, (draw) => {
+      for (const x of [5, 43]) {
+        for (let y = 2; y < (x === 5 ? 60 : 150); y += 30) {
+          fillRect(draw, x + 4, y, 12, 20);
+          fillRect(draw, x, y + 10, 20, 2);
+        }
+      }
+      for (let y = 60; y < 108; y += 8) fillRect(draw, 13, y, 4, 4);
+    });
+    const item = makeItem({
+      direction: "vertical",
+      sourceText: "どうするんだよ......",
+      translatedText: "어떻게 할 건데......",
+    });
+    const input = {
+      enabled: true,
+      page: { id: "dotted", width: 68, height: 150 } as never,
+      items: [item],
+      loadRaster: vi.fn(async () => raster),
+    };
+    const raw = await estimatePageSourceFontSizes(input);
+    assert(raw[0]);
+    expect(raw[0].facePx).toBeCloseTo(13.56, 2);
+    input.loadRaster.mockClear();
+    const [reading] = await estimatePageSourceFontSizes({
+      ...input,
+      matchKoreanReading: true,
+    });
+    expect(input.loadRaster).toHaveBeenCalledOnce();
+    expect(reading?.facePx).toBe(20);
+    expect(reading?.method).toEqual(raw[0]?.method);
+    expect(reading?.confidence).toBeLessThanOrEqual(raw[0].confidence);
+    expect(await estimatePageSourceFontSizes(input)).toEqual(raw);
+    for (const change of [
+      { sourceText: "......どうするんだよ" },
+      { translatedText: "어떻게 할 건데?" },
+      { translatedText: "어떻게\n할 건데......" },
+      { fontRole: "dialogue" as const },
+    ]) {
+      const [other] = await estimatePageSourceFontSizes({
+        ...input,
+        items: [{ ...item, ...change }],
+        matchKoreanReading: true,
+      });
+      expect(other).toEqual(raw[0]);
+    }
+  });
+
+  it("leaves consistent multi-column bodies and non-Japanese captions untouched", async () => {
+    const raster = createRaster(96, 192, (draw) => {
+      for (const x of [5, 37, 69])
+        for (let y = 3; y < 192; y += 32) {
+          fillRect(draw, x, y, 2, 24);
+          fillRect(draw, x + 20, y, 2, 24);
+          fillRect(draw, x, y + 10, 22, 3);
+        }
+    });
+    const items = [
+      "あの頃から今".repeat(3),
+      "原本地文字様".repeat(3),
+      "",
+      "あ".repeat(161),
+    ].map((sourceText, i) =>
+      makeItem({ sourceText, id: i + 1, direction: "vertical" }),
+    );
+    const input = {
+      items,
+      enabled: true,
+      page: { id: "measured", width: 96, height: 192 } as never,
+      loadRaster: async () => raster,
+    };
+    const standard = await estimatePageSourceFontSizes(input);
+    expect(standard[0]?.facePx).toBeGreaterThan(19);
+    expect(standard.slice(2)).toEqual([undefined, undefined]);
+    expect(
+      await estimatePageSourceFontSizes({ ...input, matchKoreanReading: true }),
+    ).toEqual(standard);
+  });
+
+  it("honours cancellation during a failed source load before comparing columns", async () => {
+    const warnings = await captionWarnings();
+    const controller = new AbortController();
+    const input = {
+      enabled: true,
+      matchKoreanReading: true,
+      items: [makeItem({ direction: "vertical" })],
+      signal: controller.signal,
+      page: { id: "cancelled", width: 72, height: 160 } as never,
+      loadRaster: async () => createRaster(24, 40, () => {}),
+    };
+    await expect(estimatePageSourceFontSizes(input)).resolves.toEqual([]);
+    const fail = await warnings();
+    expect(fail).toContain("Source font-size matching failed closed");
+    await expect(
+      estimatePageSourceFontSizes({
+        ...input,
+        loadRaster: () => {
+          controller.abort();
+          return input.loadRaster();
+        },
+      }),
+    ).rejects.toThrow(/dimensions/);
+    await expect(estimatePageSourceFontSizes(input)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(await warnings()).toBe(fail);
+  });
+
+  it("rejects touching strokes and excessive ink heights even when the source is all kana", async () => {
+    const item = makeItem({
+      jp: "こちら",
+      sourceText: "こちら",
+      direction: "vertical",
+    });
+    for (const h of [14, 26, 31, 32]) {
+      const raster = createRaster(32, 96, (setBlack) => {
+        for (let y = 0; y < 96; y += 32) {
+          fillRect(setBlack, 4, y, 3, h);
+          fillRect(setBlack, 4, y + h - 2, 20, 2);
+        }
+      });
+      const input = {
+        enabled: true,
+        page: {
+          id: "ink",
+          width: raster.width,
+          height: raster.height,
+        } as never,
+        items: [item],
+        loadRaster: async () => raster,
+      };
+      const raw = await estimatePageSourceFontSizes(input);
+      expect(
+        await estimatePageSourceFontSizes({
+          ...input,
+          matchKoreanReading: true,
+        }),
+      ).toEqual(raw);
+    }
+  });
+
+  it.each([
+    [23, 22, true],
+    [22, 23, true],
+    [21, 23, false],
+    [17, 23, false],
+    [25, 25, false],
+  ] as const)(
+    "corroborates narrow kana with two independent columns at %i and %i pixels",
+    async (left, right, supported) => {
+      const raster = createRaster(64, 96, (draw) => {
+        for (const [x, height] of [
+          [4, left],
+          [36, right],
+        ])
+          for (const y of [2, 34, 66]) {
+            fillRect(draw, x, y, 3, height);
+            fillRect(draw, x, y + height - 2, 18, 2);
+          }
+      });
+      const item = makeItem({
+        sourceText: "あれこれです",
+        direction: "vertical",
+      });
+      const input = {
+        enabled: true,
+        page: { id: "columns", width: 64, height: 96 } as never,
+        items: [item],
+        loadRaster: async () => raster,
+      };
+      const [raw] = await estimatePageSourceFontSizes(input);
+      const [reading] = await estimatePageSourceFontSizes({
+        ...input,
+        matchKoreanReading: true,
+      });
+      expect(raw?.facePx).toBeLessThan(15);
+      if (supported) expect(reading?.facePx).toBeCloseTo(Math.sqrt(18 * 22));
+      else expect(reading).toEqual(raw);
+      expect(estimateSourceFontSizeForItem(raster, item)).toEqual(raw);
+    },
+  );
 
   it("abstains for sound effects and strongly rotated ordinary text", () => {
     const raster = createRaster(100, 30, (setBlack) => {

@@ -1,3 +1,5 @@
+import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
+import { writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { readFile } from "node:fs/promises";
 import { nativeImage } from "electron";
 import { orientStripImage } from "../stripOrientation";
@@ -80,7 +82,7 @@ export async function readHunyuanRegions(options: TranslationOptions) {
         y = Math.floor(box[1]);
       const width = Math.ceil(box[2]) - x,
         height = Math.ceil(box[3]) - y;
-      const source = PNG.sync.read(image.crop({ x, y, width, height }).toPNG());
+      const source = readNativeImagePng(image.crop({ x, y, width, height }));
       // Explicit recognition segments already have an authoritative order.
       let padded =
         layout && region.kind === "dialogue" && !region.recognitionBboxes
@@ -95,7 +97,7 @@ export async function readHunyuanRegions(options: TranslationOptions) {
         padded.data.fill(255);
         PNG.bitblt(source, padded, 0, 0, width, height, margin, margin);
       }
-      return `data:image/png;base64,${PNG.sync.write(padded).toString("base64")}`;
+      return `data:image/png;base64,${writeRgbaPng(padded).toString("base64")}`;
     },
   };
 }

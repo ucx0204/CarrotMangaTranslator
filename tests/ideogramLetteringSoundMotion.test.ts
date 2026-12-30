@@ -1,3 +1,4 @@
+import { separateSoundInk } from "../src/main/pipeline/ideogramLetteringHalftone";
 import { PNG } from "pngjs";
 import { assert, expect, it } from "vitest";
 import { makeBlock } from "./unifiedInpaintingUiFixtures";
@@ -295,6 +296,8 @@ it.each([
     mark(layer, 18, 23, 157, 150, 0);
     mark(layer, 18, 268, 157, 48, 0);
     const result = steer(layer);
+    const preserved = Buffer.from(result.data);
+    expect(steer(result, "retouch").data.equals(preserved)).toBe(true);
     const alpha = (x: number, y: number) => {
       const u = flip ? 191 - x : x;
       return result.data[
@@ -350,6 +353,18 @@ it("keeps the measured beats and changes only Hangul, including after spaces", (
   expect(adapt("쿵zz…", phrase)).toBe(phrase);
   expect(adapt("쿵…", phrase)).toBe(phrase);
   expect(adapt("쿵… 쿵…", phrase, src)).toBe(phrase);
+  const printed = {
+    ...phrase,
+    keepText: true,
+    cells: phrase.cells.map((cell, i) => ({ ...cell, stretch: i === 1 })),
+  };
+  expect(adapt("쾅ー쾅!", printed)).toBe(printed);
+  expect(adapt("쾅—쾅!", printed)).toBe(printed);
+  const ordinary = {
+    ...printed,
+    cells: printed.cells.map((cell) => ({ ...cell, stretch: false })),
+  };
+  expect(adapt("쾅ー쾅!", ordinary)?.hand).toBeDefined();
   const plan = adapt("쿵… 쿵…", phrase);
   assert(plan?.hand && plan.shape);
   expect(plan.cells).toBe(phrase.cells);
@@ -497,4 +512,107 @@ it("carries the irregular outlines of flecks inside a worn brush, never the back
   expect(at(printed, 109, 106)).toBeLessThan(55);
   expect(at(printed, 152, 169)).toBeGreaterThan(150);
   expect(printed.data[3]).toBe(0);
+});
+function panel(vertical = true, flip = false) {
+  const n = 192,
+    src = raster(n, n),
+    clean = raster(n, n);
+  const mark = (p: PNG, x: number, y: number, w: number, h: number, v = 0) => {
+    const u = flip ? n - x - w : x;
+    if (vertical) box(p, u, y, w, h, v);
+    else box(p, y, u, h, w, v);
+  };
+  for (const p of [src, clean]) {
+    mark(p, 5, 30, 26, 126);
+    mark(p, 140, 0, 12, n);
+  }
+  mark(src, 140, 24, 12, 144, 255);
+  mark(src, 70, 45, 62, 31);
+  return { src, clean, mark, layer: () => raster(n, n, -1) };
+}
+it.each([
+  [true, false],
+  [true, true],
+  [false, true],
+  [false, false],
+])(
+  "keeps a whole glyph inside the restored panel line, vertical=%s, mirrored=%s",
+  (vertical, flip) => {
+    const { src, clean, mark, layer } = panel(vertical, flip);
+    const orig = Buffer.from(src.data);
+    const ink = separateSoundInk(src, clean, src);
+    expect(ink).not.toBe(src);
+    const expected = raster(src.width, src.height);
+    mark(expected, 70, 45, 62, 31);
+    expect(ink.data.equals(expected.data)).toBe(true);
+    const steer = soundClearance(ink, clean, src);
+    assert(steer);
+    const glyph = layer(),
+      result = layer();
+    mark(glyph, 59, 25, 94, 70);
+    mark(result, 39, 25, 94, 70);
+    expect(steer(glyph).data.equals(result.data)).toBe(true);
+    expect(steer(glyph, "retouch").data.equals(result.data)).toBe(true);
+    // The new brush tip extends beyond its guide. Protect the frame again.
+    const overrun = layer();
+    mark(overrun, 57, 25, 94, 70);
+    expect(steer(overrun, "retouch").data.equals(result.data)).toBe(true);
+    const solid = layer();
+    mark(solid, 10, 32, 162, 24);
+    const spare = steer(solid);
+    const safe = layer();
+    mark(safe, 5, 32, 128, 24);
+    expect(spare.data.equals(safe.data)).toBe(true);
+    expect(src.data.equals(orig)).toBe(true);
+  },
+);
+it.each([
+  "unbroken",
+  "short",
+  "two",
+  "crossing",
+  "broad",
+  "no gap",
+  "dark outer",
+  "thin",
+  "dots",
+  "distant",
+  "no ink",
+] as const)(
+  "does not assume every straight stripe is a repaired panel (%s)",
+  (kind) => {
+    const { src, clean, mark } = panel();
+    if (kind === "unbroken") mark(src, 140, 0, 12, 192);
+    if (kind === "short") mark(clean, 140, 0, 12, 54, 255);
+    if (kind === "two") mark(clean, 42, 0, 11, 192);
+    if (kind === "crossing") mark(src, 155, 15, 32, 141);
+    if (kind === "broad") mark(clean, 140, 0, 40, 192);
+    if (kind === "no gap") mark(clean, 133, 0, 3, 165, 60);
+    if (kind === "thin") mark(clean, 140, 0, 11, 192, 255);
+    if (kind === "dark outer") mark(clean, 154, 0, 5, 192, 120);
+    if (kind === "dots")
+      for (let y = 0; y < 192; y += 2) mark(clean, 140, y, 12, 1, 255);
+    if (kind === "distant") {
+      mark(src, 70, 45, 62, 31, 255);
+      mark(src, 40, 60, 36, 52);
+    }
+    if (kind === "no ink") mark(src, 70, 45, 62, 31, 255);
+    expect(soundClearance(src, clean, src)).toBeUndefined();
+  },
+);
+it("ignores empty templates and never crops a sound wider than the available space", () => {
+  const { src, clean, layer, mark } = panel();
+  const steer = soundClearance(src, clean, src);
+  assert(steer);
+  const a = layer();
+  expect(steer(a).data.some(Boolean)).toBe(false);
+  mark(a, 2, 8, 188, 45);
+  const before = Buffer.from(a.data);
+  expect(steer(a).data.equals(before)).toBe(true);
+});
+it("keeps the original strokes if the reference and background do not share a pixel grid", () => {
+  const { src, clean } = panel();
+  const padded = raster(clean.width, clean.height + 1);
+  clean.data.copy(padded.data);
+  expect(separateSoundInk(src, padded, src)).toBe(src);
 });

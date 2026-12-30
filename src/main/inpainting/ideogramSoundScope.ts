@@ -1,4 +1,5 @@
 import { preserveCrossingStripe } from "./ideogramCrossingStripe";
+import { restoreBalloonPen } from "./ideogramBalloonPen";
 import { finishManualTitle } from "./ideogramManualTitle";
 import { preserveAdjacentColumn } from "./ideogramAdjacentColumn";
 import {
@@ -357,6 +358,7 @@ export function limitSoundEdit(
     input.height !== page.height
   )
     return;
+  restoreBalloonPen(edit, target, context, geometry);
   const frames = manualFrames(page, context, geometry.bboxToPixelRect);
   if (!frames) {
     if (fresh(edit, context))

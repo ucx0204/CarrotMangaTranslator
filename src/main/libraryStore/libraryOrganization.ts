@@ -3,14 +3,13 @@ import { notifyLinkedWorkspaceTitleChanged } from "../linkedWorkspace/linkedWork
 import {
   collectUsedChapterTitles,
   getDefaultWorkTitle,
-  makeUniqueChapterTitle,
   readChapterFile,
   readWorkFile,
   type ChapterFile,
   type WorkFile,
 } from "./libraryFiles";
 import { nextChapterUpdatedAt, reorderIds } from "./chapterRecords";
-import { sanitizeTitle } from "./titles";
+import { makeUniqueTitleInList, sanitizeTitle } from "./titles";
 import {
   runLibraryTransaction,
   type LibraryTransaction,
@@ -96,10 +95,10 @@ export async function prepareLibraryOrganizationUnlocked(intent: Intent) {
       after.chapter = prepared.chapter;
       after.pageOrdering = prepared.ordering;
     } else {
-      after.chapter.title = await makeUniqueChapterTitle(
-        intent.workId,
+      // Reserve against the same verified sibling snapshot checked again at publication.
+      after.chapter.title = makeUniqueTitleInList(
         sanitizeTitle(intent.title, "제목없음"),
-        intent.chapterId,
+        new Set(before.siblingTitles),
       );
       after.chapter.updatedAt = updatedAt;
     }

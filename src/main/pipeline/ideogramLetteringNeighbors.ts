@@ -21,7 +21,7 @@ type Move = Shift & { line: Span };
 type Limit = { min: number; max: number };
 type Evidence = { source: PNG; palette?: LetteringPalette | null };
 
-function sourceBox(page: MangaPage, block: TranslationBlock) {
+export function sourceBox(page: MangaPage, block: TranslationBlock) {
   if (block.bboxSpace === "pixels") return block.bbox;
   return reviewedSoundPixels(page, block.bbox);
 }

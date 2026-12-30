@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { getAppPaths } from "../appPaths";
 import { getLogPath, logInfo, logWarn } from "../logger";
+import { AbortableExclusiveGate } from "../runtimeSupport/abortableExclusiveGate";
 import { JsonLinesWorkerClient } from "../runtimeSupport/jsonLinesWorkerClient";
 import { InferenceUtilityProcess } from "../runtimeSupport/inferenceUtilityProcess";
 import {
@@ -26,13 +27,7 @@ const transfer = new InferenceUtilityProcess<
 );
 const failed = new Set<string>();
 let active: Awaited<ReturnType<typeof createSession>>;
-let tail: Promise<unknown> = Promise.resolve();
-
-function enqueue<T>(task: () => Promise<T>) {
-  const next = tail.then(task);
-  tail = Promise.allSettled([next]);
-  return next;
-}
+const gate = new AbortableExclusiveGate();
 
 async function createSession(
   request: NativeLayoutRequest,
@@ -157,7 +152,7 @@ export function tryCudaLayout(
     request.directMl?.ocrGpuCudaTag,
     request.directMl?.computeGpuIndex,
   ]);
-  return enqueue(async () => {
+  return gate.run(async () => {
     const running = signal ?? new AbortController().signal;
     running.throwIfAborted();
     if (failed.has(key)) return;
@@ -172,24 +167,38 @@ export function tryCudaLayout(
       }
       if (active) return await infer(request, active, running);
     } catch (error) {
-      await active?.worker.dispose();
-      active = undefined;
+      await releaseActiveLayout();
       running.throwIfAborted();
       failed.add(key);
       logWarn("KoharuLayout CUDA unavailable; trying native ONNX inference", {
         error,
       });
     }
-  });
+  }, signal);
 }
 
 export function disposeCudaLayout() {
-  return enqueue(async () => {
-    const session = active;
-    active = undefined;
+  return gate.run(async () => {
     failed.clear();
-    await session?.worker.dispose();
-    const released = await transfer.dispose();
-    return !!session || released;
+    return releaseActiveLayout();
   });
+}
+
+async function releaseActiveLayout() {
+  const session = active;
+  // Discard the raster worker too when inference falls back to native ONNX.
+  // Neither shutdown may prevent the other from being attempted.
+  const [model, raster] = await Promise.allSettled([
+    session?.worker.dispose(),
+    transfer.dispose(),
+  ]);
+  if (model.status === "fulfilled") active = undefined;
+  if (model.status === "rejected" && raster.status === "rejected")
+    throw new AggregateError(
+      [model.reason, raster.reason],
+      "KoharuLayout cleanup failed.",
+    );
+  if (model.status === "rejected") throw model.reason;
+  if (raster.status === "rejected") throw raster.reason;
+  return !!session || raster.value;
 }

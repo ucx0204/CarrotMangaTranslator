@@ -17,6 +17,7 @@ import {
 } from "./modelPresets";
 import { TEXT_WORD_BREAK_VALUES } from "./textWrapping";
 import {
+  copyValidBubbleLayout,
   MAX_BUBBLE_LAYOUT_INSET_RATIO,
   MAX_BUBBLE_LAYOUT_METADATA_LENGTH,
   MAX_BUBBLE_LAYOUT_REGIONS,
@@ -300,6 +301,19 @@ export const BubbleLayoutSchema = z
     }
   });
 
+// A single chapter can contain tens of thousands of bands. Keep the full
+// schema as the source of exact errors for anything the shared guard rejects.
+const storedBubbleLayout = z.transform(
+  (value: z.input<typeof BubbleLayoutSchema>, context) => {
+    const copy = copyValidBubbleLayout(value);
+    if (copy) return copy;
+    const parsed = BubbleLayoutSchema.safeParse(value);
+    if (parsed.success) return parsed.data;
+    for (const issue of parsed.error.issues) context.addIssue({ ...issue });
+    return z.NEVER;
+  },
+);
+
 export const TranslationBlockObjectSchema = z
   .object({
     id: z.string().min(1).max(200),
@@ -308,7 +322,7 @@ export const TranslationBlockObjectSchema = z
     renderBbox: RenderBBoxSchema.optional(),
     bboxSpace: z.enum(["normalized_1000", "pixels"]).optional(),
     renderBboxSpace: z.enum(["normalized_1000", "pixels"]).optional(),
-    bubbleLayout: BubbleLayoutSchema.optional(),
+    bubbleLayout: storedBubbleLayout.optional(),
     bubbleLayoutPaddingRatio: finiteNumber.min(0).max(0.7).optional(),
     textDisplayMode: z.literal("translation-only").optional(),
     workflowOrigin: WorkflowBlockMetadataSchema.optional(),

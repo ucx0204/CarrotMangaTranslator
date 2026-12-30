@@ -1,3 +1,5 @@
+import { matchBalloonRim } from "./balloonRim";
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
 import { MAX_SOUND_EFFECT_DRAWING_HINTS } from "../../shared/pageLimits";
 import {
   KOHARU_LAYOUT_MASK_SIZE,
@@ -13,7 +15,11 @@ import type {
 type PageSize = { width: number; height: number };
 const [text, effect, bubble, panel] = KOHARU_LAYOUT_SCORE_THRESHOLDS;
 
-function isolated(box: ComicDetectionBox, page: PageSize) {
+function isolated(
+  box: ComicDetectionBox,
+  page: PageSize,
+  detections: readonly ComicPageDetection[],
+) {
   const [x, y, right, bottom] = box;
   const step = Math.max(page.width, page.height) / KOHARU_LAYOUT_MASK_SIZE;
   if (
@@ -25,7 +31,12 @@ function isolated(box: ComicDetectionBox, page: PageSize) {
     return false;
   const major = Math.max(right - x, bottom - y);
   const minor = Math.min(right - x, bottom - y);
-  return major >= step * 32 && minor >= step * 8 && major >= minor * 1.25;
+  return (
+    major >= step * 32 &&
+    minor >= step * 8 &&
+    major >= minor * 1.25 &&
+    !detections.some((d) => d.labelId < 2 && touches(box, d.box))
+  );
 }
 
 function touches(a: ComicDetectionBox, b: ComicDetectionBox) {
@@ -57,17 +68,16 @@ export function letteringHints(
     query: number,
     box: ComicDetectionBox,
   ) => KoharuInstanceMask | undefined,
+  rims: RimReading[] = [],
 ): ComicDetectionBox[] {
   const possible: Array<{ q: number; box: ComicDetectionBox }> = [];
   for (let q = 0; q < KOHARU_LAYOUT_QUERY_COUNT; q++) {
     if (!borderline(q, score)) continue;
     const box = bounds(q);
-    if (
-      !box ||
-      !isolated(box, page) ||
-      detections.some((d) => d.labelId < 2 && touches(box, d.box))
-    )
-      continue;
+    if (!box) continue;
+    if (matchBalloonRim(detections, box, page))
+      rims.push({ box, query: q, confidence: score(q, 1) });
+    if (!isolated(box, page, detections)) continue;
     possible.push({ q, box });
     if (possible.length > MAX_SOUND_EFFECT_DRAWING_HINTS) return [];
   }

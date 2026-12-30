@@ -1,3 +1,5 @@
+import type { ClippedReading } from "../bubbleLayout/contracts";
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TranslationOptions } from "../appSettings";
@@ -7,6 +9,7 @@ import {
   resolveOcrEngineDisplayName,
 } from "../../shared/ocrEngines";
 import { buildHayaiRegionManifest } from "./hayaiRegionGeometry";
+import { completeDialogueColumns } from "./partialDialogueColumn";
 import { panelReadingOrder } from "./panelReadingOrder";
 import type { HayaiRegion, HayaiRegionManifest } from "./hayaiRegionManifest";
 import { detectPageTextRegions } from "./pageTextRegionDetector";
@@ -18,6 +21,8 @@ type PreparedHayaiRegions = {
   manifestPath: string;
   panelOrder?: number[];
   drawingHints?: HayaiRegion["bbox"][];
+  rimReadings?: RimReading[];
+  clippedReadings?: ClippedReading[];
 };
 
 /** A tall detector box alone cannot establish the writing system in auto mode. */
@@ -132,6 +137,22 @@ function canSuggest(options: TranslationOptions) {
   );
 }
 
+function letteringEvidence(
+  detection: Awaited<ReturnType<typeof detectPageTextRegions>>,
+) {
+  return {
+    ...(detection.letteringHints?.length && {
+      drawingHints: detection.letteringHints,
+    }),
+    ...(detection.rimReadings?.length && {
+      rimReadings: detection.rimReadings,
+    }),
+    ...(detection.clippedReadings?.length && {
+      clippedReadings: detection.clippedReadings,
+    }),
+  };
+}
+
 async function detectHayaiManifest(
   options: TranslationOptions,
   detect: typeof detectPageTextRegions,
@@ -153,11 +174,14 @@ async function detectHayaiManifest(
       gpuCudaTag: options.ocrGpuCudaTag,
     }),
   });
-  const manifest = buildHayaiRegionManifest(detection);
-  const result =
-    reviewLettering && detection.letteringHints?.length
-      ? { manifest, drawingHints: detection.letteringHints }
-      : { manifest };
+  const base = buildHayaiRegionManifest(detection);
+  const manifest = reviewLettering
+    ? completeDialogueColumns(detection, base)
+    : base;
+  const result = {
+    manifest,
+    ...(reviewLettering && letteringEvidence(detection)),
+  };
   if (!isJapaneseLanguageCode(options.sourceLanguage) || options.regionCropMode)
     return result;
   // Keep the OCR file and its batch schedule identical. Only a later, new

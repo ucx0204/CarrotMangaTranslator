@@ -196,8 +196,31 @@ describe("actual erasure preview and final proposal binding", () => {
     "distinguishes %s treatment from restored artwork",
     async (background) => {
       const { context, plans } = setup(background);
+      const source = PNG.sync.read(
+        Buffer.from(context.images[0].dataUrl.split(",")[1], "base64"),
+      );
+      if (background === "artwork") source.gamma = 0.45455;
+      source.data.fill(Buffer.from([61, 122, 213, 17]));
+      const encode = (image: PNG) =>
+        "data:image/png;base64," + PNG.sync.write(image).toString("base64");
+      const original = encode(source);
+      context.images[0].dataUrl = original;
       const response =
         await createCodexErasurePreview(context).tool.execute(plans());
+      const saved = context.evidence.mock.calls[0][1] as {
+        images: Array<{ dataUrl: string }>;
+      };
+      const overlay = PNG.sync.read(PNG.sync.write(source));
+      for (let y = 20; y < 40; y++)
+        for (let x = 20; x < 40; x++) {
+          const at = (y * source.width + x) * 4;
+          overlay.data.set([148, 67, 117, 17], at);
+          source.data.set([0, 0, 0, 255], at);
+        }
+      const expected = [original, encode(overlay)];
+      if (background === "black") expected.push(encode(source));
+      expect(saved.images.map((image) => image.dataUrl)).toEqual(expected);
+      expect(context.images[0].dataUrl).toBe(original);
       const images = response.contentItems.filter(
         (item) => item.type === "inputImage",
       );

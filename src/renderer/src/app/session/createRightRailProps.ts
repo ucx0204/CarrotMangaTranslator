@@ -160,8 +160,7 @@ export function createRightRailProps(
   return {
     ...createRightRailActions(model),
     ...resolveLinkedWorkspaceProps(model),
-    ...createChatContext(model),
-    blockReadingDirection: resolveRightRailReadingDirection(model),
+    ...createRightRailContext(model),
     blockReadingSize: model.settingsDialog.settings?.ui?.blockReadingSize ?? 15,
     onBlockReadingSizeChange: (size) => {
       const settings = model.settingsDialog.settings;
@@ -222,18 +221,6 @@ export function createRightRailProps(
     onCompletionSoundChange: model.completionSound.setPreferences,
     onOpenErrorReport: openManualErrorReport,
   };
-}
-
-function resolveRightRailReadingDirection(model: RightRailViewModel) {
-  const work = model.core.library?.works.find(
-    (candidate) => candidate.id === model.core.currentChapter?.workId,
-  );
-  return resolveReadingDirection(
-    work?.readingDirection,
-    resolveSourceReadingDirection(
-      model.settingsDialog.settings?.translation?.sourceLanguage,
-    ),
-  );
 }
 
 /** Output-area result state; actions run the same commands as menus and palette. */
@@ -379,23 +366,35 @@ function prepareAutoInpainting(
   uiState.setAutoInpaintingOptionsOpen(true);
 }
 
-function createChatContext(model: RightRailViewModel) {
-  const chapter = model.core.currentChapter;
+function createRightRailContext(model: RightRailViewModel) {
+  const { currentChapter: chapter, library } = model.core;
   const page = model.derivedState.selectedPage;
+  const work = library?.works.find(({ id }) => id === chapter?.workId);
+  const chatContext = {
+    ...chatPageContext(chapter, page),
+    workTitle: work?.title ?? null,
+    blockIds: model.core.selectedBlockIds ?? [],
+  };
   return {
+    blockReadingDirection: resolveReadingDirection(
+      work?.readingDirection,
+      resolveSourceReadingDirection(
+        model.settingsDialog.settings?.translation?.sourceLanguage,
+      ),
+    ),
     chatOpen: Boolean(model.uiState.chatOpen),
     onOpenChat: model.uiState.openChat,
     onCloseChat: () => model.uiState.setChatOpen?.(false),
-    chatContext: {
-      ...chatPageContext(chapter, page),
-      workTitle:
-        model.core.library?.works.find(
-          (work) => work.id === model.core.currentChapter?.workId,
-        )?.title ?? null,
-      blockIds: model.core.selectedBlockIds ?? [],
-    },
+    chatContext,
+    // Keep page data off the displayed context. Even an accessor can be read
+    // by React's profiler while it compares unrelated selection changes.
+    getChatContextForSend: () => ({
+      ...chatContext,
+      revision: page ? createPageRevision(page) : null,
+    }),
   };
 }
+
 function chatPageContext(
   chapter: RightRailViewModel["core"]["currentChapter"],
   page: RightRailViewModel["derivedState"]["selectedPage"],
@@ -407,6 +406,5 @@ function chatPageContext(
     pageId: page?.id ?? null,
     pageNumber:
       page && chapter ? chapter.pageOrder.indexOf(page.id) + 1 || null : null,
-    revision: page ? createPageRevision(page) : null,
   };
 }

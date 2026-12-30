@@ -8,11 +8,10 @@ import {
   workflowRuleEffects,
 } from "../../shared/pageWorkflowRules";
 import { openChapter } from "../library";
-import { getAppSettings } from "../settingsStore";
+import { trustedHandleJobStart } from "./jobControlIpc";
 import { ConditionalBatchSchemeStore } from "../conditionalBatchSchemeStore";
 import { readPageWorkflowRun } from "../pageWorkflowRunStore";
 import { readPageWorkflowTimings } from "../pageWorkflow/pageWorkflowTimingStore";
-import { startPageWorkflowJob } from "../jobs/pageWorkflowJob";
 import { trustedHandleContract } from "./trustedIpc";
 import type { IpcContext } from "./context";
 
@@ -62,15 +61,12 @@ export function registerPageWorkflowIpc(context: IpcContext): void {
       return result;
     },
   );
-  trustedHandleContract(
+  trustedHandleJobStart(
     context,
     pageWorkflowIpcContracts.startPageWorkflow,
-    async (_event, request) =>
-      startPageWorkflowJob(
-        context,
-        request,
-        await getAppSettings(context.appPaths),
-      ),
+    () => import("../jobs/pageWorkflowJob.js"),
+    (jobs, settings, request) =>
+      jobs.startPageWorkflowJob(context, request, settings),
   );
   trustedHandleContract(
     context,

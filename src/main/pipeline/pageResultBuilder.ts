@@ -388,10 +388,14 @@ export async function finalizePreparedPageResult({
   prepared,
   fontMatchingPageInference,
   fontMatchingChapterCoordinator,
+  observeRaster,
 }: {
   prepared: PreparedPageBuildResult;
   fontMatchingPageInference?: FontMatchingPageInferencePort;
   fontMatchingChapterCoordinator?: AutomaticFontPageCoordinatorV2;
+  observeRaster?: Parameters<
+    typeof runPageTypographyStages
+  >[0]["observeRaster"];
 }): Promise<PageBuildResult> {
   if (prepared.kind === "ready") return prepared.result;
   const {
@@ -417,6 +421,7 @@ export async function finalizePreparedPageResult({
       items: fontInferenceItems,
       inferenceBlocks: keepBlocksInferenceBlocks,
       port: fontMatchingPageInference,
+      observeRaster,
     });
   if (pageOptions.keepBlocksMode) {
     const kept = buildKeepBlocksCompletedPage({

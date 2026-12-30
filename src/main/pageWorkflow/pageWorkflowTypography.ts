@@ -6,17 +6,18 @@ import { createAutomaticFontChapterCoordinatorV2 } from "../pipeline/automaticFo
 import { configureWholePageOutputOptions } from "../pipeline/wholePageOutputOptions";
 import { prepareAnalysisRun } from "../pipeline/prepareAnalysisRun";
 import { prepareFontMatchingRuntimeForRun } from "../pipeline/fontMatchingRuntimeAssets";
-import {
-  finalizePreparedPageResult,
-  type PreparedPageBuildResult,
-} from "../pipeline/pageResultBuilder";
+import { finalizePreparedPageResult } from "../pipeline/pageResultBuilder";
+import type { PrintedPage } from "./workflowPrintedInk";
 import type { PageWorkflowRuntimeContext } from "./pageWorkflowRuntimeTypes";
 import type { FontChapterC18Resolver } from "../pipeline/fontChapterC18Types";
 
 export function createWorkflowTypography(context: PageWorkflowRuntimeContext) {
   let sourceStyleFor: FontChapterC18Resolver | undefined;
   let coordinator = createAutomaticFontChapterCoordinatorV2();
-  const preparedById = new Map<string, PreparedPageBuildResult>();
+  const preparedById = new Map<
+    string,
+    ReturnType<typeof prepareWorkflowTypographyPage>
+  >();
   return {
     prepare: async (chapter: ChapterSnapshot, pageIds: string[]) => {
       preparedById.clear();
@@ -55,13 +56,18 @@ export function createWorkflowTypography(context: PageWorkflowRuntimeContext) {
     apply: async (page: MangaPage): Promise<MangaPage> => {
       const prepared = preparedById.get(page.id);
       if (!prepared || !page.blocks.length) return page;
+      let original: PrintedPage | undefined;
       const result = await finalizePreparedPageResult({
         prepared,
+        observeRaster(raster) {
+          original = { runId: context.runId, page: prepared.page, raster };
+        },
         fontMatchingPageInference:
           context.dependencies.fontMatching.pageInference,
         fontMatchingChapterCoordinator: { ...coordinator, sourceStyleFor },
       });
-      return mergeWorkflowTypography(page, result.page, context.plan);
+      context.signal.throwIfAborted();
+      return mergeWorkflowTypography(page, result.page, context.plan, original);
     },
   };
 }

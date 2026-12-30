@@ -9,6 +9,7 @@ import {
   Raster,
   reportedRepairImages,
   independentBlockImages,
+  expectRepairInputs,
 } from "./codexInpaintingFixtures";
 import { prepareCodexRepairFrames } from "../src/main/inpainting/codexRepairFraming";
 import { inpaintPatternPage } from "../src/main/inpainting/patternPage";
@@ -432,6 +433,7 @@ it("generates one expanded crop and preserves pixels beyond the owned core and f
     { featherPx: 8 },
   );
   expect(fixture.turn).toHaveBeenCalledOnce();
+  await expectRepairInputs(fixture.directory, fixture.turn.mock.calls[0][0]);
   expect(fixture.bitmap[(75 * 192 + 85) * 4]).toBe(255);
   for (let y = 0; y < 160; y++)
     for (let x = 0; x < 192; x++) {

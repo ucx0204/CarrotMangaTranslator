@@ -1,6 +1,11 @@
 import type { PNG } from "pngjs";
 import type { LetteringPalette } from "./ideogramLetteringPalette";
-import { difference, toneAt, type InkSample } from "./ideogramLetteringEdges";
+import {
+  difference,
+  toneAt,
+  sampleLetteringEdges,
+  type InkSample,
+} from "./ideogramLetteringEdges";
 import { percentile } from "./ideogramLetteringPixels";
 
 // Subpixel transition between the measured ink and flank. A saturated or
@@ -86,7 +91,7 @@ function dominant(angles: Uint32Array) {
 }
 export function measureBrush(
   src: PNG,
-  p: LetteringPalette,
+  p: Pick<LetteringPalette, "samples">,
   outlined?: InkSample[],
 ) {
   const width = new Uint32Array(256),
@@ -140,4 +145,45 @@ export function measureBrush(
     paired: paired / total,
     steep: steep / total,
   };
+}
+
+/** Measure a fine inner shadow from paired samples within the ink itself. */
+function printedRim(src: PNG, samples: InkSample[]) {
+  const byAxis = [
+    { n: 0, light: 0, dark: 0 },
+    { n: 0, light: 0, dark: 0 },
+  ];
+  for (const { x, y, width, step, color } of samples) {
+    if (width < 10 || width > 56) continue;
+    const stats = byAxis[Number(step > 1)];
+    const i = y * src.width + x,
+      d = Math.round((width - 1) * 0.41);
+    const left = src.data[4 * (i - step * (d + 1 - (width % 2))) + 1],
+      right = src.data[4 * (i + d * step) + 1];
+    const center = (color >> 8) & 255;
+    if (Math.max(left, right) > center + 25) continue;
+    stats.n++;
+    if (left - right > 11) stats.dark++;
+    if (right - left > 11) stats.light++;
+  }
+  const tones = byAxis.map(({ n, light, dark }) =>
+    n < 60 ? 0 : (dark - light) / n,
+  );
+  return Math.min(...tones) > 0.14
+    ? Math.min(0.48, Math.min(...tones) * 1.21)
+    : 0;
+}
+
+// Isolate the erased strokes from the illustration and retained ornaments
+// before measuring the hand. The original paper can be uniform white.
+export function measurePrintedBrush(src: PNG, parts: readonly Uint32Array[]) {
+  const edges = sampleLetteringEdges(src, false, false, true);
+  if (!edges) return;
+  const strokes = new Uint8Array(src.width * src.height);
+  for (const indices of parts) for (const i of indices) strokes[i] = 1;
+  const samples = edges.samples.filter((s) => strokes[s.y * src.width + s.x]);
+  if (samples.length < 96) return;
+  const brush = measureBrush(src, { samples });
+  if (brush.rough >= 0.074 || brush.spread >= 0.56) return;
+  return { width: brush.width, shade: printedRim(src, samples) };
 }

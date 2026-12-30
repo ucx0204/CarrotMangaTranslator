@@ -1,3 +1,4 @@
+import { tryBytePlanes } from "../runtimeSupport/nativeRaster";
 import { setImmediate } from "node:timers/promises";
 import { promisify } from "node:util";
 import * as zlib from "node:zlib";
@@ -71,7 +72,14 @@ async function shuffle(bytes: Buffer, inverse: boolean, signal?: AbortSignal) {
       signal?.throwIfAborted();
     }
     const n = Math.min(tileBytes, bytes.length - offset) >>> 2;
-    temp.set(bytes.subarray(offset, offset + 4 * n));
+    const tile = bytes.subarray(offset, offset + 4 * n);
+    // Write into the existing scratch tile. A rejected native call cannot
+    // change the input the portable loop still needs.
+    if (tryBytePlanes(tile, temp, inverse)) {
+      temp.copy(tile, 0, 0, tile.length);
+      continue;
+    }
+    temp.set(tile);
     if (inverse) {
       for (let i = 0, j = offset; i < n; i++, j += 4) {
         bytes[j] = temp[i];

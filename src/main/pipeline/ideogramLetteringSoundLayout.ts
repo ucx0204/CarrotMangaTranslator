@@ -13,7 +13,11 @@ import {
 
 import type { PNG } from "pngjs";
 import type { BBox } from "../../shared/textTypes";
-export type SoundCell = BBox & { angle?: number; stretch?: boolean };
+export type SoundCell = BBox & {
+  angle?: number;
+  stretch?: boolean;
+  fontFamily?: TranslationBlock["fontFamily"];
+};
 export type SoundComposition = {
   cells: SoundCell[];
   alternate?: SoundCell[];
@@ -22,6 +26,7 @@ export type SoundComposition = {
   display: (image: PNG, model?: PNG) => PNG;
   keepText?: boolean;
   title?: boolean;
+  pageGrid?: boolean;
   fineSerifs?: boolean;
   reference?: PNG;
   hand?: {

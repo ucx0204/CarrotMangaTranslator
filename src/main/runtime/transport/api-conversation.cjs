@@ -47,4 +47,40 @@ function applyApiConnectionHeaders(options, headers) {
   return result;
 }
 
-module.exports = { withApiConversation, applyApiConnectionHeaders };
+/**
+ * Only for Chat Completions hosted by OpenAI. Other providers often expose
+ * their own model under the same name and expect different sampling fields.
+ * @param {Record<string, unknown>} body
+ */
+function applyOfficialChatOptions(body) {
+  const model = String(body.model);
+  if (!/^(?:gpt-[56](?:\.\d+)?|o[134])(?:-|$)/.test(model)) return body;
+
+  // Reasoning and visible text share the stage's budget, even if an extra
+  // JSON setting tried to supply a different limit.
+  body.max_completion_tokens = body.max_tokens;
+  delete body.max_tokens;
+  delete body.max_output_tokens;
+  delete body.top_k;
+  if (body.reasoning_effort === null) delete body.reasoning_effort;
+
+  // The default effort differs across generations. Keep custom sampling
+  // on the non-reasoning paths that support it.
+  const sampling =
+    /^gpt-5\.[124](?:-|$)/.test(model) &&
+    !model.includes("-pro") &&
+    (body.reasoning_effort === "none" || body.reasoning_effort === undefined);
+  if (!sampling) {
+    delete body.temperature;
+    delete body.top_p;
+    delete body.logprobs;
+    delete body.top_logprobs;
+  }
+  return body;
+}
+
+module.exports = {
+  withApiConversation,
+  applyApiConnectionHeaders,
+  applyOfficialChatOptions,
+};

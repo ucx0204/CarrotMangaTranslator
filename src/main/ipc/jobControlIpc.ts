@@ -1,12 +1,43 @@
 import type { JobEvent } from "../../shared/jobTypes";
-import { jobControlIpcContracts } from "../../shared/ipcContracts";
+import {
+  jobControlIpcContracts,
+  type IpcContract,
+} from "../../shared/ipcContracts";
 import { FinishPageTimingSessionRequestSchema } from "../../shared/ipcPageTimingSchemas";
 import { parseIpcPayload } from "../../shared/ipcSchemas";
 import { emitJobEvent } from "../jobs/jobEvents";
 import type { IpcContext } from "./context";
 import { tMain } from "./localization";
-import { trustedHandleContract } from "./trustedIpc";
+import {
+  assertTrustedIpcSender,
+  PRODUCTION_TRUSTED_IPC_RUNTIME,
+  trustedHandleContract,
+} from "./trustedIpc";
+import { getAppSettings } from "../settingsStore";
 import { pageTimingSessionManager } from "../jobs/pageTimingSessionManager";
+
+/** Register and validate requests at startup, but defer the model pipelines
+ * until a trusted request actually starts a job. Recheck the owner after
+ * loading so a closed or replaced editor cannot start a delayed operation. */
+export function trustedHandleJobStart<TRequest, TResult, TJobs>(
+  context: IpcContext,
+  contract: IpcContract<[TRequest], TResult>,
+  load: () => Promise<TJobs>,
+  start: (
+    jobs: TJobs,
+    settings: Awaited<ReturnType<typeof getAppSettings>>,
+    request: TRequest,
+  ) => Promise<TResult>,
+): void {
+  trustedHandleContract(context, contract, async (event, request) => {
+    const [settings, jobs] = await Promise.all([
+      getAppSettings(context.appPaths),
+      load(),
+    ]);
+    assertTrustedIpcSender(event, context, PRODUCTION_TRUSTED_IPC_RUNTIME);
+    return start(jobs, settings, request);
+  });
+}
 
 type JobControlIpcContext = Pick<IpcContext, "getMainWindow" | "jobs">;
 

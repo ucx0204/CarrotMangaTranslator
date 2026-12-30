@@ -173,27 +173,50 @@ export async function writeChapterFile(chapter: ChapterFile): Promise<void> {
   );
 }
 
+const OWNER_READ_WINDOW = 16;
+const ownerLookups = new Map<string, ReturnType<typeof createOwnerLookup>>();
+
+function createOwnerLookup() {
+  const index = readIndexFile();
+  const readWindow = (ids: string[], offset: number) =>
+    Promise.allSettled(
+      ids.slice(offset, offset + OWNER_READ_WINDOW).map(readWorkFile),
+    );
+  const windows = new Map<number, ReturnType<typeof readWindow>>();
+  return async (chapterId: string) => {
+    const { workOrder } = await index;
+    for (
+      let offset = 0;
+      offset < workOrder.length;
+      offset += OWNER_READ_WINDOW
+    ) {
+      const read = windows.get(offset) ?? readWindow(workOrder, offset);
+      windows.set(offset, read);
+      // Preserve first-owner and error precedence in the stored work order.
+      for (const outcome of await read) {
+        if (outcome.status === "rejected") throw outcome.reason;
+        const work = outcome.value;
+        if (work?.chapterOrder.includes(chapterId))
+          return { workId: work.id, chapterId };
+      }
+    }
+    return null;
+  };
+}
+
 export async function findChapterLocation(
   chapterId: string,
 ): Promise<{ workId: string; chapterId: string } | null> {
-  const index = await readIndexFile();
-  const workReads = await Promise.allSettled(
-    index.workOrder.map((workId) => readWorkFile(workId)),
-  );
-  for (const [indexPosition, outcome] of workReads.entries()) {
-    if (outcome.status === "rejected") {
-      throw outcome.reason;
-    }
-    const workId = index.workOrder[indexPosition];
-    const work = outcome.value;
-    if (!work) {
-      continue;
-    }
-    if (workId && work.chapterOrder.includes(chapterId)) {
-      return { workId, chapterId };
-    }
+  // A multi-chapter request starts these reads together. Discard the lookup
+  // before any I/O can finish so later operations always see fresh ownership.
+  const key = getLibraryIndexPath();
+  let lookup = ownerLookups.get(key);
+  if (!lookup) {
+    lookup = createOwnerLookup();
+    ownerLookups.set(key, lookup);
+    queueMicrotask(() => ownerLookups.delete(key));
   }
-  return null;
+  return lookup(chapterId);
 }
 
 export async function ensureLibraryStructure(): Promise<void> {

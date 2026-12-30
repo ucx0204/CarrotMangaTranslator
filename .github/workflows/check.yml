@@ -138,7 +138,9 @@ jobs:
     needs:
       - windows-build
       - windows-tests
-    if: always()
+    # Keep the required PR verdict even on cancellation. Superseded branch
+    # runs should release their runner instead of starting a coverage merge.
+    if: ${{ !cancelled() || github.event_name == 'pull_request' }}
     steps:
       - name: Require every build and test shard to pass
         shell: bash
@@ -296,7 +298,9 @@ jobs:
     needs:
       - macos-arm64-build
       - macos-arm64-tests
-    if: always()
+    # Same required PR verdict as Windows. Avoid reserving an Apple Silicon
+    # runner for an already cancelled push or manual check.
+    if: ${{ !cancelled() || github.event_name == 'pull_request' }}
     env:
       NODE_OPTIONS: --max-old-space-size=4096
       MGT_VITEST_MAX_WORKERS: "1"

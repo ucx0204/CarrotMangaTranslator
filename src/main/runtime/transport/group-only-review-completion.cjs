@@ -125,6 +125,8 @@ function buildRequestBody(
   );
   if (usesResponsesTransport(options)) {
     body.max_output_tokens = maxOutputTokens;
+  } else if ("max_completion_tokens" in body && !("max_tokens" in body)) {
+    body.max_completion_tokens = maxOutputTokens;
   } else {
     body.max_tokens = maxOutputTokens;
   }

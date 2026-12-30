@@ -30,7 +30,7 @@ import { createIdeogramEditorCommit } from "../jobs/ideogramEditorCommit";
 import { IdeogramLetteringRetry } from "../application/ideogramLetteringRetry";
 import { updatePagesAfterInpainting } from "../library";
 import { withLibraryContentEdit } from "../library/lock";
-import { prepareIdeogramEditorPreview } from "../jobs/ideogramEditorPreview";
+import type { prepareIdeogramEditorPreview } from "../jobs/ideogramEditorPreview";
 import type { runIdeogramLetteringPreview } from "../jobs/ideogramLetteringJob";
 import type { IpcContext } from "./context";
 import type { trustedHandleContract } from "./trustedIpc";
@@ -57,7 +57,11 @@ const native: {
     job: Parameters<typeof prepareIdeogramEditorPreview>[0],
   ) => ReturnType<typeof prepareIdeogramEditorPreview>;
 } = {
-  prepare: prepareIdeogramEditorPreview,
+  async prepare(job) {
+    const { prepareIdeogramEditorPreview } =
+      await import("../jobs/ideogramEditorPreview.js");
+    return prepareIdeogramEditorPreview(job);
+  },
 };
 
 type Session = {

@@ -6,10 +6,9 @@ const {
   mkdirSync,
   readFileSync,
   readdirSync,
-  rmdirSync,
-  unlinkSync,
 } = require("node:fs");
 const { isAbsolute, join, relative, resolve } = require("node:path");
+const { publishRuntimeAssets } = require("./runtime-asset-publication.cjs");
 const { stageRasterCore } = require("./stage-raster-core.cjs");
 const {
   canonicalNestedRecordCoreFromJson,
@@ -108,29 +107,28 @@ function prepareRuntimeAssets(options = {}) {
   }
 
   assertSafeOutputDirectory(root, sourceDir, outputDir);
-  emptyDirectory(outputDir);
-  mkdirSync(outputDir, { recursive: true });
-  copyDirectoryContents(sourceDir, outputDir);
-  if (!options.runtimeModulesOnly) {
-    stageRasterCore(root, outputDir);
-    const fontMatchingBundleDir =
-      options.fontMatchingBundleDir ??
-      resolveDefaultFontMatchingRuntimeBundleDir(root);
-    stageFontMatchingRuntimeBundle({
-      root,
-      outputDir,
-      bundleDir: fontMatchingBundleDir,
-      // An explicitly selected bundle must exist (the operator asked for it).
-      // The default bundle dir is only present on machines that have staged the
-      // trained runtime locally; on a fresh CI runner it is absent. A missing
-      // full source bundle is therefore not a build error. Development may
-      // stage the bundle here, while electron-builder excludes the entire
-      // font-matching directory from installers.
-      required: Boolean(options.fontMatchingBundleDir),
-    });
-  }
-
-  return outputDir;
+  // A native library may still be mapped by Electron, or by a test worker.
+  // Assemble and verify the entire replacement before touching the live tree.
+  const parent = join(root, ".tmp");
+  if (isSameOrDescendant(resolve(outputDir), resolve(parent)))
+    throw new Error(`Unsafe runtime output: ${outputDir}`);
+  return publishRuntimeAssets(root, parent, outputDir, (staged) => {
+    copyDirectoryContents(sourceDir, staged);
+    if (!options.runtimeModulesOnly) {
+      const bundleDir =
+        options.fontMatchingBundleDir ??
+        resolveDefaultFontMatchingRuntimeBundleDir(root);
+      if (existsSync(bundleDir))
+        assertSafeBundleSource(root, outputDir, resolve(bundleDir));
+      stageFontMatchingRuntimeBundle({
+        root,
+        outputDir: staged,
+        bundleDir,
+        required: Boolean(options.fontMatchingBundleDir),
+      });
+      stageRasterCore(root, staged);
+    }
+  });
 }
 
 /** @param {string} root */
@@ -535,26 +533,6 @@ function sameOrder(left, right) {
     left.length === right.length &&
     left.every((value, index) => value === right[index])
   );
-}
-
-/** @param {string} directory */
-function emptyDirectory(directory) {
-  if (!existsSync(directory)) {
-    return;
-  }
-  const metadata = lstatSync(directory);
-  if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
-    throw new Error(`Runtime output must be a real directory: ${directory}`);
-  }
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const entryPath = join(directory, entry.name);
-    if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      emptyDirectory(entryPath);
-      rmdirSync(entryPath);
-      continue;
-    }
-    unlinkSync(entryPath);
-  }
 }
 
 /**

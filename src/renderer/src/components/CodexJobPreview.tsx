@@ -42,7 +42,8 @@ function LivePreview({
   const [open, setOpen] = React.useState(false);
   const previewId = React.useId();
   useEscapeStackEntry(open);
-  const image = usePreviewImage(preview.imagePath, 0, true, true);
+  const edge = useThumbnailResolution(undefined, false, 64);
+  const image = usePreviewImage(preview.imagePath, 0, edge);
   const title = `${preview.name} · ${t(`codexPreview.${preview.stage}`)}`;
   return (
     <>
@@ -77,7 +78,7 @@ function LivePreview({
               fillHeight
               bodyClassName={styles.body}
             >
-              <PreviewHistory history={history} />
+              <PreviewHistory history={history} edge={edge} />
             </Modal>
           </div>,
           document.body,
@@ -86,14 +87,28 @@ function LivePreview({
   );
 }
 
-function PreviewHistory({ history }: { history: CodexPagePreview[] }) {
+const PreviewHistory = React.memo(PreviewHistoryView);
+
+function PreviewHistoryView({
+  history,
+  edge,
+}: {
+  history: CodexPagePreview[];
+  edge?: number;
+}) {
   const { t } = useTranslation("components");
   const list = React.useRef<HTMLOListElement>(null);
   const observe = usePageThumbnailObserver(list);
+  const stageLabels = {
+    reading: t("codexPreview.reading"),
+    background: t("codexPreview.background"),
+    review: t("codexPreview.review"),
+  };
   const [selected, setSelected] = React.useState<string | null>(null);
   const latest = history.at(-1);
-  const preview =
-    history.find((item) => previewKey(item) === selected) ?? latest;
+  const preview = selected
+    ? (history.find((item) => previewKey(item) === selected) ?? latest)
+    : latest;
   if (!preview) return null;
   return (
     <div className={styles.workspace}>
@@ -110,11 +125,12 @@ function PreviewHistory({ history }: { history: CodexPagePreview[] }) {
               key={previewKey(item)}
               preview={item}
               observe={observe}
-              selected={previewKey(item) === previewKey(preview)}
+              stageLabel={stageLabels[item.stage]}
+              selected={item === preview}
               index={index}
-              onSelect={() =>
-                setSelected(item === latest ? null : previewKey(item))
-              }
+              edge={edge}
+              latest={item === latest}
+              onSelect={setSelected}
             />
           ))}
         </ol>
@@ -128,62 +144,99 @@ function previewKey(preview: CodexPagePreview): string {
   return preview.imagePath + preview.stage;
 }
 
-function HistoryItem({
+const HistoryItem = React.memo(HistoryItemView);
+
+function HistoryItemView({
   preview,
   observe,
   selected,
+  stageLabel,
+  edge,
+  latest,
   index,
   onSelect,
 }: {
   preview: CodexPagePreview;
   observe: ObservePageThumbnail;
   selected: boolean;
+  stageLabel: string;
+  edge?: number;
+  latest: boolean;
   index: number;
-  onSelect: () => void;
+  onSelect: (key: string | null) => void;
 }) {
-  const { t } = useTranslation("components");
   const frame = React.useRef<HTMLLIElement>(null);
-  const [visible, setVisible] = React.useState(false);
-  React.useEffect(() => {
-    if (frame.current) return observe(frame.current, () => setVisible(true));
-  }, [observe]);
   React.useEffect(() => {
     if (selected) frame.current?.scrollIntoView?.({ block: "nearest" });
   }, [selected]);
-  const image = usePreviewImage(
-    preview.imagePath,
-    0,
-    visible || selected,
-    true,
-  );
   return (
     <li ref={frame}>
       <Button
         variant="ghost"
         className={styles.historyItem}
         aria-current={selected ? "true" : undefined}
-        onClick={onSelect}
+        onClick={() => onSelect(latest ? null : previewKey(preview))}
       >
-        {image.url ? (
-          <img
-            className={styles.historyThumbnail}
-            src={image.url}
-            alt=""
-            onError={image.fail}
-          />
-        ) : (
-          <span className={styles.historyPlaceholder}>{index + 1}</span>
-        )}
+        <HistoryThumbnail
+          frame={frame}
+          observe={observe}
+          path={preview.imagePath}
+          index={index}
+          edge={edge}
+          selected={selected}
+        />
         <span className={styles.historyCopy}>
           <strong>{preview.name}</strong>
-          <small>{t(`codexPreview.${preview.stage}`)}</small>
+          <small>{stageLabel}</small>
         </span>
       </Button>
     </li>
   );
 }
 
-function PreviewEntry({ preview }: { preview: CodexPagePreview }) {
+// Keep scrolling and thumbnail I/O local. The row label and action do not
+// change when a snapshot moves in or out of the list's preload margin.
+function HistoryThumbnail({
+  frame,
+  observe,
+  path,
+  index,
+  edge,
+  selected,
+}: {
+  frame: React.RefObject<HTMLLIElement | null>;
+  observe: ObservePageThumbnail;
+  path: string;
+  index: number;
+  edge?: number;
+  selected: boolean;
+}) {
+  const [visible, setVisible] = React.useState(false);
+  React.useEffect(() => {
+    if (frame.current)
+      return observe(
+        frame.current,
+        () => setVisible(true),
+        () => setVisible(false),
+      );
+  }, [frame, observe]);
+
+  const image = usePreviewImage(path, 0, edge, visible || selected);
+  return image.url ? (
+    <img
+      className={styles.historyThumbnail}
+      src={image.url}
+      alt=""
+      onError={image.fail}
+    />
+  ) : (
+    <span className={styles.historyPlaceholder}>{index + 1}</span>
+  );
+}
+
+const PreviewEntry = React.memo(PreviewEntryView);
+
+function PreviewEntryView({ preview }: { preview: CodexPagePreview }) {
   const { t } = useTranslation("components");
   const [reload, setReload] = React.useState(0);
   const image = usePreviewImage(preview.imagePath, reload);
@@ -217,33 +270,42 @@ function PreviewEntry({ preview }: { preview: CodexPagePreview }) {
 function usePreviewImage(
   path: string,
   reload: number,
+  edge?: number,
   enabled = true,
-  thumbnail = false,
 ) {
-  const edge = useThumbnailResolution(undefined, !thumbnail, 64);
-  const [image, setImage] = React.useState({
-    path: "",
-    url: "",
-    failed: false,
-  });
+  const [image, setImage] = React.useState<{
+    path: string;
+    edge?: number;
+    reload: number;
+    url: string;
+  }>();
+  // Hidden history items keep just the URL. Re-entering the viewport
+  // does not repeat the IPC while the path and display scale are unchanged.
+  const ready =
+    image?.path === path && image.edge === edge && image.reload === reload;
   React.useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || ready) return;
     let active = true;
     void libraryGateway
       .getPageImageDataUrl(path, edge)
       .then((url) => {
-        if (active) setImage({ path, url, failed: !url });
+        if (active) setImage({ path, edge, reload, url: url || "" });
       })
       .catch((error: unknown) => {
         console.error("Codex progress preview failed", error);
-        if (active) setImage({ path, url: "", failed: true });
+        if (active) setImage({ path, edge, reload, url: "" });
       });
     return () => {
       active = false;
     };
-  }, [path, reload, enabled, edge]);
+  }, [path, reload, enabled, edge, ready]);
+  const current = enabled && image?.path === path ? image : undefined;
   return {
-    ...(image.path === path ? image : { url: "", failed: false }),
-    fail: () => setImage({ path, url: "", failed: true }),
+    url: current?.url,
+    failed: current?.url === "",
+    fail: () =>
+      setImage((value) =>
+        value === image && value ? { ...value, url: "" } : value,
+      ),
   };
 }

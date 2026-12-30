@@ -9,6 +9,7 @@ import {
 import * as wasm from "../src/main/bubbleLayout/wasmWorkerClient";
 import { createPageWorkflowRuntime } from "../src/main/pageWorkflow/pageWorkflowRuntime";
 import { withLocalInferenceOwner } from "../src/main/runtimeSupport/localInferenceSection";
+import { disposeTranslationRuntimeResources } from "../src/main/translationRuntime";
 import { createPageWorkflowPlan } from "../src/shared/pageWorkflowTypes";
 import {
   basePipelineOptions,
@@ -85,6 +86,17 @@ async function fixture() {
 }
 
 describe("physical layout worker lifetime in page workflows", () => {
+  it("retains layouts across model releases and drops them when the editor closes", async () => {
+    const { detect, infer } = await fixture();
+    const initial = await detect(51);
+    await disposeTranslationRuntimeResources("mcp-ocr-finished");
+    expect(await detect(51)).toEqual(initial);
+    expect(infer).toHaveBeenCalledOnce();
+    await disposeTranslationRuntimeResources("main-window-closed");
+    expect(await detect(51)).toEqual(initial);
+    expect(infer).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps consecutive detection chapters warm and frees the final worker exactly once", async () => {
     const { create, detect, infer, release } = await fixture();
     const workflow = create();

@@ -3,7 +3,7 @@ import type {
   AnalyzeWorkContextResult,
   WorkContextAnalysisCounts,
 } from "../shared/workContextAnalysisTypes";
-import type { ChapterSnapshot } from "../shared/libraryTypes";
+import type { WorkTextChapter } from "./workContextAiTypes";
 import type { WorkStyleGuide } from "../shared/workContextTypes";
 import type { TranslationOptions } from "./appSettings";
 import { getChapterStoryMemory } from "./library";
@@ -40,7 +40,7 @@ export async function runSequentialWorkAnalysis({
 }: {
   guide: WorkStyleGuide;
   request: AnalyzeWorkContextRequest;
-  chapters: ChapterSnapshot[];
+  chapters: WorkTextChapter[];
   workId: string;
   options: TranslationOptions;
   maxInputChars: number;
@@ -111,7 +111,7 @@ function createSequentialState({
   guide: WorkStyleGuide;
   workId: string;
   request: AnalyzeWorkContextRequest;
-  chapters: ChapterSnapshot[];
+  chapters: WorkTextChapter[];
   maxInputChars: number;
 }): SequentialState {
   return {
@@ -141,10 +141,10 @@ async function analyzeSequentialChapter({
   endpoint,
   runChapterAnalysis,
 }: {
-  chapter: ChapterSnapshot;
+  chapter: WorkTextChapter;
   state: SequentialState;
   request: AnalyzeWorkContextRequest;
-  chapters: ChapterSnapshot[];
+  chapters: WorkTextChapter[];
   workId: string;
   options: TranslationOptions;
   maxInputChars: number;
@@ -189,7 +189,7 @@ async function persistSequentialChapter({
   endpoint,
   runChapterAnalysis,
 }: {
-  chapter: ChapterSnapshot;
+  chapter: WorkTextChapter;
   state: SequentialState;
   request: AnalyzeWorkContextRequest;
   selection: WorkTextSelection;
@@ -236,7 +236,7 @@ function createWorkCoverage({
 }: {
   workId: string;
   requestedChapterId: string;
-  chapters: ChapterSnapshot[];
+  chapters: WorkTextChapter[];
   maxInputChars: number;
 }): AnalyzeWorkContextResult["coverage"] {
   return {

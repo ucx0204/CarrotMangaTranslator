@@ -6,10 +6,10 @@ import { lstat, readFile, readdir } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import type * as Ort from "onnxruntime-node";
-import type { AutomaticFontCandidate } from "../../shared/fontMatchingTypes";
 import type {
   CrossScriptProxyCandidateV1,
   FontMatchingPageInferenceBlock,
+  FontMatchingPixelCandidate,
   VerifiedAutomaticFontPixelInferenceV2,
   VerifiedCrossScriptProxyInferenceV1,
 } from "./fontMatchingPagePixelInferenceTypes";
@@ -200,7 +200,7 @@ export async function inferCrossScriptProxyPage({
   voiceLimit = VOICE_LIMIT,
 }: Readonly<{
   blocks: readonly FontMatchingPageInferenceBlock[];
-  candidates: readonly AutomaticFontCandidate[];
+  candidates: readonly FontMatchingPixelCandidate[];
   existingRows: ReadonlyMap<string, VerifiedAutomaticFontPixelInferenceV2>;
   model: CrossScriptProxyRuntimeModel;
   raster: FontMatchingRasterPage;

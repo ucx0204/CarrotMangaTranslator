@@ -1,3 +1,5 @@
+import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
+import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import {
   reviewedImageSample,
   unchangedSoundSelection,
@@ -194,12 +196,13 @@ function flattenTransparency(pixels: PNG) {
 export function fitLetteringReference(
   bytes: Buffer,
   { width, height }: Size,
+  pair?: { margin?: Size & { pixel: Buffer } },
 ): PNG {
   const image = nativeImage.createFromBuffer(bytes);
   if (image.isEmpty()) throw new Error("원본 글자를 읽을 수 없습니다.");
   const size = image.getSize();
   if (size.width === width && size.height === height) {
-    const pixels = PNG.sync.read(bytes);
+    const pixels = readRgbaPng(bytes);
     flattenTransparency(pixels);
     return pixels;
   }
@@ -214,11 +217,18 @@ export function fitLetteringReference(
     height: innerH,
     quality: "best",
   });
-  const pixels = PNG.sync.read(scaled.toPNG());
+  const pixels = readNativeImagePng(scaled);
   flattenTransparency(pixels);
-  const { paper } = border(pixels);
+  // A removed coloured edge can change the paper estimate. Keep synthetic
+  // margins identical for matching crops so they cannot become text rows.
+  const margin = pair?.margin;
+  const pixel =
+    margin?.width === size.width && margin.height === size.height
+      ? margin.pixel
+      : Buffer.from([...border(pixels).paper, 255]);
+  if (pair && !margin) pair.margin = { ...size, pixel };
   const padded = new PNG({ width, height });
-  padded.data.fill(Buffer.from([...paper, 255]));
+  padded.data.fill(pixel);
   PNG.bitblt(pixels, padded, 0, 0, innerW, innerH, x, y);
   return padded;
 }
@@ -309,12 +319,12 @@ export function letteringLayerUrl(
 ) {
   const resized = target.width < layer.width && target.height < layer.height;
   const shown = resized && handDensity ? fitSmallInk(layer, target) : layer;
-  const raw = PNG.sync.write(shown);
+  const raw = writeRgbaPng(shown);
   if (!resized) return pngHeader + raw.toString("base64");
   const native = nativeImage
     .createFromBuffer(raw)
     .resize({ ...target, quality: "best" });
-  const pixels = PNG.sync.read(native.toPNG());
+  const pixels = readRgbaPng(native.toPNG());
   if (pixels.width !== target.width || pixels.height !== target.height)
     throw new Error("글자 이미지 크기가 표시 영역과 다릅니다.");
   // The final page renderer will use this exact size. Restore contrast lost during downsampling.
@@ -324,7 +334,7 @@ export function letteringLayerUrl(
     if (!pixels.data[i]) pixels.data.fill(0, i - 3, i);
   }
   if (handDensity && shown !== layer) restoreSmallInk(pixels, handDensity);
-  return pngHeader + PNG.sync.write(pixels).toString("base64");
+  return pngHeader + writeRgbaPng(pixels).toString("base64");
 }
 
 type Drawing = ReturnType<typeof createIdeogramLetteringGuide>;

@@ -1,7 +1,10 @@
+import { distances, attenuated } from "./dialogueRingingEvidence";
 import {
   rimInk,
   within,
   lone,
+  isolatedTrace,
+  ringingArea,
   marginCells,
   inset,
   whiteSurround,
@@ -44,74 +47,6 @@ function monochrome({ bitmap, width, word: r, sample: s }: Reading) {
     }
   }
   return dark >= 100 && halo >= 30;
-}
-
-// Reuse the discarded fit residual for Chebyshev distance through blank paper.
-// Saturation at eight keeps the unread frame outside the tested radius.
-function distances({ data, residual: d, bounds: { w } }: InkSample) {
-  for (let i = 0; i < d.length; i++) d[i] = data[i] ? 0 : 8;
-  for (let i = w + 1; i < d.length - w - 1; i++)
-    if (d[i])
-      d[i] = Math.min(
-        d[i],
-        1 + Math.min(d[i - 1], d[i - w], d[i - w - 1], d[i - w + 1]),
-      );
-  for (let i = d.length - w - 2; i > w; i--)
-    if (d[i])
-      d[i] = Math.min(
-        d[i],
-        1 + Math.min(d[i + 1], d[i + w], d[i + w + 1], d[i + w - 1]),
-      );
-}
-
-function band(r: Rect, x: number, y: number, distance: number) {
-  const part = Math.floor(4 * (r.h > r.w ? y / r.h : x / r.w));
-  return 4 * part + (distance > 2 ? 2 : 0);
-}
-// The rate of pale ringing must fall with distance in separate parts of
-// the paragraph. A disconnected or shaded bank vetoes the whole repair.
-function attenuated(
-  { bitmap, width, word: r, sample: { bounds: b, residual: d } }: Reading,
-  whiteOnly?: boolean,
-) {
-  let bank = 0,
-    noise = 0,
-    large = 0,
-    small = 0;
-  const counts = new Uint32Array(16);
-  for (let y = 0; y < r.h; y++) {
-    let i = (r.y + y - b.y) * b.w + r.x - b.x,
-      p = 4 * ((r.y + y) * width + r.x);
-    for (let x = 0; x < r.w; x++, i++, p += 4) {
-      if (!d[i]) continue;
-      const g = Math.min(bitmap[p], bitmap[p + 1], bitmap[p + 2]);
-      if (d[i] >= 7 && Math.min(x, y, r.w - x - 1, r.h - y - 1) >= 11) {
-        noise += Number(g !== 255);
-        bank++;
-      }
-      if (whiteOnly && noise) return;
-      if (d[i] > 4) continue;
-      if (g < 206) return;
-      const off = band(r, x, y, d[i]);
-      counts[off]++;
-      counts[off + 1] += Number(g < 247);
-      large += Number(g < 239);
-      small += Number(g < 247);
-    }
-  }
-  if (bank > Math.max(300, 0.025 * r.w * r.h) && falls(counts, small, large))
-    return noise;
-}
-
-function falls(c: Uint32Array, small: number, large: number) {
-  if (large * 4 > small) return false;
-  let pass = 0;
-  for (let i = 0; i < 16; i += 4) {
-    const near = c[i + 1] / c[i],
-      far = c[i + 3] / c[i + 2];
-    if (c[i + 1] >= 8 && near > 0.015 && near >= 1.4 * far) pass++;
-  }
-  return pass >= 3;
 }
 
 function grouped(s: Reading, i: number, p: number) {
@@ -228,6 +163,23 @@ function printTone(raw: Reading, whiteOnly: boolean) {
   const colors = mono || whiteOnly ? undefined : chromaticReading(raw);
   if (mono || colors) return { mono, colors };
 }
+// Test a closed caption on pristine interior paper, but require the original
+// detector and neighbouring owners to agree over the complete reading.
+function marginSupport(
+  o: Options,
+  b: Block,
+  raw: Reading,
+  frame?: Rect,
+  noise?: number,
+) {
+  if (frame) {
+    if (noise === 0)
+      return registerDialoguePaperInk(o, b, { ...raw, word: frame });
+    return;
+  }
+  const tight = rimInk(raw, attenuated);
+  if (tight) return registerDialoguePaperInk(o, b, raw, tight);
+}
 const paperChecks = { attenuated, finish, frameCell, graySample };
 
 // Only the first, broad paper sample on a fresh full-page job is
@@ -243,11 +195,11 @@ export function ideogramRinging(
   const { bitmap, width, height, page } = o;
   if (page.width !== width || page.height !== height) return;
   if (inset(bounds, word) < 14) return;
-  const owner = o.sourceEraseConstraintsByBlock?.[b.id];
-  if (!owner || owner.outlinedReading || inset(owner.bounds, word) < 8) return;
+  const reading = ringingArea(o, b, word);
+  if (!reading) return;
   return (sample: InkSample) => {
     if (sample.bounds !== bounds) return;
-    const raw = { bitmap, width, word, sample };
+    const raw = { bitmap, width, word: reading.word, sample };
     // Qwen accepts only neutral print on an unbroken white background.
     const whiteOnly = !o.measureIdeogramOutline;
     const tone = printTone(raw, whiteOnly);
@@ -256,15 +208,13 @@ export function ideogramRinging(
     distances(sample);
     if (whiteOnly) return qwenPaperBanks(o, b, raw, paperChecks);
     const noise = attenuated(raw);
-    if (noise !== undefined) {
+    if (!reading.frame && noise !== undefined) {
       const support = registerDialoguePaperInk(o, b, raw);
       if (support && finish({ ...raw, ...support, colors }, noise, false))
         return;
     }
     if (!mono) return;
-    const tight = rimInk(raw, attenuated);
-    if (!tight) return;
-    const support = registerDialoguePaperInk(o, b, raw, tight);
+    const support = marginSupport(o, b, raw, reading.frame, noise);
     if (!support) return;
     const s = {
         ...raw,
@@ -389,23 +339,6 @@ function frameCells(s: Field, codec: ReturnType<typeof jpegRingingProbe>) {
   // They never authorize a write.
   if (codec.select(marks, true) && out.subarray(verify).every(codec.edge))
     return marks;
-}
-
-function isolatedTrace(
-  { width, bitmap, sample: { bounds: b, residual: d } }: Field,
-  i: number,
-  x: number,
-  y: number,
-) {
-  let marks = 0;
-  for (let v = -3; v <= 3; v++)
-    for (let u = -3; u <= 3; u++) {
-      if (!d[i + v * b.w + u]) continue;
-      const g = bitmap[4 * ((y + v) * width + x + u) + 1];
-      if (g < 232) return false;
-      if (g < 241 && (u || v) && ++marks > 1) return false;
-    }
-  return true;
 }
 
 function paperTarget(

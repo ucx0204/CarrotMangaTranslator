@@ -75,6 +75,98 @@ describe("runtime Responses request body contracts", () => {
     expect(requestBody).not.toHaveProperty("enable_thinking");
   });
 
+  it.each([
+    "gpt-5.5-2026-04-23",
+    "gpt-5-mini",
+    "o3",
+    "o4-mini",
+    "gpt-6.3-astra",
+  ])(
+    "adapts the official %s chat request without touching other providers",
+    (apiModel) => {
+      const options = {
+        modelProvider: "openai-api",
+        apiModel,
+        apiBaseUrl: "https://api.openai.com/v1",
+        apiReasoningEffort: "low",
+        apiTemperature: 0.1,
+        apiTopP: 0.7,
+        apiTopK: 5,
+      };
+      expect(buildChatRequestBody(options, [], 401)).toEqual({
+        model: apiModel,
+        messages: [],
+        reasoning_effort: "low",
+        max_completion_tokens: 401,
+      });
+      expect(
+        buildChatRequestBody(
+          { ...options, apiBaseUrl: "https://api.openai.com.example.org/v1" },
+          [],
+          401,
+        ),
+      ).toMatchObject({
+        model: apiModel,
+        messages: [],
+        reasoning_effort: "low",
+        max_tokens: 401,
+        temperature: 0.1,
+        top_p: 0.7,
+        top_k: 5,
+      });
+    },
+  );
+
+  it("preserves supported custom sampling and existing chat model settings", () => {
+    const options = {
+      modelProvider: "openai-api",
+      apiBaseUrl: "https://api.openai.com/v1",
+      apiTemperature: 0.25,
+      apiTopP: 0.85,
+    };
+    expect(
+      buildChatRequestBody(
+        { ...options, apiModel: "gpt-5.4", apiReasoningEffort: "none" },
+        [],
+        413,
+      ),
+    ).toMatchObject({
+      max_completion_tokens: 413,
+      reasoning_effort: "none",
+      temperature: 0.25,
+      top_p: 0.85,
+    });
+    const defaults = buildChatRequestBody(
+      {
+        ...options,
+        apiModel: "gpt-5.2",
+        apiExtraBodyJson: '{"reasoning_effort":null}',
+      },
+      [],
+      382,
+    );
+    expect(defaults).not.toHaveProperty("reasoning_effort");
+    expect(defaults).toMatchObject({
+      max_completion_tokens: 382,
+      temperature: 0.25,
+      top_p: 0.85,
+    });
+    expect(
+      buildChatRequestBody(
+        { ...options, apiModel: "gpt-5.4", apiReasoningEffort: "high" },
+        [],
+        373,
+      ),
+    ).not.toHaveProperty("temperature");
+    expect(
+      buildChatRequestBody({ ...options, apiModel: "gpt-4o" }, [], 419),
+    ).toMatchObject({
+      max_tokens: 419,
+      temperature: 0.25,
+      top_p: 0.85,
+    });
+  });
+
   it("passes Gemma research reasoning to the local chat request", () => {
     const messages = [
       { role: "user", content: [{ type: "text", text: "hello" }] },

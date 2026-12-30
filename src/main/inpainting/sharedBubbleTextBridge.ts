@@ -223,7 +223,7 @@ export function measuredPeerShoulder(
   );
   return { bounds: peer, data: shoulder.map((v) => Number(!v)) };
 }
-function measurePeerTips(
+export function measurePeerTips(
   tones: Uint8Array,
   frame: PixelRect,
   peer: PixelRect,

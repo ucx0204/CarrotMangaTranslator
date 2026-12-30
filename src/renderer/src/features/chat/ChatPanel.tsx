@@ -34,6 +34,7 @@ const LIBRARY_CONTEXT: CurrentViewContext = {
 export function ChatPanel(props: {
   enabled: boolean;
   context?: CurrentViewContext;
+  getContextForSend?: () => CurrentViewContext;
   onPage?: (chapterId: string, pageId: string) => void;
   /** Host header row; the conversation controls render there when given. */
   headerSlot?: HTMLElement | null;
@@ -50,7 +51,7 @@ export function ChatPanel(props: {
     chat.send(
       text,
       images,
-      props.context ?? LIBRARY_CONTEXT,
+      props.getContextForSend?.() ?? props.context ?? LIBRARY_CONTEXT,
       model.model?.id ?? null,
       model.effort || null,
     );

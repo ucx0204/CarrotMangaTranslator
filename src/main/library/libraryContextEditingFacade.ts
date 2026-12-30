@@ -9,11 +9,14 @@ import {
   MCP_CONTEXT_GRAPH_REFERENCES,
   type McpContextReferenceSnapshot,
 } from "../../shared/mcpContextReferences";
-import { openChapter } from "../libraryStore/libraryAccess";
+import {
+  openChapter,
+  openValidatedChapter,
+} from "../libraryStore/libraryAccess";
 import { readWorkFile } from "../libraryStore/libraryFiles";
 import {
   readChapterStoryMemory,
-  resolveWorkContextForChapter,
+  readStoredWorkContext,
 } from "../libraryStore/workContextFiles";
 import { runLibraryTransaction } from "../libraryStore/libraryTransaction";
 import {
@@ -29,12 +32,8 @@ import {
 /** Unlike the display projection, editing retains unrelated/orphaned memory rows. */
 /** Native transaction callers must already hold the library read/write boundary. */
 export async function readWorkContextEditSnapshotUnlocked(chapterId: string) {
-  const context = await resolveWorkContextForChapter(chapterId);
-  return {
-    ...context,
-    storyMemory: await readChapterStoryMemory(chapterId),
-    chapter: await openChapter(chapterId),
-  };
+  const { chapter, ...context } = await readStoredWorkContext(chapterId);
+  return { ...context, chapter: await openValidatedChapter(chapter) };
 }
 
 export function readWorkContextForEdit(chapterId: string) {

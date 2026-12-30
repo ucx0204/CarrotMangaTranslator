@@ -30,7 +30,11 @@ const elements = [
   "td",
 ];
 
-export function ChatMarkdown({ text }: { text: string }) {
+export const ChatMarkdown = React.memo(function ChatMarkdown({
+  text,
+}: {
+  text: string;
+}) {
   return (
     <div className={styles.markdown}>
       <Markdown
@@ -43,4 +47,4 @@ export function ChatMarkdown({ text }: { text: string }) {
       </Markdown>
     </div>
   );
-}
+});

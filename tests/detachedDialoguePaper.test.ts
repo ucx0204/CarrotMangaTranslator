@@ -143,3 +143,101 @@ it("does not delete a corner decoration when a punctuation reading is missing", 
   automaticQwenPaper({ page, bitmap, width, height });
   expect(measure()).toBeUndefined();
 });
+
+function pairedStrips() {
+  const scene = paperScene({ x: 109, y: 56, w: 31, h: 230 }, 18);
+  const { b, page, word, paint, detect, bitmap, width, height, selection } =
+    scene;
+  b.sourceFontSizeConfidence = 0.88;
+  b.sourceText = "異世界へようこそ！";
+  b.workflowOrigin = {
+    geometryKey: workflowRegionKey(page, b),
+    initialFontSize: 18,
+  };
+  const index = (x: number, y: number) => y * width + x;
+  const native = detect("text", { ...word, h: word.h + 7 });
+  paint(108, 53, 34, 247, 5);
+  paint(154, 53, 34, 242, 5);
+  // The adjacent strip is needed to establish the layout but is not selected.
+  for (let y = 67; y < 278; y += 20) paint(165, y, 12, 9, 246);
+  const expected = Buffer.from(bitmap);
+  for (let y = 67; y < 278; y += 20) paint(119, y, 12, 9, 246);
+  paint(123, 280, 3, 5, 241);
+  paint(123, 288, 3, 4, 239);
+  automaticQwenPaper({ page, width, height, bitmap });
+  return {
+    ...scene,
+    expected,
+    native,
+    index,
+    measure: () => measureDetachedDialogue(selection, b, word),
+  };
+}
+
+it("preserves the original dark rails, including the neighbouring strip, and clears a final detached dot", () => {
+  const { bitmap, selection, expected, width, index } = pairedStrips();
+  const before = Buffer.from(bitmap);
+  const context = buildPatternPageMask({ ...selection, mode: "flux-region" });
+  expect(context.measuredPaper).toHaveLength(1);
+  expect(context.inpaintWindows).toHaveLength(0);
+  const result = Buffer.from(bitmap);
+  pasteMeasuredPaper(context, result, width);
+  expect(result[4 * index(124, 290)]).toBe(5);
+  expect(result[4 * index(165, 68)]).toBe(246);
+  expect(result.equals(expected)).toBe(true);
+  expect(bitmap.equals(before)).toBe(true);
+});
+
+it.each([
+  "punctuation",
+  "colour",
+  "missing neighbour",
+  "other effect",
+  "manual",
+  "low confidence",
+  "unregistered",
+] as const)(
+  "does not use a neighbouring strip to infer unsupported cover lettering (%s)",
+  (reason) => {
+    const {
+      measure,
+      b,
+      page,
+      paint,
+      selection,
+      segmentation,
+      native,
+      index,
+      width,
+      height,
+      bitmap,
+    } = pairedStrips();
+    switch (reason) {
+      case "punctuation":
+        b.sourceText = b.sourceText.slice(0, -1);
+        automaticQwenPaper({ page, width, height, bitmap });
+        break;
+      case "colour":
+        bitmap[4 * index(119, 70)] = 0;
+        break;
+      case "missing neighbour":
+        paint(154, 53, 34, 242, 255);
+        break;
+      case "other effect":
+        segmentation.detections.push(
+          makeFilledDetection("onomatopoeia", 1, [118, 260, 128, 300]),
+        );
+        break;
+      case "manual":
+        selection.blockId = b.id;
+        break;
+      case "low confidence":
+        b.sourceFontSizeConfidence = 0.18;
+        break;
+      case "unregistered":
+        native.fill(-10);
+        break;
+    }
+    expect(measure()).toBeUndefined();
+  },
+);

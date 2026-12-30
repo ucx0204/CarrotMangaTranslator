@@ -1,11 +1,37 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyRetouchCircle,
   applyRetouchEllipse,
   applyRetouchRectangle,
+  parseHexColor,
+  readRgb,
   resolveRetouchShapeBounds,
+  rgbToHex,
 } from "../src/main/inpainting/rasterMasks";
 
 describe("inpainting retouch filled geometry", () => {
+  it("clips a round brush at the edge and restores the original color and alpha", () => {
+    const original = solidBitmap(5, 5, { r: 20, g: 12, b: 8 });
+    original[3] = 96;
+    const bitmap = Buffer.from(original);
+    const center = { x: -2, y: 0.1 };
+    const paint = parseHexColor("#01cD9e");
+    applyRetouchCircle(bitmap, original, 5, 5, center, 2, "paint", paint);
+    expect([...bitmap.subarray(0, 4)]).toEqual([158, 205, 1, 255]);
+    expect(rgbToHex(readRgb(bitmap, 5, 2, 0))).toBe("#01cd9e");
+    expect(readPixel(bitmap, 5, 0, 2)).toEqual(paint);
+    expect(readPixel(bitmap, 5, 2, 2)).toEqual({ r: 20, g: 12, b: 8 });
+    expect(original[3]).toBe(96);
+    applyRetouchCircle(bitmap, original, 5, 5, center, 2, "restore", null);
+    expect(bitmap).toEqual(original);
+  });
+
+  it("uses paper white for a missing or malformed brush color", () => {
+    expect(rgbToHex(parseHexColor())).toBe("#ffffff");
+    expect(rgbToHex(parseHexColor("ff00"))).toBe("#ffffff");
+    expect(rgbToHex(parseHexColor("ff0000"))).toBe("#ff0000");
+  });
+
   it("normalizes reverse rectangle drags and clips them to the bitmap", () => {
     const width = 5;
     const height = 4;

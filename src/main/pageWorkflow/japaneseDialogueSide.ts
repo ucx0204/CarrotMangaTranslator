@@ -1,3 +1,5 @@
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
+import { rimWindow } from "../bubbleLayout/balloonRim";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { SoundEffectReviewRegion } from "../../shared/soundEffectReview";
 import {
@@ -9,16 +11,31 @@ import {
 } from "../inpainting/maskGeometry";
 
 type Block = MangaPage["blocks"][number];
-type Region = SoundEffectReviewRegion;
+type Region = Pick<
+  SoundEffectReviewRegion,
+  "id" | "sourceDetectionIds" | "detectorConfidence" | "recognizedText"
+> & { rim?: RimReading };
 export type DialogueSide = {
   block: Block;
   region: Region;
   side: PixelRect;
   padded: PixelRect;
+  acrossCorner: boolean;
 };
 
 // Small, rightmost vertical readings sometimes sit on the rim of a balloon.
 // This test nominates two crops. It does not classify a sound as dialogue.
+// A hand-written lead-in can straddle the upper corner. It must still
+// share at least one quarter of its height with the main reading.
+function acrossCorner(s: PixelRect, body: PixelRect) {
+  return (
+    s.x < body.x + body.w &&
+    s.y < body.y - 0.3 * s.h &&
+    s.y >= body.y - 0.75 * s.h &&
+    s.w <= 0.8 * body.w
+  );
+}
+
 function besideStart(s: PixelRect, body: PixelRect): boolean {
   const gap = s.x - body.x - body.w;
   return (
@@ -29,7 +46,7 @@ function besideStart(s: PixelRect, body: PixelRect): boolean {
     gap >= -0.4 * s.w &&
     gap <= 0.6 * s.w &&
     s.y <= body.y + 0.12 * s.h &&
-    s.y >= body.y - 0.6 * s.h
+    (s.y >= body.y - 0.6 * s.h || acrossCorner(s, body))
   );
 }
 
@@ -55,34 +72,65 @@ function untouchedEffects(page: MangaPage) {
     review.manualRegions.length ||
     review.regionOverrides.length ||
     review.dismissedRegionIds?.length ||
-    review.resolvedRegions.length ||
-    !review.regions.length
+    review.resolvedRegions.length
   )
-    return [];
+    return;
   return review.regions;
 }
 
-export function dialogueSides(page: MangaPage): DialogueSide[] {
+function savedColumns(page: MangaPage) {
+  const columns: RimReading[] = [];
+  for (const block of page.blocks) {
+    const rim = block.workflowOrigin?.sideReading?.rim;
+    if (rim) columns.push(rim);
+  }
+  return columns;
+}
+
+// Private probes are never added to the effect inventory, even on failure.
+function privateColumn(rim: RimReading) {
+  const id = "rim-" + rim.query;
+  return {
+    side: rimWindow(rim.box),
+    region: {
+      rim,
+      id,
+      detectorConfidence: rim.confidence,
+      sourceDetectionIds: [id],
+    },
+  };
+}
+
+function unclaimedSource(region: Region) {
+  const sources = region.sourceDetectionIds;
+  if (region.recognizedText !== undefined || sources?.length !== 1) return;
+  const confidence = region.detectorConfidence;
+  if (region.rim ? confidence > 0.25 && confidence <= 0.4 : confidence >= 0.4)
+    return sources[0];
+}
+
+export function dialogueSides(
+  page: MangaPage,
+  rims = savedColumns(page),
+): DialogueSide[] {
   const regions = untouchedEffects(page);
-  if (!regions.length) return [];
+  if (!regions || rims.length > 2) return [];
+  if (regions.length + rims.length === 0) return [];
   const columns: DialogueSide[] = [];
   const words = page.blocks.map((block) => ({
     block,
     box: resolveBlockSourceBboxInPixels(block, page),
   }));
-  const effects = regions.map((region) => ({
-    region,
-    side: bboxToPixelRect(region.bbox, page),
-  }));
+  const effects: Array<{ region: Region; side: PixelRect }> = regions.map(
+    (region) => ({
+      region,
+      side: bboxToPixelRect(region.bbox, page),
+    }),
+  );
+  effects.push(...rims.map(privateColumn));
   for (const { region, side } of effects) {
-    const sources = region.sourceDetectionIds;
-    if (
-      region.recognizedText !== undefined ||
-      sources?.length !== 1 ||
-      region.detectorConfidence < 0.4 ||
-      !smallColumn(side, page)
-    )
-      continue;
+    const source = unclaimedSource(region);
+    if (!source || !smallColumn(side, page)) continue;
     const padded = expandRect(side, page.width, page.height, 3);
     const neighbours = words.filter(({ box }) => besideStart(side, box));
     if (neighbours.length !== 1) continue;
@@ -96,12 +144,18 @@ export function dialogueSides(page: MangaPage): DialogueSide[] {
         (p) =>
           p.region !== region &&
           (p.region.id === region.id ||
-            p.region.sourceDetectionIds?.includes(sources[0]) ||
+            p.region.sourceDetectionIds?.includes(source) ||
             rectsTouchOrOverlap(p.side, padded)),
       )
     )
       continue;
-    columns.push({ block, region, side, padded });
+    columns.push({
+      block,
+      region,
+      side,
+      padded,
+      acrossCorner: acrossCorner(side, neighbours[0].box),
+    });
   }
   return columns.filter(
     ({ block }) => columns.filter((c) => c.block === block).length === 1,
@@ -109,7 +163,7 @@ export function dialogueSides(page: MangaPage): DialogueSide[] {
 }
 
 const JOINER =
-  /^(?:しかし|だが|ですが|でも|では|それでは|それで|そこで|ところが|だから|ですから|つまり|それでも|なのに|けれども?|それなら|じゃあ|ちなみに)$/u;
+  /^(?:しかし|だが|ですが|でも|では|それでは|それで|そこで|ところが|だから|ですから|つまり|それでも|なのに|けれども?|それなら|じゃあ?|ちなみに)$/u;
 const SUBJECT =
   /^(?:何[がをでに]|なに[がを]|誰[がをに]|いつから|どこ[にで]|どうして|なぜ|[私僕俺君][がは])$/u;
 const NAME =
@@ -152,14 +206,38 @@ function distinctJapaneseBody(word: string, body: string) {
   );
 }
 
+function spokenStart(word: string, body: string, onRim: boolean) {
+  return (
+    (onRim && /^(?:ええ|うん|はい)$/u.test(word) && body.length >= 6) ||
+    (JOINER.test(word) && body.length >= 5)
+  );
+}
+
+function softLead(prefix: string, body: string, corner: boolean) {
+  return (
+    corner &&
+    body.length >= 6 &&
+    /^(?:ふむ|うむ|ええ|うん|あの|あれ|まあ|はい)\.{3}$/u.test(
+      prefix.normalize("NFKC"),
+    )
+  );
+}
+
 /** Require agreement of both side crops and a plausible following utterance. */
-export function japaneseDialoguePrefix(a: string, b: string, text: string) {
+export function japaneseDialoguePrefix(
+  a: string,
+  b: string,
+  text: string,
+  onRim = false,
+  corner?: boolean,
+) {
   const prefix = sameReading(a, b);
   if (!prefix || prefix.length + text.length > 20000) return;
   const word = compact(prefix),
     body = compact(text);
   if (!distinctJapaneseBody(word, body)) return;
-  if (JOINER.test(word) && body.length >= 5) return prefix;
+  if (spokenStart(word, body, onRim)) return prefix;
+  if (softLead(prefix, body, !!corner)) return prefix;
   if (SUBJECT.test(word) && /[たてるうすくいだかんしよね]$/u.test(body))
     return prefix;
   if (word === "ねえ" && NAME.test(body) && /[？?]\s*$/u.test(text))

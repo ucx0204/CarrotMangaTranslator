@@ -1,3 +1,4 @@
+import type { BBox } from "../../shared/textTypes";
 import type { PNG } from "pngjs";
 import {
   sampleLetteringEdges,
@@ -7,7 +8,7 @@ import {
   type InkFrame,
 } from "./ideogramLetteringEdges";
 import type { LetteringPalette } from "./ideogramLetteringPalette";
-import { percentile } from "./ideogramLetteringPixels";
+import { percentile, type RGB } from "./ideogramLetteringPixels";
 import { visitLetteringCounters } from "./ideogramLetteringStroke";
 import { inkBands } from "./ideogramLetteringColors";
 
@@ -320,4 +321,25 @@ export function letteringPanelBoxes(
     boxes.push(bandBox(mask, w, start, end));
   }
   return boxes;
+}
+
+export function panelCells(lane: BBox, count: number) {
+  const pitch = lane.h / count;
+  const side = Math.min(lane.w * 1.18, pitch * 0.9);
+  return Array.from({ length: count }, (_, i) => {
+    const cx = lane.x + lane.w / 2,
+      cy = lane.y + pitch * (i + 0.5);
+    const square = (d: number) => ({
+      x: cx - d / 2,
+      y: cy - d / 2,
+      w: d,
+      h: d,
+    });
+    return {
+      ...square(side * 0.78),
+      panel: square(side),
+      ink: [255, 255, 255] satisfies RGB,
+      glow: 0,
+    };
+  });
 }

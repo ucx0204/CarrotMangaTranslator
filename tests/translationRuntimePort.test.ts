@@ -1,3 +1,9 @@
+import { tmpdir } from "node:os";
+import {
+  runLocalInference,
+  withLocalInferenceOwner,
+} from "../src/main/runtimeSupport/localInferenceSection";
+import { paths } from "./fixtures/environmentBackup";
 import { describe, expect, it, vi } from "vitest";
 import type { TranslationOptions } from "../src/main/appSettings";
 import { createTranslationRuntimePort } from "../src/main/pipeline/translationRuntimePort";
@@ -93,6 +99,7 @@ function createPortWithStubs({
     },
   };
   return {
+    runtime,
     port: createTranslationRuntimePort({
       gpuMemory: { releaseIdleResources },
       groupingEvidence: {
@@ -337,4 +344,69 @@ describe("translationRuntimePort GPU OCR preparation", () => {
     expect(releaseIdleResources).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
+});
+
+it("keeps the production OCR and translation entry on the same cancellable owner queue", async () => {
+  const { runtime, calls } = createPortWithStubs();
+  const modules = await import("../src/main/pipeline/runtimeModules");
+  const appPaths = await import("../src/main/appPaths");
+  const load = vi.spyOn(modules, "loadRuntimeModules").mockReturnValue(runtime);
+  const resolve = vi
+    .spyOn(appPaths, "getAppPaths")
+    .mockReturnValue(paths(tmpdir()));
+  try {
+    const { loadTranslationRuntimePort, disposeTranslationRuntimeResources } =
+      await import("../src/main/translationRuntime");
+    const port = loadTranslationRuntimePort();
+    const page = makeOcrOptions({ ocrDevice: "cpu", skipOcrBboxHints: true });
+    const prepared = {
+      ...page,
+      ocrPipeline: "hayai" as const,
+      ocrBboxRegionsPath: "regions.json",
+    };
+    if (!port.startPreparedHayaiSession || !port.collectPreparedHayaiHints)
+      throw Error("Prepared OCR is missing");
+    const session = await port.startPreparedHayaiSession(prepared);
+    try {
+      await withLocalInferenceOwner("owner", () =>
+        runLocalInference(async () => {
+          const abort = new AbortController();
+          const blocked = { ...page, abortSignal: abort.signal };
+          const queued = withLocalInferenceOwner("cancelled", () =>
+            Promise.allSettled([
+              port.collectOcrHints(blocked),
+              port.collectOcrHintsBatch([blocked]),
+              port.annotateOcrGroupingEvidenceBatch(
+                [blocked],
+                [{ hints: [], diagnostics: [] }],
+              ),
+              port.startEndpointSession({ ...blocked, modelProvider: "gemma" }),
+              session.collect(blocked),
+            ]),
+          );
+          const reason = new Error("cancelled before acquisition");
+          abort.abort(reason);
+          for (const result of await queued)
+            expect(result).toEqual({ status: "rejected", reason });
+          expect(calls).toEqual([]);
+          await session.collect(prepared);
+        }),
+      );
+    } finally {
+      await session.dispose();
+    }
+    await port.collectPreparedHayaiHints(prepared);
+    const rows = await port.collectOcrHintsBatch([page]);
+    expect(rows).toHaveLength(1);
+    expect(await port.annotateOcrGroupingEvidenceBatch([page], rows)).toEqual(
+      rows,
+    );
+    await port.collectOcrHints(page);
+    expect(calls).toEqual(["ocr", "ocr", "ocr-batch", "ocr"]);
+    expect(load).toHaveBeenCalledOnce();
+    await disposeTranslationRuntimeResources("main-window-closed");
+  } finally {
+    load.mockRestore();
+    resolve.mockRestore();
+  }
 });

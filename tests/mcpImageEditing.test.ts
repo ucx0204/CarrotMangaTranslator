@@ -27,17 +27,31 @@ it("previews the exact protected mask without saving, preserves every outside RG
     ).toEqual(Buffer.from([0, 0, 255, 255]));
     expect(await readFile(f.chapterPath)).toEqual(chapterBytes);
     expect(f.acquireEngine).not.toHaveBeenCalled();
+    // A native engine may repurpose its working mask. It cannot enlarge the
+    // approved region in either the output pixels or the saved mask.
+    const paint = f.inpaint.getMockImplementation();
+    if (!paint) throw new Error("Missing native fixture");
+    f.inpaint.mockImplementationOnce(async (...args) => {
+      await paint(...args);
+      args[3].fill(1);
+    });
     const applied = await f.action(plan.batchId, "apply");
     expect(applied.result.status).toBe("completed");
     expect(applied.result.changes[0].outcome?.changedPixels).toBeGreaterThan(0);
     const after = (await f.snapshot()).pages[0];
     const result = await f.pixels(after.inpaintedImagePath);
+    const saved = await f.pixels(after.inpaintMaskPath);
+    const authorized = Buffer.alloc(10000);
+    const persisted = Buffer.alloc(10000);
     for (let i = 0; i < 10000; i++) {
+      authorized[i] = mask.data[i * 4] === 255 ? 255 : 0;
+      persisted[i] = saved.data[i * 4];
       if (mask.data[i * 4] === 255) continue;
       expect(result.data.subarray(i * 4, i * 4 + 4)).toEqual(
         original.data.subarray(i * 4, i * 4 + 4),
       );
     }
+    expect(persisted.equals(authorized)).toBe(true);
     expect(after.blocks).toEqual(before.pages[0].blocks);
     expect(await readFile(after.imagePath)).toEqual(f.bytes);
     expect(f.inpaint).toHaveBeenCalledOnce();
@@ -55,9 +69,10 @@ it("previews the exact protected mask without saving, preserves every outside RG
     expect((await f.action(plan.batchId, "redo")).result.status).toBe(
       "completed",
     );
-    expect((await f.snapshot()).pages[0].inpaintedImagePath).toBe(
-      after.inpaintedImagePath,
-    );
+    const replayed = (await f.snapshot()).pages[0];
+    expect(replayed.inpaintedImagePath).toBe(after.inpaintedImagePath);
+    expect(replayed.inpaintMaskPath).toBe(after.inpaintMaskPath);
+    expect((await f.pixels(replayed.inpaintMaskPath)).data).toEqual(saved.data);
     expect(f.inpaint).toHaveBeenCalledOnce();
     expect(f.app.jobs.all).toEqual([]);
   } finally {

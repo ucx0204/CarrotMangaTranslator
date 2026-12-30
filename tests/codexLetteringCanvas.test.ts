@@ -30,6 +30,20 @@ it("leaves normal canvases and their mapping untouched", () => {
   expect(result).toEqual({ reference, size, renderBbox: box });
   expect(result.reference).toBe(reference);
 });
+it("rejects an unreadable source instead of sending an empty matte as a reference", () => {
+  const reference = { label: "source", dataUrl: "data:image/png;base64," };
+  const box = { x: 12, y: 34, w: 20, h: 190 };
+  expect(() =>
+    prepareCodexLetteringCanvas(
+      reference,
+      { w: 20, h: 190 },
+      box,
+      { width: 1000, height: 1000 },
+      "#3164ac",
+    ),
+  ).toThrow("효과음 원문 참고 이미지를 읽지 못했습니다.");
+  expect(box).toEqual({ x: 12, y: 34, w: 20, h: 190 });
+});
 it.each([
   [1200, 100],
   [100, 1200],

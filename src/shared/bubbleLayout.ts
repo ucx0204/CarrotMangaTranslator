@@ -81,6 +81,69 @@ export function isUsableBubbleLayout(value: unknown): value is BubbleLayout {
   return hasUsableBubbleMetadata(value) && hasUsableBubbleRegions(value);
 }
 
+/** Clone ordinary stored data in schema order. Check the detached values,
+ * including provenance and band ordering, before returning any geometry. */
+export function copyValidBubbleLayout(
+  value: unknown,
+): BubbleLayout | undefined {
+  if (!isPlainBubbleRecord(value, BUBBLE_LAYOUT_KEYS)) return;
+  const input = value.regions;
+  if (
+    !Array.isArray(input) ||
+    !input.length ||
+    input.length > MAX_BUBBLE_LAYOUT_REGIONS
+  )
+    return;
+  const regions = [];
+  for (let index = 0; index < input.length; index++) {
+    const region = copyBubbleRegion(input[index]);
+    if (!region) return;
+    regions.push(region);
+  }
+  const copy = {
+    version: value.version,
+    direction: value.direction,
+    confidence: value.confidence,
+    ...("origin" in value && { origin: value.origin }),
+    ...("modelId" in value && { modelId: value.modelId }),
+    ...("sourceImageRevision" in value && {
+      sourceImageRevision: value.sourceImageRevision,
+    }),
+    insetRatio: value.insetRatio,
+    regions,
+  };
+  return isUsableBubbleLayout(copy) ? copy : undefined;
+}
+
+function copyBubbleRegion(value: unknown) {
+  if (!isPlainBubbleRecord(value, BUBBLE_REGION_KEYS)) return;
+  const input = value.spans;
+  if (
+    !Array.isArray(input) ||
+    !input.length ||
+    input.length > MAX_BUBBLE_REGION_SPANS
+  )
+    return;
+  const spans = [];
+  for (let index = 0; index < input.length; index++) {
+    const row: unknown = input[index];
+    if (!isPlainBubbleRecord(row, BUBBLE_SPAN_KEYS)) return;
+    const { blockStart, blockEnd, inlineStart, inlineEnd } = row;
+    spans.push({ blockStart, blockEnd, inlineStart, inlineEnd });
+  }
+  return { spans };
+}
+
+function isPlainBubbleRecord(
+  value: unknown,
+  keys: ReadonlySet<string>,
+): value is Record<string, unknown> {
+  return (
+    isExactRecord(value, keys) &&
+    Object.getPrototypeOf(value) === Object.prototype
+  );
+}
+
 /** True only for explicitly user-authored geometry. */
 export function isManualBubbleLayout(
   value: BubbleLayout | null | undefined,

@@ -157,6 +157,20 @@ export function visitLetteringCounters(
   }
 }
 
+// Visit visible counters in a monochrome print, discarding tiny pinholes.
+// The queue belongs to visitLetteringCounters and is valid for this call only.
+export function visitPrintedInk(
+  src: PNG,
+  visit: Parameters<typeof visitLetteringCounters>[2],
+) {
+  const { width: w, height: h, data } = src;
+  const a = new Uint8Array(w * h);
+  for (let i = 0; i < a.length; i++) if (data[i * 4 + 1] < 110) a[i] = 255;
+  visitLetteringCounters(a, w, (q, n) => {
+    if (n >= a.length * 0.002) visit(q, n);
+  });
+}
+
 // Dark-page lettering is already inverted before inference. All three inputs use light paper.
 function counters(image: PNG) {
   const { width: w, height: h, data } = image;

@@ -1,13 +1,6 @@
 import type { BBox } from "../../shared/textTypes";
+import { consumeMaskRuns, cropMaskRuns } from "../maskRowRuns";
 import type { RefinedBubbleRegion } from "./bubbleMaskTypes";
-
-type Component = {
-  pixels: number[];
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-};
 
 /** Fill detector holes surrounded by the balloon, never exterior concavities. */
 export function fillEnclosedMaskHoles(
@@ -15,18 +8,21 @@ export function fillEnclosedMaskHoles(
   width: number,
   height: number,
 ): Uint8Array {
-  const background = Uint8Array.from(mask, (value) => (value ? 0 : 1));
-  const filled = mask.slice();
-  for (const component of findComponents(background, width, height)) {
+  const filled = new Uint8Array(mask);
+  if (width < 3 || height < 3) return filled;
+  const empty = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++) empty[i] = mask[i] ? 0 : 1;
+  consumeMaskRuns(empty, width, height, 4, 1, (runs, _area, rect) => {
     if (
-      component.left === 0 ||
-      component.top === 0 ||
-      component.right === width - 1 ||
-      component.bottom === height - 1
+      rect.x === 0 ||
+      rect.y === 0 ||
+      rect.x + rect.w === width ||
+      rect.y + rect.h === height
     )
-      continue;
-    for (const pixel of component.pixels) filled[pixel] = 1;
-  }
+      return;
+    for (let i = 0; i < runs.length; i += 2)
+      filled.fill(1, runs[i], runs[i + 1]);
+  });
   return filled;
 }
 
@@ -39,131 +35,44 @@ export function extractPromptedMaskRegions(options: {
   promptBoxes: BBox[];
   minimumArea: number;
 }): RefinedBubbleRegion[] {
-  const components = findComponents(
-    options.mask,
-    options.width,
-    options.height,
-  );
-  const eligible = components
-    .filter((component) => component.pixels.length >= options.minimumArea)
-    .filter(
-      (component, index) =>
-        index === 0 || componentTouchesPrompt(component, options),
-    )
-    .slice(0, 4);
-  return eligible.map((component) => componentToRegion(component, options));
-}
-
-function findComponents(
-  mask: Uint8Array,
-  width: number,
-  height: number,
-): Component[] {
-  const visited = new Uint8Array(mask.length);
-  const components: Component[] = [];
-  for (let index = 0; index < mask.length; index += 1) {
-    if (!mask[index] || visited[index]) continue;
-    components.push(collectComponent(mask, visited, width, height, index));
-  }
-  return components.sort(
-    (left, right) => right.pixels.length - left.pixels.length,
-  );
-}
-
-function collectComponent(
-  mask: Uint8Array,
-  visited: Uint8Array,
-  width: number,
-  height: number,
-  start: number,
-): Component {
-  const queue = [start];
-  const pixels: number[] = [];
-  visited[start] = 1;
-  let left = start % width;
-  let right = left;
-  let top = Math.floor(start / width);
-  let bottom = top;
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    const index = queue[cursor];
-    pixels.push(index);
-    const x = index % width;
-    const y = Math.floor(index / width);
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-    top = Math.min(top, y);
-    bottom = Math.max(bottom, y);
-    enqueueNeighbors(mask, visited, width, height, x, y, queue);
-  }
-  return { pixels, left, top, right, bottom };
-}
-
-function enqueueNeighbors(
-  mask: Uint8Array,
-  visited: Uint8Array,
-  width: number,
-  height: number,
-  x: number,
-  y: number,
-  queue: number[],
-): void {
-  const neighbors = [
-    x > 0 ? y * width + x - 1 : -1,
-    x + 1 < width ? y * width + x + 1 : -1,
-    y > 0 ? (y - 1) * width + x : -1,
-    y + 1 < height ? (y + 1) * width + x : -1,
-  ];
-  for (const index of neighbors) {
-    if (index >= 0 && mask[index] && !visited[index]) {
-      visited[index] = 1;
-      queue.push(index);
-    }
-  }
-}
-
-function componentTouchesPrompt(
-  component: Component,
-  options: {
-    cropX: number;
-    cropY: number;
-    promptBoxes: BBox[];
-  },
-): boolean {
-  const bounds = {
-    x: component.left + options.cropX,
-    y: component.top + options.cropY,
-    w: component.right - component.left + 1,
-    h: component.bottom - component.top + 1,
-  };
-  return options.promptBoxes.some(
-    (prompt) => intersectionArea(bounds, prompt) > 0,
-  );
-}
-
-function componentToRegion(
-  component: Component,
-  options: { width: number; cropX: number; cropY: number },
-): RefinedBubbleRegion {
-  const width = component.right - component.left + 1;
-  const height = component.bottom - component.top + 1;
-  const mask = new Uint8Array(width * height);
-  for (const index of component.pixels) {
-    const sourceX = index % options.width;
-    const sourceY = Math.floor(index / options.width);
-    mask[(sourceY - component.top) * width + sourceX - component.left] = 1;
-  }
-  return {
-    bounds: {
-      x: component.left + options.cropX,
-      y: component.top + options.cropY,
-      w: width,
-      h: height,
-    },
-    mask,
+  const { mask, width, height, minimumArea, cropX, cropY, promptBoxes } =
+    options;
+  const components: Array<{
+    runs: number[];
+    area: number;
+    rect: BBox;
+    bounds: BBox;
+  }> = [];
+  consumeMaskRuns(
+    new Uint8Array(mask),
     width,
     height,
-    area: component.pixels.length,
-  };
+    4,
+    minimumArea,
+    (runs, area, rect) => {
+      const bounds = {
+        x: rect.x + cropX,
+        y: rect.y + cropY,
+        w: rect.w,
+        h: rect.h,
+      };
+      components.push({ runs: runs.slice(), area, rect, bounds });
+    },
+  );
+  return components
+    .sort((a, b) => b.area - a.area)
+    .filter(
+      ({ bounds }, index) =>
+        index === 0 || promptBoxes.some((p) => intersectionArea(bounds, p) > 0),
+    )
+    .slice(0, 4)
+    .map(({ bounds, area, rect, runs }) => ({
+      bounds,
+      mask: cropMaskRuns(runs, width, rect),
+      width: rect.w,
+      height: rect.h,
+      area,
+    }));
 }
 
 function intersectionArea(left: BBox, right: BBox): number {

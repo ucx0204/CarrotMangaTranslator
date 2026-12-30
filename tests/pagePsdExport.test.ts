@@ -1,6 +1,9 @@
 import { initializeCanvas, readPsd, type LayerTextData } from "ag-psd";
 import { PNG } from "pngjs";
-import { describe, expect, it } from "vitest";
+import zlib, { deflateSync, inflateSync } from "node:zlib";
+import { createPsdBackgroundEncoder } from "../src/main/jobs/pagePsdBackground";
+import { describe, expect, it, vi } from "vitest";
+import { makePngChunk } from "./helpers/imageFixtures";
 import {
   buildPagePsd,
   cropTransparentPixelData,
@@ -324,6 +327,208 @@ describe("layered PSD export", () => {
         ),
       ).toBeNull();
     }
+  });
+
+  it.each(["gray", "color", "last blue"])(
+    "encodes complete opaque %s RGB planes and preserves PSD channel order",
+    (kind) => {
+      const width = 137;
+      const height = 129;
+      const count = width * height;
+      const data = Buffer.alloc(count * 4);
+      for (let pixel = 0; pixel < count; pixel++) {
+        const red = pixel % 251;
+        data.set(
+          kind === "color"
+            ? [red, (pixel * 7) % 241, 255 - red, 255]
+            : [red, red, red, 255],
+          pixel * 4,
+        );
+      }
+      if (kind === "last blue") data[data.length - 2] ^= 1;
+      const before = Buffer.from(data);
+      const layer = createPsdBackgroundEncoder()({ width, height, data });
+      expect([layer.left, layer.top, layer.right, layer.bottom]).toEqual([
+        0,
+        0,
+        width,
+        height,
+      ]);
+      const raw = layer.rawData;
+      expect(raw).toMatchObject({
+        colorMode: 3,
+        bitsPerChannel: 8,
+        large: false,
+      });
+      if (!raw) throw new Error("Missing PSD channel records");
+      expect(raw.channels.map((c) => [c.id, c.compression])).toEqual([
+        [-1, 2],
+        [0, 2],
+        [1, 2],
+        [2, 2],
+      ]);
+      for (const channel of raw.channels) {
+        if (!channel.data) throw new Error("Missing channel");
+        const expected = Buffer.alloc(count);
+        for (let i = 0; i < count; i++)
+          expected[i] = before[i * 4 + (channel.id === -1 ? 3 : channel.id)];
+        expect(inflateSync(channel.data).equals(expected)).toBe(true);
+      }
+      expect(raw.channels[1].data === raw.channels[3].data).toBe(
+        kind === "gray",
+      );
+      expect(data.equals(before)).toBe(true);
+
+      const image = new PNG({ width, height });
+      image.data = data;
+      const png = PNG.sync.write(image);
+      const bytes = buildPagePsd({
+        page: { ...makePage(), width, height },
+        compositePng: png,
+        originalBackgroundPng: png,
+        cleanedBackgroundPng: png,
+        textLayers: [],
+      });
+      const psd = readPsd(bytes, { useImageData: true, skipThumbnail: true });
+      for (const plane of [
+        psd,
+        psd.children?.[0].children?.[0],
+        psd.children?.[0].children?.[1],
+        psd.children?.[2],
+      ]) {
+        expect(Buffer.from(plane?.imageData?.data ?? []).equals(before)).toBe(
+          true,
+        );
+      }
+    },
+  );
+
+  it("shares opaque alpha only for equal plane sizes without reusing colors", () => {
+    const encode = createPsdBackgroundEncoder();
+    const data = Buffer.alloc(130 * 130 * 4, 255);
+    const first = encode({ width: 130, height: 130, data }).rawData?.channels;
+    data[0] = 53;
+    const second = encode({ width: 130, height: 130, data }).rawData?.channels;
+    const third = encode({
+      width: 129,
+      height: 130,
+      data: data.subarray(130 * 4),
+    }).rawData?.channels;
+    if (!first?.[1].data || !second?.[1].data || !third?.[0].data)
+      throw new Error("Missing full-page channels");
+    expect(first[0].data === second[0].data).toBe(true);
+    expect(inflateSync(first[1].data)[0]).toBe(255);
+    expect(inflateSync(second[1].data)[0]).toBe(53);
+    expect(inflateSync(third[0].data).length).toBe(129 * 130);
+  });
+
+  it("delegates nonstandard precision, partial alpha, malformed data and failed ZIP to the layer writer", () => {
+    const encodePsdBackground = createPsdBackgroundEncoder();
+    const width = 129,
+      height = 129,
+      count = width * height;
+    const data = Buffer.alloc(count * 4, 255);
+    const image = { width, height, data };
+    data[data.length - 1] = 254;
+    expect(encodePsdBackground(image).imageData).toBe(image);
+    const high = { ...image, data: new Uint16Array(data) };
+    expect(encodePsdBackground(high).imageData).toBe(high);
+    const short = { ...image, data: data.subarray(0, -1) };
+    expect(encodePsdBackground(short).imageData).toBe(short);
+    data[data.length - 1] = 255;
+    const original = Buffer.from(data);
+    const compress = vi
+      .spyOn(zlib, "deflateSync")
+      .mockImplementationOnce(() => {
+        throw new Error("Failed channel compression");
+      });
+    try {
+      expect(encodePsdBackground(image).imageData).toBe(image);
+      expect(compress).toHaveBeenCalledOnce();
+      expect(data.equals(original)).toBe(true);
+    } finally {
+      compress.mockRestore();
+    }
+    expect(encodePsdBackground(image).rawData?.channels).toHaveLength(4);
+  });
+
+  it("keeps Chrome's split RGB and RGBA captures identical to the tagged decoder", () => {
+    const width = 137;
+    const height = 129;
+    const page = { ...makePage(), width, height };
+    const original = new PNG({ width, height });
+    original.data.fill(255);
+    const background = PNG.sync.write(original, { colorType: 2 });
+    const layer = makePng(
+      width,
+      height,
+      [17, 33, 99, 0],
+      [width - 1, height - 1, 48, 29, 93, 122],
+    );
+    const build = (convert: (bytes: Buffer) => Buffer) =>
+      buildPagePsd({
+        page,
+        compositePng: convert(background),
+        originalBackgroundPng: convert(background),
+        cleanedBackgroundPng: convert(background),
+        textLayers: [{ block: page.blocks[0], png: convert(layer) }],
+      });
+    const tagged = build((png) =>
+      Buffer.concat([
+        png.subarray(0, 33),
+        makePngChunk("gAMA", Buffer.from([0, 0, 177, 143])),
+        png.subarray(33),
+      ]),
+    );
+    const split = build((png) => {
+      const size = png.readUInt32BE(33);
+      return Buffer.concat([
+        png.subarray(0, 33),
+        makePngChunk("IDAT", png.subarray(41, 43)),
+        makePngChunk("IDAT", png.subarray(43, 41 + size)),
+        png.subarray(45 + size),
+      ]);
+    });
+    expect(split.equals(tagged)).toBe(true);
+    const raster = readPsd(split, {
+      useImageData: true,
+    }).children?.[0].children?.at(-1);
+    expect([raster?.left, raster?.top]).toEqual([width - 1, height - 1]);
+    expect(Array.from(raster?.imageData?.data ?? [])).toEqual([
+      48, 29, 93, 122,
+    ]);
+    expect(() =>
+      build((png) => {
+        const corrupt = Buffer.from(png);
+        corrupt[41] ^= 1;
+        return corrupt;
+      }),
+    ).toThrow(/CRC/i);
+  });
+
+  it("keeps low-bit sample values without rescaling them in fallback layers", () => {
+    const page = makePage();
+    const rgba = makePng(4, 3, [255, 255, 255, 255]);
+    const header = Buffer.from(rgba.subarray(16, 29));
+    header[8] = 1;
+    header[9] = 0;
+    const mono = Buffer.concat([
+      rgba.subarray(0, 8),
+      makePngChunk("IHDR", header),
+      makePngChunk("IDAT", deflateSync(Buffer.from([0, 240, 0, 240, 0, 240]))),
+      makePngChunk("IEND", Buffer.alloc(0)),
+    ]);
+    const output = buildPagePsd({
+      page,
+      compositePng: rgba,
+      originalBackgroundPng: mono,
+      textLayers: [],
+    });
+    const original = readPsd(output, { useImageData: true }).children?.[0]
+      .children?.[0];
+    const samples = PNG.sync.read(mono, { skipRescale: true }).data;
+    expect(samples[0]).toBe(1);
+    expect(Buffer.from(original?.imageData?.data ?? [])).toEqual(samples);
   });
 
   it("rejects a broken full-canvas opaque text capture", () => {

@@ -25,10 +25,11 @@ import {
 } from "./bubbleFontSizeFitting";
 import type { BlockTextLine } from "./textLineTypes";
 import { resolveSourceMatchedFontSizeCapPx } from "./sourceFontSizeMatching";
+import { resolveAutomaticKoreanSpacing } from "./automaticKoreanSpacing";
 import {
-  resolveAutomaticKoreanSpacing,
   type FittedSpacing,
-} from "./automaticKoreanSpacing";
+  measureBracketRuns,
+} from "./koreanSpacingMeasurement";
 
 const MIN_FONT_SIZE_PX = MIN_READABLE_FONT_SIZE_PX;
 const MAX_AUTOFIT_FONT_SIZE_PX = 256;
@@ -205,7 +206,10 @@ function resolveBlockTextMetrics(input: TextMetricsInput): FinalTextMetrics {
     bubbleMeasurer,
   );
   const fitted = resolveFinalTextMetrics(input, fontSizePx, bubbleMeasurer);
-  return resolveAutomaticKoreanSpacing(input, fitted, maxFontSize) ?? fitted;
+  const result =
+    resolveAutomaticKoreanSpacing(input, fitted, maxFontSize) ?? fitted;
+  const lines = measureBracketRuns(input, result);
+  return lines ? { ...result, lines } : result;
 }
 
 function createBubbleMeasurer(input: TextMetricsInput): BubbleMeasurer | null {

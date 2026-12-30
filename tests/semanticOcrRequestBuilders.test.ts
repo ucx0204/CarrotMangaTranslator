@@ -82,6 +82,53 @@ describe("semantic OCR structured output budgets", () => {
     }
   });
 
+  it.each(["translation", "grouping"] as const)(
+    "uses a single completion budget with the official GPT-5.5 %s endpoint (#229)",
+    (stage) => {
+      const options = {
+        modelProvider: "openai-api",
+        apiBaseUrl: "https://api.openai.com/v1",
+        apiModel: "gpt-5.5",
+        maxTokens: 32768,
+        apiTemperature: 0.2,
+        apiTopP: 0.95,
+        apiReasoningEffort: null,
+        apiExtraBodyJson: JSON.stringify({
+          max_tokens: 17,
+          max_completion_tokens: 19,
+          max_output_tokens: 13,
+          top_p: 0.99,
+          top_k: 12,
+          temperature: 0.3,
+        }),
+      };
+      const budget = resolveStructuredTokenBudget(options, stage, 7);
+      const body = buildSemanticStageRequestBody(
+        options,
+        messages,
+        responseFormat,
+        stage,
+        7,
+      );
+      expect(body).toMatchObject({
+        model: "gpt-5.5",
+        messages,
+        max_completion_tokens: budget.maxTokens,
+        response_format: { type: "json_schema", json_schema: { strict: true } },
+      });
+      for (const key of [
+        "max_tokens",
+        "max_output_tokens",
+        "temperature",
+        "top_p",
+        "top_k",
+        "reasoning_effort",
+      ])
+        expect(body).not.toHaveProperty(key);
+      expect(options.apiTemperature).toBe(0.2);
+    },
+  );
+
   it("uses standard OpenAI-compatible JSON Schema without llama-only fields", () => {
     const body = buildSemanticStageRequestBody(
       {

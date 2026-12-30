@@ -135,6 +135,7 @@ export function resolveImportSourceRunner(): string | null {
   }
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string })
     .resourcesPath;
+  const local = join(process.cwd(), "tools", IMPORT_RUNNER_DIRECTORY);
   const candidates = [
     resourcesPath
       ? join(
@@ -144,28 +145,18 @@ export function resolveImportSourceRunner(): string | null {
           IMPORT_RUNNER_EXECUTABLE,
         )
       : undefined,
-    join(
-      process.cwd(),
-      "tools",
-      IMPORT_RUNNER_DIRECTORY,
-      IMPORT_RUNNER_EXECUTABLE,
-    ),
-    join(
-      process.cwd(),
-      "tools",
-      IMPORT_RUNNER_DIRECTORY,
-      "target",
-      "release",
-      IMPORT_RUNNER_EXECUTABLE,
-    ),
-    join(
-      process.cwd(),
-      "tools",
-      IMPORT_RUNNER_DIRECTORY,
-      "target",
-      "debug",
-      IMPORT_RUNNER_EXECUTABLE,
-    ),
+    join(local, IMPORT_RUNNER_EXECUTABLE),
+    process.platform === "darwin" && process.arch === "arm64"
+      ? join(
+          local,
+          "target",
+          "aarch64-apple-darwin",
+          "release",
+          IMPORT_RUNNER_EXECUTABLE,
+        )
+      : undefined,
+    join(local, "target", "release", IMPORT_RUNNER_EXECUTABLE),
+    join(local, "target", "debug", IMPORT_RUNNER_EXECUTABLE),
   ];
   return (
     candidates.find(

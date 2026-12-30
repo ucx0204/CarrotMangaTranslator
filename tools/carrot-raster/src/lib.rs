@@ -1,7 +1,18 @@
 //! Raster primitives shared by native clients and the desktop host.
 //! Buffers belong to the caller. No files, threads, runtime or GPU required.
 #![deny(unsafe_op_in_unsafe_fn)]
+mod byte_planes;
+mod chapter_blocks;
 mod ffi;
+mod masks;
+mod pattern;
+mod scanlines;
+
+pub use byte_planes::reorder_byte_planes;
+pub use chapter_blocks::chapter_block_ranges;
+pub use masks::{dilate_disk, mask_distances};
+pub use pattern::{classify_pattern, lettering_gray, sample_pattern};
+pub use scanlines::{filter_mask, filter_rgba, unfilter_mask, unfilter_rgb, unfilter_rgba};
 
 const OUTSIDE: u16 = 4096;
 

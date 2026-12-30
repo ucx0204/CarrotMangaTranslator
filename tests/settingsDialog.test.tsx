@@ -32,6 +32,53 @@ afterEach(async () => {
 });
 
 describe("settings dialog save flow", () => {
+  it("applies the locale returned by the settings store only after a successful save", async () => {
+    const restored = {
+      ...initialSettings,
+      ui: { ...initialSettings.ui, locale: "ko" as const },
+    };
+    const draft = {
+      ...restored,
+      ui: { ...restored.ui, locale: "ja" as const },
+    };
+    const saved = {
+      ...restored,
+      ui: { ...restored.ui, locale: "en" as const },
+    };
+    const save = vi
+      .fn<() => Promise<AppSettings>>()
+      .mockRejectedValueOnce(new Error("Conflicting settings"))
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce(restored);
+    window.mangaApi = createTestMangaGatewayStub({
+      getSettings: async () => restored,
+      saveSettings: save,
+    });
+    const status = vi.fn();
+    const hook = renderHook(() => useSettingsDialog(status));
+    await act(async () => {
+      await hook.result.current.openSettings();
+    });
+    act(() => hook.result.current.closeSettings());
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => {
+      await hook.result.current.submitSettings(draft);
+    });
+    expect(appI18n.language).toBe("ko");
+    expect(hook.result.current.settings?.ui?.locale).toBe("ko");
+    await act(async () => {
+      await hook.result.current.submitSettings(draft);
+    });
+    expect(appI18n.language).toBe("en");
+    expect(status).toHaveBeenLastCalledWith("Settings saved.");
+    expect(hook.result.current.settings?.ui?.locale).toBe("en");
+    await act(async () => {
+      await hook.result.current.submitSettings(restored);
+    });
+    expect(appI18n.language).toBe("ko");
+    expect(hook.result.current.settings?.ui?.locale).toBe("ko");
+  });
+
   it("opens a recovery state on a failed read and returns to settings after explicit recovery", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const recoverSettingsCredentials = vi.fn(async () =>

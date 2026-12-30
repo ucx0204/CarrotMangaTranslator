@@ -52,6 +52,31 @@ it("keeps the model between pages, skips a cancelled queued page and drains outs
   await expect(service.dispose()).resolves.toBe(false);
 });
 
+it("detaches failed transfers and admits a new page with the same warm process", async () => {
+  const proc = child();
+  fork.mockReturnValue(proc);
+  const service = new InferenceUtilityProcess<Uint8Array, Float32Array>(
+    "model.js",
+    "model",
+  );
+  proc.postMessage.mockImplementationOnce(() => {
+    throw new Error("transfer rejected");
+  });
+  await expect(service.run(new Uint8Array(4))).rejects.toThrow(
+    "transfer rejected",
+  );
+  expect(proc.listenerCount("message")).toBe(0);
+  const output = new Float32Array([-1, 0.5]);
+  proc.postMessage.mockImplementationOnce(() => {
+    queueMicrotask(() => proc.emit("message", { ok: true, result: output }));
+  });
+  await expect(service.run(new Uint8Array(4))).resolves.toBe(output);
+  expect(proc.listenerCount("message")).toBe(0);
+  expect(fork).toHaveBeenCalledOnce();
+  await expect(service.dispose()).resolves.toBe(true);
+  expect(proc.kill).toHaveBeenCalledOnce();
+});
+
 it("cancels before spawn, waits for confirmed exit and starts a fresh process after a crash", async () => {
   const first = child(),
     second = child(),
@@ -91,6 +116,36 @@ it("cancels before spawn, waits for confirmed exit and starts a fresh process af
   });
   await service.dispose();
   expect(modelCleanupIsBlocked()).toBe(false);
+});
+
+it("keeps cancellation authoritative when the process exits before cleanup takes ownership", async () => {
+  const crashed = child();
+  const replacement = child();
+  fork.mockReturnValueOnce(crashed).mockReturnValueOnce(replacement);
+  const service = new InferenceUtilityProcess<string, string>(
+    "detector.js",
+    "detector",
+  );
+  const cancel = new AbortController();
+  const active = service.run("first", cancel.signal);
+  await vi.waitFor(() => expect(crashed.postMessage).toHaveBeenCalledOnce());
+  const queued = service.run("second");
+  // Both events reach the host before the rejected request resumes its finally.
+  cancel.abort();
+  crashed.emit("exit", 7);
+  await expect(active).rejects.toMatchObject({ name: "AbortError" });
+  await vi.waitFor(() =>
+    expect(replacement.postMessage).toHaveBeenCalledWith("second"),
+  );
+  expect(crashed.kill).not.toHaveBeenCalled();
+  expect(crashed.listenerCount("message")).toBe(0);
+  expect(crashed.listenerCount("exit")).toBe(0);
+  expect(modelCleanupIsBlocked()).toBe(false);
+  replacement.emit("message", { ok: true, result: "complete" });
+  await expect(queued).resolves.toBe("complete");
+  await expect(service.dispose()).resolves.toBe(true);
+  expect(replacement.kill).toHaveBeenCalledOnce();
+  expect(fork).toHaveBeenCalledTimes(2);
 });
 
 it("retains a failed termination receipt until a cleanup retry observes exit", async () => {

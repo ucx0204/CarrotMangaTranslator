@@ -1,3 +1,4 @@
+import { constants } from "node:buffer";
 import { stageLibraryChapterHistory } from "./libraryChapterHistory";
 import type { ChapterSnapshot } from "../../shared/libraryTypes";
 import {
@@ -109,6 +110,58 @@ export async function stageWorkFile(
   );
 }
 
+// LibraryChapterFileSchema already restricts generated data URLs to the ASCII
+// PNG prefix and standard Base64. No escaping or UTF-16 expansion is needed for
+// these strings. Keep every other field, property order and whitespace in V8.
+const PNG_SLOT = "!CarrotGeneratedPNG!";
+const MIN_EMBEDDED_PNG = 128 * 1024;
+
+function encodeCheckedChapter(chapter: ChapterFile): Buffer | undefined {
+  if (
+    !chapter.pages.some((page) =>
+      page.blocks.some(
+        (block) =>
+          (block.generatedLettering?.dataUrl.length ?? 0) >= MIN_EMBEDDED_PNG,
+      ),
+    )
+  )
+    return;
+  const images: string[] = [];
+  const pages = chapter.pages.map((page) => ({
+    ...page,
+    blocks: page.blocks.map((block) => {
+      const image = block.generatedLettering;
+      if (!image || image.dataUrl.length < MIN_EMBEDDED_PNG) return block;
+      images.push(image.dataUrl);
+      return { ...block, generatedLettering: { ...image, dataUrl: PNG_SLOT } };
+    }),
+  }));
+  const text = JSON.stringify({ ...chapter, pages }, null, 2);
+  const growth = images.reduce(
+    (n, data) => n + data.length - PNG_SLOT.length,
+    0,
+  );
+  // A literal token in e.g. a title or translation is ordinary user data.
+  // Decline the whole substitution if any extra occurrence is present.
+  const pieces = text.split(PNG_SLOT, images.length + 2);
+  if (
+    pieces.length !== images.length + 1 ||
+    text.length + growth >= constants.MAX_STRING_LENGTH
+  )
+    return;
+  const length = Buffer.byteLength(text, "utf8") + growth;
+  const bytes = Buffer.allocUnsafe(length + 1);
+  let offset = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    offset += bytes.write(pieces[i], offset, "utf8");
+    if (i < images.length) offset += bytes.write(images[i], offset, "utf8");
+  }
+  if (offset !== length)
+    throw new Error("transaction JSON payload를 UTF-8로 변환하지 못했습니다.");
+  bytes[offset] = 0x0a;
+  return bytes;
+}
+
 export async function stageChapterFile(
   transaction: LibraryTransaction,
   chapter: ChapterFile,
@@ -121,6 +174,8 @@ export async function stageChapterFile(
   await transaction.stageJsonReplacement(
     getChapterFilePath(chapter.workId, chapter.id),
     checked,
+    undefined,
+    encodeCheckedChapter,
   );
   await stageLibraryChapterHistory(transaction, checked);
 }

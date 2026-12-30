@@ -1,6 +1,6 @@
-import type { AutomaticFontCandidate } from "../../shared/fontMatchingTypes";
 import type {
   FontMatchingPageInferenceBlock,
+  FontMatchingPixelCandidate,
   VerifiedAutomaticFontPixelInferenceV2,
 } from "./fontMatchingPagePixelInferenceTypes";
 import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
@@ -25,8 +25,8 @@ import {
 /** Shared worker/fallback completion; classifier evidence keeps its sealed identities. */
 export async function completeFontPaletteInference(options: {
   blocks: readonly FontMatchingPageInferenceBlock[];
-  candidates: readonly AutomaticFontCandidate[];
-  inferenceCandidates: readonly AutomaticFontCandidate[];
+  candidates: readonly FontMatchingPixelCandidate[];
+  inferenceCandidates: readonly FontMatchingPixelCandidate[];
   rows: ReadonlyMap<string, VerifiedAutomaticFontPixelInferenceV2>;
   model: CrossScriptProxyRuntimeModel;
   expressionModel: Awaited<ReturnType<typeof loadFontExpressionModel>>;

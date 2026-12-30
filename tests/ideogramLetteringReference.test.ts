@@ -133,6 +133,39 @@ it("centers the unwarped original on its own border color without adding another
   expect(pixel(17, 5)).toEqual(Buffer.from([255, 255, 255, 255]));
 });
 
+it("keeps fitted paper outside a paired edit identical even when the erased border changes colour", () => {
+  const size = { width: 36, height: 23 };
+  const swatch = (w: number, r: number, g: number, b: number) => {
+    const src = new PNG({ width: w, height: 20 });
+    src.data.fill(Buffer.from([r, g, b, 255]));
+    return PNG.sync.write(src);
+  };
+  const pair = {};
+  const art = swatch(10, 106, 103, 90),
+    paper = swatch(10, 69, 69, 69);
+  const original = fitLetteringReference(art, size, pair);
+  const clean = fitLetteringReference(paper, size, pair);
+  const unpaired = fitLetteringReference(paper, size);
+  expect(original.data.equals(fitLetteringReference(art, size).data)).toBe(
+    true,
+  );
+  const rgba = (im: PNG, x: number, y: number) =>
+    Array.from(im.data.subarray((y * 36 + x) * 4, (y * 36 + x + 1) * 4));
+  for (const [x, y] of [
+    [3, 3],
+    [17, 0],
+    [35, 22],
+    [17, 22],
+  ]) {
+    expect(rgba(clean, x, y)).toEqual(rgba(original, x, y));
+    expect(rgba(clean, x, y)).not.toEqual(rgba(unpaired, x, y));
+  }
+  expect(rgba(clean, 18, 12)).toEqual([69, 69, 69, 255]);
+  expect(rgba(original, 18, 12)).toEqual([106, 103, 90, 255]);
+  const unrelated = fitLetteringReference(swatch(8, 2, 3, 4), size, pair);
+  expect(rgba(unrelated, 0, 0)).toEqual([2, 3, 4, 255]);
+});
+
 it("restores contrast only after two-axis reduction, clearing RGB where opacity became zero", () => {
   const source = new PNG({ width: 8, height: 2 });
   const original = Buffer.from(source.data);

@@ -3,8 +3,10 @@ import { sharedPen, isolatedInk } from "./ideogramLetteringEchoInk";
 import { backdropSound } from "./ideogramLetteringBackdrop";
 import { echoSound } from "./ideogramLetteringEcho";
 import type { LetteringWork } from "./ideogramLetteringTemplate";
+import { printedScreenRun } from "./ideogramLetteringScreenDensity";
 import { screenedEffect } from "./ideogramLetteringHalftone";
 import { stackedSound } from "./ideogramLetteringSoundInk";
+import { speechEdge } from "./ideogramLetteringSpeechEdge";
 import { soundGuards } from "./ideogramLetteringNeighbors";
 import { phrasePen } from "./ideogramLetteringSoundMotion";
 import { soundPhrase } from "./ideogramLetteringSoundPhrase";
@@ -88,45 +90,11 @@ export function planSoundComposition(
   styleClean?: PNG,
   compareRows = false,
 ) {
-  const { page, block, dimensions } = work;
-  if (!explicit && text.length < 6) {
-    const screen = screenedEffect(style, text, source);
-    if (screen) return screen;
+  const { block, dimensions } = work;
+  if (!explicit) {
+    const run = shortSound(work, source, text, style, background, styleClean);
+    if (run) return run;
   }
-  const run =
-    !explicit &&
-    (soundPhrase(
-      block,
-      source,
-      style,
-      text,
-      dimensions.target,
-      background,
-      styleClean,
-    ) ??
-      stackedSound(
-        block,
-        text,
-        source,
-        style,
-        dimensions.target,
-        background,
-        soundGuards(page, block),
-      ));
-  const adapted =
-    run !== false && background
-      ? phrasePen(
-          run,
-          block,
-          source,
-          style,
-          text,
-          dimensions.target,
-          background,
-          styleClean,
-        )
-      : run;
-  if (adapted) return adapted;
   const title = automaticTitle(work, source, text, explicit, style);
   if (title) return title;
   return titleColumns(
@@ -140,6 +108,63 @@ export function planSoundComposition(
     styleClean,
     compareRows,
   );
+}
+
+function shortSound(
+  work: LetteringWork,
+  source: PNG,
+  text: string,
+  style: PNG,
+  background?: PNG,
+  styleClean?: PNG,
+) {
+  const { page, block, dimensions } = work;
+  if (text.length < 6) {
+    const screen = screenedEffect(
+      style,
+      text,
+      source,
+      style === source ? background : styleClean,
+    );
+    if (screen) return screen;
+  }
+  const edge = speechEdge(work, source, background, text);
+  const paper = edge?.background ?? background;
+  const run =
+    soundPhrase(
+      block,
+      source,
+      style,
+      text,
+      dimensions.target,
+      paper,
+      styleClean,
+    ) ??
+    stackedSound(
+      block,
+      text,
+      source,
+      style,
+      dimensions.target,
+      paper,
+      soundGuards(page, block),
+    );
+  const adapted = paper
+    ? phrasePen(
+        run,
+        block,
+        source,
+        style,
+        text,
+        dimensions.target,
+        paper,
+        styleClean,
+      )
+    : run;
+  if (adapted) {
+    edge?.place(adapted);
+    return adapted;
+  }
 }
 
 export type SoundSamples = {
@@ -164,17 +189,28 @@ export function planSample(
     background,
     styleClean,
   } = samples;
-  const backdrop =
-    original && !compareRows && !explicit
-      ? measuredSoundRun(
-          work,
-          source,
-          text,
-          original,
-          cleanPixels,
-          source === placement ? undefined : { paper: styleClean },
-        )
-      : undefined;
+  let backdrop: ReturnType<typeof measuredSoundRun>;
+  if (!explicit && !compareRows) {
+    const print = printedScreenRun(
+      source,
+      text,
+      work.dimensions.target,
+      source === placement ? background : styleClean,
+      placement,
+      background,
+    );
+    if (print)
+      return { backdrop: undefined, style: print, placement, proof: text };
+    if (original)
+      backdrop = measuredSoundRun(
+        work,
+        source,
+        text,
+        original,
+        cleanPixels,
+        source === placement ? undefined : { paper: styleClean },
+      );
+  }
   const style =
     backdrop?.style ??
     planSoundComposition(

@@ -32,23 +32,28 @@ export function registerTypesettingPatch(
   const original = grayscale(source);
   const candidate = grayscale(generated);
   const samples = contextSamples(original, erase, permission);
-  const fitSamples = contextSamples(smooth(original), erase, permission);
+  const soft = smooth(original);
+  const fitSamples = contextSamples(soft, erase, permission);
+  const weights = weightSum(fitSamples);
   const fitCandidate = smooth(candidate);
   const identity = { dx: 0, dy: 0, scale: 1 };
   const before = sampleError(candidate, samples, identity);
   let transform: Transform = identity;
-  let error = sampleError(fitCandidate, fitSamples, identity);
+  let error = sampleError(fitCandidate, fitSamples, identity, weights);
   for (const step of [2, 0.5, 0.125]) {
+    if (!weights || !error) break;
     const result = searchTransform(
       fitCandidate,
       fitSamples,
       transform,
       step,
       erase,
+      weights,
+      error,
     );
     if (result.error < error) ({ transform, error } = result);
   }
-  transform = refineSeams(original, fitCandidate, permission, transform);
+  transform = refineSeams(soft, fitCandidate, permission, transform);
   error = sampleError(candidate, samples, transform);
   const boundary = boundaryErrors(candidate, original, erase, transform);
   const maskBoundary = permission
@@ -85,14 +90,10 @@ function refineSeams(
   transform: Transform,
 ): Transform {
   if (!permission) return transform;
-  const seams = registerTypesettingSeams(
-    smooth(source),
-    permission,
-    (x, y, dx, dy) => {
-      const point = transformedPoint(candidate, x, y, transform);
-      return sampleGray(candidate, point.x + dx, point.y + dy);
-    },
-  );
+  const seams = registerTypesettingSeams(source, permission, (x, y, dx, dy) => {
+    const point = transformedPoint(candidate, x, y, transform);
+    return sampleGray(candidate, point.x + dx, point.y + dy);
+  });
   return seams ? { ...transform, seams } : transform;
 }
 
@@ -284,9 +285,10 @@ function searchTransform(
   initial: Transform,
   step: number,
   erase: PixelRect,
+  weights: number,
+  error: number,
 ) {
   let transform = initial;
-  let error = sampleError(image, samples, initial);
   const radius = step === 2 ? 5 : 3;
   for (let scale = -2; scale <= 2; scale++) {
     for (let position = 0; position < (radius * 2 + 1) ** 2; position++) {
@@ -299,7 +301,7 @@ function searchTransform(
       };
       // A better context score must never expose original glyphs at a clipped edge.
       if (!supportsErase(image, erase, proposal)) continue;
-      const next = sampleError(image, samples, proposal);
+      const next = sampleError(image, samples, proposal, weights, error);
       if (next < error) {
         error = next;
         transform = proposal;
@@ -309,20 +311,29 @@ function searchTransform(
   return { transform, error };
 }
 
+function weightSum(samples: Sample[]) {
+  return samples.reduce((total, sample) => total + sample.weight, 0);
+}
+
 function sampleError(
   image: GrayRaster,
   samples: Sample[],
   transform: Transform,
+  weights = weightSum(samples),
+  best = Infinity,
 ) {
+  if (!weights) return 1;
   let total = 0;
-  let weights = 0;
-  for (const sample of samples) {
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i];
     const { x, y } = transformedPoint(image, sample.x, sample.y, transform);
     const value = sampleGray(image, x, y);
     total += sample.weight * Math.abs(value - sample.value);
-    weights += sample.weight;
+    // With a fixed denominator and nonnegative terms, the partial error
+    // is a lower bound. Keep the original division and strict tie order.
+    if ((i & 31) === 31 && total / weights >= best) return best;
   }
-  return weights ? total / weights : 1;
+  return total / weights;
 }
 
 function boundaryErrors(

@@ -1,3 +1,4 @@
+import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
 import { letteringGenerationReferences } from "./codexLetteringCorrectionReferences";
 import { ImageCheckpointError } from "./imageJobFailure";
 import { nativeImage } from "electron";
@@ -175,7 +176,7 @@ function transparentLetteringBytes(
   const generated = nativeImage.createFromBuffer(output);
   if (generated.isEmpty())
     throw new Error("ImageGen 효과음 이미지가 비어 있습니다.");
-  const image = PNG.sync.read(generated.toPNG());
+  const image = readNativeImagePng(generated);
   removeLetteringMatte(image, channel);
   assertTransparentLettering(image);
   if (invertColors) invertLetteringRgb(image);

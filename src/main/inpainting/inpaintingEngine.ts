@@ -22,13 +22,21 @@ export type InpaintingWindowMask = {
   data: Uint8Array;
   /** Measured white outline or halo on an independent Ideogram print row. */
   ideogramPrint?: IdeogramPrint;
+  /** A verified two-column title. The outer blend also owns image samples. */
+  slantedHalo?: true;
   /** Job-local unpadded page coordinates for the final FLUX artwork blend. */
   selectedArtwork?: PixelRect;
   /** Ink straddling a freshly detected balloon on the original page. */
   outlinedReading?: { bounds: PixelRect; data: Uint8Array };
+  /** A freshly registered group overhanging a detected balloon. Only
+   * consider proof of a broken panel edge or screen near this print. */
+  splitReading?: PixelRect;
   /** A fresh detected column cuts across several glyphs. Probe the verified
    * extent again on the current working pixels before using it. */
   clippedReading?: PixelRect;
+  /** Artwork outside a complete dialogue reading. A later residual pass
+   * must leave these small accents out of its own corrections too. */
+  protectedAccents?: { bounds: PixelRect; data: Uint8Array };
   /** Untouched page only. Registered caption rules over a periodic screen. */
   captionPaper?: { bounds: PixelRect; data: Uint8Array; pixels: Uint8Array };
 };

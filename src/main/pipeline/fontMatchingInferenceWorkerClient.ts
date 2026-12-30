@@ -22,6 +22,7 @@ import type {
   FontMatchingPageInferencePort,
   FontMatchingPageInferenceRequest,
   FontMatchingPageInferenceResult,
+  FontMatchingPixelCandidate,
 } from "./fontMatchingPagePixelInferenceTypes";
 import type { FontMatchingRuntimeArtifactStatus } from "./fontMatchingRuntimeArtifactStatus";
 import type { AutoMatchActiveCandidateSelection } from "./autoMatchActiveCatalogTypes";
@@ -56,7 +57,7 @@ type WorkerClientDependencies = Readonly<{
   reportInfo?: (message: string, detail: unknown) => void;
   /** 워커 스크립트 경로 해석. 기본값은 컴파일된 sibling .js 를 require.resolve. */
   resolveWorkerScript?: () => string;
-  /** 페이지 래스터 디코드(nativeImage). 기본값은 실구현. 테스트 주입용. */
+  /** Optional decoder returning a dedicated, transferable worker buffer. */
   loadRaster?: FontMatchingPageInferenceRequest["loadRaster"];
   /** ONNX WASM 자산 경로 해석. 기본값은 실구현. 테스트 주입용. */
   resolveWasmAssets?: () => Promise<OrtWasmAssets>;
@@ -382,14 +383,13 @@ class FontMatchingInferenceWorkerClient implements FontMatchingPageInferencePort
       };
       this.pendingInfers.set(id, pending);
       request.signal?.addEventListener("abort", onAbort, { once: true });
-      void this.decodeAndPost(id, request, onAbort);
+      void this.decodeAndPost(id, request);
     });
   }
 
   private async decodeAndPost(
     id: string,
     request: FontMatchingPageInferenceRequest,
-    onAbort: () => void,
   ): Promise<void> {
     try {
       // 래스터 디코드는 메인에서(nativeImage). BGRA 버퍼를 transferable로 전달해
@@ -401,39 +401,40 @@ class FontMatchingInferenceWorkerClient implements FontMatchingPageInferencePort
       const borrowed = await loadRaster(request.page, request.signal);
       if (request.signal?.aborted)
         throw new DOMException("Aborted", "AbortError");
-      // A stage-owned raster is still being read by source-size measurement.
-      // Transfer an independent exact copy; do not detach its shared storage.
-      const raster = request.loadRaster
-        ? { ...borrowed, bgra: borrowed.bgra.slice() }
-        : borrowed;
-      if (!this.worker) {
-        this.settle(
-          id,
-          "reject",
-          new Error("Font matching worker is not running."),
-        );
-        return;
-      }
-      const transferBuffer = raster.bgra.buffer as ArrayBuffer;
+      if (!this.worker) throw new Error("Font matching worker is not running.");
+      // Stage and native bitmaps are borrowed. Buffer.slice() could alias a
+      // Node slab and transfer unrelated bytes or detach the other reader.
+      const ownsBuffer =
+        !request.loadRaster && this.deps.loadRaster !== undefined;
+      const raster = ownsBuffer
+        ? borrowed
+        : { ...borrowed, bgra: new Uint8Array(borrowed.bgra) };
+      const selection = this.deps.loadSelection("ko");
       this.worker.postMessage(
         {
           type: "infer",
           id,
           page: request.page,
           blocks: request.blocks,
-          candidates: request.candidates,
-          inferenceCandidates: this.deps.loadSelection("ko").candidates,
+          candidates: request.candidates.map(pixelCandidate),
+          inferenceCandidates: selection.candidates.map(pixelCandidate),
           boundary: request.boundary,
           qaPageRelativeRoleReroute: request.qaPageRelativeRoleReroute === true,
           raster,
         },
-        [transferBuffer],
+        [raster.bgra.buffer as ArrayBuffer],
       );
     } catch (error) {
-      request.signal?.removeEventListener("abort", onAbort);
       this.settle(id, "reject", error);
     }
   }
+}
+
+// preflight checks the full snapshot first. Both candidate lists keep their
+// own order and current styling without copying Unicode ranges to every page.
+function pixelCandidate(font: FontMatchingPixelCandidate) {
+  const { fontId, weight, width, italic, serif } = font;
+  return { fontId, weight, width, italic, serif };
 }
 
 export function createWorkerFontMatchingPageInferencePort(

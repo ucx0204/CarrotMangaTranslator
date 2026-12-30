@@ -1,3 +1,4 @@
+import { measureWorkflowSideInk } from "../src/main/inpainting/workflowSideInk";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -9,6 +10,12 @@ import { workflowDialogueProof } from "../src/main/pageWorkflow/workflowSideRead
 import { cleanupPipelineTempDirs } from "./helpers/wholePagePipelineHarness";
 import { sideFixture } from "./workflowSide.fixture";
 import { makeFilledDetection } from "./koharuTypographyMask.fixture";
+import {
+  panelIndex,
+  rimX,
+  paintSideTag,
+  type Shape,
+} from "./fixtures/workflowSideTag";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -129,6 +136,38 @@ it("fills black holes inside a closed light outline on dark paper", async () => 
   expect(input.bitmap[pos(279, 215) * 4]).toBe(255);
 });
 
+it("rejoins a thinned outer rail from both banks while keeping its intact edge", async () => {
+  const { input } = await sample();
+  for (let y = 196; y < 278; y++)
+    for (let x = 307; x <= 310; x++) {
+      const i = 4 * pos(x, y);
+      const v = x < 310 && y >= 214 && y <= 220 ? 255 : 4;
+      input.source.fill(v, i, i + 3);
+      input.bitmap.fill(v, i, i + 3);
+    }
+  expect(finishWorkflowSides(input)).toHaveLength(1);
+  for (let x = 307; x <= 310; x++) {
+    expect(input.bitmap[4 * pos(x, 216)]).toBe(4);
+    expect(input.pageMask[pos(x, 216)]).toBe(x === 310 ? 0 : 1);
+    expect(input.pageMask[pos(x, 209)]).toBe(0);
+  }
+});
+
+it("preserves the drawing when a confirmed pair points to a different block or region", async () => {
+  const { input, blockId } = await sample();
+  const before = Buffer.from(input.bitmap);
+  for (const pair of [
+    { blockId, regionId: "FX404" },
+    { blockId: "orphan", regionId: "FX001" },
+  ]) {
+    input.options.workflowDialogueSides = [pair];
+    expect(
+      finishWorkflowSides({ ...input, erasedBlockIds: [pair.blockId] }),
+    ).toBeUndefined();
+    expect(input.bitmap.equals(before)).toBe(true);
+  }
+});
+
 it("preserves the model's finished background and rejects a partial conflicting edit", async () => {
   const { input, masked } = await sample();
   input.bitmap.fill(90, masked[0] * 4, masked[0] * 4 + 3);
@@ -237,6 +276,16 @@ it("leaves mixed ink joined to the frame, coloured paper and midtones for review
   }
   const gray = await sample(132);
   expect(finishWorkflowSides(gray.input)).toBeUndefined();
+  const tinted = (await sample()).input;
+  for (let y = 196; y < 278; y++)
+    for (let x = 274; x < 318; x++) {
+      const i = 4 * pos(x, y);
+      if (tinted.source[i] === 255) {
+        tinted.source.fill(232, i, i + 3);
+        tinted.bitmap.fill(232, i, i + 3);
+      }
+    }
+  expect(finishWorkflowSides(tinted)).toBeUndefined();
 });
 
 function line() {
@@ -269,4 +318,142 @@ it("only repairs a narrowed upright supported by matching full-width samples and
   for (let y = 0; y < 70; y++) duplicate.gray.fill(1, 42 * y + 10, 42 * y + 14);
   for (const uncertain of [corner, broken, unrelated, shifted, duplicate])
     expect(interruptedSideRule(uncertain)).toBeUndefined();
+});
+
+async function panelTag(shape?: Shape) {
+  const { input, detection } = await sample();
+  const layout = input.options.typographySegmentation;
+  assert(layout && detection.mask);
+  const balloon = makeFilledDetection("bubble", 1, [180, 182, 294, 377]);
+  layout.detections.push(balloon);
+  const { logits } = detection.mask;
+  const shade = paintSideTag(input, logits, shape);
+  return { input, shade, balloon, logits };
+}
+
+it("restores both gaps across an attached reading and preserves the original panel and pen", async () => {
+  const { input } = await panelTag();
+  const { bitmap, source, pageMask } = input;
+  const original = Buffer.from(source);
+  expect(finishWorkflowSides(input)).toEqual(
+    input.options.workflowDialogueSides,
+  );
+  expect(source.equals(original)).toBe(true);
+  expect(bitmap[4 * panelIndex(8, 10)]).toBe(255);
+  expect(bitmap[4 * panelIndex(30, 36)]).toBe(255);
+  for (let y = 4; y < 64; y++) {
+    const k = panelIndex(Math.round(rimX(y)), y);
+    expect(
+      Math.min(bitmap[4 * k - 4], bitmap[4 * k], bitmap[4 * k + 4]),
+    ).toBeLessThan(130);
+  }
+  for (let y = 0; y < 82; y++)
+    for (let x = 0; x < 44; x++) {
+      const i = panelIndex(x, y);
+      if (bitmap[4 * i] === source[4 * i]) continue;
+      expect(pageMask[i]).toBe(1);
+      expect(x >= 3 && x < 41 && y > 5 && y <= 57).toBe(true);
+    }
+  const done = Buffer.from(bitmap);
+  finishWorkflowSides(input);
+  expect(bitmap.equals(done)).toBe(true);
+});
+
+it("preserves an unproven attached mark if either gap or the balloon lacks support", async () => {
+  for (const change of ["balloon", "rule", "stub", "instance", "edited"]) {
+    const { input, balloon, shade, logits } = await panelTag();
+    if (change === "balloon") balloon.score = 0.3;
+    if (change === "rule") shade(17, 1, 255);
+    if (change === "stub") shade(35, 4, 0);
+    if (change === "instance")
+      logits.fill(-10, panelIndex(0, 21), panelIndex(0, 24));
+    if (change === "edited") {
+      const pixel = 4 * panelIndex(15, 10);
+      input.bitmap.fill(17, pixel, pixel + 3);
+    }
+    const before = Buffer.from(input.bitmap);
+    expect(finishWorkflowSides(input), change).toBeUndefined();
+    expect(input.bitmap.equals(before)).toBe(true);
+  }
+});
+
+it.each([
+  "bowed",
+  "blocked",
+  "tilted",
+  "offset",
+  "heavy",
+  "missing",
+  "faded",
+] as const)("preserves all source pixels on a %s contour", async (shape) => {
+  const { input } = await panelTag(shape);
+  const before = Buffer.from(input.bitmap);
+  expect(finishWorkflowSides(input)).toBeUndefined();
+  expect(input.bitmap.equals(before)).toBe(true);
+});
+
+// Two projected dots are weakly covered by the detector. The third and
+// both glyphs are strong. A horizontal ruling at the edge is unrelated ink.
+function marginalPause(slope = 2, includeStrong = true) {
+  const w = 60,
+    h = 125,
+    bounds = { x: 40, y: 120, w, h },
+    instance = new Uint8Array(w * h),
+    gray = new Uint8Array(w * h).fill(255);
+  const ink = (x: number, y: number, a: number, b: number, maskWidth = a) => {
+    for (let i = y; i < y + b; i++) {
+      gray.fill(24, i * w + x, i * w + x + a);
+      instance.fill(1, i * w + x, i * w + x + maskWidth);
+    }
+  };
+  ink(15, 15, 14, 22);
+  ink(13, 46, 12, 26);
+  ink(31, 49, 9, 24);
+  ink(0, 86, 9, 1, 0);
+  gray[53 * w + 28] = 161;
+  const dots = [];
+  for (let i = 0; i < 3; i++) {
+    const x = 34 + i * slope,
+      y = 88 + i * 10;
+    ink(x, y, 5, 5, includeStrong && i === 2 ? 5 : 2);
+    dots.push(y * w + x + 2);
+  }
+  return { cell: { bounds, gray, instance }, dots };
+}
+
+it("uses three equally spaced tilted dots only with a verified pause and a detector anchor", () => {
+  const { cell, dots } = marginalPause();
+  const initial = cell.instance.slice(),
+    source = cell.gray.slice();
+  const pause = measureWorkflowSideInk(cell, "ええ…");
+  assert(pause);
+  expect(dots.every((i) => pause.strokes[i] && pause.edit[i])).toBe(true);
+  expect(pause.edit[53 * 60 + 28]).toBe(1);
+  expect(pause.edit[86 * 60 + 5]).toBe(0);
+  expect(cell.gray).toEqual(source);
+  expect(cell.instance).toEqual(initial);
+  for (const attempt of [
+    measureWorkflowSideInk(cell),
+    measureWorkflowSideInk(cell, "ええ"),
+    measureWorkflowSideInk(marginalPause(2, false).cell, "ええ…"),
+    measureWorkflowSideInk(marginalPause(5).cell, "ええ…"),
+  ]) {
+    expect(attempt?.edit[dots[0]] ?? 0).toBe(0);
+  }
+});
+
+it("protects hard marks and neighbouring strokes between two printed stems", () => {
+  const { cell } = marginalPause();
+  const position = 53 * 60 + 28;
+  cell.gray[position] = 74;
+  expect(measureWorkflowSideInk(cell, "はい...")?.edit[position]).toBe(0);
+  cell.gray[position] = 151;
+  cell.gray[position + 1] = 153;
+  expect(measureWorkflowSideInk(cell, "はい...")?.edit[position]).toBe(0);
+  cell.gray[position] = 255;
+  cell.gray[position + 1] = 255;
+  cell.instance.fill(0, 108 * 60 + 30, 113 * 60 + 45);
+  expect(measureWorkflowSideInk(cell, "はい...")?.edit[88 * 60 + 34] ?? 0).toBe(
+    0,
+  );
 });

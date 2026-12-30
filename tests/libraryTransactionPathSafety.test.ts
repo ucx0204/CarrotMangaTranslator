@@ -66,6 +66,129 @@ describe("library transaction path safety", () => {
     ).rejects.toThrow(/중복되거나 서로 겹칩니다/);
   });
 
+  it("uses canonical segment boundaries for persisted receipts without reordering valid steps", async () => {
+    const { validateLibraryTransactionJournalPaths } =
+      await import("../src/main/libraryStore/libraryTransactionPaths");
+    const { LibraryTransactionJournalSchema } =
+      await import("../src/main/libraryStore/libraryTransactionSchema");
+    const plan = (targets: string[]) =>
+      LibraryTransactionJournalSchema.parse({
+        schemaVersion: 1,
+        id: "3bd57118-d59e-43fc-a929-39a79937b452",
+        kind: "path-order",
+        createdAt: new Date().toISOString(),
+        sealed: true,
+        steps: targets.map((target, index) => ({
+          kind: "retire-path",
+          target,
+          trash: "trash/" + index,
+          pathType: "file",
+          required: true,
+        })),
+      });
+    const siblings = ["그림/10", "그림-1", "그림/1", "그림.1"];
+    const valid = plan(siblings);
+    validateLibraryTransactionJournalPaths(valid);
+    expect(valid.steps.map((step) => step.target)).toEqual(siblings);
+    for (const targets of [
+      [...siblings, "그림"],
+      ["그림", ...siblings],
+      [...siblings, siblings[0]],
+    ]) {
+      expect(() =>
+        validateLibraryTransactionJournalPaths(plan(targets)),
+      ).toThrow(/중복되거나 서로 겹칩니다/);
+    }
+  });
+
+  it.each(["target", "backup"])(
+    "stops restart recovery until a linked %s parent is safe again",
+    async (kind) => {
+      const root = await createTempLibrary();
+      const live = join(root, "works", "chapter.json");
+      await writeFile(live, "before");
+      const { transaction } = await loadModules(root);
+      const restore = transaction.setLibraryTransactionCrashInjectorForTests(
+        (point) => {
+          if (point === "after-replace-step")
+            throw new transaction.SimulatedLibraryTransactionCrash(point);
+        },
+      );
+      try {
+        await expect(
+          transaction.runLibraryTransaction("recover-link", async (tx) => {
+            await tx.stageBytesReplacement(live, Buffer.from("after"));
+          }),
+        ).rejects.toBeInstanceOf(transaction.SimulatedLibraryTransactionCrash);
+      } finally {
+        restore();
+      }
+      const active = join(root, ".transactions", "active");
+      const [id] = await readdir(active);
+      const blocked =
+        kind === "target" ? dirname(live) : join(active, id, "backups");
+      await simulateLinkedParent(blocked);
+      try {
+        const cold = await loadModules(root);
+        await expect(
+          cold.recovery.recoverLibraryTransactions(),
+        ).rejects.toThrow(/transaction 복구에 실패했습니다/);
+        expect(await readFile(live, "utf8")).toBe("after");
+        expect(await readdir(active)).toEqual([id]);
+      } finally {
+        vi.doUnmock("node:fs/promises");
+      }
+      const repaired = await loadModules(root);
+      expect(
+        await repaired.recovery.recoverLibraryTransactions(),
+      ).toMatchObject({ activeRolledBack: 1 });
+      expect(await readFile(live, "utf8")).toBe("before");
+      expect(await readdir(active)).toEqual([]);
+    },
+  );
+
+  it("leaves a committed publication and its receipt intact while the parent reports a link", async () => {
+    const root = await createTempLibrary();
+    const target = join(root, "works", "published");
+    const { transaction } = await loadModules(root);
+    const restore = transaction.setLibraryTransactionCrashInjectorForTests(
+      (point) => {
+        if (point === "after-commit-point")
+          throw new transaction.SimulatedLibraryTransactionCrash(point);
+      },
+    );
+    try {
+      await expect(
+        transaction.runLibraryTransaction("recover-publication", async (tx) => {
+          await tx.createPublishedDirectory(target);
+        }),
+      ).rejects.toBeInstanceOf(transaction.SimulatedLibraryTransactionCrash);
+    } finally {
+      restore();
+    }
+    const marker = join(target, transaction.TRANSACTION_OWNER_MARKER);
+    const original = await readFile(marker);
+    const committed = join(root, ".transactions", "committed");
+    await simulateLinkedParent(dirname(target));
+    try {
+      const cold = await loadModules(root);
+      expect(await cold.recovery.recoverLibraryTransactions()).toMatchObject({
+        committedCleanupWarnings: 1,
+        committedCleaned: 0,
+      });
+      expect(await readFile(marker)).toEqual(original);
+      expect(await readdir(committed)).toHaveLength(1);
+    } finally {
+      vi.doUnmock("node:fs/promises");
+    }
+    const repaired = await loadModules(root);
+    expect(await repaired.recovery.recoverLibraryTransactions()).toMatchObject({
+      committedCleaned: 1,
+    });
+    expect(await readdir(target)).toEqual([]);
+    expect(await readdir(committed)).toEqual([]);
+  });
+
   it("preserves unexpected external content and leaves the active receipt when recovery sees a hash conflict", async () => {
     const root = await createTempLibrary();
     const target = join(root, "target.json");
@@ -135,6 +258,22 @@ describe("library transaction path safety", () => {
     );
   });
 });
+
+async function simulateLinkedParent(blocked: string) {
+  // Report a changed link state on every platform without creating a junction.
+  const fs =
+    await vi.importActual<typeof import("node:fs/promises")>(
+      "node:fs/promises",
+    );
+  vi.doMock("node:fs/promises", () => ({
+    ...fs,
+    lstat: async (path: string) => {
+      const info = await fs.lstat(path);
+      if (path === blocked) info.isSymbolicLink = () => true;
+      return info;
+    },
+  }));
+}
 
 async function createTempLibrary(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "library-path-safety-"));

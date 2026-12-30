@@ -3,7 +3,7 @@ import {
   type SpeechGuards,
 } from "./ideogramLetteringTitleEvidence";
 import { runBrush, soundPressure } from "./ideogramLetteringSoundPen";
-import { interiorScreen } from "./ideogramLetteringHalftone";
+import { interiorScreen } from "./ideogramLetteringScreenPaper";
 import { byte } from "./ideogramLetteringColors";
 import { PNG } from "pngjs";
 import type { TranslationBlock } from "../../shared/textTypes";

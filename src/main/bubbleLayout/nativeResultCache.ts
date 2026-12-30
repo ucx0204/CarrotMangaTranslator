@@ -15,21 +15,40 @@ import type {
 } from "./contracts";
 
 const { pack, unpack } = createLayoutCacheCodec();
-type Infer = (
+export type NativeLayoutInference = (
   input: NativeLayoutRequest,
   signal?: AbortSignal,
   onAssetProgress?: LayoutAssetProgress,
+  pass?: LayoutDetectionPass,
 ) => Promise<ComicPageDetectionResult>;
+
+// Auto selection and explicit CPU access can address the exact same result.
+// Keep observers and LRU order per key, but charge each Buffer only once.
+type ResidentResult = { data: Buffer; keys: number };
 
 function createResultStore(byteLimit: number) {
   const cache = new Map<
     string,
-    { data: Buffer; owners: Set<WorkflowLayoutDetections> }
+    { packed: ResidentResult; owners: Set<WorkflowLayoutDetections> }
   >();
   let bytes = 0;
+  function remove(key: string, packed: ResidentResult) {
+    cache.delete(key);
+    if (--packed.keys === 0) bytes -= packed.data.length;
+  }
+  function dropUnowned() {
+    for (const [key, entry] of cache) {
+      if (entry.owners.size) continue;
+      remove(key, entry.packed);
+    }
+  }
+  function exceedsBudget(packed: ResidentResult) {
+    const extra = packed.keys === 0 ? packed.data.length : 0;
+    return cache.size >= 96 || bytes + extra > byteLimit;
+  }
   function remember(
     key: string,
-    data: Buffer,
+    packed: ResidentResult,
     capture?: WorkflowLayoutDetections,
   ) {
     // Concurrent jobs may have completed the same request independently.
@@ -38,23 +57,24 @@ function createResultStore(byteLimit: number) {
       capture?.watch(key, existing.owners);
       return;
     }
+    const { data } = packed;
     if (data.length > byteLimit) return capture?.spill(key, data);
     const writes: Promise<void>[] = [];
-    while (cache.size >= 96 || bytes + data.length > byteLimit) {
+    while (exceedsBudget(packed)) {
       const oldest = cache.entries().next();
       if (oldest.done) break;
       const [id, entry] = oldest.value;
-      bytes -= entry.data.length;
-      cache.delete(id);
+      remove(id, entry.packed);
       for (const owner of entry.owners) {
-        const pending = owner.spill(id, entry.data);
+        const pending = owner.spill(id, entry.packed.data);
         if (pending) writes.push(pending);
       }
     }
     const owners = new Set<WorkflowLayoutDetections>();
     capture?.watch(key, owners);
-    cache.set(key, { data, owners });
-    bytes += data.length;
+    cache.set(key, { packed, owners });
+    if (packed.keys === 0) bytes += data.length;
+    packed.keys++;
     if (writes.length) return Promise.all(writes);
   }
   async function lookup(
@@ -69,8 +89,8 @@ function createResultStore(byteLimit: number) {
       pass?.capture?.watch(hitKey, resident.owners);
     }
     const hit = pass?.consume
-      ? await pass.consume.take(hitKey, resident?.data)
-      : resident?.data;
+      ? await pass.consume.take(hitKey, resident?.packed.data)
+      : resident?.packed.data;
     signal?.throwIfAborted();
     if (hit) {
       const raw = await unpack(hit, signal);
@@ -79,7 +99,24 @@ function createResultStore(byteLimit: number) {
     }
   }
 
+  return { lookup, remember, dropUnowned };
+}
+
+/** Detection, OCR and erasure can request the same decoded pixels in separate
+ * jobs. Keep only bounded CPU bytes, independent of the inference session. */
+export function cacheNativeLayoutResults(
+  infer: NativeLayoutInference,
+  byteLimit = Math.min(384 * 1024 * 1024, Math.floor(freemem() / 20)),
+) {
+  const { lookup, remember, dropUnowned } = createResultStore(byteLimit);
+  let generation = 0;
+  function releaseIdle() {
+    // Late inference or compression must not refill a closed editor's cache.
+    generation++;
+    dropUnowned();
+  }
   async function store(
+    started: number,
     key: string,
     hitKey: string,
     result: ComicPageDetectionResult,
@@ -88,29 +125,26 @@ function createResultStore(byteLimit: number) {
   ) {
     const data = await pack(serialize(result), signal);
     signal?.throwIfAborted();
-    await remember(hitKey, data, pass?.capture);
+    if (started !== generation) return;
+    const packed = { data, keys: 0 };
+    await remember(hitKey, packed, pass?.capture);
     // A CPU fallback can serve CPU-only callers. A GPU request must match its own adapter.
-    if (result.executionProvider === "cpu" && hitKey !== key)
-      await remember(key, data);
+    if (
+      started === generation &&
+      result.executionProvider === "cpu" &&
+      hitKey !== key
+    )
+      await remember(key, packed);
     signal?.throwIfAborted();
   }
 
-  return { lookup, store };
-}
-
-/** Detection, OCR and erasure can request the same decoded pixels in separate
- * jobs. Keep only bounded CPU bytes, independent of the inference session. */
-export function cacheNativeLayoutResults(
-  infer: Infer,
-  byteLimit = Math.min(384 * 1024 * 1024, Math.floor(freemem() / 20)),
-) {
-  const { lookup, store } = createResultStore(byteLimit);
-  return async (
-    input: NativeLayoutRequest,
-    signal?: AbortSignal,
-    onAssetProgress?: LayoutAssetProgress,
-    pass?: LayoutDetectionPass,
+  const run: NativeLayoutInference = async (
+    input,
+    signal,
+    onAssetProgress,
+    pass,
   ) => {
+    const started = generation;
     signal?.throwIfAborted();
     if (!supportsCachedProvider(input.providerPreference))
       return infer(input, signal, onAssetProgress);
@@ -121,10 +155,11 @@ export function cacheNativeLayoutResults(
     if (cached) return cached;
     const result = await infer(input, signal, onAssetProgress);
     signal?.throwIfAborted();
-    if (cacheable(result, byteLimit))
-      await store(key, hitKey, result, pass, signal);
+    if (started === generation && cacheable(result, byteLimit))
+      await store(started, key, hitKey, result, pass, signal);
     return result;
   };
+  return Object.assign(run, { releaseIdle });
 }
 
 function supportsCachedProvider(

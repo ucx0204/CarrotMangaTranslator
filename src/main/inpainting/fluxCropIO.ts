@@ -75,10 +75,9 @@ function validateNativeCrop(
   )
     throw new Error("Qwen 원본과 지우기 마스크의 크기가 일치하지 않습니다.");
   const bitmap = mask.toBitmap();
-  const stencil: Uint8Array = Uint8Array.from(
-    { length: width * height },
-    (_, i) => (bitmap[i * 4] > 127 ? 255 : 0),
-  );
+  const stencil = new Uint8Array(width * height);
+  for (let i = 0; i < stencil.length; i++)
+    stencil[i] = bitmap[i * 4] > 127 ? 255 : 0;
   return withNativeCropStencil(
     { source, width, height, original: source.toBitmap() },
     stencil,

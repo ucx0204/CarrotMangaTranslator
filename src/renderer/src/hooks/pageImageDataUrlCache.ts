@@ -2,10 +2,15 @@ import { libraryGateway as mangaGateway } from "../api/libraryGateway";
 
 const PAGE_IMAGE_CACHE_LIMIT = 6;
 const PAGE_IMAGE_PRELOAD_LIMIT = 4;
+// Clearing src on a detached Image leaves Chromium's broken-image fallback
+// tree alive. Replace only active requests, with a local one-pixel GIF.
+const CANCELLED_IMAGE =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
 type PendingDecode = {
   image: HTMLImageElement;
   ready: Promise<void>;
+  paths: Set<string>;
 };
 
 export type PageImageRequestCoordinator = {
@@ -32,9 +37,32 @@ export function clearPageImageRequestCache(
   coordinator.epoch += 1;
   coordinator.inFlightByPath.clear();
   for (const { image } of coordinator.preloadInFlightByUrl.values())
-    image.removeAttribute("src");
+    image.src = CANCELLED_IMAGE;
   coordinator.preloadInFlightByUrl.clear();
-  clearPreloadedPageImages(coordinator.preloadedByUrl);
+  coordinator.preloadedByUrl.clear();
+}
+
+/** The same page can be displayed as an original and as the edited frame.
+ * A clear invalidates even a file overwritten in place, without blanking it. */
+export function pageImageCacheKey(
+  coordinator: PageImageRequestCoordinator,
+  pageId: string,
+  imagePath: string,
+): string {
+  return `${coordinator.epoch}:${pageId}:${imagePath}`;
+}
+
+/** Keep a request when a prefetched page becomes the selection, or the
+ * previous selection becomes a neighbor. Only orphaned decodes are stopped. */
+export function cancelUnusedPageDecodes(
+  coordinator: PageImageRequestCoordinator,
+  keep: ReadonlySet<string>,
+): void {
+  for (const [url, pending] of coordinator.preloadInFlightByUrl) {
+    if ([...pending.paths].some((path) => keep.has(path))) continue;
+    coordinator.preloadInFlightByUrl.delete(url);
+    pending.image.src = CANCELLED_IMAGE;
+  }
 }
 
 /** A URL on its own isn't enough to skip loading. Keep the decoded frame
@@ -62,6 +90,7 @@ export function getCachedPageImageDataUrl(
 ): Promise<string> {
   const cached = cache.get(cacheKey);
   if (cached) {
+    setCachedImageDataUrl(cache, cacheKey, cached);
     return Promise.resolve(cached);
   }
   const epoch = coordinator.epoch;
@@ -80,6 +109,7 @@ export function preloadPageImage(
   coordinator: PageImageRequestCoordinator,
   dataUrl: string,
   current: () => boolean,
+  imagePath = dataUrl,
 ): Promise<void> {
   const preloaded = coordinator.preloadedByUrl.get(dataUrl);
   if (preloaded) {
@@ -95,6 +125,7 @@ export function preloadPageImage(
   const request =
     coordinator.preloadInFlightByUrl.get(dataUrl) ??
     createTrackedPageImagePreload(coordinator, dataUrl);
+  request.paths.add(imagePath);
   return request.ready.then(() => {
     if (coordinator.epoch !== epoch || !current()) return;
     setPreloadedPageImage(coordinator.preloadedByUrl, dataUrl, request.image);
@@ -132,7 +163,11 @@ function createTrackedPageImagePreload(
 ): PendingDecode {
   const image = new Image();
   image.decoding = "async";
-  const request = { image, ready: decodePageImage(image, dataUrl) };
+  const request = {
+    image,
+    ready: decodePageImage(image, dataUrl),
+    paths: new Set<string>(),
+  };
   coordinator.preloadInFlightByUrl.set(dataUrl, request);
   void request.ready.then(
     () => clearTrackedPageImagePreload(coordinator, dataUrl, request),
@@ -186,18 +221,8 @@ function setPreloadedPageImage(
     if (!oldestUrl) {
       return;
     }
-    preloadedByUrl.get(oldestUrl)?.removeAttribute("src");
     preloadedByUrl.delete(oldestUrl);
   }
-}
-
-function clearPreloadedPageImages(
-  preloadedByUrl: Map<string, HTMLImageElement>,
-): void {
-  for (const image of preloadedByUrl.values()) {
-    image.removeAttribute("src");
-  }
-  preloadedByUrl.clear();
 }
 
 function setCachedImageDataUrl(

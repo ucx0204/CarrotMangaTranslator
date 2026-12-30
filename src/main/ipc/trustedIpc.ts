@@ -100,7 +100,7 @@ export function registeredRendererHandleContract<
   );
 }
 
-function assertTrustedIpcSender(
+export function assertTrustedIpcSender(
   event: IpcMainInvokeEvent,
   context: TrustedIpcContext,
   runtime: TrustedIpcRuntime,

@@ -7,6 +7,7 @@ import type { MeasuredPaperPatch } from "./qwenPaperGradient";
 import { shapeAgreement } from "./qwenRepeatedGlyphs";
 import { maskComponents } from "./rasterMasks";
 import { neutralCrop } from "./neutralBitmap";
+import { selectMaskPixels } from "./selectMaskPixels";
 
 type Piece = ReturnType<typeof maskComponents>[number];
 type Field = {
@@ -104,7 +105,7 @@ function separate(f: Field) {
     h,
   );
   const pieces = maskComponents(
-    Uint8Array.from(width, (v) => Number(v >= r)),
+    selectMaskPixels(width, (v) => v >= r),
     w,
     h,
     6 * r * r,

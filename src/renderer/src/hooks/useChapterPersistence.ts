@@ -392,6 +392,9 @@ function useAutosaveEffect({
 
     const version = dirtyVersion;
     saveTimerRef.current = window.setTimeout(async () => {
+      // Only a waiting timer is cancellable. A later edit may schedule another
+      // while this request is in flight, even if the request eventually fails.
+      saveTimerRef.current = null;
       try {
         await runQueuedSave("autosave");
       } catch (error) {
@@ -404,14 +407,13 @@ function useAutosaveEffect({
           onSaveError,
           error instanceof Error ? error.message : String(error),
         );
-      } finally {
-        saveTimerRef.current = null;
       }
     }, 400);
 
     return () => {
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
       }
     };
   }, [

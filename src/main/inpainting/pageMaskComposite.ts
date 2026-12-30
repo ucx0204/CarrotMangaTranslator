@@ -1,3 +1,4 @@
+import { tryMaskDistances } from "../runtimeSupport/nativeRaster";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { expandRect } from "./maskGeometry";
@@ -116,7 +117,13 @@ export function distanceToMask(
   height: number,
 ): Float32Array {
   const far = width + height + 1;
-  const distances = Float32Array.from(mask, (value) => (value ? 0 : far));
+  const distances = new Float32Array(mask.length);
+  if (
+    mask.length === width * height &&
+    tryMaskDistances(mask, width, distances)
+  )
+    return distances;
+  for (let i = 0; i < mask.length; i++) distances[i] = mask[i] ? 0 : far;
   runDistancePass(distances, width, height, false);
   runDistancePass(distances, width, height, true);
   return distances;

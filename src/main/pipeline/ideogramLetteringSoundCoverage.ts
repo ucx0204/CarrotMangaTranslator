@@ -16,7 +16,9 @@ export function labelSoundInk(
   min: number,
   queue: Uint32Array,
 ) {
-  const marked = mask.map((a) => Number(a >= 128 !== inside));
+  const marked = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++)
+    marked[i] = Number(mask[i] >= 128 !== inside);
   const ids = new Uint32Array(mask.length),
     areas = [0];
   visitLetteringCounters(

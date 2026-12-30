@@ -88,6 +88,20 @@ export function mergeSavedChapterPages(
   return {
     ...chapter,
     ...patch,
-    pages: chapter.pages.map((page) => savedById.get(page.id) ?? page),
+    pages: chapter.pages.map((page) => {
+      const saved = savedById.get(page.id);
+      return saved ? withLocalProcessingTiming(saved, page) : page;
+    }),
   };
+}
+
+/** Preserve the latest local timing without replacing an already reconciled receipt.
+ * Its identity carries the server block/order fingerprints into the save queue. */
+export function withLocalProcessingTiming(
+  saved: MangaPage,
+  local: MangaPage,
+): MangaPage {
+  return saved.processingTiming === local.processingTiming
+    ? saved
+    : { ...saved, processingTiming: local.processingTiming };
 }

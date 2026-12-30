@@ -18,6 +18,7 @@ type Located = {
   column: Column;
   bubble?: Detection;
   shared?: boolean;
+  paired?: boolean;
 };
 
 const MIN_OWNER_SCORE = 0.8;
@@ -124,6 +125,7 @@ function sameTier(a: Column, b: Column, width: number, height: number) {
 }
 
 function sameLine(a: Located, b: Located) {
+  if (a.paired && b.paired && !a.bubble && !b.bubble) return true;
   if (
     Math.min(a.region.detectorConfidence, b.region.detectorConfidence) < 0.7 ||
     !a.bubble ||
@@ -159,6 +161,22 @@ function independentStrips(panels: Detection[], width: number) {
     panels.length >= 6 &&
     bands(panels, 0, width).filter((col) => col.length >= 3).length >= 2
   );
+}
+
+function markPairedColumns(
+  placed: (Located | undefined)[],
+  detections: Detection[],
+) {
+  if (!detections.some((d) => d.verifiedColumn === "pair")) return;
+  // Only the original two source-verified captions may use the panel's
+  // right-to-left order without balloon ownership. Keep other slots fixed.
+  for (const slot of placed) {
+    if (!slot || slot.region.sourceDetectionIds.length !== 1) continue;
+    const id = slot.region.sourceDetectionIds[0];
+    slot.paired =
+      id.startsWith("T") &&
+      detections[Number(id.slice(1)) - 1]?.verifiedColumn === "pair";
+  }
 }
 
 function markSharedBubbles(
@@ -199,6 +217,7 @@ export function panelReadingOrder(
     locate(region, panels, bubbles, columns),
   );
   const ids = dialogueRegions.map((r) => r.id);
+  markPairedColumns(placed, detections);
   markSharedBubbles(placed, dialogueRegions);
   let changed = false;
   // Adjacent swaps keep uncertain pairs in their original relative order.

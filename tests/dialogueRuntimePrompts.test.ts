@@ -120,6 +120,12 @@ describe("Korean speaker hints in the OCR prompt", () => {
           translatedText: "오독",
         },
         { bbox, candidateId: 4, sourceText: "妹よ", translatedText: "얘야" },
+        {
+          bbox,
+          candidateId: 16,
+          sourceText: "S級でMPがない",
+          translatedText: "S급인데 MP가 없어",
+        },
         { candidateId: 7, sourceText: text },
         { bbox: { ...bbox, x: NaN }, sourceText: text },
       ],
@@ -127,7 +133,7 @@ describe("Korean speaker hints in the OCR prompt", () => {
     const previous = buildPreviousPassSection(opts).filter((s) =>
       s.startsWith("previous "),
     );
-    expect(previous).toHaveLength(4);
+    expect(previous).toHaveLength(5);
     expect(previous[0]).toContain("bbox:[50,15,110,165]");
     expect(previous[0]).toContain("누나, 어디?");
     expect(previous[0]).not.toContain("speaker");
@@ -137,6 +143,8 @@ describe("Korean speaker hints in the OCR prompt", () => {
     expect(previous[2]).toContain("mixed_latin_ocr_noise");
     expect(previous[2]).not.toContain("오독");
     expect(previous[3]).toContain("얘야");
+    expect(previous[4]).toContain("S급인데 MP가 없어");
+    expect(previous[4]).not.toContain("mixed_latin_ocr_noise");
   });
 
   it.each(["hayai", "hunyuan"])(

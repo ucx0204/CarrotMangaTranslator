@@ -46,6 +46,7 @@ export function resolveBubbleWrappedText(
   innerHeight: number,
   fontCatalog: BlockFontCatalog,
   intermediateCenters = false,
+  protectedOffsets?: ReadonlySet<number>,
 ): ReturnType<typeof measureStyledWrappedTextInSlots> | null {
   if (block.curveLayout) return null;
   const context = createBubbleParagraphContext(
@@ -59,7 +60,8 @@ export function resolveBubbleWrappedText(
   );
   if (!context.plans.length) return null;
   // A failed balanced paragraph reaches size fitting, never greedy fallback.
-  if (context.balanceParagraph) return measureBalancedPlans(context, fontSize);
+  if (context.balanceParagraph)
+    return measureBalancedPlans(context, fontSize, protectedOffsets);
   for (const slots of context.plans) {
     const measured = measureInlineBubblePlan(
       context,
@@ -150,6 +152,7 @@ function shouldBalanceParagraph(
 function measureBalancedPlans(
   context: BubbleParagraphContext,
   fontSize: number,
+  protectedOffsets?: ReadonlySet<number>,
 ) {
   const {
     runs,
@@ -189,6 +192,8 @@ function measureBalancedPlans(
       lineHeightPx,
       letterSpacingPx,
       wordBreak,
+      false,
+      protectedOffsets,
     );
     if (measured && (!best || compareBalancedParagraphs(measured, best) < 0))
       best = measured;

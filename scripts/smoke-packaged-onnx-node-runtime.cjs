@@ -115,6 +115,150 @@ function smokePackagedRaster(modulePath) {
   ) {
     throw new Error("Packaged native distance transform failed");
   }
+  const page = new Float32Array(pixels);
+  const halo = new Uint8Array(pixels);
+  if (
+    !raster.tryMaskDistances(changed, 128, page) ||
+    page[129] !== Math.fround(Math.SQRT2) ||
+    page[1] !== 1 ||
+    !raster.tryDilateDisk(changed, 128, 1, halo) ||
+    halo[128] !== 1 ||
+    halo[129] !== 0 ||
+    halo[pixels - 2] !== 1
+  )
+    throw new Error("Packaged native page mask transform failed");
+  const rows = raster.transformMaskScanlines(pixels, 128, halo, "filter");
+  const restored =
+    rows && raster.transformMaskScanlines(pixels, 128, () => rows, "unfilter");
+  if (
+    !restored ||
+    restored.length !== halo.length ||
+    !halo.every((v, i) => v === restored[i])
+  )
+    throw new Error("Packaged native mask PNG filters failed");
+
+  // Same transparent pixel throughout. The first row selects Sub and all
+  // subsequent rows select Up. Invisible RGB must not be premultiplied.
+  const sample = Buffer.from([17, 63, 251, 0]);
+  after.fill(sample);
+  const rgba = raster.filterRgbaScanlines(after, 128);
+  verifyPackagedRgbaScanlines(rgba, after, raster.unfilterColorScanlines);
+  verifyPackagedPatternMasks(modulePath);
+  verifyPackagedBytePlanes(modulePath);
+  verifyPackagedChapterIndex(modulePath);
+}
+
+/** @param {string} modulePath */
+function verifyPackagedPatternMasks(modulePath) {
+  const raster = require(modulePath);
+  const page = Buffer.alloc(128 * 128 * 4 + 7, 220).subarray(7);
+  const box = { x: 3, y: 5, w: 121, h: 99 };
+  const start = 4 * (box.y * 128 + box.x);
+  const end = start + 4 * ((box.h - 1) * 128 + box.w - 1);
+  page.fill(0, start, start + 4);
+  page.fill(Buffer.from([255, 0, 0, 255]), end, end + 4);
+  const sample = raster.tryPatternSamples(page, 128, box, 2);
+  if (
+    !sample ||
+    sample.redSamples[0] !== 2 ||
+    sample.blueSamples[255] !== 1 ||
+    sample.luminanceSamples.length !== 3050 ||
+    sample.luminanceSamples[0] !== 0 ||
+    sample.luminances[box.w * box.h - 1] !== Math.fround(255 * 0.114)
+  )
+    throw new Error("Packaged native BGRA pattern samples failed");
+  const ink = raster.tryPatternInk(page, 128, box, sample.luminances, {
+    darkCutoff: 100,
+    brightCutoff: 244,
+    edgeThreshold: 18,
+    medianColor: { r: 220, g: 220, b: 220 },
+    minimumColorDistance: 34,
+  });
+  if (
+    ink?.count !== 2 ||
+    ink.mask[0] !== 1 ||
+    ink.mask[ink.mask.length - 1] !== 1
+  )
+    throw new Error("Packaged native pattern mask failed");
+  page.fill(Buffer.from([128, 0, 0, 4]), start, start + 4);
+  const gray = raster.tryLetteringGray(page, 128, box);
+  if (
+    !gray ||
+    gray.length !== box.w * box.h ||
+    gray[0] !== 15 ||
+    gray[1] !== 220 ||
+    gray[gray.length - 1] !== 29
+  )
+    throw new Error("Packaged native lettering lightness failed");
+}
+
+/** @param {string} modulePath */
+function verifyPackagedBytePlanes(modulePath) {
+  const raster = require(modulePath);
+  const bytes = Buffer.alloc(32771).subarray(3);
+  const packed = Buffer.alloc(bytes.length),
+    result = Buffer.alloc(bytes.length);
+  for (let i = 0; i < bytes.length; i++)
+    bytes[i] = (i * 37 + Math.floor(i / 11)) % 251;
+  const before = Buffer.from(bytes);
+  if (
+    !raster.tryBytePlanes(bytes, packed, false) ||
+    !before.every(
+      (value, i) =>
+        value === packed[(i % 4) * (bytes.length / 4) + Math.floor(i / 4)],
+    ) ||
+    !raster.tryBytePlanes(packed, result, true) ||
+    !result.equals(before) ||
+    !bytes.equals(before)
+  )
+    throw new Error("Packaged native layout cache byte permutation failed");
+}
+
+/** @param {string} modulePath */
+function verifyPackagedChapterIndex(modulePath) {
+  const raster = require(modulePath);
+  const prefix = '{"pages":[{"blocks":[]},{"title":"소리","blocks":';
+  const blocks = JSON.stringify([
+    { data: "data:image/png;base64," + "A".repeat(128 * 1024) },
+  ]);
+  const json = prefix + blocks + "}]}";
+  const source = Buffer.from(json);
+  const ranges = raster.tryChapterBlockRanges(source);
+  if (
+    !ranges ||
+    ranges.length !== 2 ||
+    ranges[0] !== Buffer.byteLength(prefix) ||
+    ranges[1] !== Buffer.byteLength(prefix + blocks) ||
+    !source.equals(Buffer.from(json)) ||
+    raster.tryChapterBlockRanges(Buffer.from(json + "!")) !== undefined
+  )
+    throw new Error("Packaged native chapter ranges failed");
+}
+
+/**
+ * @param {Uint8Array | undefined} rgba
+ * @param {Buffer} after
+ * @param {(w: number, h: number, channels: 3 | 4, read: (size: number) => Uint8Array | undefined) => Buffer | undefined} decode
+ */
+function verifyPackagedRgbaScanlines(rgba, after, decode) {
+  const sample = after.subarray(0, 4);
+  const expected = Buffer.alloc(128 * (128 * 4 + 1));
+  expected[0] = 1;
+  sample.copy(expected, 1);
+  for (let y = 1; y < 128; y++) expected[y * (128 * 4 + 1)] = 2;
+  if (!rgba || !expected.equals(rgba))
+    throw new Error("Packaged native RGBA PNG filters failed");
+  const roundTrip = decode(128, 128, 4, () => rgba);
+  if (!roundTrip || !roundTrip.equals(after))
+    throw new Error("Packaged RGBA PNG decoding failed");
+  const rgb = Buffer.alloc(128 * (128 * 3 + 1));
+  rgb[0] = 1;
+  sample.copy(rgb, 1, 0, 3);
+  for (let y = 1; y < 128; y++) rgb[y * (128 * 3 + 1)] = 2;
+  const opaque = decode(128, 128, 3, () => rgb);
+  after.fill(Buffer.from([17, 63, 251, 255]));
+  if (!opaque || !opaque.equals(after))
+    throw new Error("Packaged RGB PNG decoding failed");
 }
 
 /**

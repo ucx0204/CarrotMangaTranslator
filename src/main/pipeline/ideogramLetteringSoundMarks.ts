@@ -10,6 +10,7 @@ import {
   soundExtent,
 } from "./ideogramLetteringSoundClusters";
 import type { BBox } from "../../shared/textTypes";
+import { hollowLine, placeHollowLine } from "./ideogramLetteringSoundLine";
 import type { SoundCell } from "./ideogramLetteringSoundLayout";
 
 type Size = { width: number; height: number };
@@ -89,9 +90,15 @@ function lengthMarks(src: PNG, bg: PNG, vertical: boolean) {
     );
   });
 }
-function lengthMark(src: PNG, bg: PNG, vertical: boolean) {
+function lengthMark(src: PNG, bg: PNG, vertical: boolean, target: Size) {
   const matches = lengthMarks(src, bg, vertical);
-  if (matches.length === 1) return matches;
+  if (matches.length !== 1) return;
+  const { x, w } = letteringReferenceFrame(src, target);
+  const part = matches[0].part;
+  // A cleared taper reaching the crop edge needs the same checks as
+  // a partly surviving tip. It cannot use the ordinary free-standing route.
+  if (!vertical && part.x + part.w > x + w * 0.988) return;
+  return matches;
 }
 
 // A transcribed long vowel can end in a full-size printed syllable.
@@ -106,12 +113,12 @@ export function outlinedPhrase(
   field: ReturnType<typeof clearedPoints>,
 ) {
   if (!vertical || src !== style || !field?.outlined) return;
-  if (!/^[가-힣]{2,5}[—―–~〜～]$/u.test(text)) return;
+  if (!/^[가-힣]{2,5}[ー—―–~〜～]$/u.test(text)) return;
   const box = soundExtent(field.points);
   if (box.h < src.height * 0.56) return;
   const lower = field.points.filter((p) => p.y > box.y + box.h * 0.65);
   const compact =
-    /[—―–]$/u.test(text) &&
+    /[ー—―–]$/u.test(text) &&
     box.w * text.length > box.h * 1.2 &&
     lower.length >= 12 &&
     soundExtent(lower).w > box.w * 0.42 &&
@@ -178,6 +185,7 @@ function sameMark(original: string, mark: string) {
 // crop. Do not enlarge that selection or put a second dash on a different
 // baseline. Only register an isolated stroke with its own paper on both
 // sides, a surviving tip and separately confirmed erased letters.
+// A diagonal brush taper instead needs a dense body and erased ink.
 function survivingTip(src: PNG, bg: PNG, m: Mark) {
   const d = src.width * Math.round(m.thickness * 1.6);
   let tips = 0,
@@ -192,6 +200,13 @@ function survivingTip(src: PNG, bg: PNG, m: Mark) {
   }
   return tips >= 18 && visible >= tips * 0.64 && blank >= tips * 0.83;
 }
+function brushEnd(m: Mark, src: PNG, bg: PNG) {
+  if (m.part.indices.length < m.length * m.thickness * 0.78) return false;
+  let clear = 0;
+  for (const p of m.part.indices)
+    if (bg.data[p * 4 + 1] - src.data[p * 4 + 1] > 42) clear++;
+  return clear > m.part.indices.length * 0.56;
+}
 function atCut(m: Mark, f: BBox) {
   const p = m.part,
     end = (p.x + p.w - f.x) / f.w;
@@ -202,7 +217,7 @@ function atCut(m: Mark, f: BBox) {
     p.w >= 0.135 * f.w &&
     m.thickness >= 3 &&
     m.thickness < 0.18 * m.length &&
-    Math.abs(m.angle) < 0.24 &&
+    Math.abs(m.angle) <= 0.54 &&
     m.y > f.y + f.h * 0.18 &&
     m.y < f.y + f.h * 0.82
   );
@@ -224,7 +239,14 @@ function cutVowel(
   const f = letteringReferenceFrame(src, target);
   const marks = strokes(src, bg, false);
   const bars = marks.filter((m) => atCut(m, f));
-  if (bars.length !== 1 || !survivingTip(src, bg, bars[0])) return;
+  if (bars.length !== 1) return;
+  const mark = bars[0];
+  if (
+    Math.abs(mark.angle) < 0.24
+      ? !survivingTip(src, bg, mark)
+      : !brushEnd(mark, src, bg)
+  )
+    return;
   const start = bars[0].part.x;
   const bodyMarks = marks.filter(
     (m) =>
@@ -235,13 +257,37 @@ function cutVowel(
   if (bodyMarks.length >= 2) return bars;
 }
 
-function validMark(src: PNG, clean: PNG, text: string, cells: SoundCell[]) {
+function lineMark(
+  src: PNG,
+  clean: PNG,
+  text: string,
+  original: string,
+  target: Size,
+  cells: SoundCell[],
+  vertical: boolean,
+) {
   if (
-    cells.length === text.length &&
-    src.width === clean.width &&
-    src.height === clean.height
+    !/^[가-힣]{1,5}[ー―—–][가-힣]{0,3}[!?]{0,2}$/u.test(text) ||
+    !sameMark(original, "ー")
   )
-    return /^[가-힣]{1,5}([—―–]|!{1,2})$/u.exec(text);
+    return;
+  const index = text.search(/[ー―—–]/u),
+    middle = index + 1 < cells.length;
+  const mark = hollowLine(src, clean, vertical, middle);
+  if (!mark) return;
+  const box = projection(mark, letteringReferenceFrame(src, target), src);
+  const to = placeHollowLine(box, src, cells, index, vertical);
+  if (!to) return;
+  const limit = vertical ? to.y - src.height * 0.026 : to.x - src.width * 0.026;
+  const layout = middle ? cells : body(cells.slice(0, index), limit, vertical);
+  if (!layout) return;
+  return {
+    sheet: mark.sheet,
+    from: { x: 2, y: 2, w: mark.w, h: mark.h },
+    to,
+    layout,
+    index,
+  };
 }
 
 // An untranslated mark can be much longer or steeper than a Korean
@@ -254,15 +300,43 @@ export function soundMarks(
   text: string,
   target: Size,
   cells: SoundCell[],
+  hollow = false,
 ) {
-  const m = validMark(src, clean, text, cells);
+  if (
+    cells.length !== text.length ||
+    src.width !== clean.width ||
+    src.height !== clean.height
+  )
+    return;
+  const match = lineMark(
+    src,
+    clean,
+    text,
+    original,
+    target,
+    cells,
+    target.height > target.width * 1.14,
+  );
+  if (match || hollow) return match;
+  return solidMark(src, clean, original, text, target, cells);
+}
+
+function solidMark(
+  src: PNG,
+  clean: PNG,
+  original: string,
+  text: string,
+  target: Size,
+  cells: SoundCell[],
+) {
+  const m = /^[가-힣]{1,5}([ー—―–]|!{1,2})$/u.exec(text);
   if (!m) return;
   const count = m[1].length,
     bar = m[1][0] !== "!";
   if (!sameMark(original, m[1])) return;
   const vertical = target.height > target.width * 1.14;
   const cleared = bar
-    ? lengthMark(src, clean, vertical)
+    ? lengthMark(src, clean, vertical, target)
     : exclamations(src, clean, count);
   const parts =
     cleared ??
@@ -276,6 +350,7 @@ export function soundMarks(
   const layout = body(cells.slice(0, -count), limit, vertical);
   if (!layout) return;
   return {
+    index: layout.length,
     sheet: mark.sheet,
     from: { x: 2, y: 2, w: mark.w, h: mark.h },
     to,

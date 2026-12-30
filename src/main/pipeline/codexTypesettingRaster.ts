@@ -1,10 +1,19 @@
+import {
+  plainCropColors,
+  readNativeImagePng,
+} from "../runtimeSupport/nativeImagePng";
 import { nativeImage, type NativeImage } from "electron";
 import { codexBackgroundSupportRect } from "../../shared/codexTypesettingBlend";
 import { readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { loadImageForRegionCrop } from "../regionCrop";
 import { decodeOriginalThroughRuntime } from "../simplePageRuntime";
-import { PNG } from "pngjs";
+import type { PNG } from "pngjs";
+import {
+  readRgbaPng,
+  writeRgbaPng,
+  writeWhiteRgbaPng,
+} from "../runtimeSupport/rasterPng";
 import type {
   CodexPageReading,
   CodexTypesettingOptions,
@@ -20,6 +29,7 @@ import type {
   TypesettingPageImage,
 } from "../application/codexTypesettingContracts";
 import type { PageExportRenderSession } from "../pageExport";
+import type { PipelineRegionContext } from "./types";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import { createCodexPageViews } from "../../shared/codexTypesettingViews";
 import {
@@ -65,10 +75,10 @@ export async function restoreSourceRegions(
 ): Promise<MangaPage> {
   if (!page.inpaintedImagePath)
     throw new Error("복원할 배경 이미지가 없습니다.");
-  const original = PNG.sync.read(
-    nativeImage.createFromBuffer(await readFile(page.imagePath)).toPNG(),
+  const original = readNativeImagePng(
+    nativeImage.createFromBuffer(await readFile(page.imagePath)),
   );
-  const clean = PNG.sync.read(await readFile(page.inpaintedImagePath));
+  const clean = readRgbaPng(await readFile(page.inpaintedImagePath));
   for (const region of reading.regions.filter((item) =>
     ids.includes(item.id),
   )) {
@@ -78,28 +88,8 @@ export async function restoreSourceRegions(
       clean.data.set(original.data.subarray(start, start + rect.w * 4), start);
     }
   }
-  await writeFile(page.inpaintedImagePath, PNG.sync.write(clean));
+  await writeFile(page.inpaintedImagePath, writeRgbaPng(clean));
   return page;
-}
-
-/** Electron preserves a source profile on every crop. Using its raw BGRA
- * buffer would drop that profile. Check one pixel once and use the original
- * PNG round trip whenever there is metadata or the probe is inconclusive. */
-function plainCropColors(source: NativeImage) {
-  try {
-    const png = source.crop({ x: 0, y: 0, width: 1, height: 1 }).toPNG();
-    // PNG header, fixed 13-byte IHDR payload and CRC, then first chunk.
-    return (
-      png.length >= 45 &&
-      png.toString("hex", 0, 8) === "89504e470d0a1a0a" &&
-      png.readUInt32BE(8) === 13 &&
-      png.toString("ascii", 12, 16) === "IHDR" &&
-      png.toString("ascii", 37, 41) === "IDAT"
-    );
-  } catch (_error) {
-    // A failed optional probe must not change the crop's color handling.
-    return false;
-  }
 }
 
 function redactSourceCrop(
@@ -114,9 +104,9 @@ function redactSourceCrop(
       crop.getSize(),
     );
   }
-  const pixels = PNG.sync.read(crop.toPNG());
+  const pixels = readRgbaPng(crop.toPNG());
   pixels.data = flattenImageRedaction(pixels.data, excluded);
-  return nativeImage.createFromBuffer(PNG.sync.write(pixels));
+  return nativeImage.createFromBuffer(writeRgbaPng(pixels));
 }
 
 export async function sourceRegionCrops(
@@ -188,10 +178,8 @@ export async function renderFontSamples(
   directory: string,
   renderer: PageExportRenderSession,
 ): Promise<TypesettingImage[]> {
-  const blank = new PNG({ width: 1200, height: 600 });
-  blank.data.fill(255);
   const imagePath = join(directory, "font-sample-background.png");
-  await writeFile(imagePath, PNG.sync.write(blank));
+  await writeFile(imagePath, writeWhiteRgbaPng(1200, 600));
   const images: TypesettingImage[] = [];
   for (const font of options.preset.fonts) {
     const { bytes, ...evidence } = await renderVerifiedFontSample(
@@ -321,7 +309,7 @@ export async function measureCodexPaintedBounds(
       { format: "png", resolutionMode: "original" },
     );
     signal.throwIfAborted();
-    const image = PNG.sync.read(bytes);
+    const image = readRgbaPng(bytes);
     if (image.width !== page.width || image.height !== page.height)
       throw new Error("전경 범위 검사의 원본 해상도가 다릅니다.");
     results.set(block.id, paintedRasterBounds(image));
@@ -354,7 +342,7 @@ function paintedRasterBounds(image: PNG): BBox | null {
 }
 
 export async function regionReferenceImages(
-  context: import("./types").PipelineRegionContext | undefined,
+  context: PipelineRegionContext | undefined,
 ): Promise<TypesettingImage[]> {
   if (!context) return [];
   const page = context.sourcePage;

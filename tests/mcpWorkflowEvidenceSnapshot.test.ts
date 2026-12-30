@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { open, readFile, writeFile } from "node:fs/promises";
 import { expect, it, vi } from "vitest";
 import type { ChapterFile } from "../src/main/libraryStore/libraryFiles";
 import { workflowFixture } from "./mcpWorkflow.fixture";
@@ -8,7 +8,7 @@ import { createPageRevision } from "../src/shared/pageRevision";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, readFile: vi.fn(actual.readFile) };
+  return { ...actual, open: vi.fn(actual.open) };
 });
 
 async function duringSourceRead(
@@ -22,23 +22,29 @@ async function duringSourceRead(
     );
   const source = (await f.library.openChapter("chapter")).pages[0].imagePath;
   let changed = false;
-  vi.mocked(readFile).mockImplementation(async (...args) => {
-    const bytes = await actual.readFile(...args);
+  vi.mocked(open).mockImplementation(async (...args) => {
+    const file = await actual.open(...args);
     if (!changed && String(args[0]) === source) {
-      changed = true;
-      const chapter = JSON.parse(
-        await actual.readFile(f.chapterPath, "utf8"),
-      ) as ChapterFile;
-      mutate(chapter);
-      await actual.writeFile(f.chapterPath, JSON.stringify(chapter));
+      // The source now streams through a real file handle. Edit the chapter
+      // once its bytes have been hashed, before the final revision check.
+      const close = file.close.bind(file);
+      vi.spyOn(file, "close").mockImplementationOnce(async () => {
+        await close();
+        changed = true;
+        const chapter = JSON.parse(
+          await actual.readFile(f.chapterPath, "utf8"),
+        ) as ChapterFile;
+        mutate(chapter);
+        await actual.writeFile(f.chapterPath, JSON.stringify(chapter));
+      });
     }
-    return bytes;
+    return file;
   });
   try {
     await inspect();
     expect(changed).toBe(true);
   } finally {
-    vi.mocked(readFile).mockImplementation(actual.readFile);
+    vi.mocked(open).mockImplementation(actual.open);
   }
 }
 

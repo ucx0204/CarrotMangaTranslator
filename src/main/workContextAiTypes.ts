@@ -7,6 +7,24 @@ import type {
   WorkTranslationRules,
 } from "../shared/workContextTypes";
 import type { WorkContextAnalysisCounts } from "../shared/workContextAnalysisTypes";
+import type { ChapterSnapshot, MangaPage } from "../shared/libraryTypes";
+
+export type WorkTextSourcePage = Pick<
+  MangaPage,
+  "id" | "name" | "analysisStatus"
+> & {
+  blocks: Pick<
+    MangaPage["blocks"][number],
+    "sourceText" | "translatedText" | "speakerId"
+  >[];
+};
+
+export type WorkTextChapter = Pick<
+  ChapterSnapshot,
+  "workId" | "id" | "title"
+> & {
+  pages: WorkTextSourcePage[];
+};
 
 export type AiGlossarySuggestion = {
   source: string;

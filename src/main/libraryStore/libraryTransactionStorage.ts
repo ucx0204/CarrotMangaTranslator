@@ -177,16 +177,7 @@ export async function restoreBackupAtomically(
 
 export async function sha256File(
   path: string,
-  maxBytes?: number,
-): Promise<string> {
-  if (maxBytes !== undefined) return boundedFileSha256(path, maxBytes);
-  const bytes = await readFile(path);
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-async function boundedFileSha256(
-  path: string,
-  maxBytes: number,
+  maxBytes = Number.MAX_SAFE_INTEGER,
 ): Promise<string> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0)
     throw new Error("File hash byte limit is invalid.");
@@ -197,7 +188,11 @@ async function boundedFileSha256(
     if (stat.size > maxBytes)
       throw new Error("File hash exceeds its byte limit.");
     const hash = createHash("sha256");
-    const buffer = Buffer.alloc(Math.min(64 * 1024, maxBytes + 1));
+    // Replacement, backup and recovery all verify entire files. Reuse one
+    // chunk including room to detect growth past the caller's byte limit.
+    const buffer = Buffer.alloc(
+      Math.min(1024 * 1024, Math.max(4096, stat.size + 1), maxBytes + 1),
+    );
     let total = 0;
     for (;;) {
       const { bytesRead } = await handle.read(

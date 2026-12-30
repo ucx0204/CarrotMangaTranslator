@@ -455,3 +455,115 @@ it("uses the anchor's clear strokes if the background is unavailable and leaves 
   }
   expect(run("바람과\n물결과\n봄날의 전설")).toBeUndefined();
 });
+
+it("retains two printed white lines when colourful artwork is too light for a dark panel", () => {
+  const white: RGB = [253, 252, 250],
+    stock: RGB = [202, 145, 68];
+  const { src, clean, samples } = banner(stock, white);
+  const tracks = titleTracks(src, clean, samples, false, 11);
+  assert(tracks);
+  expect(tracks.lines).toHaveLength(2);
+  for (const row of tracks.lines)
+    expect(row).toMatchObject({ light: true, ink: [255, 255, 255] });
+  const plan = titleColumns(
+    src,
+    "사라진 꽃의 꿈\n그대와 함께",
+    "なくした花の夢、あなたと",
+    src,
+    src,
+    clean,
+  );
+  assert(plan);
+  expect(plan.cells).toHaveLength(11);
+  expect(plan.cells.slice(0, 6).every((c) => c.y + c.h < 90)).toBe(true);
+  expect(plan.cells.slice(6).every((c) => c.y > 90)).toBe(true);
+  expect(
+    titleColumns(
+      src,
+      "사라진 꽃의 꿈\n그대와\n함께",
+      "なくした花の夢、あなたと",
+      src,
+      src,
+      clean,
+    ),
+  ).toBeUndefined();
+  for (const cell of plan.cells) {
+    expect(cell).toMatchObject({ ink: [255, 255, 255], glow: 0 });
+  }
+});
+
+it("requires independent paired lines and rejects neutral reflections and weak contrast", () => {
+  const { src, samples } = banner([194, 144, 75], [253, 253, 253]);
+  for (const ground of [
+    [201, 201, 201],
+    [250, 226, 162],
+  ] as RGB[])
+    expect(
+      titleTracks(src, paper(ground), samples, false, 12)?.lines.some(
+        (l) => l.light,
+      ),
+    ).toBeFalsy();
+  const single = samples.filter((p) => p.y < 90);
+  expect(
+    titleTracks(src, paper([194, 144, 75]), single, false, 12)?.lines.some(
+      (l) => l.light,
+    ),
+  ).toBeFalsy();
+});
+it("leaves warm letters and vertical artwork off the horizontal white print path", () => {
+  const stock: RGB = [202, 145, 68];
+  const warm = banner(stock, [254, 245, 190]);
+  const rows = titleTracks(
+    warm.src,
+    warm.clean,
+    warm.samples,
+    false,
+    12,
+  )?.lines;
+  assert(rows);
+  expect(rows).toHaveLength(2);
+  for (const line of rows) {
+    expect(line.ink).toEqual([254, 245, 190]);
+    expect(line.light).toBeFalsy();
+  }
+  const vertical = banner(stock, [254, 253, 250], true);
+  expect(
+    titleTracks(
+      vertical.src,
+      vertical.clean,
+      vertical.samples,
+      true,
+      12,
+    )?.lines.some((l) => l.light),
+  ).toBeFalsy();
+});
+
+it("anchors light lines to the same original strokes when a previous edit also redrew the scene", () => {
+  const stock: RGB = [202, 145, 68];
+  const { src, clean, samples } = banner(stock, [252, 252, 252]);
+  const baseline = titleTracks(src, clean, samples, false, 12);
+  assert(baseline);
+  const repainted = paper([83, 121, 160]);
+  stroke(repainted, 0, 0, 52, 180, [145, 145, 145]);
+  const read = titleTracks(src, repainted, samples, false, 12);
+  expect(read?.lines).toEqual(baseline.lines);
+  expect(read?.changed).toEqual(baseline.changed);
+});
+
+it("rejects a false white row when old ink remained over the changed artwork", () => {
+  const stock: RGB = [202, 145, 68];
+  const { src, clean, samples } = banner(stock, [252, 252, 252]);
+  PNG.bitblt(src, clean, 0, 0, 352, 85, 0, 0);
+  const read = titleTracks(src, clean, samples, false, 12);
+  expect(read?.lines.some((l) => l.light)).toBeFalsy();
+});
+
+it("retains local contrast evidence when the source only exposes a grey edge", () => {
+  const { src, clean, samples } = banner([157, 157, 157], [248, 248, 248]);
+  for (let i = 0; i < src.data.length; i += 4)
+    if (src.data[i] > 210) clean.data.set([201, 149, 94], i);
+  const read = titleTracks(src, clean, samples, false, 12);
+  assert(read);
+  expect(read.lines).toHaveLength(2);
+  expect(read.lines.every((l) => l.light)).toBe(true);
+});

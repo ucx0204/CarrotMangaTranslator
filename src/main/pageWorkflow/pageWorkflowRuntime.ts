@@ -1,3 +1,8 @@
+import type { ClippedReading } from "../bubbleLayout/contracts";
+import {
+  verifiedCaptionOutlines,
+  type ConfirmedClippedReading,
+} from "./workflowClippedReadings";
 import { resolvePreviousChapterStoryPages } from "../previousChapterContext";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
@@ -28,7 +33,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
   context = { ...context, dependencies };
   const images = createWorkflowImages(context);
   let typography: ReturnType<typeof createWorkflowTypography> | undefined;
-  const recognition = createWorkflowRecognition(context, images.prepareRegions);
+  const ocr = createWorkflowRecognition(context, images.prepareRegions);
   let pending: PageWorkflowContextCommit = {};
   let disposal: Promise<void> | undefined;
   dependencies.pageContext = {
@@ -61,7 +66,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
           ? pending
           : {};
       await savePageWorkflowResult(chapterId, before, after, commit);
-      saveWorkflowDrawingHints(chapterId, after, recognition.drawingHints);
+      saveWorkflowDrawingHints(chapterId, after, ocr.drawingHints);
       pending = {};
     },
     prepareStage: async (
@@ -69,7 +74,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
       chapter: ChapterSnapshot,
       pageIds: string[],
     ) => {
-      if (stage === "detect") await recognition.prepare(chapter);
+      if (stage === "detect") await ocr.prepare(chapter);
       if (stage === "translate" && context.plan.cumulative)
         context.previousStoryPages =
           await resolvePreviousChapterStoryPages(chapter);
@@ -87,7 +92,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
       pending = {};
       if (stage === "detect" || stage === "ocr")
         return withSessionFailureCleanup(sessions, () =>
-          recognition.execute(chapter, page, stage),
+          ocr.execute(chapter, page, stage),
         );
       if (!page.blocks.length) return page;
       if (stage === "translate")
@@ -96,7 +101,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
         );
       if (stage === "typography") return typography?.apply(page) ?? page;
       if (stage === "erase") return images.erase(page);
-      if (stage === "layout") return images.layout(page);
+      if (stage === "layout") return images.layout(page, ocr.outlines(page));
       return applyWorkflowRuleStage(context, chapter, page, stage);
     },
     dispose: () =>
@@ -146,15 +151,28 @@ async function disposeWorkflow(
     throw new AggregateError(errors, "페이지 작업 정리에 실패했습니다.");
 }
 
+function takeOutlines(
+  page: MangaPage,
+  accepted: Map<string, ConfirmedClippedReading[]>,
+) {
+  const outlines = accepted.get(page.id);
+  accepted.delete(page.id);
+  return verifiedCaptionOutlines(page, outlines);
+}
+
 function createWorkflowRecognition(
   context: PageWorkflowRuntimeContext,
   prepareRegions: ReturnType<typeof createWorkflowImages>["prepareRegions"],
 ) {
   let panelOrderChapter: string | undefined;
+  const clips = new Map<string, ClippedReading[]>();
+  const accepted = new Map<string, ConfirmedClippedReading[]>();
   const drawingHints = new Map<string, MangaPage["blocks"][number]["bbox"][]>();
   return {
     drawingHints,
+    outlines: (page: MangaPage) => takeOutlines(page, accepted),
     async prepare(chapter: ChapterSnapshot) {
+      accepted.clear();
       const direction = await getWorkReadingDirection(chapter.workId);
       panelOrderChapter = direction === "ltr" ? undefined : chapter.id;
     },
@@ -197,19 +215,28 @@ function createWorkflowRecognition(
             context.plan,
             drawingHints,
             prepareRegions,
+            clips,
           ),
           panelOrderChapter === chapter.id,
           context,
         );
       }
-      return readWorkflowSource(
+      const captured: ConfirmedClippedReading[] = [];
+      accepted.delete(page.id);
+      const result = await readWorkflowSource(
         page,
         options,
         context.plan,
         context.dependencies.runtime,
         context.runId,
         context.settings.inpainting?.model,
+        clips.get(page.id),
+        captured,
       );
+      clips.delete(page.id);
+      if (captured.length && context.plan.bubbleLayout && context.plan.autoSize)
+        accepted.set(page.id, captured);
+      return result;
     },
   };
 }

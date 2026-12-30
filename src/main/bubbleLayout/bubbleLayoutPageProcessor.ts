@@ -25,6 +25,7 @@ import {
 import { buildBubbleShapeProfile } from "./bubbleShapeProfileBuilder";
 import { isBubbleLayoutBlockEligible } from "./bubbleLayoutBlockEligibility";
 import { refineKoharuBubbleMask } from "./koharuMaskRefinement";
+import { fitWorkflowDialogue } from "./workflowDialogueLayout";
 
 const BUBBLE_LAYOUT_MODEL_ID =
   "koharu-layout-rfdetr-highres-1920+explicit-padding-v2+ownership-partition-v1";
@@ -42,7 +43,7 @@ type ScoredRegion = {
   sharedGroupIds?: string[];
 };
 
-export function processDetectedBubbleLayouts(options: {
+type DetectionInput = {
   page: MangaPage;
   /** Retained only for call-site compatibility; Koharu fitting never reads it. */
   bitmap?: Uint8Array;
@@ -55,7 +56,35 @@ export function processDetectedBubbleLayouts(options: {
   sourceEraseMask?: boolean;
   pageRevision: string;
   repairOriginalTextInk?: boolean;
-}): BubbleLayoutBlockPatch[] {
+};
+
+export function processDetectedBubbleLayouts(options: DetectionInput) {
+  return detectLayouts(options).patches;
+}
+
+export async function processRenderedBubbleLayouts(
+  options: DetectionInput,
+  targets: readonly string[] | undefined,
+  signal: AbortSignal,
+  loadSource: () => Promise<Electron.NativeImage>,
+  loadBackground?: () => Promise<Electron.NativeImage>,
+) {
+  const { patches, candidatesByBlock } = detectLayouts(options);
+  if (options.sourceEraseMask || options.sharedOwnershipGapPx === 0)
+    return patches;
+  return fitWorkflowDialogue(
+    options,
+    patches,
+    candidatesByBlock,
+    targets,
+    signal,
+    loadSource,
+    (block) => resolveBubbleLayoutBlockRevision(options.pageRevision, block),
+    loadBackground,
+  );
+}
+
+function detectLayouts(options: DetectionInput) {
   const associations = associateComicDetections(options.detections);
   const eligibleOwnerships = options.page.blocks
     .filter((block) => isBubbleLayoutBlockEligible(block))
@@ -100,13 +129,13 @@ export function processDetectedBubbleLayouts(options: {
     );
     if (patch) patches.push(patch);
   }
-  return patches;
+  return { patches, candidatesByBlock };
 }
 
 function processBlock(
   block: TranslationBlock,
   candidates: readonly BlockBubbleCandidate[],
-  options: Parameters<typeof processDetectedBubbleLayouts>[0],
+  options: DetectionInput,
 ): BubbleLayoutBlockPatch | null {
   if (!isBubbleLayoutBlockEligible(block)) return null;
   const scoredRegions = candidates.flatMap((candidate) =>
@@ -182,7 +211,7 @@ function resolveSharedInpaintGroupIds(
 function refineCandidateRegions(
   block: TranslationBlock,
   candidate: BlockBubbleCandidate,
-  options: Parameters<typeof processDetectedBubbleLayouts>[0],
+  options: DetectionInput,
 ): ScoredRegion[] {
   const outlineWidthPx = resolveBubbleLayoutOutlineWidthPx(block);
   if (isImplausiblyPageWideBubble(candidate, options)) return [];
@@ -222,10 +251,7 @@ function refineCandidateRegions(
 
 function isImplausiblyPageWideBubble(
   candidate: BlockBubbleCandidate,
-  options: Pick<
-    Parameters<typeof processDetectedBubbleLayouts>[0],
-    "imageWidth" | "imageHeight"
-  >,
+  options: Pick<DetectionInput, "imageWidth" | "imageHeight">,
 ): boolean {
   const imageArea = options.imageWidth * options.imageHeight;
   const bubbleArea = candidate.bubbleBox.w * candidate.bubbleBox.h;
@@ -241,11 +267,7 @@ function isImplausiblyPageWideBubble(
 
 function blockBboxToPixels(
   block: TranslationBlock,
-  options: {
-    page: MangaPage;
-    imageWidth: number;
-    imageHeight: number;
-  },
+  options: DetectionInput,
 ): BBox {
   if (block.bboxSpace === "pixels") {
     return {

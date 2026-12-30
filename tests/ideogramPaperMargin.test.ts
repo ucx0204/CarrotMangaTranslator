@@ -1,3 +1,4 @@
+import { protectNeighboringCaptions } from "../src/main/inpainting/framedDialoguePaper";
 import { ideogramRinging } from "../src/main/inpainting/ideogramPaperRinging";
 import { inflateSync } from "node:zlib";
 import { it, expect } from "vitest";
@@ -312,4 +313,121 @@ it("rejects narrow retries, reused samples and inconsistent source dimensions", 
   expect(callback).toBeDefined();
   callback?.(s.sample);
   expect(s.sample.residual.some(Boolean)).toBe(false);
+});
+
+function borderedCaption() {
+  const { o, b, owner, grey } = setup();
+  // Leave the print in its original JPEG cells; replace the oblique line
+  // with a complete narrow rectangular caption surrounding the print.
+  for (let y = 0; y < height; y++)
+    if (y < 64 || y >= 352)
+      o.bitmap.fill(255, 4 * y * width, 4 * (y + 1) * width);
+  for (let y = 224; y < 256; y++) for (let x = 40; x < 88; x++) grey(x, y, 255);
+  // The OCR box is wider than its native text and includes the right rule.
+  const word = { x: 40, y: 64, w: 150, h: 288 };
+  b.bbox = {
+    x: 40e3 / width,
+    y: 64e3 / height,
+    w: 150e3 / width,
+    h: 288e3 / height,
+  };
+  if (!b.workflowOrigin) throw Error("missing origin");
+  b.workflowOrigin.geometryKey = workflowRegionKey(o.page, b);
+  o.typographySegmentation.detections = [
+    makeFilledDetection("text", 0, [40, 64, 184, 352]),
+  ];
+  owner.bounds = { x: 35, y: 24, w: 154, h: 360 };
+  owner.data = new Uint8Array(154 * 360).fill(1);
+  for (let x = 34; x <= 189; x++) for (const y of [23, 384]) grey(x, y, 5);
+  for (let y = 23; y <= 384; y++) for (const x of [34, 189]) grey(x, y, 5);
+  return { o, b, word, grey, owner };
+}
+
+it.each([
+  ["crossing", 189, 111, 1],
+  ["one-pixel gutter", 190, 111, 1],
+  ["outside", 191, 111, 0],
+  ["above", 60, 12, 0],
+  ["below", 90, 386, 0],
+  ["left", 19, 47, 0],
+] as const)(
+  "retains the complete caption and shared mask contract for %s print",
+  (_kind, x, y, atRule) => {
+    const { o } = borderedCaption();
+    const frame = {
+      bounds: { x: 0, y: 0, w: width, h: height },
+      data: new Uint8Array(width * height).fill(1),
+    };
+    const modelMask = {
+      bounds: { x, y, w: 10, h: 10 },
+      data: new Uint8Array(100).fill(1),
+    };
+    const plan = { modelMask, compositeMask: frame, constraint: frame };
+    protectNeighboringCaptions(o, plan);
+    expect(plan.constraint).toBe(plan.compositeMask);
+    expect(plan.constraint.data[at(189, 111)]).toBe(atRule);
+    expect(plan.constraint.data[at(34, 384)]).toBe(atRule);
+    expect(plan.constraint.data[at(190, 111)]).toBe(atRule);
+    expect(plan.constraint.data[at(191, 111)]).toBe(1);
+    expect(frame.data[at(34, 384)]).toBe(1);
+    expect(modelMask.data.every(Boolean)).toBe(true);
+  },
+);
+it("checks the original four rules and limits JPEG repairs to the inner caption", () => {
+  const { o } = borderedCaption();
+  const src = Buffer.from(o.bitmap);
+  const prior = buildPatternPageMask({ ...o, measureIdeogramOutline: false });
+  const after = buildPatternPageMask(o);
+  const output = Buffer.from(src);
+  pasteMeasuredPaper(after, output, width);
+  let repaired = 0;
+  for (let i = 0; i < after.pageMask.length; i++) {
+    if (!after.pageMask[i] && prior.pageMask[i])
+      throw Error("Dropped existing print");
+    if (!after.pageMask[i] || prior.pageMask[i]) continue;
+    const x = i % width,
+      y = Math.floor(i / width);
+    if (x < 43 || x >= 181 || y < 64 || y >= 352)
+      throw Error("Exceeded interior");
+    if (o.bitmap[4 * i] < 232 || output[4 * i] < 254)
+      throw Error("Changed dark or tinted paper");
+    repaired++;
+  }
+  expect(o.bitmap.equals(src)).toBe(true);
+  expect(repaired).toBeGreaterThan(150);
+  for (const i of [at(34, 112), at(189, 272), at(128, 23), at(70, 384)])
+    expect(output[4 * i]).toBe(5);
+});
+
+it.each([
+  "open",
+  "clipped",
+  "peer",
+  "joint",
+  "prior",
+  "hole",
+  "shade",
+] as const)("does not extend a caption repair with %s evidence", (kind) => {
+  const { o, b, grey, owner, word } = borderedCaption();
+  const options: Parameters<typeof buildPatternPageMask>[0] = o;
+  if (kind === "open") for (let y = 70; y < 220; y++) grey(34, y, 255);
+  if (kind === "clipped")
+    options.sourceEraseConstraintsByBlock = {
+      [b.id]: { ...owner, clippedReading: word },
+    };
+  if (kind === "peer")
+    o.typographySegmentation.detections.push(
+      makeFilledDetection("onomatopoeia", 1, [120, 106, 150, 127]),
+    );
+  if (kind === "joint")
+    options.sharedInpaintGroupIdsByBlock = { [b.id]: ["joined"] };
+  if (kind === "prior") o.page.inpaintedImagePath = "previous.png";
+  if (kind === "hole") owner.data[100 * 154 + 61] = 0;
+  if (kind === "shade") grey(68, 298, 251);
+  const prior = buildPatternPageMask({
+    ...options,
+    measureIdeogramOutline: false,
+  });
+  const after = buildPatternPageMask(options);
+  expect(Buffer.from(after.pageMask).equals(prior.pageMask)).toBe(true);
 });

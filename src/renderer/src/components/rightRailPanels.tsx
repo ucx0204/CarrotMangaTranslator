@@ -29,6 +29,7 @@ export type UnifiedRightRailProps = {
   onOpenChat?: () => void;
   onCloseChat?: () => void;
   chatContext?: CurrentViewContext;
+  getChatContextForSend?: () => CurrentViewContext;
   blockReadingSize?: number;
   onBlockReadingSizeChange?: (size: number) => void;
   aiUnavailable?: boolean;

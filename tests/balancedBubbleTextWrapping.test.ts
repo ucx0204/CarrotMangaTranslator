@@ -22,6 +22,26 @@ const slots = (widths: number[]): TextLineSlot[] =>
   }));
 
 describe("balanced source-matched paragraph", () => {
+  it("trims multiple spaces with negative tracking without skipping an overfull final slot", () => {
+    const paragraph = glyphs("안녕   누구야");
+    const measure = (last: number) =>
+      measureBalancedBubbleParagraph(
+        paragraph,
+        slots([38, last]),
+        24,
+        -2,
+        "keep-all-overflow",
+      );
+    const result = measure(56);
+    expect(result?.lines.map((line) => line.width)).toEqual([38, 56]);
+    expect(result?.lines[0].sourceTextLength).toBe(5);
+    expect(result?.lines[1].runs[0].text).toBe("누구야");
+    expect(measure(55)).toBeNull();
+    paragraph[1].spacingPx = 3;
+    paragraph[7].width = 19;
+    expect(measure(55)?.lines.map((line) => line.width)).toEqual([38, 55]);
+  });
+
   it("keeps a short exclamation with its punctuation even in a narrow first line", () => {
     const phrase = glyphs("어라!");
     const measure = (widths: number[]) =>
@@ -47,6 +67,25 @@ describe("balanced source-matched paragraph", () => {
       }),
     ).toBeLessThan(0);
   });
+  it("maps protected source offsets across a surrogate pair without changing ordinary wrapping", () => {
+    const paragraph = glyphs("🎵가나");
+    const measure = (offsets?: ReadonlySet<number>) =>
+      measureBalancedBubbleParagraph(
+        paragraph,
+        slots([40, 20]),
+        24,
+        0,
+        "break-all",
+        true,
+        offsets,
+      );
+    const original = measure();
+    assert(original);
+    expect(measure(new Set([3]))).toBeNull();
+    expect(measure(new Set([2]))).toEqual(original);
+    expect(measure()).toEqual(original);
+  });
+
   it("does not spend a text slot on invisible whitespace", () => {
     expect(
       measureBalancedBubbleParagraph(

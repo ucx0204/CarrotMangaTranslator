@@ -531,6 +531,75 @@ describe("translation checkpoint store", () => {
     ).toHaveLength(1);
   });
 
+  it("retains page order and fresh checkpoints when a large set includes unreadable entries", async () => {
+    const root = await createLibrary();
+    const library = await loadLibrary(root);
+    const original = await readChapter(root);
+    for (const page of original.pages)
+      await library.saveTranslationCheckpoint(
+        original.id,
+        makeCheckpoint(page, TS),
+        createPageRevision(page),
+      );
+    const chapter = await readChapter(root);
+    const [first, last] = chapter.pages;
+    if (!first.translationCheckpoint) throw new Error("Expected a checkpoint");
+    // Declared lengths drive scheduling before opening any files. The entries
+    // below must still fail the usual size and path checks independently.
+    for (const id of ["missing", "oversized-a", "oversized-b", "empty"]) {
+      const page = makePage(
+        id,
+        join(chapterDirectory(root), "pages", id + ".png"),
+      );
+      if (id !== "empty")
+        page.translationCheckpoint = {
+          ...first.translationCheckpoint,
+          artifactPath:
+            id === "missing"
+              ? ".translation-checkpoint-absent/checkpoint.json"
+              : first.translationCheckpoint.artifactPath,
+          inputRevision: createPageRevision(page),
+          byteSize: 8 * 1024 * 1024,
+        };
+      chapter.pages.push(page);
+    }
+    chapter.pageOrder = [
+      "oversized-b",
+      last.id,
+      "empty",
+      "missing",
+      "oversized-a",
+      first.id,
+    ];
+    await writeJson(chapterFile(root), chapter);
+    const snapshot = await library.openChapter(chapter.id);
+    expect(snapshot.pages.map((p) => p.id)).toEqual(chapter.pageOrder);
+    expect(
+      snapshot.pages.filter((p) => p.translationCheckpoint).map((p) => p.id),
+    ).toEqual([last.id, first.id]);
+    // The context editor must apply the same artifact checks to the chapter
+    // it already validated, without exposing failed references to MCP.
+    const editable = await library.readWorkContextForEdit(chapter.id);
+    expect(editable.chapter).toEqual(snapshot);
+    expect(await readChapter(root)).toEqual(chapter);
+    const newer = "2026-01-02T00:00:00.000Z";
+    await library.saveTranslationCheckpoint(
+      chapter.id,
+      makeCheckpoint(last, newer),
+      createPageRevision(last),
+    );
+    const latest = await library.openChapter(chapter.id);
+    expect(requirePage(latest, last.id).translationCheckpoint?.savedAt).toBe(
+      newer,
+    );
+    expect(requirePage(latest, first.id).translationCheckpoint).toEqual(
+      first.translationCheckpoint,
+    );
+    expect((await library.readWorkContextForEdit(chapter.id)).chapter).toEqual(
+      latest,
+    );
+  });
+
   it("hides hash-mismatched and path-escaping checkpoints from opened snapshots", async () => {
     const root = await createLibrary();
     const library = await loadLibrary(root);

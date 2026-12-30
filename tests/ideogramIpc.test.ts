@@ -83,7 +83,7 @@ function editor(id: number) {
 
 type Job = Parameters<typeof runIdeogramLetteringPreview>[0];
 type PublisherMode = "custom" | "history" | "missing";
-function harness(mode: PublisherMode = "custom") {
+function harness(mode: PublisherMode = "custom", native = false) {
   const gate = new AppActivityGate();
   const operations = new AppOperationRegistry(gate);
   const initial = editor(41);
@@ -150,7 +150,7 @@ function harness(mode: PublisherMode = "custom") {
       ...createIdeogramIpcPorts(appPaths, storage),
       publish: mode === "custom" ? publish : undefined,
     },
-    runtime,
+    native ? undefined : runtime,
   );
   const invoke = vi.fn(async (channel: string, ...args: unknown[]) => {
     const handler = handlers.get(channel);
@@ -357,6 +357,28 @@ describe("Ideogram trusted IPC and preload", () => {
     ]);
     expect(runtime.prepare).not.toHaveBeenCalled();
     expect(storage.getAppSettings).not.toHaveBeenCalled();
+  });
+
+  it("reaches the editor's settings boundary only for a validated native preview", async () => {
+    const { request, storage, publish } = harness("custom", true);
+    const preview = {
+      ...request,
+      variant: "ideogram-4.6-q4" as const,
+      eraseOriginal: true,
+    };
+    await expect(
+      api.previewIdeogramLettering({
+        ...preview,
+        requestId: randomUUID(),
+        target: { ...request.target, pageId: randomUUID() },
+      }),
+    ).rejects.toThrow();
+    expect(storage.getAppSettings).not.toHaveBeenCalled();
+    await expect(api.previewIdeogramLettering(preview)).rejects.toThrow(
+      "Unexpected settings read",
+    );
+    expect(storage.getAppSettings).toHaveBeenCalledOnce();
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it("refuses another origin, a panel, a same-origin iframe and a detached frame", async () => {

@@ -40,6 +40,7 @@ export type UseWorkspaceHistoryOptions = {
   replayBlockedReason?: (
     entry: WorkspaceHistoryEntry,
     direction: WorkspaceHistoryDirection,
+    phase: "preview" | "apply",
   ) => string | null;
   /** Changing the open chapter releases and clears the session history. */
   chapterId: string | null;
@@ -104,13 +105,13 @@ export function useWorkspaceHistory({
   });
   const applyEntry = useCallback<EntryApplier>(
     async (entry, direction) => {
-      const reason = replayBlockedReason?.(entry, direction);
+      const reason = replayBlockedReason?.(entry, direction, "apply");
       if (reason) throw new Error(reason);
       return applyUncheckedEntry(entry, direction);
     },
     [applyUncheckedEntry, replayBlockedReason],
   );
-  const replay = useWorkspaceHistoryReplay({
+  const { busy, undo, redo } = useWorkspaceHistoryReplay({
     applyEntry,
     busyRef,
     onReplayError,
@@ -120,34 +121,35 @@ export function useWorkspaceHistory({
   const undoEntry = peekWorkspaceHistory(store.state, "undo");
   const redoEntry = peekWorkspaceHistory(store.state, "redo");
 
-  const canUndo =
-    !!undoEntry && !replay.busy && !replayBlockedReason?.(undoEntry, "undo");
-  const canRedo =
-    !!redoEntry && !replay.busy && !replayBlockedReason?.(redoEntry, "redo");
-  const undoLabel = undoEntry?.label ?? null;
-  const redoLabel = redoEntry?.label ?? null;
+  // Toolbar availability is stable across viewport changes. An actual replay
+  // always validates the entry against the latest draft before applying it.
   return useMemo(
     () => ({
       ...recorders,
-      undo: replay.undo,
-      redo: replay.redo,
+      undo,
+      redo,
       reset: store.reset,
-      canUndo,
-      canRedo,
-      undoLabel,
-      redoLabel,
-      busy: replay.busy,
+      canUndo:
+        !!undoEntry &&
+        !busy &&
+        !replayBlockedReason?.(undoEntry, "undo", "preview"),
+      canRedo:
+        !!redoEntry &&
+        !busy &&
+        !replayBlockedReason?.(redoEntry, "redo", "preview"),
+      undoLabel: undoEntry?.label ?? null,
+      redoLabel: redoEntry?.label ?? null,
+      busy,
     }),
     [
-      canRedo,
-      canUndo,
+      busy,
       recorders,
-      redoLabel,
-      replay.busy,
-      replay.redo,
-      replay.undo,
+      redo,
+      redoEntry,
+      replayBlockedReason,
       store.reset,
-      undoLabel,
+      undo,
+      undoEntry,
     ],
   );
 }

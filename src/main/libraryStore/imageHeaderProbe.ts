@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { MAX_IMAGE_DIMENSION } from "../../shared/ipcSchemaPrimitives";
 import { throwIfAborted } from "../abortSignal";
 import { MAX_IMPORT_IMAGE_PIXELS } from "./imageDecodeLimits";
@@ -49,6 +49,11 @@ type ImageByteReader = {
   readExact: (offset: number, length: number) => Promise<Buffer>;
 };
 
+// JPEG markers often request only one byte. Keep one small range per open file,
+// and bound read-ahead across sparse APP or WebP chunks independently of file size.
+const HEADER_CHUNK_BYTES = 1024;
+const MAX_HEADER_READ_AHEAD_BYTES = 64 * 1024;
+
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
@@ -80,16 +85,30 @@ export async function probeImageFile(
   throwIfAborted(signal);
   const handle = await open(filePath, "r");
   try {
-    const info = await handle.stat();
-    if (!info.isFile() || !Number.isSafeInteger(info.size) || info.size < 0) {
+    const info = await handle.stat({ bigint: true });
+    const size = Number(info.size);
+    if (!info.isFile() || !Number.isSafeInteger(size) || size < 0) {
       throw imageReadError(label);
     }
-    return await runProbeAsync(
-      createFileReader(handle, info.size, label, signal),
+    const result = await runProbeAsync(
+      createFileReader(handle, size, label, signal),
       label,
       limits,
       signal,
     );
+    // The path may have been replaced while the parser read from the handle.
+    const current = await stat(filePath, { bigint: true });
+    throwIfAborted(signal);
+    if (
+      current.size !== info.size ||
+      current.dev !== info.dev ||
+      current.ino !== info.ino ||
+      current.mtimeNs !== info.mtimeNs ||
+      current.ctimeNs !== info.ctimeNs
+    ) {
+      throw imageReadError(label);
+    }
+    return result;
   } finally {
     await handle.close();
   }
@@ -119,11 +138,35 @@ function createFileReader(
   label: string,
   signal?: AbortSignal,
 ): ImageByteReader {
+  let start = 0;
+  let chunk: Buffer | undefined;
+  let allowance = MAX_HEADER_READ_AHEAD_BYTES;
   return {
     size,
     readExact: async (offset, length) => {
       assertReadRange(offset, length, size);
-      return readFileRange(handle, offset, length, label, signal);
+      const relative = offset - start;
+      if (chunk && relative >= 0 && relative + length <= chunk.length) {
+        return chunk.subarray(relative, relative + length);
+      }
+      const extra = Math.min(
+        allowance,
+        size - offset - length,
+        HEADER_CHUNK_BYTES - length,
+      );
+      if (extra <= 0) {
+        return readFileRange(handle, offset, length, label, signal);
+      }
+      allowance -= extra;
+      chunk = await readFileRange(
+        handle,
+        offset,
+        length + extra,
+        label,
+        signal,
+      );
+      start = offset;
+      return chunk.subarray(0, length);
     },
   };
 }

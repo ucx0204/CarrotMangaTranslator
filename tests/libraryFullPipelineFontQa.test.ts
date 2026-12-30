@@ -623,6 +623,7 @@ describe("library full-pipeline font QA runtime release guard", () => {
     mkdirSync(scriptsDir, { recursive: true });
     mkdirSync(runtimeDir, { recursive: true });
     writeFileSync(join(scriptsDir, "prepare-runtime.cjs"), "fixture");
+    writeFileSync(join(scriptsDir, "runtime-asset-publication.cjs"), "fixture");
     writeFileSync(join(scriptsDir, "dev-build-cache.cjs"), "fixture");
     writeFileSync(join(scriptsDir, "dev-file-digests.cjs"), "fixture");
     writeFileSync(join(runtimeDir, "existing.cjs"), "existing");

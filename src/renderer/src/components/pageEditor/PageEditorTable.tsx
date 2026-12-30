@@ -1,17 +1,9 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  KeyboardSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-} from "@dnd-kit/sortable";
+import { DndContext, closestCenter } from "@dnd-kit/core";
+import { SortableContext } from "@dnd-kit/sortable";
+import { useStandardDndSensors } from "../../lib/dnd";
+import { useEventCallback } from "../../hooks/useEventCallback";
 import { usePageThumbnailObserver } from "../pageThumbnails";
 import { PageEditorRow } from "./PageEditorRow";
 import type { PageEditorModel } from "./usePageEditor";
@@ -27,12 +19,11 @@ export function PageEditorTable({
   const { t } = useTranslation("components");
   const viewport = React.useRef<HTMLDivElement>(null);
   const observe = usePageThumbnailObserver(viewport);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  // A keystroke must not refresh every sortable row. Handlers still read the latest draft.
+  const toggle = useEventCallback(model.toggle);
+  const edit = useEventCallback(model.edit);
+  const finishEdit = useEventCallback(model.finishEdit);
+  const sensors = useStandardDndSensors(5);
   return (
     <DndContext
       sensors={sensors}
@@ -67,9 +58,9 @@ export function PageEditorTable({
                   moved={model.initial.order[index] !== page.id}
                   error={model.rowErrors[page.id]}
                   observe={observe}
-                  toggle={model.toggle}
-                  edit={model.edit}
-                  finishEdit={model.finishEdit}
+                  toggle={toggle}
+                  edit={edit}
+                  finishEdit={finishEdit}
                   disabled={disabled}
                 />
               ))}
@@ -90,7 +81,7 @@ function PageEditorTableHead(): React.JSX.Element {
         <col className={styles.checkColumn} />
         <col className={styles.orderColumn} />
         <col className={styles.imageColumn} />
-        <col />
+        <col className={styles.oldNameColumn} />
         <col className={styles.arrowColumn} />
         <col />
       </colgroup>

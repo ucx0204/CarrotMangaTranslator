@@ -2,6 +2,7 @@ import { assert, expect, it } from "vitest";
 import { expandWindowMaskToPage } from "../src/main/inpainting/inpaintingWindowMask";
 import { distanceToMask } from "../src/main/inpainting/pageMaskComposite";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
+import { retainTerminalPanelRule } from "../src/main/inpainting/qwenTerminalPanelRule";
 import { measureNativeBrushInk } from "../src/main/inpainting/qwenBrushInk";
 import { makeBlock, makePage } from "./unifiedInpaintingUiFixtures";
 
@@ -224,3 +225,56 @@ it("preserves unselected neighboring text in the model, validation and write mas
     expect(kept[index(219, 94)]).toBe(0);
   }
 });
+
+it.each(["left", "right", "top", "bottom"])(
+  "preserves the %s rule only when both ink densities and distance qualify",
+  (edge) => {
+    const w = 25,
+      h = 50;
+    const vertical = edge === "left" || edge === "right";
+    const extent = vertical ? h : w;
+    const size = vertical ? w : h;
+    const core = new Uint8Array(w * h);
+    const sign = edge === "left" || edge === "top" ? -1 : 1;
+    const rule = sign === -1 ? 5 : size - 6;
+    for (let y = 8; y < h - 8; y++) core.fill(1, w * y + 8, w * y + w - 8);
+    for (const miss of ["none", "inner", "outer", "radius"]) {
+      // Exactly 76% on the first line and 72% on the adjacent line.
+      // A value of 75 must not count as black ink.
+      const tone = new Uint8Array(core.length).fill(75);
+      const storage = new Uint8Array(core.length + 4).fill(201);
+      const matte = storage.subarray(2, 2 + core.length);
+      const expected = storage.slice();
+      for (let p = 0; p < core.length; p++) {
+        const x = p % w,
+          y = Math.floor(p / w);
+        const pos = vertical ? x : y,
+          along = vertical ? y : x;
+        if (pos === rule && along < 0.76 * extent - Number(miss === "inner"))
+          tone[p] = 74;
+        if (
+          pos === rule + sign &&
+          along < 0.72 * extent - Number(miss === "outer")
+        )
+          tone[p] = 1;
+        const selected = p % 2 ? 255 : 1;
+        matte[p] = selected;
+        expected[p + 2] =
+          miss === "none" && (pos - rule) * sign >= 0 ? 0 : selected;
+      }
+      const source = tone.slice(),
+        brush = core.slice();
+      expect(
+        retainTerminalPanelRule(
+          { width: w, height: h, tone },
+          core,
+          matte,
+          miss === "radius" ? 2 : 3,
+        ),
+      ).toBe(miss === "none");
+      expect(storage).toEqual(expected);
+      expect(tone).toEqual(source);
+      expect(core).toEqual(brush);
+    }
+  },
+);

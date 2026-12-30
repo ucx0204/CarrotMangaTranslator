@@ -1,5 +1,9 @@
-import { loadFontMatchingPageRaster } from "../fontMatchingPageImage";
+import {
+  createFontMatchingRasterReader,
+  loadFontMatchingPageRaster,
+} from "../fontMatchingPageImage";
 import { runAutomaticFontMatchingV2PageStage } from "./automaticFontMatchingV2PageStage";
+import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
 import { logPipelineInfo } from "./pipelineLogger";
 import { estimatePageSourceFontSizes } from "./sourceFontSizeEstimator";
 
@@ -21,7 +25,12 @@ const defaultDependencies: PageTypographyStageDependencies = {
 };
 
 export async function runPageTypographyStages(
-  options: AutomaticStageOptions,
+  {
+    observeRaster,
+    ...options
+  }: AutomaticStageOptions & {
+    observeRaster?: (raster: FontMatchingRasterPage) => void;
+  },
   dependencies: PageTypographyStageDependencies = defaultDependencies,
 ): Promise<{
   pixelInference: Awaited<
@@ -32,24 +41,21 @@ export async function runPageTypographyStages(
   >;
 }> {
   const startedAt = performance.now();
-  // Lazy, page-stage lifetime only. A font-worker deadline must not cancel the
-  // independent source-size consumer; the page's parent signal owns decoding.
-  let raster: ReturnType<typeof loadFontMatchingPageRaster> | undefined;
-  const loadRaster: typeof loadFontMatchingPageRaster = async (
-    page,
-    signal,
-  ) => {
-    signal?.throwIfAborted();
-    if (page !== options.page)
-      throw new Error("Typography raster page mismatch.");
-    raster ??= (dependencies.loadRaster ?? loadFontMatchingPageRaster)(
-      options.page,
-      options.pageOptions.abortSignal,
-    );
-    const result = await raster;
-    signal?.throwIfAborted();
-    return result;
-  };
+  const decode = dependencies.loadRaster ?? loadFontMatchingPageRaster;
+  const loadRaster = createFontMatchingRasterReader(
+    options.page,
+    options.pageOptions.abortSignal,
+    // Observe the single, lazy decode. Never ask for a raster when neither
+    // consumer needed one, and never pass the callback to a model worker.
+    observeRaster
+      ? async (page, signal) => {
+          const raster = await decode(page, signal);
+          signal?.throwIfAborted();
+          observeRaster(raster);
+          return raster;
+        }
+      : decode,
+  );
   const fontMatchingTask = measureTypographyStage(() =>
     dependencies.runFontMatching({ ...options, loadRaster }),
   );
@@ -62,6 +68,7 @@ export async function runPageTypographyStages(
   const sourceFontSizeTask = measureTypographyStage(() =>
     dependencies.estimateSourceFontSizes({
       enabled: fontSizeEnabled,
+      matchKoreanReading: fontSizeEnabled,
       loadRaster,
       items: options.items,
       page: options.page,

@@ -1,3 +1,4 @@
+import { measurePrintedBrush } from "./ideogramLetteringBrush";
 import type { PNG } from "pngjs";
 import type { RGB } from "./ideogramLetteringPixels";
 import type { BBox } from "../../shared/textTypes";
@@ -17,21 +18,31 @@ type Glyphs = ReturnType<typeof splitTitle>[number];
 
 // Work with complete connected strokes. A line or a ribbon that survives
 // erasure is part of the page, even if white letters on it have disappeared.
-function erasedPrint(src: PNG, clean: PNG) {
+function printIslands(src: PNG) {
   const { width: w, height: h, data } = src;
   const mask = new Uint8Array(w * h);
   for (let i = 0; i < mask.length; i++) {
     const k = i * 4;
     if (data[k] + data[k + 1] * 2 + data[k + 2] < 584) mask[i] = 255;
   }
-  return titleIslands(mask, w, Math.max(60, w * h * 0.0009)).filter(
-    ({ indices }) => {
-      let n = 0;
-      for (const i of indices)
-        if (clean.data[4 * i + 1] - data[4 * i + 1] > 50) n++;
-      return n > indices.length * 0.56;
-    },
-  );
+  return titleIslands(mask, w, Math.max(60, w * h * 0.0009));
+}
+function erasedPrint(src: PNG, clean: PNG, islands: TitleIsland[]) {
+  const { data } = src;
+  return islands.filter(({ indices }) => {
+    let dark = 0,
+      clear = 0;
+    for (const i of indices) {
+      const delta = clean.data[4 * i + 1] - data[4 * i + 1];
+      if (delta > 50) dark++;
+      if (delta > 16) clear++;
+    }
+    // A halo in a shaded margin may be only slightly brighter than a gray stem.
+    return (
+      dark > indices.length * 0.56 ||
+      (dark > indices.length * 0.32 && clear > indices.length * 0.55)
+    );
+  });
 }
 
 // Verify a solid ring outside the reversed letter, a bright counter and
@@ -114,6 +125,34 @@ function locate(src: PNG, parts: TitleIsland[]) {
   const runs = rows.filter((row) => row.count >= 2);
   if (runs.length === 1) return runs[0];
 }
+// Some edits retain the panels and remove just their white lettering.
+// Verify each counter separately before borrowing these centers.
+function emptied(src: PNG, clean: PNG, band: Chain) {
+  const radius = band.h / 2,
+    step = (band.w - band.h) / (band.count - 1);
+  for (let j = 0; j < band.count; j++) {
+    if (!cleanDisc(src, clean, band, band.x + radius + j * step)) return false;
+  }
+  return true;
+}
+function cleanDisc(src: PNG, clean: PNG, band: Chain, cx: number) {
+  const radius = band.h / 2,
+    cy = band.y + radius;
+  let original = 0,
+    filled = 0,
+    inside = 0;
+  for (let y = band.y; y < band.y + band.h; y++)
+    for (let x = Math.floor(cx - radius); x < cx + radius; x++) {
+      if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > radius ** 2 * 0.76)
+        continue;
+      inside++;
+      const k = 4 * (y * src.width + x) + 1;
+      if (src.data[k] > 187) original++;
+      if (Math.abs(clean.data[k] - band.ink[1]) <= 25) filled++;
+    }
+  return original >= inside * 0.04 && filled >= inside * 0.97;
+}
+
 function extent(parts: TitleIsland[]): Run | undefined {
   if (!parts.length) return;
   const x = Math.min(...parts.map((b) => b.x)),
@@ -215,10 +254,16 @@ function letters(src: PNG, row: Run, group: Glyphs): ColumnCell[] {
 
 // Composite the measured flat ink behind the new Hangul, never copy the
 // original white letter or its opaque background into the exported layer.
-function layInk(layer: PNG, chain: Chain, dots: ColumnCell[], scale: number) {
+function layInk(
+  layer: PNG,
+  chain: Chain,
+  dots: ColumnCell[],
+  scale: number,
+  sy: number,
+) {
   const { data, width: w, height: h } = layer;
   const centers = dots.map((cell) => (cell.x + cell.w / 2) * scale);
-  const cy = (dots[0].y + dots[0].h / 2) * scale;
+  const cy = (dots[0].y + dots[0].h / 2) * sy;
   const r = (dots[0].w * scale) / 1.3;
   const first = centers[0],
     last = centers[centers.length - 1];
@@ -249,35 +294,85 @@ function layInk(layer: PNG, chain: Chain, dots: ColumnCell[], scale: number) {
     }
 }
 
+function printedBands(src: PNG, clean: PNG, text: string) {
+  if (src.width < src.height || !/^[가-힣 ]+$/u.test(text)) return;
+  const islands = printIslands(src);
+  const parts = erasedPrint(src, clean, islands);
+  const rebuilt = locate(src, parts);
+  const band = rebuilt ?? locate(src, islands);
+  if (!band || (!rebuilt && !emptied(src, clean, band))) return;
+  const rows = rowsOf(parts, band);
+  const n = text.replaceAll(" ", "").length;
+  if (!rows || rows.length > n) return;
+  return { band, rows, rebuilt };
+}
+
+function bevel(layer: PNG, mask: PNG, shade: number, d: number) {
+  for (let y = 0; y < layer.height - d; y++)
+    for (let x = 0; x < layer.width - d; x++) {
+      const i = 4 * (y * layer.width + x);
+      if (!mask.data[i + 3] || layer.data[i + 1] > 174) continue;
+      const inner = mask.data[i + 3 + d * (layer.width + 1) * 4] / 255;
+      const ink = 1 - ((1 - inner) * shade * mask.data[i + 3]) / 255;
+      for (let j = 0; j < 3; j++)
+        layer.data[i + j] = byte(layer.data[i + j] * ink);
+    }
+}
+
 export function badgeTitle(
   src: PNG,
   clean: PNG,
   text: string,
   target: Size,
 ): SoundComposition | undefined {
-  if (src.width < src.height || !/^[가-힣 ]+$/u.test(text)) return;
-  const parts = erasedPrint(src, clean);
-  const band = locate(src, parts);
-  if (!band) return;
-  const rows = rowsOf(parts, band);
-  if (text.includes("\n")) return;
-  const n = text.replaceAll(" ", "").length;
-  if (!rows || rows.length > n) return;
+  const bands = printedBands(src, clean, text);
+  if (!bands) return;
+  const { rows, band, rebuilt } = bands;
   const groups = splitTitle(text, rows, 2);
   const cells = rows.map((row, i) => letters(src, row, groups[i]));
   const discs = cells[rows.findIndex((r) => r.chain)];
   if (discs.length > band.count * 1.65 || discs.length < band.count * 0.56)
     return;
+  if (!rebuilt) {
+    if (discs.length !== band.count) return;
+    const advance = (band.w - band.h) / (band.count - 1);
+    discs.forEach((c, i) => {
+      c.x = band.x + band.h / 2 + advance * i - c.w / 2;
+    });
+  }
   const all = cells.flat();
   mapPrintedRows(all, src, target);
+  const brush = measurePrintedBrush(
+    src,
+    rows.flatMap((r) => r.parts.map((part) => part.indices)),
+  );
+  const label = new Set(discs);
+  if (brush) for (const cell of all) if (!label.has(cell)) cell.glow = 0.103;
   return {
-    cells: all,
-    fontFamily: "shilla-culture",
+    cells: all.map((c) =>
+      label.has(c) ? { ...c, fontFamily: "seoul-namsan" } : c,
+    ),
+    pageGrid: true,
+    fontFamily: brush ? "chosun-gungseo" : "shilla-culture",
     keepText: true,
     arrangement: "rows and circular badges, left to right",
     display(mask, model) {
       const layer = printColumnInk(mask, all, model);
-      layInk(layer, band, discs, layer.width / src.width);
+      if (brush?.shade) {
+        const d = Math.max(
+          1,
+          Math.round((brush.width * 0.102 * layer.width) / src.width),
+        );
+        bevel(layer, mask, brush.shade, d);
+      }
+      if (rebuilt)
+        layInk(
+          layer,
+          band,
+          discs,
+          layer.width / src.width,
+          layer.height / src.height,
+        );
       return layer;
     },
   };

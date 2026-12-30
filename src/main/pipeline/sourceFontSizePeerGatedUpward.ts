@@ -7,6 +7,7 @@ import type { SourceFontSizeEstimate } from "./sourceFontSizeGeometryTypes";
 import {
   clamp,
   maximumLineCount,
+  maximumValueRatio,
   mean,
   median,
   SOURCE_FONT_FACE_SCALE,
@@ -180,6 +181,56 @@ function hasNarrowVerticalRecoveryGeometry(
     trial.component &&
     trial.component.primaryMassShare >= NARROW_MINIMUM_CONNECTED_MASS_SHARE,
   );
+}
+
+function canCompareColumns(candidate: SourceFontSizeHypothesisCandidate) {
+  return (
+    candidate.direction === "vertical" &&
+    candidate.formulaLineCount >= 3 &&
+    candidate.glyphCount >= NARROW_MINIMUM_GLYPHS &&
+    candidate.glyphCount <= NARROW_MAXIMUM_GLYPHS &&
+    candidate.baseline.confidence < 0.85
+  );
+}
+
+// A wide gutter can be counted as a fourth column in three-column text.
+// Require agreement between the original writing-axis pitch, every column
+// of the alternative and the newly measured cross-axis projection.
+export function measureRepeatedColumnFace(
+  candidate: SourceFontSizeHypothesisCandidate,
+): SourceFontSizeEstimate | undefined {
+  if (!canCompareColumns(candidate)) return;
+  const { baseline, formulaLineCount: lines, glyphCount } = candidate;
+  const current = candidate.trialAt(lines)?.majorPitch;
+  const minimum = baseline.facePx * 1.15;
+  if (!current || current.bandFaces.length !== lines || current.face < minimum)
+    return;
+  const other = candidate.trialAt(lines - 1);
+  if (!hasNarrowVerticalRecoveryGeometry(other)) return;
+  const { projection, majorPitch } = other;
+  const facePx = Math.min(projection.facePx, majorPitch.face, current.face);
+  const cell = candidate.bboxMajor / Math.ceil(glyphCount / (lines - 1));
+  if (
+    majorPitch.bandFaces.length !== lines - 1 ||
+    projection.confidence < baseline.confidence + 0.05 ||
+    maximumValueRatio([
+      current.face,
+      projection.facePx,
+      ...majorPitch.bandFaces,
+    ]) > 1.12 ||
+    facePx < minimum ||
+    facePx > Math.min(0.95 * cell, baseline.facePx * 1.5)
+  )
+    return;
+  return {
+    ...baseline,
+    facePx,
+    confidence: Math.min(
+      baseline.confidence,
+      current.confidence,
+      majorPitch.confidence,
+    ),
+  };
 }
 
 export function selectUpwardFaceMode(

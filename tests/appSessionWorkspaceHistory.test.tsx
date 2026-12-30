@@ -195,6 +195,120 @@ describe("app-session workspace history", () => {
     },
   );
 
+  it.each(["image", "order", "text", "timing"])(
+    "rechecks the live draft when the %s update reaches the editor just before Undo",
+    async (kind) => {
+      const before = makeChapter("page.png");
+      before.pages[0].blocks = [makeBlock(), { ...makeBlock(), id: "second" }];
+      before.pages[0].blockOrder = before.pages[0].blocks.map(
+        (block) => block.id,
+      );
+      const after = structuredClone(before);
+      after.pages[0].blocks[0].translatedText = "typing";
+      const controller = makeChapterController({
+        chapter: after,
+        clearPageImageCache: vi.fn(),
+        mergeLiveChapter: vi.fn(),
+        refreshLibrary: vi.fn(),
+      });
+      const selection = {
+        selectedPageId: PAGE_ID,
+        selectedBlockId: null,
+        selectedBlockIds: [],
+      };
+      const { result } = renderHook(() =>
+        useAppSessionWorkspaceHistory(controller),
+      );
+      act(() => {
+        result.current.recordChapterEdit({
+          label: "text",
+          before: captureWorkspaceChapterEditSnapshot(before, selection),
+          after: captureWorkspaceChapterEditSnapshot(after, selection),
+        });
+      });
+      expect(result.current.canUndo).toBe(true);
+
+      const page = { ...after.pages[0] };
+      if (kind === "image") page.inpaintedImagePath = "replacement.png";
+      if (kind === "order")
+        page.blockOrder = page.blockOrder?.slice().reverse();
+      if (kind === "text")
+        page.blocks = [
+          { ...page.blocks[0], translatedText: "later" },
+          page.blocks[1],
+        ];
+      if (kind === "timing")
+        page.processingTiming = {
+          version: 1,
+          stages: { ocr: 17 },
+          measuredAt: TS,
+        };
+      const next = { ...after, pages: [page] };
+      // Input and job callbacks update the live ref before the next render.
+      controller.core.currentChapterRef.current = next;
+      await act(async () => {
+        expect(await result.current.undo()).toBe(kind === "timing");
+      });
+      if (kind === "timing") {
+        const restored = controller.core.currentChapterRef.current?.pages[0];
+        expect(restored?.processingTiming).toBe(page.processingTiming);
+        expect(restored?.blocks).toBe(before.pages[0].blocks);
+      } else {
+        expect(controller.core.currentChapterRef.current).toBe(next);
+        expect(controller.core.setCurrentChapter).not.toHaveBeenCalled();
+        expect(controller.persistence.markDirty).not.toHaveBeenCalled();
+        expect(controller.statusLog.pushStatus).toHaveBeenCalledOnce();
+      }
+    },
+  );
+
+  it("reuses the undo preview across unrelated renders and invalidates it for a fresh chapter snapshot", () => {
+    const before = makeChapter("page.png");
+    const after = structuredClone(before);
+    after.pages[0].blocks = [makeBlock()];
+    const receipt = structuredClone(after);
+    const block = receipt.pages[0].blocks[0];
+    const read = vi.fn(() => after.pages[0].blocks[0].translatedText);
+    Object.defineProperty(block, "translatedText", {
+      enumerable: true,
+      get: read,
+    });
+    const controller = makeChapterController({
+      chapter: receipt,
+      clearPageImageCache: vi.fn(),
+      mergeLiveChapter: vi.fn(),
+      refreshLibrary: vi.fn(),
+    });
+    const selection = {
+      selectedPageId: PAGE_ID,
+      selectedBlockId: null,
+      selectedBlockIds: [],
+    };
+    const { result, rerender } = renderHook(
+      ({ session }) => useAppSessionWorkspaceHistory(session),
+      { initialProps: { session: controller } },
+    );
+    act(() => {
+      result.current.recordChapterEdit({
+        label: "text",
+        before: captureWorkspaceChapterEditSnapshot(before, selection),
+        after: captureWorkspaceChapterEditSnapshot(after, selection),
+      });
+    });
+    expect(result.current.canUndo).toBe(true);
+    expect(read).toHaveBeenCalled();
+    read.mockClear();
+    rerender({ session: { ...controller, core: { ...controller.core } } });
+    expect(result.current.canUndo).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    const updated = structuredClone(after);
+    updated.pages[0].blocks[0].translatedText = "later";
+    controller.core.currentChapter = updated;
+    controller.core.currentChapterRef.current = updated;
+    rerender({ session: { ...controller, core: { ...controller.core } } });
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("permits mask draft undo during a page write but blocks its opaque image history", async () => {
     const controller = makeChapterController({
       chapter: makeChapter("C:/after.png"),

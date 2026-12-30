@@ -1,3 +1,6 @@
+import { possibleMarginColumn, reviewMarginColumns } from "./printedMargin";
+import { possibleClippedReading, clippedReadings } from "./clippedReading";
+import { measureRimReading } from "../inpainting/workflowSideInk";
 import { deserialize, serialize } from "node:v8";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 import type { ImageDecodeFallback } from "../inpainting/inpaintingTypes";
@@ -18,6 +21,7 @@ import { borrowLayoutSession } from "./layoutSessionOwner";
 import {
   cacheNativeLayoutResults,
   inputFingerprint,
+  type NativeLayoutInference,
 } from "./nativeResultCache";
 import type { LayoutDetectionPass } from "./workflowLayoutDetections";
 import {
@@ -26,6 +30,7 @@ import {
 } from "./wasmWorkerClient";
 import { runLocalInference } from "../runtimeSupport/localInferenceSection";
 import { verticalStripRevision } from "../../shared/verticalStrip";
+import { possibleBalloonMark, reviewBalloonMarks } from "./balloonMarks";
 import { detectVerticalStrip } from "./stripDetection";
 
 type KoharuDetectorDependencies = Readonly<{
@@ -40,8 +45,22 @@ type KoharuDetectorDependencies = Readonly<{
   ) => PreparedComicDetectorImage;
   resolveBackend: typeof resolveKoharuInferenceBackend;
   runWasmInference: typeof runKoharuWasmInference;
-  runNativeInference: ReturnType<typeof cacheNativeLayoutResults>;
+  runNativeInference: NativeLayoutInference;
 }>;
+
+const runNativeInference = cacheNativeLayoutResults(
+  (request, signal, onAssetProgress) =>
+    borrowLayoutSession(
+      async () =>
+        (await tryCudaLayout(request, signal, onAssetProgress)) ??
+        nativeLayoutProcess.run(request, signal),
+    ),
+);
+
+/** A background macOS process can outlive the editor and every model. */
+export function releaseIdleLayoutResults() {
+  runNativeInference.releaseIdle();
+}
 
 const defaultDependencies: KoharuDetectorDependencies = {
   loadImage: loadPageImage,
@@ -49,14 +68,7 @@ const defaultDependencies: KoharuDetectorDependencies = {
   resolveBackend: resolveKoharuInferenceBackend,
   runWasmInference: (input) =>
     borrowLayoutSession(() => runKoharuWasmInference(input)),
-  runNativeInference: cacheNativeLayoutResults(
-    (request, signal, onAssetProgress) =>
-      borrowLayoutSession(
-        async () =>
-          (await tryCudaLayout(request, signal, onAssetProgress)) ??
-          nativeLayoutProcess.run(request, signal),
-      ),
-  ),
+  runNativeInference,
 };
 
 /** Layout detection is a local inference stage shared with detection and OCR. */
@@ -142,7 +154,12 @@ async function detectWasmLayout(
   const result = pass
     ? await workflowWasmResult(input, pass, dependencies.runWasmInference)
     : await dependencies.runWasmInference(input);
-  return exposeHints(result, review && !!prepared.isOpaque);
+  const eligible = review && !!prepared.isOpaque;
+  return exposeHints(
+    result,
+    eligible,
+    eligible && needsSourcePixels(result) ? image.toBitmap() : undefined,
+  );
 }
 
 // WASM has no native result cache. Fingerprint the actual tensor before its
@@ -171,17 +188,59 @@ async function workflowWasmResult(
   return result;
 }
 
+function needsSourcePixels(result: ComicPageDetectionResult) {
+  return (
+    result.rimReadings?.length ||
+    result.detections.some(possibleBalloonMark) ||
+    result.detections.some(possibleClippedReading) ||
+    result.detections.some((d) => possibleMarginColumn(d, result))
+  );
+}
+
+function hasHints(raw: ComicPageDetectionResult, review: boolean) {
+  return (
+    raw.letteringHints ||
+    raw.clippedReadings ||
+    raw.rimReadings ||
+    (review && needsSourcePixels(raw))
+  );
+}
+
 function exposeHints(
-  result: ComicPageDetectionResult,
+  raw: ComicPageDetectionResult,
   allow: boolean,
   bitmap?: Uint8Array,
 ): ComicPageDetectionResult {
+  if (!hasHints(raw, allow)) return raw;
   if (
-    !result.letteringHints ||
-    (allow &&
-      (!bitmap || opaquePage(bitmap, result.imageWidth, result.imageHeight)))
-  )
-    return result;
-  const { letteringHints: _hints, ...prior } = result;
-  return prior;
+    !allow ||
+    (bitmap && !opaquePage(bitmap, raw.imageWidth, raw.imageHeight))
+  ) {
+    const {
+      letteringHints: _draw,
+      rimReadings: _rims,
+      clippedReadings: _clips,
+      ...rest
+    } = raw;
+    return rest;
+  }
+  return verifiedHints(raw, bitmap);
+}
+function verifiedHints(raw: ComicPageDetectionResult, bitmap?: Uint8Array) {
+  const { imageWidth: w, imageHeight: h } = raw;
+  const result = bitmap
+    ? reviewMarginColumns(reviewBalloonMarks(raw, bitmap), bitmap)
+    : raw;
+  const { rimReadings, ...prior } = result;
+  const clips = bitmap ? clippedReadings(result, bitmap) : [];
+  if (!rimReadings && !clips.length) return result;
+  const safe =
+    bitmap && rimReadings
+      ? rimReadings.filter((rim) => measureRimReading(bitmap, w, h, rim))
+      : [];
+  return {
+    ...prior,
+    ...(safe.length && { rimReadings: safe }),
+    ...(clips.length && { clippedReadings: clips }),
+  };
 }

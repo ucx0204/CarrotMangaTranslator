@@ -1,5 +1,5 @@
 import type { PNG } from "pngjs";
-import { visitLetteringCounters } from "./ideogramLetteringStroke";
+import { visitPrintedInk } from "./ideogramLetteringStroke";
 import type { SoundCell } from "./ideogramLetteringSoundLayout";
 import { printWidths } from "./ideogramLetteringSoundInk";
 import { titleIslands } from "./ideogramLetteringNumeralShape";
@@ -294,13 +294,10 @@ export function printedStroke(src: PNG, q: Uint32Array, n: number) {
     angle: Math.atan2(2 * xy, xx - yy) / 2,
   };
 }
+
 function printedStrokes(src: PNG) {
-  const { width: w, height: h, data } = src;
-  const a = new Uint8Array(w * h);
-  for (let i = 0; i < a.length; i++) if (data[i * 4 + 1] < 110) a[i] = 255;
   const out: Stroke[] = [];
-  visitLetteringCounters(a, w, (q, n) => {
-    if (n < a.length * 0.002) return;
+  visitPrintedInk(src, (q, n) => {
     const item = printedStroke(src, q, n);
     if (item.detail >= 0.26 && item.length > item.thickness * 1.72)
       out.push(item);

@@ -149,6 +149,133 @@ describe("library transaction core", () => {
     expect(recovered.committedCleaned).toBe(1);
     expect(await transactionEntries(root, "committed")).toEqual([]);
   });
+
+  it("flushes the validated replacement plan before a digest is observed and again before publication", async () => {
+    const root = await createTempLibrary();
+    const { transaction } = await loadTransactionModules(root);
+    const storage =
+      await import("../src/main/libraryStore/libraryTransactionStorage");
+    const writes = vi.spyOn(storage, "writeDurableFile");
+    const original = join(root, "기존.json");
+    const binary = join(root, "new.png");
+    const observed = join(root, "observed.json");
+    const late = join(root, "late.json");
+    await writeFile(original, "untouched");
+    const observedHash = vi.fn<(hash: string) => void>();
+    const receipts = () =>
+      writes.mock.calls
+        .filter(([path]) => path.endsWith("journal.json"))
+        .map(([, bytes]) => JSON.parse(Buffer.from(bytes).toString("utf8")));
+    try {
+      await transaction.runLibraryTransaction("multiple-writes", async (tx) => {
+        await tx.stageJsonReplacement(original, { title: "수정" });
+        await tx.stageBytesReplacement(binary, Uint8Array.of(0, 127, 255));
+        expect(receipts()).toMatchObject([{ sealed: false, steps: [] }]);
+        await tx.stageJsonReplacement(observed, { value: 1 }, observedHash);
+        const [id] = await transactionEntries(root, "active");
+        const proof = await transaction.readAndValidateTransactionJournal(
+          join(root, ".transactions", "active", id),
+          id,
+        );
+        expect(observedHash).toHaveBeenCalledTimes(1);
+        expect(proof).toMatchObject({
+          sealed: false,
+          steps: [
+            { target: "기존.json", hadOriginal: true },
+            { target: "new.png", hadOriginal: false },
+            {
+              target: "observed.json",
+              stagedSha256: observedHash.mock.calls[0][0],
+            },
+          ],
+        });
+        tx.beforePublish(async () => {
+          await tx.stageJsonReplacement(late, { value: 2 });
+          expect(await readFile(original, "utf8")).toBe("untouched");
+          await expect(readFile(binary)).rejects.toMatchObject({
+            code: "ENOENT",
+          });
+        });
+      });
+      const saved = receipts();
+      expect(saved).toHaveLength(3);
+      expect(saved[2]).toMatchObject({
+        sealed: true,
+        steps: [...saved[1].steps, { target: "late.json" }],
+      });
+      expect(JSON.parse(await readFile(original, "utf8"))).toEqual({
+        title: "수정",
+      });
+      expect(await readFile(binary)).toEqual(Buffer.from([0, 127, 255]));
+      expect(JSON.parse(await readFile(late, "utf8"))).toEqual({ value: 2 });
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
+  it("recovers interrupted unsealed replacements without touching live files", async () => {
+    const root = await createTempLibrary();
+    const { transaction } = await loadTransactionModules(root);
+    const before = join(root, "kept.txt");
+    const after = join(root, "new.txt");
+    await writeFile(before, "original");
+    const loss = new transaction.SimulatedLibraryTransactionCrash(
+      "after-initial-journal",
+    );
+    await expect(
+      transaction.runLibraryTransaction("unsealed-stop", async (tx) => {
+        await tx.stageBytesReplacement(before, Uint8Array.of(1));
+        await tx.stageBytesReplacement(after, Uint8Array.of(2));
+        throw loss;
+      }),
+    ).rejects.toBe(loss);
+    const [id] = await transactionEntries(root, "active");
+    const directory = join(root, ".transactions", "active", id);
+    expect(await readdir(join(directory, "staged"))).toHaveLength(2);
+    expect(await readdir(join(directory, "backups"))).toHaveLength(1);
+    const cold = await loadTransactionModules(root);
+    expect(await cold.recovery.recoverLibraryTransactions()).toMatchObject({
+      activeRolledBack: 1,
+    });
+    expect(await transactionEntries(root, "active")).toEqual([]);
+    expect(await readFile(before, "utf8")).toBe("original");
+    await expect(readFile(after)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("does not publish any replacement if durable sealing fails", async () => {
+    const root = await createTempLibrary();
+    const { transaction } = await loadTransactionModules(root);
+    const storage =
+      await import("../src/main/libraryStore/libraryTransactionStorage");
+    const persist = storage.writeDurableFile;
+    const original = join(root, "original.txt");
+    const added = join(root, "new.txt");
+    await writeFile(original, "untouched");
+    const failure = new Error("no space for sealed receipt");
+    const writes = vi
+      .spyOn(storage, "writeDurableFile")
+      .mockImplementation(async (path, bytes) => {
+        if (
+          path.endsWith("journal.json") &&
+          JSON.parse(Buffer.from(bytes).toString("utf8")).sealed
+        )
+          throw failure;
+        await persist(path, bytes);
+      });
+    try {
+      await expect(
+        transaction.runLibraryTransaction("seal-failure", async (tx) => {
+          await tx.stageBytesReplacement(original, Uint8Array.of(3));
+          await tx.stageJsonReplacement(added, { id: 4 });
+        }),
+      ).rejects.toBe(failure);
+      expect(await transactionEntries(root, "active")).toEqual([]);
+      expect(await readFile(original, "utf8")).toBe("untouched");
+      await expect(readFile(added)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      writes.mockRestore();
+    }
+  });
 });
 
 async function createTempLibrary(): Promise<string> {

@@ -5,6 +5,13 @@ import {
   ideogramLetteringPrompt,
 } from "../src/main/pipeline/ideogramLetteringGuide";
 import { extractIdeogramLetteringLayer } from "../src/main/pipeline/ideogramLetteringLayer";
+import {
+  bounds,
+  grow,
+  percentile,
+} from "../src/main/pipeline/ideogramLetteringPixels";
+import { sampleLetteringEdges } from "../src/main/pipeline/ideogramLetteringEdges";
+import { labelSoundInk } from "../src/main/pipeline/ideogramLetteringSoundCoverage";
 import { suspectHollowLettering } from "../src/main/pipeline/ideogramLetteringStroke";
 
 const white = [255, 255, 255, 255],
@@ -31,6 +38,127 @@ function rgba(image: PNG | undefined, x: number, y: number) {
 }
 
 describe("Ideogram Korean lettering", () => {
+  it("grows clipped strokes by the exact local alpha maximum including faint pixels", () => {
+    for (const [w, h] of [
+      [1, 1],
+      [1, 13],
+      [17, 1],
+      [9, 11],
+      [16, 17],
+    ]) {
+      const bytes = new Uint8Array(w * h + 4).fill(255);
+      const mask = bytes.subarray(2, -2);
+      const stroke = [
+        0, 0, 1, 214, 214, 18, 17, 16, 7, 6, 5, 4, 3, 2, 1, 0, 255, 0,
+      ];
+      for (let i = 0; i < mask.length; i++) mask[i] = stroke[i % stroke.length];
+      const original = bytes.slice();
+      for (const radius of [0, 1, 2, 7, 19]) {
+        const expected = mask.map((_, i) => {
+          let maximum = 0;
+          for (let j = 0; j < mask.length; j++) {
+            const dx = Math.abs((i % w) - (j % w));
+            const dy = Math.abs(Math.floor(i / w) - Math.floor(j / w));
+            if (dx <= radius && dy <= radius)
+              maximum = Math.max(maximum, mask[j]);
+          }
+          return maximum;
+        });
+        expect(grow(mask, w, h, radius)).toEqual(expected);
+      }
+      expect(bytes).toEqual(original);
+    }
+  });
+
+  it("rejects an empty expanded mask and retains fringe pixels only above the requested threshold", () => {
+    const mask = new Uint8Array(8);
+    mask[7] = 90;
+    const grown = grow(mask, 4, 2, 1);
+    expect(() => bounds(grown, 4, 2)).toThrow("Empty lettering");
+    expect(bounds(grown, 4, 2, 89)).toEqual({ x: 2, y: 0, w: 2, h: 2 });
+  });
+
+  it("keeps edge samples and the exact centered matte limits on both axes", () => {
+    const image = new PNG({ width: 200, height: 200 });
+    function edges(margin: number, dx = 0, dy = 0) {
+      image.data.fill(255);
+      image.data[2] = 250;
+      for (let y = margin; y < 200 - margin; y++)
+        for (let x = margin; x < 200 - margin; x++) {
+          if ((x - margin) % 21 < 8 || x >= 200 - margin - 8)
+            image.data.set([28, 53, 73, 255], ((y + dy) * 200 + x + dx) * 4);
+        }
+      return sampleLetteringEdges(image, false, false, true);
+    }
+    const full = { x: 0, y: 0, w: 200, h: 200 };
+    const centered = edges(12);
+    expect(centered?.frame).toEqual({ x: 12, y: 12, w: 176, h: 176 });
+    expect(centered?.samples[0]).toMatchObject({
+      x: 25,
+      y: 13,
+      color: 0xffffff,
+      flank: 0x1c3549,
+    });
+    expect(edges(12, 0, 2)?.frame).toEqual({ x: 12, y: 14, w: 176, h: 176 });
+    expect(edges(12, 3)?.frame).toEqual(full);
+    expect(edges(12, 0, 3)?.frame).toEqual(full);
+    expect(edges(15)?.frame).toEqual(full);
+    expect(edges(9)?.frame).toEqual(full);
+    image.data.fill(255);
+    expect(sampleLetteringEdges(image, false, false, true)).toBeUndefined();
+  });
+
+  it("retains the top tone when a cumulative histogram rank rounds past its endpoint", () => {
+    const tones = new Uint32Array(256);
+    tones[17] = 4;
+    tones[255] = 1;
+    expect(percentile(tones, 0.8)).toBe(17);
+    expect(percentile(tones, 0.8 + Number.EPSILON)).toBe(255);
+    expect(percentile(tones, 1 + Number.EPSILON)).toBe(255);
+  });
+
+  it("sees thin subtitle margins on odd rows without accepting a dense field of edges", () => {
+    const strip = new PNG({ width: 256, height: 32 });
+    strip.data.fill(255);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 256; x++) {
+        const print = y > 3 && y < 28 && x > 3 && x < 252 && x % 16 < 8;
+        if (y === 1 || y === 31 || print)
+          strip.data.fill(0, (y * 256 + x) * 4, (y * 256 + x) * 4 + 3);
+      }
+    }
+    expect(sampleLetteringEdges(strip)).toBeUndefined();
+    const subtitle = sampleLetteringEdges(strip, undefined, true);
+    expect(subtitle?.resampled).toBe(true);
+    expect(subtitle?.noise).toBe(255);
+    expect(subtitle?.samples).toHaveLength(712);
+
+    function screen(height: number) {
+      const image = new PNG({ width: 384, height });
+      image.data.fill(255);
+      for (let i = 0; i < 384 * height; i++)
+        if (i % 16 < 8) image.data.fill(0, i * 4, i * 4 + 3);
+      return sampleLetteringEdges(image);
+    }
+    expect(screen(80)?.samples).toHaveLength(3588);
+    expect(screen(384)).toBeUndefined();
+  });
+
+  it("labels enclosed strokes and counters in row order without merging diagonal contacts", () => {
+    const mask = new Uint8Array(40).fill(127);
+    const expected = new Uint32Array(mask.length);
+    for (const i of [0, 1, 10, 11, 14, 20, 21, 29]) mask[i] = 128;
+    expected[10] = expected[11] = 1;
+    expected[20] = expected[21] = expected[29] = 2;
+    const outside = mask.map((a) => 255 - a),
+      before = mask.slice();
+    const scratch = new Uint32Array(mask.length);
+    const labels = labelSoundInk(mask, 8, true, 2, scratch);
+    expect(labels).toEqual({ ids: expected, areas: [0, 2, 3] });
+    expect(labelSoundInk(outside, 8, false, 2, scratch)).toEqual(labels);
+    expect(mask).toEqual(before);
+  });
+
   it("flags newly hollow strokes but preserves deliberate outlines, transparent styling and color", () => {
     const solid = sample(white);
     const outlined = sample(white);

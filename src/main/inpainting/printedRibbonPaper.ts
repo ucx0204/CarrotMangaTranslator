@@ -1,3 +1,4 @@
+import { finishPrintedCredits } from "./printedCreditPaper";
 import type { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { median } from "./qwenSoundRim";
 import type { maskComponents } from "./rasterMasks";
@@ -33,7 +34,7 @@ function distance(p: Buffer, k: number, c: number[]) {
 
 // Find the stock in the approved frame. No particular hue or page
 // location is assumed, and an unrelated transparent page is not evidence.
-function stock(field: Field) {
+function palette(field: Field) {
   const {
     bounds: { w, h },
     bitmap: p,
@@ -53,7 +54,35 @@ function stock(field: Field) {
     }
   }
   if (histogram[peak] < w * h * 0.003) return;
-  const tone = [8, 4, 0].map((shift) => ((peak >> shift) & 15) * 16 + 8);
+  // A wider selection can include a larger flat area of the illustration.
+  // Suppress neighbouring bins of the same stock before trying another hue.
+  return colors(histogram, peak, w * h * 0.003);
+}
+function colors(histogram: Uint32Array, peak: number, threshold: number) {
+  const candidates: number[][] = [];
+  for (let i = 0; i < 3; i++) {
+    const color = [8, 4, 0].map((shift) => ((peak >> shift) & 15) * 16 + 8);
+    candidates.push(color);
+    for (let k = 0; k < histogram.length; k++) {
+      if (!histogram[k]) continue;
+      if (
+        [8, 4, 0].every(
+          (shift, j) => Math.abs(((k >> shift) & 15) * 16 + 8 - color[j]) <= 32,
+        )
+      )
+        histogram[k] = 0;
+    }
+    for (let k = 0; k < histogram.length; k++)
+      if (histogram[k] > histogram[peak]) peak = k;
+    if (histogram[peak] < threshold) break;
+  }
+  return candidates;
+}
+function stock(field: Field, tone: number[]) {
+  const {
+    bitmap: p,
+    bounds: { w, h },
+  } = field;
   const mask = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
     let k = offset(field, 0, y);
@@ -301,12 +330,28 @@ export function measurePrintedRibbons(
   bounds: PixelRect,
   parts: Parts,
   dilate: Dilate,
+  source?: string,
 ): Patch | undefined {
-  const { w, h } = bounds;
   const field = { bitmap, stride, bounds };
   if (!fits(field)) return;
-  const mask = stock(field);
-  if (!mask) return;
+  let found: Patch | undefined;
+  for (const tone of palette(field) ?? []) {
+    const pair = printedPair(field, stock(field, tone), parts, dilate, source);
+    if (!pair) continue;
+    if (found) return;
+    found = pair;
+  }
+  return found;
+}
+function printedPair(
+  field: Field,
+  mask: Uint8Array,
+  parts: Parts,
+  dilate: Dilate,
+  source?: string,
+) {
+  const { bounds } = field,
+    { w, h } = bounds;
   const strips = parts(
     mask,
     w,
@@ -333,5 +378,16 @@ export function measurePrintedRibbons(
   };
   paint(patch, a, first, dilate);
   paint(patch, b, second, dilate);
+  const x = Math.min(a.x, b.x),
+    end = Math.max(a.end, b.end),
+    bottom = Math.max(...a.lower, ...b.lower);
+  finishPrintedCredits(
+    patch,
+    field,
+    { x, w: end - x, y: 0, h: bottom + 1 },
+    Math.max(a.height, b.height),
+    parts,
+    source,
+  );
   return patch;
 }

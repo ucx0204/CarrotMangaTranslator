@@ -1,4 +1,9 @@
-import type { Reading } from "./qwenAutomaticDialogue";
+import { captionInterior } from "./framedDialoguePaper";
+import type { TranslationBlock as Block } from "../../shared/textTypes";
+import type {
+  PaperSelection as Options,
+  Reading,
+} from "./qwenAutomaticDialogue";
 import type { registerDialoguePaperInk } from "./qwenDialoguePaperRetry";
 import type { jpegRingingProbe } from "./jpegDialogueRinging";
 type Rect = Reading["word"];
@@ -206,4 +211,29 @@ export function lone({ bitmap, width }: Reading, x: number, y: number) {
     }
   }
   return true;
+}
+
+export function isolatedTrace(
+  { width, bitmap, sample: { bounds: b, residual: d } }: Field,
+  i: number,
+  x: number,
+  y: number,
+) {
+  let marks = 0;
+  for (let v = -3; v <= 3; v++)
+    for (let u = -3; u <= 3; u++) {
+      if (!d[i + v * b.w + u]) continue;
+      const g = bitmap[4 * ((y + v) * width + x + u) + 1];
+      if (g < 232) return false;
+      if (g < 241 && (u || v) && ++marks > 1) return false;
+    }
+  return true;
+}
+
+export function ringingArea(o: Options, b: Block, word: Rect) {
+  const owner = o.sourceEraseConstraintsByBlock?.[b.id];
+  if (!owner || owner.outlinedReading) return;
+  if (inset(owner.bounds, word) >= 8) return { word };
+  const inner = captionInterior(o, b, word, owner);
+  if (inner) return { word: inner, frame: word };
 }

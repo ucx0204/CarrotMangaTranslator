@@ -136,7 +136,7 @@ function bands(density: Float64Array) {
 export function findStrokes(
   points: Point[],
   vertical: boolean,
-  src: PNG,
+  src: Size,
   angle: number,
 ) {
   const extent = vertical ? src.width : src.height;
@@ -219,12 +219,24 @@ function reverseLines(src: PNG, clean: PNG, after: number) {
     b = clean.data,
     w = src.width;
   const points: Point[] = [];
-  for (let i = Math.floor(after * w); i < w * src.height; i++) {
-    const k = i * 4;
-    if (p[k + 1] < 168 || p[k + 1] - b[k + 1] < 70) continue;
+  // A light stem can continue below the last measured baseline. Ignore its
+  // tail up to the first gap, keeping separate lettering on tinted ribbons.
+  const start = Math.ceil(after) * w;
+  const attached = new Uint8Array(w);
+  for (let i = start - w; i < w * src.height; i++) {
+    const k = i * 4,
+      x = i % w;
+    if (p[k + 1] < 168 || p[k + 1] - b[k + 1] < 70) {
+      attached[x] = 0;
+      continue;
+    }
+    if (i < start || attached[x]) {
+      attached[x] = 1;
+      continue;
+    }
     const sat =
       Math.max(b[k], b[k + 1], b[k + 2]) - Math.min(b[k], b[k + 1], b[k + 2]);
-    if (sat > 75) points.push({ x: i % w, y: Math.floor(i / w), weight: 1 });
+    if (sat > 75) points.push({ x, y: Math.floor(i / w), weight: 1 });
   }
   if (points.length < w * 0.3) return [];
   return findStrokes(points, false, src, 30).map((line) =>

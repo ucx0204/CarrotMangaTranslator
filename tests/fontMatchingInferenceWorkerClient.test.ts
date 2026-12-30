@@ -13,6 +13,7 @@ import type { MangaPage } from "../src/shared/libraryTypes";
 import type { AutomaticFontCandidate } from "../src/shared/fontMatchingTypes";
 import type { OverlayItem } from "../src/main/pipeline/types";
 import { makeAutomaticFontCandidate } from "./helpers/automaticFontCandidate";
+import * as pageImage from "../src/main/fontMatchingPageImage";
 
 /**
  * node:worker_threads 를 in-process EventEmitter 기반 FakeWorker 로 치환해
@@ -40,6 +41,7 @@ const { FakeWorker } = vi.hoisted(() => {
     /** infer 에 자동 응답하지 않음(abort 검증용 대기). */
     static holdInfer = false;
     public posted: FontMatchingWorkerInboundMessage[] = [];
+    public inferTransfer: ArrayBuffer[] = [];
     public terminateCount = 0;
     public readonly scriptPath: string;
     private stopped = false;
@@ -72,8 +74,12 @@ const { FakeWorker } = vi.hoisted(() => {
       for (const listener of set) listener(payload);
       return true;
     }
-    postMessage(data: FontMatchingWorkerInboundMessage): void {
+    postMessage(
+      data: FontMatchingWorkerInboundMessage,
+      transfer: ArrayBuffer[] = [],
+    ): void {
       if (this.stopped) return;
+      if (data.type === "infer") this.inferTransfer = transfer;
       this.posted.push(data);
       if (data.type === "init") {
         const id = data.id;
@@ -701,6 +707,94 @@ describe("font matching worker client protocol", () => {
     expect(fallbackDecode).not.toHaveBeenCalled();
     expect(sharedLoad).toHaveBeenCalledTimes(1);
     await port.dispose?.();
+  });
+
+  it.each(["native", "stage"])(
+    "transfers only the %s pixel view without detaching its original storage",
+    async (reader) => {
+      const storage = Buffer.alloc(40010, 73);
+      const view = storage.subarray(5, -5).fill(19);
+      const raster = { ...makeRaster(), bgra: view };
+      const decode = vi
+        .spyOn(pageImage, "loadFontMatchingPageRaster")
+        .mockResolvedValue(raster);
+      const port = createWorkerFontMatchingPageInferencePort({
+        ...workerOptions(),
+        loadRaster: undefined,
+      });
+      try {
+        await port.inferPage(
+          makeRequest(
+            reader === "stage" ? { loadRaster: async () => raster } : {},
+          ),
+        );
+        const worker = FakeWorker.instances[0];
+        const message = worker.posted.find((item) => item.type === "infer");
+        if (!message || message.type !== "infer")
+          throw new Error("Missing worker pixels.");
+        expect(decode).toHaveBeenCalledTimes(reader === "stage" ? 0 : 1);
+        expect(worker.inferTransfer).toHaveLength(1);
+        expect(worker.inferTransfer[0]).toBe(message.raster.bgra.buffer);
+        const moved = structuredClone(message.raster, {
+          transfer: worker.inferTransfer,
+        });
+        expect(message.raster.bgra.byteLength).toBe(0);
+        expect(moved.bgra.buffer.byteLength).toBe(40000);
+        expect(moved.bgra.every((byte) => byte === 19)).toBe(true);
+        expect(storage.byteLength).toBe(40010);
+        expect([storage[0], view[0], storage.at(-1)]).toEqual([73, 19, 73]);
+      } finally {
+        decode.mockRestore();
+        await port.dispose?.();
+      }
+    },
+  );
+
+  it("validates full coverage before sending just the current style fields in each palette's own order", async () => {
+    const original = selection();
+    const render = [...original.candidates].reverse();
+    const port = createWorkerFontMatchingPageInferencePort({
+      ...workerOptions(),
+      loadSelection: () => ({ ...original, renderCandidates: render }),
+    });
+    try {
+      const changed = render.map((font) => ({
+        ...font,
+        unicodeRanges: [[32, 126] as const],
+      }));
+      const rejected = await port.inferPage(
+        makeRequest({ candidates: changed }),
+      );
+      expect(rejected.runtimeArtifactStatus).toMatchObject({
+        state: "disabled",
+        reason: "catalog_mismatch",
+      });
+      const worker = FakeWorker.instances[0];
+      expect(worker.posted.map((row) => row.type)).toEqual(["init"]);
+      await Promise.all([
+        port.inferPage(makeRequest({ candidates: render })),
+        port.inferPage(makeRequest({ candidates: render })),
+      ]);
+      const messages = worker.posted.filter((row) => row.type === "infer");
+      expect(messages).toHaveLength(2);
+      const expected = (items: readonly AutomaticFontCandidate[]) =>
+        items.map(({ fontId, weight, width, italic, serif }) => ({
+          fontId,
+          weight,
+          width,
+          italic,
+          serif,
+        }));
+      for (const message of messages) {
+        expect(message.candidates).toStrictEqual(expected(render));
+        expect(message.inferenceCandidates).toStrictEqual(
+          expected(original.candidates),
+        );
+      }
+      expect(render[0].unicodeRanges).toEqual([[0, 0x10ffff]]);
+    } finally {
+      await port.dispose?.();
+    }
   });
 
   it("transfers the decoded raster buffer to the worker", async () => {

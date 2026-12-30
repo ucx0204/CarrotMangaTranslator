@@ -56,3 +56,32 @@ export function resolveCssTextWordBreak(
 ): Exclude<TextWordBreak, "keep-all-overflow"> {
   return wordBreak === "keep-all-overflow" ? "keep-all" : wordBreak;
 }
+
+// A complete Korean word beside a paired ellipsis is distinct from trailing
+// punctuation mixed into the word. OCR may shorten six dots to three. The
+// renderer uses UTF-16 offsets and the original characters are never replaced.
+export function separateDialoguePause(source: string, text: string) {
+  if (text.length > 15 || source.length > 15) return;
+  const token = /(?:\.{6}|……)/u.exec(text);
+  if (!token) return;
+  const leading = token.index === 0;
+  const word = text.replace(token[0], "");
+  if (
+    (!leading && token.index !== word.length) ||
+    !/^[가-힣]{2,9}$/u.test(word)
+  )
+    return;
+  const pause = /(?:\.{6}|\.{3}|……|…)/u.exec(source);
+  if (!pause) return;
+  const original = source.replace(pause[0], "");
+  if (
+    (leading ? pause.index !== 0 : pause.index !== original.length) ||
+    !/^[\p{Script=Hiragana}\p{Script=Katakana}ー]{2,9}$/u.test(original)
+  )
+    return;
+  return {
+    leading,
+    count: original.length,
+    offset: leading ? token[0].length : token.index,
+  };
+}

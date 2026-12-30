@@ -1030,6 +1030,28 @@
         "pct": 100
       }
     },
+    "src/main/i18n.ts": {
+      "lines": {
+        "covered": 14,
+        "total": 15,
+        "pct": 93.33
+      },
+      "statements": {
+        "covered": 14,
+        "total": 15,
+        "pct": 93.33
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      }
+    },
     "src/main/imageProtocol.ts": {
       "lines": {
         "total": 46,
@@ -2416,6 +2438,28 @@
         "pct": 77.58
       }
     },
+    "src/main/inpainting/patternTextMask.ts": {
+      "lines": {
+        "covered": 108,
+        "total": 112,
+        "pct": 96.42
+      },
+      "statements": {
+        "covered": 117,
+        "total": 121,
+        "pct": 96.69
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 42,
+        "total": 56,
+        "pct": 75
+      }
+    },
     "src/main/inpainting/patternWindowPolicy.ts": {
       "lines": {
         "covered": 3,
@@ -2436,6 +2480,28 @@
         "covered": 6,
         "total": 6,
         "pct": 100
+      }
+    },
+    "src/main/inpainting/rasterMasks.ts": {
+      "lines": {
+        "covered": 120,
+        "total": 141,
+        "pct": 85.1
+      },
+      "statements": {
+        "covered": 133,
+        "total": 156,
+        "pct": 85.25
+      },
+      "functions": {
+        "covered": 20,
+        "total": 24,
+        "pct": 83.33
+      },
+      "branches": {
+        "covered": 37,
+        "total": 56,
+        "pct": 66.07
       }
     },
     "src/main/inpainting/sharedBubbleTextBridge.ts": {
@@ -3714,6 +3780,28 @@
         "pct": 100
       }
     },
+    "src/main/libraryStore/imageHeaderProbe.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 64,
+        "pct": 95.31
+      },
+      "statements": {
+        "covered": 61,
+        "total": 64,
+        "pct": 95.31
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 31,
+        "total": 35,
+        "pct": 88.57
+      }
+    },
     "src/main/libraryStore/imageHeaderProbeInternal.ts": {
       "lines": {
         "covered": 23,
@@ -4086,6 +4174,28 @@
         "covered": 0,
         "total": 0,
         "pct": 100
+      }
+    },
+    "src/main/libraryStore/libraryTransactionPaths.ts": {
+      "lines": {
+        "covered": 63,
+        "total": 76,
+        "pct": 82.89
+      },
+      "statements": {
+        "covered": 63,
+        "total": 76,
+        "pct": 82.89
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 74,
+        "total": 87,
+        "pct": 85.05
       }
     },
     "src/main/libraryStore/libraryTransactionStorage.ts": {
@@ -5144,6 +5254,28 @@
         "pct": 83.33
       }
     },
+    "src/main/pipeline/automaticFontMatchingV2Polarity.ts": {
+      "lines": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      }
+    },
     "src/main/pipeline/automaticFontMatchingV2RuntimeGate.ts": {
       "lines": {
         "covered": 28,
@@ -6000,6 +6132,28 @@
         "total": 16,
         "covered": 3,
         "pct": 18.75
+      }
+    },
+    "src/main/pipeline/storyMemoryBuilder.ts": {
+      "lines": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
       }
     },
     "src/main/pipeline/translatePageWithRetries.ts": {
@@ -9148,6 +9302,28 @@
         "pct": 100
       }
     },
+    "src/main/runtimeSupport/abortableExclusiveGate.ts": {
+      "lines": {
+        "covered": 34,
+        "total": 41,
+        "pct": 82.92
+      },
+      "statements": {
+        "covered": 34,
+        "total": 41,
+        "pct": 82.92
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 20,
+        "pct": 75
+      }
+    },
     "src/main/runtimeSupport/fileProbe.ts": {
       "lines": {
         "covered": 91,
@@ -10050,6 +10226,28 @@
         "pct": 83.33
       }
     },
+    "src/main/workContextAiTypes.ts": {
+      "lines": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
     "src/main/workContextAnalysis.ts": {
       "lines": {
         "covered": 0,
@@ -10116,6 +10314,28 @@
         "pct": 84.72
       }
     },
+    "src/main/workContextMissingScope.ts": {
+      "lines": {
+        "covered": 0,
+        "total": 11,
+        "pct": 0
+      },
+      "statements": {
+        "covered": 0,
+        "total": 11,
+        "pct": 0
+      },
+      "functions": {
+        "covered": 0,
+        "total": 3,
+        "pct": 0
+      },
+      "branches": {
+        "covered": 0,
+        "total": 4,
+        "pct": 0
+      }
+    },
     "src/main/workContextModelRequest.ts": {
       "lines": {
         "covered": 36,
@@ -10158,6 +10378,28 @@
         "covered": 6,
         "total": 9,
         "pct": 66.66
+      }
+    },
+    "src/main/workContextSequentialAnalysis.ts": {
+      "lines": {
+        "covered": 25,
+        "total": 46,
+        "pct": 54.34
+      },
+      "statements": {
+        "covered": 25,
+        "total": 48,
+        "pct": 52.08
+      },
+      "functions": {
+        "covered": 7,
+        "total": 14,
+        "pct": 50
+      },
+      "branches": {
+        "covered": 4,
+        "total": 17,
+        "pct": 23.52
       }
     },
     "src/main/workContextUsage.ts": {
@@ -15880,6 +16122,28 @@
         "pct": 66.66
       }
     },
+    "src/renderer/src/hooks/pageImageFrame.ts": {
+      "lines": {
+        "covered": 19,
+        "total": 20,
+        "pct": 95
+      },
+      "statements": {
+        "covered": 19,
+        "total": 20,
+        "pct": 95
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 34,
+        "total": 38,
+        "pct": 89.47
+      }
+    },
     "src/renderer/src/hooks/translationActionHooks.ts": {
       "lines": {
         "covered": 80,
@@ -17420,6 +17684,28 @@
         "pct": 60
       }
     },
+    "src/renderer/src/i18n.tsx": {
+      "lines": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      }
+    },
     "src/renderer/src/inpainting/inpaintingTypes.ts": {
       "lines": {
         "covered": 0,
@@ -18694,6 +18980,28 @@
         "covered": 1,
         "total": 2,
         "pct": 50
+      }
+    },
+    "src/shared/blockFingerprint.ts": {
+      "lines": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
       }
     },
     "src/shared/blockFontCatalog.ts": {
@@ -23890,6 +24198,50 @@
         "pct": 58.33
       }
     },
+    "src/main/bubbleLayout/balloonMarks.ts": {
+      "lines": {
+        "covered": 72,
+        "total": 72,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 85,
+        "total": 85,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 47,
+        "total": 47,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/balloonRim.ts": {
+      "lines": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 51,
+        "total": 51,
+        "pct": 100
+      }
+    },
     "src/main/bubbleLayout/bubbleMaskOwnership.ts": {
       "lines": {
         "covered": 94,
@@ -23932,6 +24284,50 @@
         "covered": 8,
         "total": 8,
         "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/clippedPrintOutlines.ts": {
+      "lines": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/clippedReading.ts": {
+      "lines": {
+        "covered": 63,
+        "total": 63,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 82,
+        "total": 83,
+        "pct": 98.79
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 70,
+        "total": 72,
+        "pct": 97.22
       }
     },
     "src/main/bubbleLayout/cudaDetector.ts": {
@@ -24110,6 +24506,28 @@
         "pct": 100
       }
     },
+    "src/main/bubbleLayout/measuredCaptionPlate.ts": {
+      "lines": {
+        "covered": 86,
+        "total": 90,
+        "pct": 95.55
+      },
+      "statements": {
+        "covered": 106,
+        "total": 112,
+        "pct": 94.64
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 75,
+        "total": 82,
+        "pct": 91.46
+      }
+    },
     "src/main/bubbleLayout/nativeDetector.ts": {
       "lines": {
         "total": 36,
@@ -24176,6 +24594,28 @@
         "pct": 81.81
       }
     },
+    "src/main/bubbleLayout/pairedPanelPrint.ts": {
+      "lines": {
+        "covered": 63,
+        "total": 63,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 78,
+        "total": 78,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 53,
+        "total": 53,
+        "pct": 100
+      }
+    },
     "src/main/bubbleLayout/preparedContextualText.ts": {
       "lines": {
         "covered": 10,
@@ -24217,6 +24657,28 @@
       "branches": {
         "covered": 12,
         "total": 12,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/printedMargin.ts": {
+      "lines": {
+        "covered": 71,
+        "total": 71,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 84,
+        "total": 84,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 71,
+        "total": 71,
         "pct": 100
       }
     },
@@ -24308,6 +24770,182 @@
         "pct": 71.91
       }
     },
+    "src/main/bubbleLayout/workflowCaptionBand.ts": {
+      "lines": {
+        "covered": 112,
+        "total": 112,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 143,
+        "total": 143,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 115,
+        "total": 116,
+        "pct": 99.13
+      }
+    },
+    "src/main/bubbleLayout/workflowCaptionGeometry.ts": {
+      "lines": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 26,
+        "total": 26,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 43,
+        "total": 43,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/workflowCaptionInset.ts": {
+      "lines": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 73,
+        "total": 73,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 64,
+        "total": 64,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/workflowCaptionRows.ts": {
+      "lines": {
+        "covered": 52,
+        "total": 52,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 66,
+        "total": 66,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/workflowDialogueLayout.ts": {
+      "lines": {
+        "covered": 106,
+        "total": 106,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 127,
+        "total": 128,
+        "pct": 99.21
+      },
+      "functions": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 151,
+        "total": 155,
+        "pct": 97.41
+      }
+    },
+    "src/main/bubbleLayout/workflowDialogueRows.ts": {
+      "lines": {
+        "covered": 113,
+        "total": 115,
+        "pct": 98.26
+      },
+      "statements": {
+        "covered": 121,
+        "total": 136,
+        "pct": 88.97
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 123,
+        "total": 140,
+        "pct": 87.85
+      }
+    },
+    "src/main/bubbleLayout/workflowExteriorNote.ts": {
+      "lines": {
+        "covered": 130,
+        "total": 133,
+        "pct": 97.74
+      },
+      "statements": {
+        "covered": 154,
+        "total": 161,
+        "pct": 95.65
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 123,
+        "total": 136,
+        "pct": 90.44
+      }
+    },
+    "src/main/bubbleLayout/workflowJoinedDialogue.ts": {
+      "lines": {
+        "covered": 59,
+        "total": 61,
+        "pct": 96.72
+      },
+      "statements": {
+        "covered": 69,
+        "total": 71,
+        "pct": 97.18
+      },
+      "functions": {
+        "covered": 11,
+        "total": 13,
+        "pct": 84.61
+      },
+      "branches": {
+        "covered": 79,
+        "total": 79,
+        "pct": 100
+      }
+    },
     "src/main/bubbleLayout/workflowLayoutDetections.ts": {
       "lines": {
         "covered": 49,
@@ -24327,6 +24965,50 @@
       "branches": {
         "covered": 22,
         "total": 22,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/workflowPanelCaption.ts": {
+      "lines": {
+        "covered": 100,
+        "total": 100,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 127,
+        "total": 127,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 90,
+        "total": 90,
+        "pct": 100
+      }
+    },
+    "src/main/bubbleLayout/workflowPanelColumns.ts": {
+      "lines": {
+        "covered": 42,
+        "total": 42,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 52,
+        "total": 52,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 75,
+        "total": 75,
         "pct": 100
       }
     },
@@ -26684,6 +27366,160 @@
         "pct": 92.62
       }
     },
+    "src/main/inpainting/balloonAccents.ts": {
+      "lines": {
+        "covered": 126,
+        "total": 126,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 167,
+        "total": 167,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 143,
+        "total": 145,
+        "pct": 98.62
+      }
+    },
+    "src/main/inpainting/balloonPanelShoulder.ts": {
+      "lines": {
+        "covered": 70,
+        "total": 70,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 89,
+        "total": 96,
+        "pct": 92.7
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 77,
+        "total": 84,
+        "pct": 91.66
+      }
+    },
+    "src/main/inpainting/balloonPenProfile.ts": {
+      "lines": {
+        "covered": 54,
+        "total": 54,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 64,
+        "total": 64,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 34,
+        "total": 34,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/boxedDialoguePaper.ts": {
+      "lines": {
+        "covered": 151,
+        "total": 156,
+        "pct": 96.79
+      },
+      "statements": {
+        "covered": 197,
+        "total": 209,
+        "pct": 94.25
+      },
+      "functions": {
+        "covered": 33,
+        "total": 35,
+        "pct": 94.28
+      },
+      "branches": {
+        "covered": 133,
+        "total": 144,
+        "pct": 92.36
+      }
+    },
+    "src/main/inpainting/captionHighlight.ts": {
+      "lines": {
+        "covered": 100,
+        "total": 100,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 119,
+        "total": 123,
+        "pct": 96.74
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 82,
+        "total": 87,
+        "pct": 94.25
+      }
+    },
+    "src/main/inpainting/clippedBalloonPrint.ts": {
+      "lines": {
+        "covered": 94,
+        "total": 95,
+        "pct": 98.94
+      },
+      "statements": {
+        "covered": 125,
+        "total": 128,
+        "pct": 97.65
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 111,
+        "total": 118,
+        "pct": 94.06
+      }
+    },
+    "src/main/inpainting/clippedCaptionEnd.ts": {
+      "lines": {
+        "covered": 75,
+        "total": 75,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 86,
+        "total": 87,
+        "pct": 98.85
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 82,
+        "total": 84,
+        "pct": 97.61
+      }
+    },
     "src/main/inpainting/codexInpaintingEngine.ts": {
       "lines": {
         "covered": 42,
@@ -26838,6 +27674,72 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/compactBalloonPaper.ts": {
+      "lines": {
+        "covered": 87,
+        "total": 87,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 120,
+        "total": 120,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 118,
+        "total": 119,
+        "pct": 99.15
+      }
+    },
+    "src/main/inpainting/copiedDialogueStrokes.ts": {
+      "lines": {
+        "covered": 130,
+        "total": 131,
+        "pct": 99.23
+      },
+      "statements": {
+        "covered": 159,
+        "total": 163,
+        "pct": 97.54
+      },
+      "functions": {
+        "covered": 26,
+        "total": 26,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 108,
+        "total": 112,
+        "pct": 96.42
+      }
+    },
+    "src/main/inpainting/crossedBalloonInk.ts": {
+      "lines": {
+        "covered": 108,
+        "total": 108,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 136,
+        "total": 138,
+        "pct": 98.55
+      },
+      "functions": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 144,
+        "total": 150,
+        "pct": 96
+      }
+    },
     "src/main/inpainting/crossedBalloonPaper.ts": {
       "lines": {
         "covered": 207,
@@ -26880,6 +27782,72 @@
         "covered": 151,
         "total": 169,
         "pct": 89.34
+      }
+    },
+    "src/main/inpainting/crossingWhiteMargin.ts": {
+      "lines": {
+        "covered": 53,
+        "total": 54,
+        "pct": 98.14
+      },
+      "statements": {
+        "covered": 66,
+        "total": 67,
+        "pct": 98.5
+      },
+      "functions": {
+        "covered": 11,
+        "total": 12,
+        "pct": 91.66
+      },
+      "branches": {
+        "covered": 49,
+        "total": 49,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/decoratedBalloonPaper.ts": {
+      "lines": {
+        "covered": 103,
+        "total": 106,
+        "pct": 97.16
+      },
+      "statements": {
+        "covered": 126,
+        "total": 132,
+        "pct": 95.45
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 106,
+        "total": 114,
+        "pct": 92.98
+      }
+    },
+    "src/main/inpainting/denseColumnPaper.ts": {
+      "lines": {
+        "covered": 29,
+        "total": 30,
+        "pct": 96.66
+      },
+      "statements": {
+        "covered": 36,
+        "total": 39,
+        "pct": 92.3
+      },
+      "functions": {
+        "covered": 6,
+        "total": 7,
+        "pct": 85.71
+      },
+      "branches": {
+        "covered": 39,
+        "total": 43,
+        "pct": 90.69
       }
     },
     "src/main/inpainting/detachedDialoguePaper.ts": {
@@ -26926,6 +27894,50 @@
         "pct": 78.15
       }
     },
+    "src/main/inpainting/dialogueContourBanks.ts": {
+      "lines": {
+        "covered": 137,
+        "total": 138,
+        "pct": 99.27
+      },
+      "statements": {
+        "covered": 161,
+        "total": 170,
+        "pct": 94.7
+      },
+      "functions": {
+        "covered": 26,
+        "total": 26,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 102,
+        "total": 119,
+        "pct": 85.71
+      }
+    },
+    "src/main/inpainting/dialogueContourFragment.ts": {
+      "lines": {
+        "covered": 134,
+        "total": 139,
+        "pct": 96.4
+      },
+      "statements": {
+        "covered": 152,
+        "total": 162,
+        "pct": 93.82
+      },
+      "functions": {
+        "covered": 21,
+        "total": 23,
+        "pct": 91.3
+      },
+      "branches": {
+        "covered": 141,
+        "total": 150,
+        "pct": 94
+      }
+    },
     "src/main/inpainting/dialogueContourJoin.ts": {
       "lines": {
         "covered": 78,
@@ -26946,6 +27958,50 @@
         "covered": 76,
         "total": 80,
         "pct": 95
+      }
+    },
+    "src/main/inpainting/dialogueContourPaper.ts": {
+      "lines": {
+        "covered": 172,
+        "total": 174,
+        "pct": 98.85
+      },
+      "statements": {
+        "covered": 201,
+        "total": 213,
+        "pct": 94.36
+      },
+      "functions": {
+        "covered": 27,
+        "total": 28,
+        "pct": 96.42
+      },
+      "branches": {
+        "covered": 142,
+        "total": 157,
+        "pct": 90.44
+      }
+    },
+    "src/main/inpainting/dialogueContourSilhouette.ts": {
+      "lines": {
+        "covered": 121,
+        "total": 123,
+        "pct": 98.37
+      },
+      "statements": {
+        "covered": 158,
+        "total": 162,
+        "pct": 97.53
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 108,
+        "total": 115,
+        "pct": 93.91
       }
     },
     "src/main/inpainting/dialogueContourTrace.ts": {
@@ -26970,6 +28026,50 @@
         "pct": 93.75
       }
     },
+    "src/main/inpainting/dialogueFringePanel.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 89,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 116,
+        "total": 120,
+        "pct": 96.66
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 98,
+        "total": 108,
+        "pct": 90.74
+      }
+    },
+    "src/main/inpainting/dialogueFringeScreen.ts": {
+      "lines": {
+        "covered": 87,
+        "total": 88,
+        "pct": 98.86
+      },
+      "statements": {
+        "covered": 108,
+        "total": 113,
+        "pct": 95.57
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 75,
+        "total": 82,
+        "pct": 91.46
+      }
+    },
     "src/main/inpainting/dialoguePaperMarks.ts": {
       "lines": {
         "covered": 200,
@@ -26990,6 +28090,50 @@
         "covered": 162,
         "total": 174,
         "pct": 93.1
+      }
+    },
+    "src/main/inpainting/dialoguePatternLines.ts": {
+      "lines": {
+        "covered": 204,
+        "total": 204,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 261,
+        "total": 272,
+        "pct": 95.95
+      },
+      "functions": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 181,
+        "total": 197,
+        "pct": 91.87
+      }
+    },
+    "src/main/inpainting/dialoguePause.ts": {
+      "lines": {
+        "covered": 129,
+        "total": 132,
+        "pct": 97.72
+      },
+      "statements": {
+        "covered": 148,
+        "total": 160,
+        "pct": 92.5
+      },
+      "functions": {
+        "covered": 29,
+        "total": 31,
+        "pct": 93.54
+      },
+      "branches": {
+        "covered": 143,
+        "total": 155,
+        "pct": 92.25
       }
     },
     "src/main/inpainting/dialoguePrintMargins.ts": {
@@ -27014,6 +28158,116 @@
         "pct": 83.33
       }
     },
+    "src/main/inpainting/dialogueRingingEvidence.ts": {
+      "lines": {
+        "covered": 81,
+        "total": 82,
+        "pct": 98.78
+      },
+      "statements": {
+        "covered": 104,
+        "total": 107,
+        "pct": 97.19
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 74,
+        "total": 80,
+        "pct": 92.5
+      }
+    },
+    "src/main/inpainting/dialogueScreenRepair.ts": {
+      "lines": {
+        "covered": 109,
+        "total": 109,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 134,
+        "total": 137,
+        "pct": 97.81
+      },
+      "functions": {
+        "covered": 22,
+        "total": 23,
+        "pct": 95.65
+      },
+      "branches": {
+        "covered": 114,
+        "total": 124,
+        "pct": 91.93
+      }
+    },
+    "src/main/inpainting/dialogueWhitePaper.ts": {
+      "lines": {
+        "covered": 59,
+        "total": 59,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 68,
+        "total": 70,
+        "pct": 97.14
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 53,
+        "total": 55,
+        "pct": 96.36
+      }
+    },
+    "src/main/inpainting/dottedDialoguePaper.ts": {
+      "lines": {
+        "covered": 110,
+        "total": 110,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 131,
+        "total": 132,
+        "pct": 99.24
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 107,
+        "total": 110,
+        "pct": 97.27
+      }
+    },
+    "src/main/inpainting/erasedPrintedField.ts": {
+      "lines": {
+        "covered": 48,
+        "total": 48,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 54,
+        "total": 54,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/erasedSoundStrokes.ts": {
       "lines": {
         "covered": 35,
@@ -27034,6 +28288,50 @@
         "covered": 27,
         "total": 29,
         "pct": 93.1
+      }
+    },
+    "src/main/inpainting/fadingDialogueScreen.ts": {
+      "lines": {
+        "covered": 70,
+        "total": 70,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 98,
+        "total": 98,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 65,
+        "total": 67,
+        "pct": 97.01
+      }
+    },
+    "src/main/inpainting/fadingScreenTone.ts": {
+      "lines": {
+        "covered": 106,
+        "total": 106,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 140,
+        "total": 142,
+        "pct": 98.59
+      },
+      "functions": {
+        "covered": 28,
+        "total": 28,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 68,
+        "total": 73,
+        "pct": 93.15
       }
     },
     "src/main/inpainting/flatDialoguePaper.ts": {
@@ -27322,6 +28620,28 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/hatchedDialoguePaper.ts": {
+      "lines": {
+        "covered": 130,
+        "total": 131,
+        "pct": 99.23
+      },
+      "statements": {
+        "covered": 160,
+        "total": 165,
+        "pct": 96.96
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 95,
+        "total": 102,
+        "pct": 93.13
+      }
+    },
     "src/main/inpainting/ideogramAdjacentColumn.ts": {
       "lines": {
         "covered": 164,
@@ -27386,6 +28706,28 @@
         "covered": 18,
         "total": 18,
         "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramBalloonPen.ts": {
+      "lines": {
+        "covered": 171,
+        "total": 171,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 215,
+        "total": 221,
+        "pct": 97.28
+      },
+      "functions": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 150,
+        "total": 158,
+        "pct": 94.93
       }
     },
     "src/main/inpainting/ideogramBrushEdges.ts": {
@@ -27498,6 +28840,28 @@
         "pct": 92.3
       }
     },
+    "src/main/inpainting/ideogramCaptionResidue.ts": {
+      "lines": {
+        "covered": 113,
+        "total": 113,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 141,
+        "total": 143,
+        "pct": 98.6
+      },
+      "functions": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 134,
+        "total": 136,
+        "pct": 98.52
+      }
+    },
     "src/main/inpainting/ideogramCaptionRule.ts": {
       "lines": {
         "covered": 62,
@@ -27518,6 +28882,50 @@
         "covered": 50,
         "total": 50,
         "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramCaptionTint.ts": {
+      "lines": {
+        "covered": 117,
+        "total": 117,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 155,
+        "total": 157,
+        "pct": 98.72
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 116,
+        "total": 119,
+        "pct": 97.47
+      }
+    },
+    "src/main/inpainting/ideogramChapterHeading.ts": {
+      "lines": {
+        "covered": 163,
+        "total": 173,
+        "pct": 94.21
+      },
+      "statements": {
+        "covered": 207,
+        "total": 230,
+        "pct": 90
+      },
+      "functions": {
+        "covered": 31,
+        "total": 32,
+        "pct": 96.87
+      },
+      "branches": {
+        "covered": 171,
+        "total": 201,
+        "pct": 85.07
       }
     },
     "src/main/inpainting/ideogramColourStock.ts": {
@@ -27938,6 +29346,94 @@
         "pct": 89.18
       }
     },
+    "src/main/inpainting/ideogramHollowBanks.ts": {
+      "lines": {
+        "covered": 76,
+        "total": 78,
+        "pct": 97.43
+      },
+      "statements": {
+        "covered": 87,
+        "total": 91,
+        "pct": 95.6
+      },
+      "functions": {
+        "covered": 15,
+        "total": 16,
+        "pct": 93.75
+      },
+      "branches": {
+        "covered": 76,
+        "total": 79,
+        "pct": 96.2
+      }
+    },
+    "src/main/inpainting/ideogramHollowCrossing.ts": {
+      "lines": {
+        "covered": 154,
+        "total": 156,
+        "pct": 98.71
+      },
+      "statements": {
+        "covered": 185,
+        "total": 191,
+        "pct": 96.85
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 116,
+        "total": 125,
+        "pct": 92.8
+      }
+    },
+    "src/main/inpainting/ideogramHollowEdges.ts": {
+      "lines": {
+        "covered": 149,
+        "total": 151,
+        "pct": 98.67
+      },
+      "statements": {
+        "covered": 168,
+        "total": 177,
+        "pct": 94.91
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 97,
+        "total": 106,
+        "pct": 91.5
+      }
+    },
+    "src/main/inpainting/ideogramHollowInk.ts": {
+      "lines": {
+        "covered": 69,
+        "total": 71,
+        "pct": 97.18
+      },
+      "statements": {
+        "covered": 85,
+        "total": 88,
+        "pct": 96.59
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 62,
+        "total": 68,
+        "pct": 91.17
+      }
+    },
     "src/main/inpainting/ideogramInk.ts": {
       "lines": {
         "covered": 156,
@@ -28136,6 +29632,28 @@
         "pct": 91.89
       }
     },
+    "src/main/inpainting/ideogramPatchPaper.ts": {
+      "lines": {
+        "covered": 98,
+        "total": 99,
+        "pct": 98.98
+      },
+      "statements": {
+        "covered": 129,
+        "total": 131,
+        "pct": 98.47
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 54,
+        "total": 58,
+        "pct": 93.1
+      }
+    },
     "src/main/inpainting/ideogramPenGaps.ts": {
       "lines": {
         "covered": 188,
@@ -28290,6 +29808,28 @@
         "pct": 88.69
       }
     },
+    "src/main/inpainting/ideogramScreenedPeer.ts": {
+      "lines": {
+        "covered": 56,
+        "total": 56,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 64,
+        "total": 64,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 80,
+        "total": 82,
+        "pct": 97.56
+      }
+    },
     "src/main/inpainting/ideogramSelectedTitle.ts": {
       "lines": {
         "covered": 211,
@@ -28332,6 +29872,28 @@
         "covered": 154,
         "total": 154,
         "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramSlantedPrint.ts": {
+      "lines": {
+        "covered": 178,
+        "total": 178,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 221,
+        "total": 225,
+        "pct": 98.22
+      },
+      "functions": {
+        "covered": 39,
+        "total": 39,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 184,
+        "total": 189,
+        "pct": 97.35
       }
     },
     "src/main/inpainting/ideogramSoundBackground.ts": {
@@ -28639,6 +30201,28 @@
       "branches": {
         "covered": 123,
         "total": 123,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/ideogramTitlePigment.ts": {
+      "lines": {
+        "covered": 135,
+        "total": 135,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 160,
+        "total": 160,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 174,
+        "total": 174,
         "pct": 100
       }
     },
@@ -29016,6 +30600,28 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/missedSoundPaper.ts": {
+      "lines": {
+        "covered": 36,
+        "total": 36,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 45,
+        "total": 46,
+        "pct": 97.82
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 56,
+        "total": 59,
+        "pct": 94.91
+      }
+    },
     "src/main/inpainting/neutralBitmap.ts": {
       "lines": {
         "covered": 7,
@@ -29038,6 +30644,72 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/outlinedDialoguePaper.ts": {
+      "lines": {
+        "covered": 82,
+        "total": 84,
+        "pct": 97.61
+      },
+      "statements": {
+        "covered": 103,
+        "total": 107,
+        "pct": 96.26
+      },
+      "functions": {
+        "covered": 15,
+        "total": 16,
+        "pct": 93.75
+      },
+      "branches": {
+        "covered": 115,
+        "total": 119,
+        "pct": 96.63
+      }
+    },
+    "src/main/inpainting/outlinedDialogueTexture.ts": {
+      "lines": {
+        "covered": 91,
+        "total": 91,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 123,
+        "total": 125,
+        "pct": 98.4
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 68,
+        "total": 72,
+        "pct": 94.44
+      }
+    },
+    "src/main/inpainting/overhangingDialoguePaper.ts": {
+      "lines": {
+        "covered": 150,
+        "total": 154,
+        "pct": 97.4
+      },
+      "statements": {
+        "covered": 188,
+        "total": 197,
+        "pct": 95.43
+      },
+      "functions": {
+        "covered": 23,
+        "total": 24,
+        "pct": 95.83
+      },
+      "branches": {
+        "covered": 149,
+        "total": 158,
+        "pct": 94.3
+      }
+    },
     "src/main/inpainting/pageMaskComposite.ts": {
       "lines": {
         "total": 60,
@@ -29058,6 +30730,28 @@
         "total": 70,
         "covered": 55,
         "pct": 78.57
+      }
+    },
+    "src/main/inpainting/paleDialogueOutline.ts": {
+      "lines": {
+        "covered": 93,
+        "total": 93,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 124,
+        "total": 128,
+        "pct": 96.87
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 98,
+        "total": 102,
+        "pct": 96.07
       }
     },
     "src/main/inpainting/patternBackgroundTone.ts": {
@@ -29256,6 +30950,28 @@
         "total": 30,
         "covered": 21,
         "pct": 70
+      }
+    },
+    "src/main/inpainting/printedCreditPaper.ts": {
+      "lines": {
+        "covered": 146,
+        "total": 148,
+        "pct": 98.64
+      },
+      "statements": {
+        "covered": 175,
+        "total": 182,
+        "pct": 96.15
+      },
+      "functions": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 94,
+        "total": 102,
+        "pct": 92.15
       }
     },
     "src/main/inpainting/printedRibbonPaper.ts": {
@@ -31832,6 +33548,28 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/qwenTerminalPanelRule.ts": {
+      "lines": {
+        "covered": 36,
+        "total": 36,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 45,
+        "total": 45,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 28,
+        "total": 28,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/qwenTextArtwork.ts": {
       "lines": {
         "covered": 54,
@@ -32272,6 +34010,28 @@
         "pct": 100
       }
     },
+    "src/main/inpainting/screenedSoundCells.ts": {
+      "lines": {
+        "covered": 109,
+        "total": 109,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 137,
+        "total": 138,
+        "pct": 99.27
+      },
+      "functions": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 87,
+        "total": 90,
+        "pct": 96.66
+      }
+    },
     "src/main/inpainting/screenedSoundLines.ts": {
       "lines": {
         "covered": 79,
@@ -32336,6 +34096,182 @@
         "covered": 46,
         "total": 54,
         "pct": 85.18
+      }
+    },
+    "src/main/inpainting/selectMaskPixels.ts": {
+      "lines": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      }
+    },
+    "src/main/inpainting/shadedDialoguePaper.ts": {
+      "lines": {
+        "covered": 76,
+        "total": 76,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 98,
+        "total": 99,
+        "pct": 98.98
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 92,
+        "total": 94,
+        "pct": 97.87
+      }
+    },
+    "src/main/inpainting/sharedBalloonPaper.ts": {
+      "lines": {
+        "covered": 152,
+        "total": 154,
+        "pct": 98.7
+      },
+      "statements": {
+        "covered": 177,
+        "total": 189,
+        "pct": 93.65
+      },
+      "functions": {
+        "covered": 33,
+        "total": 34,
+        "pct": 97.05
+      },
+      "branches": {
+        "covered": 162,
+        "total": 177,
+        "pct": 91.52
+      }
+    },
+    "src/main/inpainting/sharedBalloonTips.ts": {
+      "lines": {
+        "covered": 87,
+        "total": 88,
+        "pct": 98.86
+      },
+      "statements": {
+        "covered": 103,
+        "total": 110,
+        "pct": 93.63
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 84,
+        "total": 97,
+        "pct": 86.59
+      }
+    },
+    "src/main/inpainting/sharedCrossingColumn.ts": {
+      "lines": {
+        "covered": 77,
+        "total": 78,
+        "pct": 98.71
+      },
+      "statements": {
+        "covered": 89,
+        "total": 90,
+        "pct": 98.88
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 61,
+        "total": 63,
+        "pct": 96.82
+      }
+    },
+    "src/main/inpainting/sharedDialoguePrint.ts": {
+      "lines": {
+        "covered": 111,
+        "total": 111,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 125,
+        "total": 127,
+        "pct": 98.42
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 122,
+        "total": 125,
+        "pct": 97.6
+      }
+    },
+    "src/main/inpainting/soundPanelCorner.ts": {
+      "lines": {
+        "covered": 121,
+        "total": 124,
+        "pct": 97.58
+      },
+      "statements": {
+        "covered": 153,
+        "total": 165,
+        "pct": 92.72
+      },
+      "functions": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 137,
+        "total": 153,
+        "pct": 89.54
+      }
+    },
+    "src/main/inpainting/soundPanelScreen.ts": {
+      "lines": {
+        "covered": 161,
+        "total": 161,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 205,
+        "total": 212,
+        "pct": 96.69
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 129,
+        "total": 138,
+        "pct": 93.47
       }
     },
     "src/main/inpainting/sourceGlyphComponentResidual.ts": {
@@ -32468,6 +34404,72 @@
         "total": 0,
         "covered": 0,
         "pct": 100
+      }
+    },
+    "src/main/inpainting/supplementaryCaptionReading.ts": {
+      "lines": {
+        "covered": 109,
+        "total": 112,
+        "pct": 97.32
+      },
+      "statements": {
+        "covered": 134,
+        "total": 138,
+        "pct": 97.1
+      },
+      "functions": {
+        "covered": 32,
+        "total": 33,
+        "pct": 96.96
+      },
+      "branches": {
+        "covered": 125,
+        "total": 130,
+        "pct": 96.15
+      }
+    },
+    "src/main/inpainting/touchingDialoguePaper.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 91,
+        "pct": 97.8
+      },
+      "statements": {
+        "covered": 123,
+        "total": 130,
+        "pct": 94.61
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 100,
+        "total": 107,
+        "pct": 93.45
+      }
+    },
+    "src/main/inpainting/transparentBalloonScreen.ts": {
+      "lines": {
+        "covered": 142,
+        "total": 142,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 178,
+        "total": 181,
+        "pct": 98.34
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 97,
+        "total": 105,
+        "pct": 92.38
       }
     },
     "src/main/inpainting/unassignedOcrResidual.ts": {
@@ -33435,6 +35437,28 @@
       "branches": {
         "total": 20,
         "covered": 20,
+        "pct": 100
+      }
+    },
+    "src/main/jobs/pagePsdBackground.ts": {
+      "lines": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 15,
         "pct": 100
       }
     },
@@ -35438,6 +37462,28 @@
         "total": 462,
         "covered": 252,
         "pct": 54.54
+      }
+    },
+    "src/main/maskRowRuns.ts": {
+      "lines": {
+        "covered": 49,
+        "total": 49,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 56,
+        "total": 56,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 21,
+        "total": 21,
+        "pct": 100
       }
     },
     "src/main/mcp/mcpAppJob.ts": {
@@ -42480,6 +44526,28 @@
         "pct": 100
       }
     },
+    "src/main/pageWorkflow/japaneseDialogueOverlap.ts": {
+      "lines": {
+        "covered": 95,
+        "total": 95,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 121,
+        "total": 123,
+        "pct": 98.37
+      },
+      "functions": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 113,
+        "total": 116,
+        "pct": 97.41
+      }
+    },
     "src/main/pageWorkflow/japaneseDialogueSide.ts": {
       "lines": {
         "covered": 49,
@@ -42500,6 +44568,50 @@
         "covered": 77,
         "total": 81,
         "pct": 95.06
+      }
+    },
+    "src/main/pageWorkflow/outlinedMarginAxis.ts": {
+      "lines": {
+        "covered": 98,
+        "total": 98,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 121,
+        "total": 124,
+        "pct": 97.58
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 65,
+        "total": 72,
+        "pct": 90.27
+      }
+    },
+    "src/main/pageWorkflow/pageWorkflowCaptionColumns.ts": {
+      "lines": {
+        "covered": 40,
+        "total": 40,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 47,
+        "total": 48,
+        "pct": 97.91
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 46,
+        "total": 48,
+        "pct": 95.83
       }
     },
     "src/main/pageWorkflow/pageWorkflowConfiguration.ts": {
@@ -42808,6 +44920,72 @@
         "covered": 12,
         "total": 19,
         "pct": 63.15
+      }
+    },
+    "src/main/pageWorkflow/workflowClippedReadings.ts": {
+      "lines": {
+        "covered": 58,
+        "total": 58,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 69,
+        "total": 69,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 59,
+        "total": 59,
+        "pct": 100
+      }
+    },
+    "src/main/pageWorkflow/workflowMarginCaptions.ts": {
+      "lines": {
+        "covered": 52,
+        "total": 53,
+        "pct": 98.11
+      },
+      "statements": {
+        "covered": 61,
+        "total": 63,
+        "pct": 96.82
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 70,
+        "total": 72,
+        "pct": 97.22
+      }
+    },
+    "src/main/pageWorkflow/workflowPrintedInk.ts": {
+      "lines": {
+        "covered": 109,
+        "total": 109,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 132,
+        "total": 135,
+        "pct": 97.77
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 102,
+        "total": 111,
+        "pct": 91.89
       }
     },
     "src/main/pageWorkflow/workflowSideReadings.ts": {
@@ -45736,6 +47914,50 @@
         "pct": 95.41
       }
     },
+    "src/main/pipeline/ideogramLetteringScreenDensity.ts": {
+      "lines": {
+        "covered": 224,
+        "total": 224,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 271,
+        "total": 272,
+        "pct": 99.63
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 144,
+        "total": 146,
+        "pct": 98.63
+      }
+    },
+    "src/main/pipeline/ideogramLetteringScreenPaper.ts": {
+      "lines": {
+        "covered": 97,
+        "total": 97,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 112,
+        "total": 116,
+        "pct": 96.55
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 51,
+        "total": 55,
+        "pct": 92.72
+      }
+    },
     "src/main/pipeline/ideogramLetteringSerif.ts": {
       "lines": {
         "covered": 154,
@@ -45976,6 +48198,28 @@
         "covered": 33,
         "total": 33,
         "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringSoundLine.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 89,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 103,
+        "total": 104,
+        "pct": 99.03
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 70,
+        "total": 71,
+        "pct": 98.59
       }
     },
     "src/main/pipeline/ideogramLetteringSoundMarks.ts": {
@@ -46264,6 +48508,28 @@
         "pct": 91.72
       }
     },
+    "src/main/pipeline/ideogramLetteringSpeechEdge.ts": {
+      "lines": {
+        "covered": 113,
+        "total": 113,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 139,
+        "total": 141,
+        "pct": 98.58
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 85,
+        "total": 87,
+        "pct": 97.7
+      }
+    },
     "src/main/pipeline/ideogramLetteringStarCaps.ts": {
       "lines": {
         "covered": 154,
@@ -46418,6 +48684,28 @@
         "pct": 100
       }
     },
+    "src/main/pipeline/ideogramLetteringTitleCredits.ts": {
+      "lines": {
+        "covered": 173,
+        "total": 173,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 201,
+        "total": 205,
+        "pct": 98.04
+      },
+      "functions": {
+        "covered": 34,
+        "total": 34,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 149,
+        "total": 155,
+        "pct": 96.12
+      }
+    },
     "src/main/pipeline/ideogramLetteringTitleEmblems.ts": {
       "lines": {
         "covered": 201,
@@ -46504,6 +48792,28 @@
         "covered": 66,
         "total": 66,
         "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleImprint.ts": {
+      "lines": {
+        "covered": 195,
+        "total": 201,
+        "pct": 97.01
+      },
+      "statements": {
+        "covered": 247,
+        "total": 259,
+        "pct": 95.36
+      },
+      "functions": {
+        "covered": 38,
+        "total": 39,
+        "pct": 97.43
+      },
+      "branches": {
+        "covered": 185,
+        "total": 197,
+        "pct": 93.9
       }
     },
     "src/main/pipeline/ideogramLetteringTitleOrnaments.ts": {
@@ -46635,6 +48945,28 @@
       "branches": {
         "covered": 163,
         "total": 163,
+        "pct": 100
+      }
+    },
+    "src/main/pipeline/ideogramLetteringTitleSerial.ts": {
+      "lines": {
+        "covered": 53,
+        "total": 53,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 62,
+        "total": 62,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 49,
+        "total": 49,
         "pct": 100
       }
     },
@@ -47100,6 +49432,28 @@
         "pct": 100
       }
     },
+    "src/main/pipeline/sourceFontSizeColumnCells.ts": {
+      "lines": {
+        "covered": 121,
+        "total": 121,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 139,
+        "total": 139,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 163,
+        "total": 163,
+        "pct": 100
+      }
+    },
     "src/main/pipeline/sourceFontSizeComponentAffinity.ts": {
       "lines": {
         "total": 128,
@@ -47274,6 +49628,28 @@
         "total": 57,
         "covered": 42,
         "pct": 73.68
+      }
+    },
+    "src/main/pipeline/sourceFontSizePausePitch.ts": {
+      "lines": {
+        "covered": 87,
+        "total": 87,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 113,
+        "total": 113,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 108,
+        "total": 108,
+        "pct": 100
       }
     },
     "src/main/pipeline/sourceFontSizePeerGatedLattice.ts": {
@@ -48464,6 +50840,28 @@
         "pct": 87.5
       }
     },
+    "src/main/runtimeSupport/nativeImagePng.ts": {
+      "lines": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      }
+    },
     "src/main/runtimeSupport/nativeInferenceLaunch.ts": {
       "lines": {
         "total": 19,
@@ -48574,6 +50972,28 @@
         "pct": 90.38
       }
     },
+    "src/main/runtimeSupport/nativeRasterBinding.ts": {
+      "lines": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 17,
+        "total": 17,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 19,
+        "total": 20,
+        "pct": 95
+      }
+    },
     "src/main/runtimeSupport/nativeRuntimeDigest.ts": {
       "lines": {
         "covered": 45,
@@ -48615,6 +51035,28 @@
       "branches": {
         "covered": 1,
         "total": 1,
+        "pct": 100
+      }
+    },
+    "src/main/runtimeSupport/rasterPng.ts": {
+      "lines": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 21,
+        "total": 21,
         "pct": 100
       }
     },
@@ -49474,6 +51916,28 @@
         "covered": 85,
         "total": 86,
         "pct": 98.83
+      }
+    },
+    "src/main/textDetection/partialDialogueColumn.ts": {
+      "lines": {
+        "covered": 72,
+        "total": 72,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 87,
+        "total": 87,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 91,
+        "total": 91,
+        "pct": 100
       }
     },
     "src/main/textDetection/stripManifest.ts": {
@@ -60408,6 +62872,72 @@
         "covered": 30,
         "total": 32,
         "pct": 93.75
+      }
+    },
+    "src/renderer/src/lib/koreanExpressiveEnding.ts": {
+      "lines": {
+        "covered": 29,
+        "total": 30,
+        "pct": 96.66
+      },
+      "statements": {
+        "covered": 31,
+        "total": 35,
+        "pct": 88.57
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 35,
+        "total": 40,
+        "pct": 87.5
+      }
+    },
+    "src/renderer/src/lib/koreanSpacingMeasurement.ts": {
+      "lines": {
+        "covered": 75,
+        "total": 75,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 85,
+        "total": 88,
+        "pct": 96.59
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 79,
+        "total": 86,
+        "pct": 91.86
+      }
+    },
+    "src/renderer/src/lib/koreanWordFit.ts": {
+      "lines": {
+        "covered": 33,
+        "total": 33,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 41,
+        "total": 42,
+        "pct": 97.61
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 58,
+        "total": 59,
+        "pct": 98.3
       }
     },
     "src/renderer/src/lib/letteringPartMoveDraft.ts": {

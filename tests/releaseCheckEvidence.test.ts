@@ -3,7 +3,7 @@ import { mkdtempDisposableSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import AdmZip from "adm-zip";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 const {
@@ -17,6 +17,7 @@ const {
 const { createStages } = require("../scripts/check.cjs") as {
   createStages(options?: { phase: "build" | "merge" }): { id: string }[];
 };
+const fs = require("node:fs") as typeof import("node:fs");
 const head = "a".repeat(40);
 const repo = "example/project";
 const checkPath = ".github/workflows/check.yml";
@@ -33,6 +34,7 @@ const time = (n: number) => new Date(n * 1000).toISOString();
 const indices = [1, 2, 3, 4];
 const roots: ReturnType<typeof mkdtempDisposableSync>[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const root of roots.splice(0)) root.remove();
 });
 
@@ -220,6 +222,62 @@ describe("trusted release test reports", () => {
       await expect(f.restore()).rejects.toThrow("clean release workspace");
     },
   );
+  it.runIf(process.platform === "win32")(
+    "publishes the verified directory intact after one Windows lock",
+    async () => {
+      const f = pushFixture();
+      const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+        throw Object.assign(new Error("temporary directory lock"), {
+          code: "EPERM",
+        });
+      });
+      await expect(f.restore()).resolves.toBe(77);
+      expect(rename.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(rename.mock.calls[1]).toEqual(rename.mock.calls[0]);
+      expect(readdirSync(f.root)).toEqual(["check-shards"]);
+      for (const index of indices)
+        expect(
+          hash(
+            readFileSync(
+              join(f.root, "check-shards", "blobs", index + ".json"),
+            ),
+          ),
+        ).toBe(f.receipts[index - 1].blobSha256);
+    },
+  );
+  it.runIf(process.platform === "win32")(
+    "leaves a competing evidence directory untouched between rename attempts",
+    async () => {
+      const f = pushFixture();
+      const target = join(f.root, "check-shards");
+      const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+        fs.mkdirSync(target);
+        fs.writeFileSync(join(target, "other"), "present");
+        throw Object.assign(new Error("temporary directory lock"), {
+          code: "EPERM",
+        });
+      });
+      await expect(f.restore()).rejects.toThrow("clean release workspace");
+      expect(rename).toHaveBeenCalledTimes(1);
+      expect(readdirSync(target)).toEqual(["other"]);
+      expect(readFileSync(join(target, "other"), "utf8")).toBe("present");
+    },
+  );
+  it.each(["EPERM", "EACCES"])(
+    "fails a permanent %s without accepting partial evidence",
+    async (code) => {
+      const f = pushFixture();
+      const error = Object.assign(new Error("cannot publish"), { code });
+      const rename = vi.spyOn(fs, "renameSync").mockImplementation(() => {
+        throw error;
+      });
+      await expect(f.restore()).rejects.toBe(error);
+      expect(rename).toHaveBeenCalledTimes(
+        process.platform === "win32" && code === "EPERM" ? 3 : 1,
+      );
+      expect(readdirSync(f.root)).toEqual([]);
+    },
+  );
   it("never issues reusable pull request or manual evidence", () => {
     for (const event of [
       "pull_request",
@@ -284,6 +342,24 @@ describe("trusted release test reports", () => {
       "a newer failure",
       (f) => {
         f.runs.push({ ...f.run, run_number: 124, conclusion: "failure" });
+      },
+    ],
+    [
+      "a newer cancelled push even when the previous Check passed",
+      (f) => {
+        f.runs.push({ ...f.run, run_number: 124, conclusion: "cancelled" });
+      },
+    ],
+    [
+      "a skipped platform gate after cancellation",
+      (f) => {
+        f.jobs[0].conclusion = "skipped";
+      },
+    ],
+    [
+      "a Check cancelled while the evidence was being restored",
+      (f) => {
+        f.current.conclusion = "cancelled";
       },
     ],
     [

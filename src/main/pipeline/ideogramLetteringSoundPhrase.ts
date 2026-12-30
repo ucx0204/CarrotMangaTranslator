@@ -23,7 +23,9 @@ import { soundPressure, runBrush } from "./ideogramLetteringSoundPen";
 type Size = { width: number; height: number };
 type Field = NonNullable<ReturnType<typeof clearedPoints>>;
 const comma = /[,，、.。·•]/u;
-const longMark = /[—―–…⋯]/u;
+const extendedSound =
+  /^(?:[가-힣]{1,5}[ー—―–,，、]|[가-힣]{1,3}[ー—―–][가-힣]{1,3})$/u;
+const longMark = /[ー—―–…⋯]/u;
 const group = /^[가-힣]{1,4}[!?…]{0,2}$/u;
 
 function clamp(low: number, v: number, high: number) {
@@ -51,7 +53,7 @@ function centered(
 function glyphWidth(c: string) {
   if (comma.test(c)) return 0.36;
   if (/[…⋯]/u.test(c)) return 0.59;
-  if (/[—―–]/u.test(c)) return 1.37;
+  if (/[ー—―–]/u.test(c)) return 1.37;
   if (/[!?]/u.test(c)) return 0.63;
   return 1;
 }
@@ -234,7 +236,7 @@ function effectKind(text: string, vertical: boolean) {
   const words = text.split(/ +/u);
   if (separateWords(words, vertical)) return "scattered";
   if (vertical && /^([가-힣])\1{2,4}[.…⋯]?$/u.test(text)) return "receding";
-  if (/^[가-힣]{1,5}[—―–,，、]$/u.test(text)) return "single";
+  if (extendedSound.test(text)) return "single";
   if (
     (vertical || /[.…⋯]$|!!$/u.test(text)) &&
     /^[가-힣]{1,5}(?:[.…⋯·•]{1,3}[!?]?|[!?]{1,2}|[~〜～][.…⋯]?)$/u.test(text)
@@ -310,7 +312,10 @@ function diffuseInk(text: string, style: PNG) {
   return /^[가-힣]{1,5}[,，、!?]?$/u.test(text) && shadowLetters(style);
 }
 function tryLettering(kind: Kind, reverse: boolean, text: string) {
-  return !kind || (kind === "single" && !reverse && /[!?]$/u.test(text));
+  return (
+    !kind ||
+    (kind === "single" && !reverse && /[!?]$|[가-힣][ー—―–][가-힣]/u.test(text))
+  );
 }
 export function soundPhrase(
   block: TranslationBlock,
@@ -327,21 +332,14 @@ export function soundPhrase(
   const reverse = diffuseInk(text, style);
   if (tryLettering(kind, reverse, text)) {
     const print =
-      printedEmphasis(local, style, text) ??
+      printedEmphasis(local, style, text, background, styleClean) ??
       texturedSound(block, local, style, text, target, background, styleClean);
     if (print || !(kind || reverse)) return print;
   }
   const field = clearedPoints(local, background, target);
   if (!field && !reverse) return;
-  const outline = outlinedPhrase(
-    local,
-    background,
-    style,
-    text,
-    vertical,
-    field,
-  );
-  const cells = positions(local, kind, text, vertical, field, reverse, outline);
+  const marks = outlinedPhrase(local, background, style, text, vertical, field);
+  const cells = positions(local, kind, text, vertical, field, reverse, marks);
   if (!cells || cells.length !== text.replaceAll(" ", "").length) return;
   return finish(block, style, style !== local, field, {
     cells,
@@ -350,7 +348,7 @@ export function soundPhrase(
     vertical,
     reverse,
     target,
-    outline,
+    outline: marks,
   });
 }
 function positions(
@@ -377,7 +375,13 @@ function positions(
 
 // A lengthener between two sounds or a final exclamation still belongs to
 // the same printed run. Only the syllables determine the source poses.
-function printedEmphasis(local: PNG, style: PNG, text: string) {
+function printedEmphasis(
+  local: PNG,
+  style: PNG,
+  text: string,
+  background: PNG,
+  styleClean?: PNG,
+) {
   if (!/^[가-힣][가-힣ー—―–]{1,4}[!?]{0,2}$/u.test(text)) return;
   const letters = text.replace(/[^가-힣]/gu, "");
   if (
@@ -386,7 +390,8 @@ function printedEmphasis(local: PNG, style: PNG, text: string) {
     local.height > local.width * 1.2
   )
     return;
-  const run = screenedEffect(style, letters, local);
+  const paper = style === local ? background : styleClean;
+  const run = screenedEffect(style, letters, local, paper);
   if (!run) return;
   const glyphs = Array.from(text);
   const advances = glyphs.map((c) =>

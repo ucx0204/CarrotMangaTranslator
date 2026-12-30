@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { withLocalProcessingTiming } from "./chapterPersistencePayload";
 import { createPageRevision } from "../../../shared/pageRevision";
 import type {
   ChapterPersistenceRefs,
@@ -177,10 +178,7 @@ async function runQueuedSaveIteration({
       )
         return page;
       refs.dirtyPageIdsRef.current.delete(page.id);
-      return {
-        ...result,
-        processingTiming: page.processingTiming,
-      };
+      return withLocalProcessingTiming(result, page);
     }),
   };
   currentChapterRef.current = next;

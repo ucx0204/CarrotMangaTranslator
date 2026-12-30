@@ -1,12 +1,14 @@
-import { DEFAULT_INPAINTING_MODEL } from "../../shared/inpaintingSettingsTypes";
+import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
+import { writeRgbaPng } from "../runtimeSupport/rasterPng";
 import {
+  DEFAULT_INPAINTING_MODEL,
   usesRegionInpainting,
   usesTypographyInpainting,
 } from "../../shared/inpaintingSettingsTypes";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { PNG } from "pngjs";
+import type { PNG } from "pngjs";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { RegionAnalysisRequest } from "../../shared/analysisTypes";
 import type { PixelRect } from "../../shared/region";
@@ -84,37 +86,34 @@ export async function prepareRegionArtwork(
     if (!erased.blocks.length) return undefined;
     throw new Error("선택 영역의 원문을 지우지 못했습니다.");
   }
-  const original = PNG.sync.read(
-    (
-      await loadImageForRegionCrop(
-        input.crop.imagePath,
-        input.decode,
-        input.signal,
-      )
-    ).toPNG(),
+  const original = readNativeImagePng(
+    await loadImageForRegionCrop(
+      input.crop.imagePath,
+      input.decode,
+      input.signal,
+    ),
   );
   const erasedImage = await loadImageForRegionCrop(
     erased.inpaintedImagePath,
     input.decode,
     input.signal,
   );
-  const patch = PNG.sync.read(
-    (input.request.codexTypesetting
+  const patch = readNativeImagePng(
+    input.request.codexTypesetting
       ? erasedImage
       : erasedImage.crop({
           x: input.rect.x,
           y: input.rect.y,
           width: input.rect.w,
           height: input.rect.h,
-        })
-    ).toPNG(),
+        }),
   );
   const current = await loadImageForRegionCrop(
     input.source.inpaintedImagePath ?? input.source.imagePath,
     input.decode,
     input.signal,
   );
-  const background = PNG.sync.read(current.toPNG());
+  const background = readNativeImagePng(current);
   mergeRegionArtwork(
     background,
     original,
@@ -124,14 +123,14 @@ export async function prepareRegionArtwork(
   );
   input.signal.throwIfAborted();
   if (input.cleanCropPath)
-    await writeFile(input.cleanCropPath, PNG.sync.write(patch), {
+    await writeFile(input.cleanCropPath, writeRgbaPng(patch), {
       signal: input.signal,
     });
   const path = join(
     input.directory,
     `region-background-${input.source.id}-${randomUUID()}.png`,
   );
-  await writeFile(path, PNG.sync.write(background), { signal: input.signal });
+  await writeFile(path, writeRgbaPng(background), { signal: input.signal });
   return path;
 }
 
@@ -216,14 +215,10 @@ export function mergeRegionArtwork(
     for (let x = 0; x < rect.w; x++) {
       if (protectedMask?.[y * rect.w + x]) continue;
       const source = (y * rect.w + x) * 4;
-      if (
-        original.data
-          .subarray(source, source + 4)
-          .equals(patch.data.subarray(source, source + 4))
-      )
-        continue;
+      const color = patch.data.readUInt32LE(source);
+      if (original.data.readUInt32LE(source) === color) continue;
       const target = ((y + rect.y) * background.width + x + rect.x) * 4;
-      patch.data.copy(background.data, target, source, source + 4);
+      background.data.writeUInt32LE(color, target);
     }
   }
 }

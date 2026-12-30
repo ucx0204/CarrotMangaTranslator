@@ -5,6 +5,7 @@ import type {
   LibraryIndex,
   MangaPage,
 } from "../src/shared/libraryTypes";
+import { createPageRevision } from "../src/shared/pageRevision";
 import type { LinkedWorkspaceStatus } from "../src/shared/linkedWorkspaceTypes";
 import type { TranslationBlock } from "../src/shared/textTypes";
 
@@ -107,6 +108,7 @@ describe("right rail block selection routing", () => {
     } satisfies Parameters<typeof createRightRailProps>[0];
 
     const props = createRightRailProps(model);
+    expect(props.getChatContextForSend?.().revision).toBeNull();
 
     const cancelOperation = vi.fn(async () => undefined);
     const operationProps = createRightRailProps({
@@ -180,6 +182,7 @@ describe("right rail block selection routing", () => {
       backgroundColor: "#ffffff",
       opacity: 1,
     };
+    const readBlockText = vi.fn(() => activeBlock.sourceText);
     const activePage: MangaPage = {
       id: "page-1",
       name: "page-1.png",
@@ -188,7 +191,14 @@ describe("right rail block selection routing", () => {
       dataUrl: "data:image/png;base64,",
       width: 1000,
       height: 1400,
-      blocks: [activeBlock],
+      blocks: [
+        {
+          ...activeBlock,
+          get sourceText() {
+            return readBlockText();
+          },
+        },
+      ],
       analysisStatus: "completed",
       createdAt: "2026-08-24T00:00:00.000Z",
       updatedAt: "2026-08-24T00:00:00.000Z",
@@ -288,6 +298,23 @@ describe("right rail block selection routing", () => {
     expect(activeProps.linkedWorkspaceViewBusy).toBe(true);
     expect(activeProps.selectedBlockIds).toEqual(["selected-1", "selected-2"]);
     expect(activeProps.onAdjustPatternMask).toBe(onAdjustPatternMask);
+    expect(activeProps.chatContext?.pageNumber).toBe(1);
+    expect(activeProps.chatContext?.blockIds).toEqual([
+      "selected-1",
+      "selected-2",
+    ]);
+    expect(readBlockText).not.toHaveBeenCalled();
+    expect(activeProps.getChatContextForSend?.()).toEqual({
+      workId: activeChapter.workId,
+      workTitle: "Work 1",
+      chapterId: activeChapter.id,
+      chapterTitle: activeChapter.title,
+      pageId: activePage.id,
+      pageNumber: 1,
+      blockIds: ["selected-1", "selected-2"],
+      revision: createPageRevision({ ...activePage, blocks: [activeBlock] }),
+    });
+    expect(readBlockText).toHaveBeenCalled();
 
     activeProps.onViewLinkedResults?.();
     expect(viewResults).toHaveBeenCalledOnce();

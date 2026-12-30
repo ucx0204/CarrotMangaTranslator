@@ -180,6 +180,7 @@ it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
       .spyOn(InferenceUtilityProcess.prototype, "run")
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(result);
+    const stopRaster = vi.spyOn(InferenceUtilityProcess.prototype, "dispose");
     const real =
       await vi.importActual<typeof import("node:child_process")>(
         "node:child_process",
@@ -202,19 +203,16 @@ it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
     );
     try {
       const onAssetProgress = vi.fn();
-      expect(
-        await tryCudaLayout(
-          {
-            modelPath,
-            width: 1,
-            height: 1,
-            bitmap: new Uint8Array(4),
-            directMl: { computeGpuBackend: "cuda" },
-          },
-          undefined,
-          onAssetProgress,
-        ),
-      ).toEqual(result);
+      const request = {
+        modelPath,
+        width: 1,
+        height: 1,
+        bitmap: new Uint8Array(4),
+        directMl: { computeGpuBackend: "cuda" as const },
+      };
+      expect(await tryCudaLayout(request, undefined, onAssetProgress)).toEqual(
+        result,
+      );
       expect(onAssetProgress.mock.calls).toEqual([
         [
           {
@@ -227,7 +225,13 @@ it.skipIf(process.platform !== "win32" || process.arch !== "x64")(
       ]);
       expect(spawn).toHaveBeenCalledOnce();
       expect(probe).not.toHaveBeenCalled();
+      expect(stopRaster).not.toHaveBeenCalled();
+      raster.mockRejectedValueOnce(new Error("invalid raster"));
+      expect(await tryCudaLayout(request)).toBeUndefined();
+      expect(stopRaster).toHaveBeenCalledOnce();
+      expect(spawn).toHaveBeenCalledOnce();
     } finally {
+      stopRaster.mockRestore();
       await disposeCudaLayout();
       raster.mockRestore();
       asset.mockRestore();

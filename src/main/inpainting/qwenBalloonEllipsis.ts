@@ -174,6 +174,9 @@ export function isStandaloneEllipsis(parts: InkPart[]) {
     !parts.every((p) => smallRoundInk(p) && similarDot(parts[0], p))
   )
     return false;
+  return regularPausePitch(parts);
+}
+export function regularPausePitch(parts: InkPart[]) {
   const centers = parts.map(({ rect: r }) => [r.x + r.w / 2, r.y + r.h / 2]);
   const span = (axis: number) => {
     const values = centers.map((p) => p[axis]);

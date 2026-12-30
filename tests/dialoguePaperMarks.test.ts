@@ -98,6 +98,111 @@ it.each(["ideogram-4.6-q4", "qwen-image-2.1"] as const)(
     expect(context.pageMask[index(74, 41)]).toBe(0);
   },
 );
+it.each([
+  "column",
+  "row",
+  "guard",
+  "outside",
+  "shade",
+  "uneven",
+  "other",
+  "one-sided",
+  "tinted",
+] as const)(
+  "corrects only an isolated dip between equally measured neutral samples (%s)",
+  (kind) => {
+    const { context, result, edit, source, block, owner, erase } =
+      printedBalloon();
+    const target = index(45, 39),
+      centre = index(41, 29),
+      step = kind === "row" ? 1 : width;
+    const data = context.pageMask.slice(),
+      pixels = new Uint8Array(width * height * 3).fill(251),
+      next = centre + step;
+    for (const i of [centre - step, centre, next]) {
+      data[i] = context.pageMask[i] = 1;
+      pixels.fill(243, i * 3, i * 3 + 3);
+    }
+    source.fill(246, centre * 4, centre * 4 + 3);
+    if (kind === "uneven") pixels.fill(244, next * 3, next * 3 + 3);
+    if (kind === "tinted") pixels[next * 3 + 1] = 242;
+    if (kind === "shade") source.fill(244, centre * 4, centre * 4 + 3);
+    if (kind === "one-sided") data[next] = context.pageMask[next] = 0;
+    if (kind === "other") data[next] = 0;
+    if (kind === "outside") owner.data[next] = 0;
+    if (kind === "guard") {
+      edit.options.protectedMask = new Uint8Array(width * height);
+      edit.options.protectedMask[next] = 1;
+    }
+    context.measuredPaper = [
+      { blockId: block.id, patch: { bounds: owner.bounds, data, pixels } },
+    ];
+    const original = Buffer.from(source);
+    erase();
+    const yes = kind === "column" || kind === "row";
+    expect(result[4 * target]).toBe(yes ? 255 : 251);
+    expect(result[4 * centre]).toBe(yes ? 255 : 243);
+    expect(context.pageMask[index(42, 31)]).toBe(0);
+    expect(source.equals(original)).toBe(true);
+  },
+);
+
+it.each([
+  ["measured", 255, 255],
+  ["unmeasured", 251, 242],
+  ["peer", 251, 242],
+  ["outside", 251, 242],
+  ["dark", 251, 236],
+  ["ink", 251, 242],
+  ["tint", 251, 241],
+  ["alpha", 251, 242],
+  ["shade", 251, 242],
+  ["broad", 251, 242],
+  ["guarded", 255, 242],
+] as const)(
+  "respects the measured fringe of a white balloon near its curved border (%s)",
+  (kind, expectedTarget, expectedFringe) => {
+    const { context, result, edit, source, block, erase } = printedBalloon();
+    const target = index(45, 39),
+      fringe = index(39, 38);
+    const data = context.pageMask.slice(),
+      pixels = new Uint8Array(width * height * 3).fill(251);
+    const n = kind === "broad" ? 45 : 1;
+    for (let t = 0; t < n; t++) {
+      const i = fringe + width * t;
+      data[i] = context.pageMask[i] = 1;
+      pixels.fill(242, 3 * i, 3 * i + 3);
+    }
+    if (kind === "outside" || kind === "unmeasured") data[fringe] = 0;
+    if (kind === "dark") pixels.fill(236, 3 * fringe, 3 * fringe + 3);
+    if (kind === "ink") source.fill(22, 4 * fringe, 4 * fringe + 3);
+    if (kind === "tint") pixels[3 * fringe] = 241;
+    if (kind === "alpha") source[4 * fringe + 3] = 240;
+    if (kind === "shade") source.fill(249, 4 * fringe, 4 * fringe + 3);
+    if (kind === "guarded") {
+      edit.options.protectedMask = new Uint8Array(width * height);
+      edit.options.protectedMask[fringe] = 1;
+    }
+    if (kind === "unmeasured") {
+      for (let i = 0; i < data.length; i++)
+        if (data[i]) result.fill(251, 4 * i, 4 * i + 3);
+      result.fill(242, 4 * fringe, 4 * fringe + 3);
+    } else {
+      context.measuredPaper = [
+        {
+          blockId: kind === "peer" ? "another" : block.id,
+          patch: { bounds: { x: 0, y: 0, w: width, h: height }, data, pixels },
+        },
+      ];
+      if (kind === "outside") result.fill(242, 4 * fringe, 4 * fringe + 3);
+    }
+    const sourceCopy = Buffer.from(source);
+    erase();
+    expect(source.equals(sourceCopy)).toBe(true);
+    expect(result[4 * target]).toBe(expectedTarget);
+    expect(result[4 * fringe]).toBe(expectedFringe);
+  },
+);
 
 it.each(["own", "peer", "unselected", "unrelated", "manual"] as const)(
   "checks the exact joined-balloon partition under two overlapping OCR boxes (%s)",

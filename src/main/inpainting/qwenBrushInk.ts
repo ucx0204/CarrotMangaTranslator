@@ -6,10 +6,11 @@ import {
   type BrushField as Field,
   type BrushFace,
   broadSoundKeyline,
-  retainTerminalPanelRule,
   traceDryBrushEnds,
 } from "./qwenSoundRim";
+import { retainTerminalPanelRule } from "./qwenTerminalPanelRule";
 import type { maskComponents } from "./rasterMasks";
+import { selectMaskPixels } from "./selectMaskPixels";
 
 type Stroke = ReturnType<typeof maskComponents>[number];
 type Samples = BrushFace & {
@@ -329,18 +330,21 @@ function groupedBrushInk(
     long.length >= 6 ? 17 : 12,
     Math.max(7.5, 0.07 * span),
   );
-  const matte = Uint8Array.from(extended, (d, i) =>
-    Number(d <= radius && trim[i] > 3),
+  const matte = selectMaskPixels(
+    extended,
+    (d, i) => d <= radius && trim[i] > 3,
   );
   retainTerminalPanelRule(field, core, matte, radius);
   // White pockets between adjacent prongs belong to the printed effect.
   // The sampler needs its narrow stencil, the final join needs those pockets.
-  const outer = Uint8Array.from(grid.distance(matte), (v) => Number(v > 21));
-  const closed = Uint8Array.from(grid.distance(outer), (v, i) =>
-    Number(v > 18 || !!matte[i]),
+  const outer = selectMaskPixels(grid.distance(matte), (v) => v > 21);
+  const closed = selectMaskPixels(
+    grid.distance(outer),
+    (v, i) => v > 18 || !!matte[i],
   );
-  const composite = Uint8Array.from(grid.distance(closed), (v, i) =>
-    Number(v <= 10 && trim[i] > 3),
+  const composite = selectMaskPixels(
+    grid.distance(closed),
+    (v, i) => v <= 10 && trim[i] > 3,
   );
   retainTerminalPanelRule(field, core, composite, radius);
   retainIndependentBrushPen(field, candidates, matte, composite, radius);

@@ -271,6 +271,22 @@ export async function resolveWorkContextForChapter(chapterId: string): Promise<{
   styleGuide: WorkStyleGuide;
   storyMemory: ChapterStoryMemory;
 }> {
+  const { chapter, ...context } = await readStoredWorkContext(chapterId);
+  const canonicalPages = reorderRecords(chapter.pages, chapter.pageOrder);
+  return {
+    ...context,
+    storyMemory: {
+      ...context.storyMemory,
+      pages: reconcilePageStoryMemories(
+        context.storyMemory.pages,
+        canonicalPages,
+      ),
+    },
+  };
+}
+
+/** Read within one library operation. Editors need every memory row, including orphans. */
+export async function readStoredWorkContext(chapterId: string) {
   const locator = await findChapterLocation(chapterId);
   if (!locator) {
     throw new Error("작품 번역 컨텍스트를 찾지 못했습니다.");
@@ -280,20 +296,19 @@ export async function resolveWorkContextForChapter(chapterId: string): Promise<{
     throw new Error("작품 번역 컨텍스트를 찾지 못했습니다.");
   }
   const work = await readWorkFile(locator.workId);
-  if (!work) {
+  if (!work || !work.chapterOrder.includes(chapterId)) {
     throw new Error("작품 번역 컨텍스트를 찾지 못했습니다.");
   }
   const storyMemory = await readChapterStoryMemory(locator.chapterId);
-  const canonicalPages = reorderRecords(chapter.pages, chapter.pageOrder);
+  if (storyMemory.workId !== locator.workId)
+    throw new Error("스토리 메모리의 보관함 위치가 올바르지 않습니다.");
   return {
     workId: locator.workId,
     workTitle: work.title,
     readingDirection: work.readingDirection,
     styleGuide: await readWorkStyleGuide(locator.workId),
-    storyMemory: {
-      ...storyMemory,
-      pages: reconcilePageStoryMemories(storyMemory.pages, canonicalPages),
-    },
+    storyMemory,
+    chapter,
   };
 }
 

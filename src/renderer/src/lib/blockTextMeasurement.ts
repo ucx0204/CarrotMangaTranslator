@@ -206,6 +206,50 @@ export function resolveLetterSpacingPx(
   return em && Number.isFinite(em) ? em * fontSize : 0;
 }
 
+// Some fonts leave a full half-em on the outside of a CJK closing mark.
+// Keep the literal characters and the chosen line break. Tighten only the
+// excess bearing before a Korean suffix on the same row.
+export function trimBracketSpace(
+  line: BlockTextLine,
+  size: number,
+  context: CanvasRenderingContext2D,
+) {
+  if (line.runs.length !== 1 || line.runs[0].letterSpacing !== undefined)
+    return line;
+  const [run] = line.runs;
+  const text = run.text;
+  const runs: BlockTextLine["runs"] = [];
+  let start = 0,
+    width = line.width;
+  for (const match of text.matchAll(
+    /(?<=[가-힣0-9])[〉》」』】](?=[가-힣])/gu,
+  )) {
+    const index = match.index;
+    const mark = context.measureText(match[0]);
+    const suffix = context.measureText(text[index + 1]);
+    const space =
+      mark.width -
+      mark.actualBoundingBoxRight -
+      Math.max(0, suffix.actualBoundingBoxLeft);
+    const trim = Math.min(size * 0.4, space - size * 0.1);
+    if (!(
+      trim >= size * 0.15 &&
+      mark.actualBoundingBoxRight > 0 &&
+      trim < mark.width
+    ))
+      continue;
+    runs.push(
+      { ...run, text: text.slice(start, index) },
+      { ...run, text: match[0], letterSpacing: -trim / size },
+    );
+    start = index + 1;
+    width -= trim;
+  }
+  if (!start) return line;
+  runs.push({ ...run, text: text.slice(start) });
+  return { ...line, runs, width };
+}
+
 export function getTextMeasureContext(): CanvasRenderingContext2D {
   if (typeof document === "undefined") {
     throw new Error("Document is not available for canvas text measurement");

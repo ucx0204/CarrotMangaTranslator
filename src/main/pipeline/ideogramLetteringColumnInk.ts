@@ -254,12 +254,12 @@ function printCell(
     }
 }
 
-function scaleCell(cell: ColumnCell, scale: number) {
+function scaleCell(cell: ColumnCell, scale: number, sy: number) {
   const fit = (b: BBox) => ({
     x: b.x * scale,
-    y: b.y * scale,
+    y: b.y * sy,
     w: b.w * scale,
-    h: b.h * scale,
+    h: b.h * sy,
   });
   return { ...cell, ...fit(cell), panel: cell.panel && fit(cell.panel) };
 }
@@ -287,8 +287,10 @@ export function printColumnInk(mask: PNG, cells: ColumnCell[], model?: PNG) {
   const pens = cells.map((cell) =>
     model ? modelPen(model, cell, mask) : { gain: 1, shade: 0, ink: cell.ink },
   );
-  if (model && model.width !== mask.width)
-    cells = cells.map((c) => scaleCell(c, mask.width / model.width));
+  if (model && (model.width !== mask.width || model.height !== mask.height))
+    cells = cells.map((c) =>
+      scaleCell(c, mask.width / model.width, mask.height / model.height),
+    );
   cells.forEach((cell, i) => printShadow(layer, cell, mask, pens[i].shade));
   cells.forEach((cell, i) =>
     printCell(

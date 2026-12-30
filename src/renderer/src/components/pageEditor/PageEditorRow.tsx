@@ -25,7 +25,9 @@ type RowProps = {
   finishEdit: () => void;
 };
 
-export function PageEditorRow(props: RowProps): React.JSX.Element {
+export const PageEditorRow = React.memo(PageEditorRowView);
+
+function PageEditorRowView(props: RowProps): React.JSX.Element {
   const { page, index, selected, toggle, disabled } = props;
   const { t } = useTranslation("components");
   const input = React.useRef<HTMLInputElement>(null);

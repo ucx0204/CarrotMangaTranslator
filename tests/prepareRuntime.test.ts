@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 type PrepareRuntimeModule = {
   prepareRuntimeAssets: (options: {
@@ -102,6 +102,7 @@ function canonicalJson(value: unknown): string {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const directory of temporaryDirectories.splice(0)) {
     removeDirectoryTree(directory);
   }
@@ -215,7 +216,118 @@ function createFontMatchingBundle(
   return bundleDir;
 }
 
+function lockIncomingRuntime(
+  root: string,
+  platform: NodeJS.Platform,
+  code: string,
+  failures: number,
+) {
+  const fs = require("node:fs") as typeof import("node:fs");
+  const rename = fs.renameSync;
+  const outputDir = join(root, "out", "app-runtime");
+  mkdirSync(outputDir, { recursive: true });
+  writeFileSync(join(outputDir, "live.cjs"), "original");
+  const attempts: string[] = [];
+  vi.spyOn(process, "platform", "get").mockReturnValue(platform);
+  vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    if (String(to) === outputDir && basename(String(from)) === "new") {
+      attempts.push(String(from));
+      if (attempts.length <= failures)
+        throw Object.assign(new Error("incoming runtime busy"), { code });
+    }
+    rename(from, to);
+  });
+  return { outputDir, attempts, rename };
+}
+
 describe("prepareRuntimeAssets", () => {
+  it("publishes the same verified tree after a brief Windows lock", () => {
+    const { root } = createRuntimeFixture();
+    const { outputDir, attempts } = lockIncomingRuntime(
+      root,
+      "win32",
+      "EPERM",
+      1,
+    );
+    expect(prepareRuntimeAssets({ root })).toBe(outputDir);
+    expect(attempts.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(attempts).size).toBe(1);
+    expect(readFileSync(join(outputDir, "root.cjs"), "utf8")).toBe("root");
+    validatePackagedFontMatchingRuntimeBundle(join(outputDir, "font-matching"));
+    expect(existsSync(join(outputDir, "live.cjs"))).toBe(false);
+    expect(readdirSync(join(root, ".tmp"))).toEqual([]);
+  });
+
+  it.each([
+    ["win32", "EPERM", 3],
+    ["win32", "EACCES", 1],
+    ["linux", "EPERM", 1],
+  ] as const)(
+    "restores the previous runtime after %s %s in %i attempts",
+    (host, code, limit) => {
+      const { root } = createRuntimeFixture({ withDefaultBundle: false });
+      const { outputDir, attempts } = lockIncomingRuntime(root, host, code, 10);
+      expect(() => prepareRuntimeAssets({ root })).toThrow(
+        "incoming runtime busy",
+      );
+      expect(attempts).toHaveLength(limit);
+      expect(readFileSync(join(outputDir, "live.cjs"), "utf8")).toBe(
+        "original",
+      );
+      expect(readdirSync(join(root, ".tmp"))).toEqual([]);
+    },
+  );
+
+  it("preserves both outputs if another publisher wins during the delay", () => {
+    const { root } = createRuntimeFixture({ withDefaultBundle: false });
+    const { outputDir, attempts } = lockIncomingRuntime(
+      root,
+      "win32",
+      "EPERM",
+      1,
+    );
+    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Atomics, "wait").mockImplementationOnce(() => {
+      mkdirSync(outputDir);
+      writeFileSync(join(outputDir, "other.cjs"), "competing");
+      return "timed-out";
+    });
+    expect(() => prepareRuntimeAssets({ root })).toThrow(
+      "incoming runtime busy",
+    );
+    expect(attempts).toHaveLength(1);
+    expect(readFileSync(join(outputDir, "other.cjs"), "utf8")).toBe(
+      "competing",
+    );
+    const previous = join(dirname(attempts[0]), "previous");
+    expect(readFileSync(join(previous, "live.cjs"), "utf8")).toBe("original");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(previous));
+  });
+
+  it("declines a different staged directory after a lock and restores the original", () => {
+    const { root } = createRuntimeFixture({ withDefaultBundle: false });
+    const { outputDir, attempts, rename } = lockIncomingRuntime(
+      root,
+      "win32",
+      "EPERM",
+      1,
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(Atomics, "wait").mockImplementationOnce(() => {
+      rename(attempts[0], attempts[0] + "-moved");
+      mkdirSync(attempts[0]);
+      writeFileSync(join(attempts[0], "unrelated"), "other");
+      return "timed-out";
+    });
+    expect(() => prepareRuntimeAssets({ root })).toThrow(
+      "Runtime stage was replaced",
+    );
+    expect(attempts).toHaveLength(1);
+    expect(readFileSync(join(outputDir, "live.cjs"), "utf8")).toBe("original");
+    expect(readFileSync(join(attempts[0], "unrelated"), "utf8")).toBe("other");
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
   it("replaces stale output and recursively copies runtime modules", () => {
     const { root } = createRuntimeFixture();
     const outputDir = join(root, "out", "app-runtime");
@@ -550,10 +662,13 @@ describe("prepareRuntimeAssets", () => {
     expect(existsSync(join(outputDir, "font-matching"))).toBe(false);
   });
 
-  it("requires an explicitly selected bundle to exist", () => {
+  it("keeps the live runtime intact if staging an explicit bundle fails", () => {
     const { root } = createRuntimeFixture();
     const outputDir = join(root, "out", "app-runtime");
 
+    mkdirSync(outputDir, { recursive: true });
+    const current = join(outputDir, "current.cjs");
+    writeFileSync(current, "verified");
     expect(() =>
       prepareRuntimeAssets({
         root,
@@ -561,5 +676,8 @@ describe("prepareRuntimeAssets", () => {
         fontMatchingBundleDir: join(root, "artifacts", "missing-bundle"),
       }),
     ).toThrow(/runtime bundle is missing/);
+    expect(readdirSync(outputDir)).toEqual(["current.cjs"]);
+    expect(readFileSync(current, "utf8")).toBe("verified");
+    expect(readdirSync(join(root, ".tmp"))).toEqual([]);
   });
 });

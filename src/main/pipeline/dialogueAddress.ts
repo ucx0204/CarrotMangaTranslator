@@ -166,3 +166,70 @@ export function addressHints(
   }
   return hints;
 }
+
+// A name plus the same form of address can help retrieve an example.
+// It never identifies the speaker and is never promoted to the glossary.
+const TITLED_NAME =
+  /(?<![ァ-ヶー])([ァ-ヶ][ァ-ヶー]{1,14})(?:さん|ちゃん|くん|様|さま|君|先輩|先生|殿下|閣下|殿|伯爵|公爵|嬢)(?!\p{Script=Han})/gu;
+
+function quotedNames(source: string) {
+  return source.normalize("NFKC").matchAll(TITLED_NAME);
+}
+
+function activeNames(sources: string[]) {
+  const wanted = new Map<string, string>();
+  for (const source of sources) {
+    for (const [term, name] of quotedNames(source)) {
+      if (
+        !isGenericSiblingTitle(term) &&
+        !/^(?:オレ|ボク|ワタシ|アタシ|オマエ|アナタ)$/u.test(name)
+      )
+        wanted.set(term, name);
+    }
+  }
+  return wanted;
+}
+
+function protectedNames(guide: WorkStyleGuide) {
+  const names = new Set<string>();
+  const protect = (name: string) => names.add(name.normalize("NFKC"));
+  for (const row of guide.glossary) {
+    if (row.origin === "ai" || !row.enabled) continue;
+    protect(row.source);
+    row.aliases?.forEach(protect);
+  }
+  for (const person of guide.characters) {
+    if (person.origin === "ai" || person.enabled === false) continue;
+    person.sourceNames.forEach(protect);
+    person.aliases?.forEach(protect);
+  }
+  return names;
+}
+
+export function missingAddressExample(
+  guide: WorkStyleGuide,
+  sources: string[],
+  selected: Turn[],
+) {
+  const wanted = activeNames(sources);
+  if (!wanted.size) return;
+  // Only the oldest of the four examples may be replaced. Preserve that
+  // one too if it already illustrates one of the requested addresses.
+  for (const [term] of quotedNames(selected[0].source))
+    if (wanted.has(term)) return;
+  for (const turn of selected)
+    for (const [term] of quotedNames(turn.source)) wanted.delete(term);
+  if (!wanted.size) return;
+  const names = protectedNames(guide);
+  const manual = guide.rules.prompt?.normalize("NFKC") ?? "";
+  wanted.forEach((name, term) => {
+    if (names.has(name) || names.has(term) || manual.includes(name))
+      wanted.delete(term);
+  });
+  if (!wanted.size) return;
+  return (turn: Turn) => {
+    for (const [name] of quotedNames(turn.source))
+      if (wanted.has(name)) return true;
+    return false;
+  };
+}

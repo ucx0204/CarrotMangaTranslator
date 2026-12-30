@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   KeyboardSensor,
   PointerSensor,
@@ -8,10 +9,15 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 
 // useSensor keys its activators by the options object. Replacing it on a
 // selection change would notify every sortable item in the whole panel.
-const pointerOptions = { activationConstraint: { distance: 6 } };
 const keyboardOptions = { coordinateGetter: sortableKeyboardCoordinates };
 
-export function useStandardDndSensors(): ReturnType<typeof useSensors> {
+export function useStandardDndSensors(
+  distance = 6,
+): ReturnType<typeof useSensors> {
+  const pointerOptions = useMemo(
+    () => ({ activationConstraint: { distance } }),
+    [distance],
+  );
   return useSensors(
     useSensor(PointerSensor, pointerOptions),
     useSensor(KeyboardSensor, keyboardOptions),

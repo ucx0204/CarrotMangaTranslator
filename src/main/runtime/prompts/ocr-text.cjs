@@ -244,26 +244,69 @@ function normalizeKatakanaForComparison(value) {
 }
 
 /**
- * @param {string} text
- * @returns {string}
+ * @param {string} token
+ * @param {string} before
+ * @param {string} after
  */
-function removeMixedJapaneseLatinNoise(text) {
-  const normalized = String(text || "");
-  if (!hasMixedJapaneseLatinNoise(normalized)) {
-    return normalized;
-  }
-  return normalized
-    .replace(/\b[A-Za-z][A-Za-z0-9'_-]{0,24}\b/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+function letteredValue(token, before, after) {
+  if (
+    /[0-9〇一二三四五六七八九十百千万億兆]$/u.test(before) &&
+    /^(?:[kcmn]?m|[mk]?g|m?l|s|ms|kmh|hz|w|kw|h)$/i.test(token)
+  )
+    return true;
+  if (/[0-9]\s*[%％]$/u.test(before) && /^(?:up|down)$/i.test(token))
+    return true;
+  if (/^etc$/i.test(token) && after.startsWith(".")) return true;
+  return /^[A-Z][a-z]*[0-9]+$/.test(token);
 }
 
 /**
- * @param {unknown} value
- * @returns {boolean}
+ * Keep a measurement, credit, rank or character name in its own context.
+ * Stray mixed-case fragments elsewhere must not erase a valid abbreviation.
+ * @param {string} token
+ * @param {number} index
+ * @param {string} text
  */
+function hasLatinEvidence(token, index, text) {
+  const end = index + token.length;
+  const before = text.slice(Math.max(0, index - 16), index).trimEnd();
+  const after = text.slice(end, end + 12).trimStart();
+  if (/(?:[@＠©]|原作|作画|原案|著者|作者|漫画)[：:／/ ]*$/u.test(before))
+    return true;
+  if (letteredValue(token, before, after)) return true;
+  if (!/^[A-Z]/.test(token)) return false;
+  if (/^\d/.test(after)) return true;
+  if (/^[A-Z][a-z]+$/.test(token))
+    return (
+      /[「『“"【]$/u.test(before) ||
+      /^(?:[』」】”"]|\.[A-Z]|さん|様|君)/u.test(after)
+    );
+  if (!/^[A-Z][A-Z0-9_-]*$/.test(token)) return false;
+  return (
+    token.length >= 3 ||
+    /[\p{Script=Han}\p{Script=Katakana}・「『（(【]$/u.test(before) ||
+    /^(?:[\p{Script=Han}・」』）)】]|\p{Script=Katakana}{3}|[がにのをへでもやはとだ]|から|まで|さん|[：:=+/-]\s*[0-9])/u.test(
+      after,
+    )
+  );
+}
+
+/** @param {string} text */
+function removeMixedJapaneseLatinNoise(text) {
+  if (!isMixedJapaneseText(text)) return text;
+  return text.replace(/\b[A-Za-z][A-Za-z0-9'_-]{0,24}\b/g, (token, index) =>
+    hasLatinEvidence(token, index, text) ? token : " ",
+  );
+}
+
+/** @param {unknown} value */
 function hasMixedJapaneseLatinNoise(value) {
   const text = String(value || "");
+  return removeMixedJapaneseLatinNoise(text) !== text;
+}
+
+/** @param {string} text */
+function isMixedJapaneseText(text) {
   if (!/[A-Za-z]/.test(text) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(text)) {
     return false;
   }

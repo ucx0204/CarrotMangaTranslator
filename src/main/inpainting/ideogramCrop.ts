@@ -8,7 +8,14 @@ import {
   withNativeCropStencil,
 } from "./fluxCropIO";
 import { restoreUniformQwenScreen } from "./qwenUniformScreen";
-import { restoreQwenDialogue, writeVerifiedQwenEdit } from "./qwenVerifiedEdit";
+import { retainedCaptionTint } from "./ideogramCaptionTint";
+import { retainedCaption, retainedAside } from "./ideogramCaptionResidue";
+import { prepareHollowReference } from "./ideogramHollowInk";
+import {
+  copiedSound,
+  restoreQwenDialogue,
+  writeVerifiedQwenEdit,
+} from "./qwenVerifiedEdit";
 import {
   prepareIdeogramFrame,
   prepareIdeogramGlowFrame,
@@ -27,10 +34,12 @@ type IdeogramCrop = Awaited<ReturnType<typeof readNativeCropInputs>>;
 type Edit = (job: IdeogramEdit) => Promise<Buffer>;
 const guideBudget = 768 * 448;
 
-function erasePrompt(guide: boolean) {
-  const instruction = guide
-    ? "Remove the lettering from image 1. Image 2 marks the lettering with bright green. Restore the original manga background across the marked sections, including the original lines and tone. Use the original colors and framing. The result has no letters or green marks."
-    : "Remove all text and sound effects in image 1, including the punctuation, outlines, drop shadows and any lettering fragments. Continue the hidden artwork seamlessly across the lettering. Leave a clean background with no new letters or symbols.";
+function erasePrompt(guide: boolean, caption = false) {
+  const instruction = caption
+    ? "Restore the missing parts of the ink drawing in image 1. Image 2 shows the damaged areas in green. Reconnect interrupted lines, screentones and object contours. Preserve the original details and the positioning of all visible artwork. Do not draw any letters or green areas."
+    : guide
+      ? "Remove the lettering from image 1. Image 2 marks the lettering with bright green. Restore the original manga background across the marked sections, including the original lines and tone. Use the original colors and framing. The result has no letters or green marks."
+      : "Remove all text and sound effects in image 1, including the punctuation, outlines, drop shadows and any lettering fragments. Continue the hidden artwork seamlessly across the lettering. Leave a clean background with no new letters or symbols.";
   return {
     instruction_caption: {
       high_level_instruction: instruction,
@@ -113,20 +122,68 @@ function finishGlow(
     : matchIdeogramWhiteHalo(base, decoded, pixels, signal, "dark");
 }
 
+// The model can trace a small reading again when conditioned on the full
+// scan. Cover only the detector's lettering in both references. The source
+// pixels and the wider region allowed for compositing stay unchanged.
+const captionTone = 153;
+type Conditioning = Buffer | "guide" | "caption";
+function conditionedCrop(
+  inputs: IdeogramCrop,
+  base: IdeogramCrop,
+  mode?: Conditioning,
+) {
+  if (mode === "caption") {
+    const original = Buffer.from(inputs.original);
+    for (let i = 0; i < inputs.stencil.length; i++)
+      if (inputs.stencil[i]) original.fill(captionTone, i * 4, i * 4 + 3);
+    const { width, height } = inputs;
+    return {
+      ...inputs,
+      original,
+      source: nativeImage.createFromBitmap(original, { width, height }),
+    };
+  }
+  if (!Buffer.isBuffer(mode)) return base;
+  return {
+    ...base,
+    source: nativeImage.createFromBitmap(mode, {
+      width: base.width,
+      height: base.height,
+    }),
+  };
+}
+
+function visibleGuide({ stencil }: IdeogramCrop, pixels: Buffer) {
+  let marked = 0,
+    tint = 0,
+    flat = 0;
+  for (let i = 0; i < stencil.length; i++) {
+    if (!stencil[i]) continue;
+    const p = i * 4,
+      g = pixels[p + 1];
+    tint += Number(g - Math.max(pixels[p], pixels[p + 2]) > 45);
+    flat += Number(Math.abs(g - captionTone) < 7);
+    marked++;
+  }
+  return tint > marked * 0.01 || flat > marked * 0.55;
+}
+
 function sampleFrame(
   request: FluxWorkerRequest,
   inputs: IdeogramCrop,
-  retry: boolean,
+  mode?: Conditioning,
 ) {
+  const retry = typeof mode === "string";
   const guide = retry || guideForSound(request, inputs);
   const owner = modelOwnership(request);
   const base =
     owner && (retry || !guide) ? withNativeCropStencil(inputs, owner) : inputs;
   const budget = Math.min(request.maxPixels, guide ? guideBudget : 1024 * 768);
   const reference = modelReference(request, base, guide);
+  const prepared = conditionedCrop(inputs, base, mode);
   const { refs, width, height, decode } =
     reference === base
-      ? prepareIdeogramFrame(base, budget, guide)
+      ? prepareIdeogramFrame(prepared, budget, guide)
       : prepareIdeogramGlowFrame(reference, budget);
   // Independent keylines use one mask for prediction and writing, so the
   // runner omits the redundant ownership bitmap for these rows.
@@ -146,12 +203,12 @@ function sampleFrame(
   };
 }
 
-async function sample(
+async function render(
   request: FluxWorkerRequest,
   inputs: IdeogramCrop,
   signal: AbortSignal,
   edit: Edit,
-  retry: boolean,
+  mode?: Conditioning,
 ) {
   const {
     guide,
@@ -163,14 +220,14 @@ async function sample(
     height,
     decode,
     edgeTone,
-  } = sampleFrame(request, inputs, retry);
+  } = sampleFrame(request, inputs, mode);
   const png = await edit({
     refs,
     width,
     height,
-    prompt: erasePrompt(guide),
+    prompt: erasePrompt(guide, mode === "caption"),
     steps: 12,
-    seed: retry ? 43 : 42,
+    seed: typeof mode === "string" ? 43 : 42,
     signal,
   });
   signal.throwIfAborted();
@@ -196,11 +253,85 @@ async function sample(
   );
   if (owner && !request.speechBubble && soundReading(request.illustratedTitle))
     restoreSoundPaper(inputs, owner, result);
-  const image = nativeImage.createFromBitmap(result, {
-    width: base.width,
-    height: base.height,
+  return result;
+}
+
+function letteringOwner(request: FluxWorkerRequest, retry: boolean) {
+  if (
+    retry ||
+    request.speechBubble ||
+    request.ideogramPrint ||
+    request.illustratedTitle !== "lettering"
+  )
+    return;
+  return request.compositeOwnership;
+}
+
+function captionRepair(
+  request: FluxWorkerRequest,
+  inputs: IdeogramCrop,
+  pixels: Buffer,
+  retry: boolean,
+  owner?: Uint8Array,
+) {
+  if (owner && retainedCaption(inputs, owner, pixels))
+    return (next: Buffer) =>
+      !copiedSound(inputs, next, owner) && !retainedCaption(inputs, owner, next)
+        ? next
+        : pixels;
+  if (
+    unmarkedPrint(request, retry) &&
+    !request.ideogramPrint &&
+    request.compositeOwnership
+  )
+    return retainedAside(inputs, request.compositeOwnership, pixels);
+}
+
+// Give a copied outline or a surviving row of small print one further
+// attempt. Use the original scan to validate and write either result.
+async function sample(
+  request: FluxWorkerRequest,
+  inputs: IdeogramCrop,
+  signal: AbortSignal,
+  edit: Edit,
+  retry: boolean,
+) {
+  let pixels = await render(
+    request,
+    inputs,
+    signal,
+    edit,
+    retry ? "guide" : undefined,
+  );
+  const owner = letteringOwner(request, retry);
+  if (owner && copiedSound(inputs, pixels, owner)) {
+    const backing = prepareHollowReference(inputs, owner);
+    if (backing) {
+      signal.throwIfAborted();
+      pixels = await render(request, inputs, signal, edit, backing);
+      if (copiedSound(inputs, pixels, owner))
+        throw new UnverifiedQwenCropError(
+          "효과음 원문이 남아 있습니다. 지울 범위를 확인해 주세요.",
+        );
+    }
+  } else {
+    const repair = captionRepair(request, inputs, pixels, retry, owner);
+    if (repair) {
+      signal.throwIfAborted();
+      const next = await render(request, inputs, signal, edit, "caption");
+      if (!visibleGuide(inputs, next)) pixels = repair(next);
+    }
+  }
+  const tint = retainedCaptionTint(request, inputs, pixels);
+  if (tint) {
+    signal.throwIfAborted();
+    tint.apply(await render(request, inputs, signal, edit, tint.reference));
+  }
+  const image = nativeImage.createFromBitmap(pixels, {
+    width: inputs.width,
+    height: inputs.height,
   });
-  await writeNativeCrop(request.output, image, base.original, signal);
+  await writeNativeCrop(request.output, image, inputs.original, signal);
 }
 
 // A missed brush or sound may fail the normal background check. Give the

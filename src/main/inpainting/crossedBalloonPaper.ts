@@ -1,11 +1,23 @@
+import { overhangingDialoguePaper } from "./overhangingDialoguePaper";
 import type { TranslationBlock } from "../../shared/textTypes";
-import type { finishDialogueContour } from "./dialogueContour";
-import { contourArc, contourEnds, type Endpoint } from "./dialogueContourTrace";
+import {
+  crossedDivider,
+  crossedInk,
+  type CrossingField as Field,
+  type CrossingEdge as Edge,
+} from "./crossedBalloonInk";
+import { decoratedBalloonPaper } from "./decoratedBalloonPaper";
+import {
+  contourArc,
+  contourEnds,
+  type Endpoint,
+  type ContourField as Edit,
+} from "./dialogueContourTrace";
 import {
   nativeKoharuTextInstance,
   readWindowMaskPixel,
 } from "./koharuTypographyMask";
-import type { InpaintingWindowMask } from "./inpaintingEngine";
+import type { InpaintingWindowMask as Mask } from "./inpaintingEngine";
 import {
   rectsTouchOrOverlap,
   pointInRect,
@@ -14,15 +26,9 @@ import {
 } from "./maskGeometry";
 import type { PaperSelection } from "./qwenAutomaticDialogue";
 import { median } from "./qwenSoundRim";
+import { sharedBalloonPaper } from "./sharedBalloonPaper";
 
 type Arc = NonNullable<ReturnType<typeof contourArc>>;
-type Field = {
-  o: PaperSelection;
-  word: PixelRect;
-  vertical: boolean;
-  balloon: InpaintingWindowMask;
-  em: number;
-};
 
 function locate(o: PaperSelection, word: PixelRect) {
   const detections = o.typographySegmentation?.detections.filter(
@@ -134,8 +140,8 @@ function endOfStroke(p: Endpoint, _: number, ends: Endpoint[]) {
     );
   });
 }
-function findEdge(f: Field) {
-  const ends = contourEnds(f.o.bitmap, f.o, f.word, f.em)
+function findEdge(f: Field, tips: Endpoint[]) {
+  const ends = tips
     .filter((p) => straightTip(f, p))
     .filter(endOfStroke)
     .map((p) => align(f, p));
@@ -154,7 +160,6 @@ function findEdge(f: Field) {
     }
   return best;
 }
-type Edge = NonNullable<ReturnType<typeof findEdge>>;
 
 function profile(f: Field, arc: Arc) {
   const start = f.vertical ? f.word.y : f.word.x,
@@ -221,16 +226,11 @@ function patch(f: Field, edge: Edge, owned: Uint8Array) {
     const line = sides[vertical ? y : x];
     if (!line) return;
     const d = (vertical ? r.x + x : r.y + y) - line.at;
-    if (!line.radius && Math.abs(d) < 3) {
+    const value = crossedInk(edge, i, r.x + x, d, line.radius, ink);
+    if (value === undefined) {
       data[i] = 0;
       continue;
     }
-    const tone = d < 0 ? edge.low : edge.high;
-    const alpha = Math.max(
-      0,
-      Math.min(1, (line.radius + 0.95 - Math.abs(d)) / 1.9),
-    );
-    const value = Math.round(tone + (ink - tone) * alpha);
     letters += Number(o.bitmap[source + 1] < 125 && value > 180);
     pixels.fill(value, 3 * i, 3 * i + 3);
   }
@@ -256,20 +256,26 @@ function crossing(o: PaperSelection, b: TranslationBlock, word: PixelRect) {
 export function crossedBalloonPaper(
   o: PaperSelection,
   b: TranslationBlock,
-  owner: InpaintingWindowMask,
+  owner?: Mask,
 ) {
+  const printed = decoratedBalloonPaper(o, b);
+  if (printed) return printed;
+  const joint = sharedBalloonPaper(o, b);
+  const matched = joint && patch(joint.field, joint.edge, joint.data);
+  if (matched) return { ...matched, sharedContour: true };
+  if (!owner) return overhangingDialoguePaper(o, b);
   const word = owner.bounds,
     em = b.sourceFontFacePx ?? 0;
   if (!crossing(o, b, word) || em < 12 || em > 54) return;
   const balloon = locate(o, word);
   if (!balloon) return;
   const f = { o, word, em, balloon, vertical: word.h > word.w };
-  const edge = findEdge(f);
+  const tips = contourEnds(o.bitmap, o, word, em);
+  const edge = crossedDivider(f, b, tips, bank) ?? findEdge(f, tips);
   if (edge) return patch(f, edge, owner.data);
 }
 
-type Edit = Parameters<typeof finishDialogueContour>[0];
-function interrupted(edit: Edit, mark: InpaintingWindowMask, arc: Arc) {
+function interrupted(edit: Edit, mark: Mask, arc: Arc) {
   let covered = 0,
     changed = 0,
     dark = 0,
@@ -310,7 +316,7 @@ function interiorSide(f: Field, arc: Arc, sign: number) {
 }
 type Interior = NonNullable<ReturnType<typeof interiorSide>>;
 
-function missingArc(edit: Edit, mark: InpaintingWindowMask, f: Field) {
+function missingArc(edit: Edit, mark: Mask, f: Field) {
   const major = (p: Endpoint) => Math.abs(f.vertical ? p.dy : p.dx);
   const em = Math.min(32, f.em);
   const ends = contourEnds(edit.original, edit.page, f.word, em)
@@ -356,12 +362,7 @@ function interiorTone(
   const ink = (side.arc.p.shade + side.arc.q.shade) / 2;
   return Math.round(tone + (ink - tone) * alpha);
 }
-function repaint(
-  edit: Edit,
-  mark: InpaintingWindowMask,
-  f: Field,
-  side: Interior,
-) {
+function repaint(edit: Edit, mark: Mask, f: Field, side: Interior) {
   const r = f.word,
     lines = profile(f, side.arc);
   const peers = edit.page.blocks
@@ -394,7 +395,7 @@ function repaint(
 // A model may reconstruct a sleeve behind the balloon as well as the
 // lettering. Keep its exterior drawing. The original endpoints and native
 // balloon ownership must both confirm the interrupted inside edge.
-export function finishCrossedBalloon(edit: Edit, mark: InpaintingWindowMask) {
+export function finishCrossedBalloon(edit: Edit, mark: Mask) {
   const word = mark.bounds;
   if (Math.min(word.w, word.h) < 52 || word.w * word.h > 55000) return;
   const { page, original: bitmap, segmentation: typographySegmentation } = edit;

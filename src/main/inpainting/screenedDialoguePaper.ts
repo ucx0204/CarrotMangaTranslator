@@ -1,3 +1,4 @@
+import { hatchPaper } from "./hatchedDialoguePaper";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { FluxPlan } from "./qwenSelectedPlan";
 import {
@@ -21,10 +22,13 @@ import {
 } from "./koharuTypographyMask";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { neutralCrop } from "./neutralBitmap";
-import { fitDialogueScreen } from "./screenedSoundTexture";
+import { predictDialogueScreen } from "./screenedSoundTexture";
 import { screenPrint, type ScreenReading } from "./screenedDialogueInk";
 
 import { KOHARU_LAYOUT_SCORE_THRESHOLDS } from "../bubbleLayout/constants";
+import { measureOutlinedDialogue } from "./outlinedDialoguePaper";
+import { measureBoxedCaption } from "./boxedDialoguePaper";
+import { measureCompactBalloon } from "./compactBalloonPaper";
 import { measureQwenColumnPaper } from "./qwenColumnPaper";
 
 function eligible(o: PaperSelection, b: TranslationBlock, plan: FluxPlan) {
@@ -171,7 +175,7 @@ function register(
     })
   )
     return;
-  return { text, allowed, print, center };
+  return { text, allowed, print, center, core, box: d.box };
 }
 
 function possible(o: PaperSelection, r: Rect) {
@@ -275,15 +279,7 @@ function field(gray: Uint8Array, { w, h }: Rect) {
     points.push(i);
     bank[i] = 1;
   }
-  const f = fitDialogueScreen({ w, gray, points }, bank);
-  if (!f || !(f.correlation > 0.955 && f.error <= 9 && f.gain < 1.12)) return;
-  const prediction = gray.map((_, i) =>
-    Math.max(
-      0,
-      Math.min(255, Math.round(f.center + (f.value(i) - f.center) * f.gain)),
-    ),
-  );
-  return { prediction, bank, level: f.center };
+  return predictDialogueScreen({ w, gray, points }, bank);
 }
 
 type Reading = ScreenReading & {
@@ -370,14 +366,24 @@ function patch(s: Reading, ink: Print) {
   return { bounds, data: allowed, pixels };
 }
 
-/** Only after normal direct-paper tests fail and the model plan has been
- * protected. Never restore a wider area than the verified composite. */
+function directPaper(o: PaperSelection, b: TranslationBlock, plan: FluxPlan) {
+  const measured = plan.speechBubble
+    ? measureCompactBalloon(o, b, plan)
+    : measureOutlinedDialogue(o, b, plan);
+  return measured ?? measureBoxedCaption(o, b, plan);
+}
+/** Only after the plan has been protected. A clipped automatic reading
+ * without a balloon requires its own full outline and ownership proof. */
 export function measureScreenedDialogue(
   o: PaperSelection,
   b: TranslationBlock,
   plan: FluxPlan,
+  supplemental: readonly { bounds: Rect }[] = [],
 ) {
-  if (!eligible(o, b, plan) || !initial(o, b)) return;
+  const direct = directPaper(o, b, plan);
+  if (direct && !supplemental.some((p) => touches(p.bounds, direct.bounds)))
+    return direct;
+  if (supplemental.length || !eligible(o, b, plan) || !initial(o, b)) return;
   const word = bboxToPixelRect(b.bbox, o.page);
   const screen = measuredScreen(o, b, plan, word);
   if (screen || !automaticQwenDialogue(o, b)) return screen;
@@ -398,10 +404,10 @@ function measuredScreen(
     frame.w !== word.w + 28 ||
     frame.h !== word.h + 28 ||
     frame.w * frame.h > 65536 ||
-    Math.min(word.w, word.h) < 24 ||
-    !possible(o, frame)
+    Math.min(word.w, word.h) < 24
   )
     return;
+  if (!possible(o, frame)) return hatchPaper(o, b, plan, word, frame, register);
   const gray = neutralCrop(o, frame);
   if (!gray) return;
   const scope = register(o, b, plan, word, frame, "screen");

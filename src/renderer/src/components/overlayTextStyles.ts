@@ -26,6 +26,7 @@ export function resolveOverlayTextWrapStyle(
   fontCatalog: BlockFontCatalog,
   blockOpacityAtRoot: boolean,
 ): React.CSSProperties {
+  const tracking = layout.fittedSpacing?.letterSpacing ?? block.letterSpacing;
   return {
     bottom: "auto",
     color: resolveEffectiveTextColor(block),
@@ -34,7 +35,7 @@ export function resolveOverlayTextWrapStyle(
     height: `${layout.layoutHeight}px`,
     left: 0,
     lineHeight: layout.fittedSpacing?.lineHeight ?? block.lineHeight,
-    letterSpacing: block.letterSpacing ? `${block.letterSpacing}em` : undefined,
+    letterSpacing: tracking ? `${tracking}em` : undefined,
     right: "auto",
     // Plain blocks keep opacity on the root for the existing canvas contract.
     // Inline opacity switches to per-run values so one run can override it.

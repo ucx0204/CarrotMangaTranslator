@@ -178,3 +178,30 @@ describe("separate drawing guides", () => {
     expect(parseLayoutForReview(data, page)).toEqual({ detections: [] });
   });
 });
+it("can nominate a small leading reading without claiming a sparse mask or reclassifying it as an effect", () => {
+  const input = sparse();
+  // q0 is below both detector thresholds. Only the true body and balloon
+  // have mask planes, as on a sparse accelerator.
+  input.queries = { data: Uint32Array.of(1, 2), dims: [2] };
+  input.masks = {
+    data: new Float32Array(2 * side * side).fill(6),
+    dims: [1, 2, side, side],
+  };
+  const add = (q: number, label: number, [x, y, r, b]: ComicDetectionBox) => {
+    input.dets.data.set(
+      [(x + r) / 2 / side, (y + b) / 2 / side, (r - x) / side, (b - y) / side],
+      4 * q,
+    );
+    input.labels.data[5 * q + label] = 6;
+  };
+  add(1, 0, [45, 100, 89, 191]);
+  add(2, 2, [25, 71, 119, 221]);
+  const layout = parseLayoutForReview(input, page);
+  expect(layout.detections).toEqual(parseKoharuLayoutOutputs(input, page));
+  expect(layout.detections.map((d) => d.label)).toEqual(["text", "bubble"]);
+  expect("rimReadings" in layout && layout.rimReadings).toMatchObject([
+    { query: 0 },
+  ]);
+  input.labels.data[12] = -22;
+  expect(parseLayoutForReview(input, page)).not.toHaveProperty("rimReadings");
+});

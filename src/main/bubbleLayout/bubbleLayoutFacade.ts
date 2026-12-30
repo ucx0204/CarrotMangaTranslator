@@ -26,7 +26,7 @@ import { PreparedLayoutDetections } from "./preparedLayoutDetections";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { ComicPageDetectionResult } from "./contracts";
 import {
-  processDetectedBubbleLayouts,
+  processRenderedBubbleLayouts,
   resolveBubbleLayoutBlockRevision,
 } from "./bubbleLayoutPageProcessor";
 
@@ -99,17 +99,26 @@ async function runProductionBubbleLayout(
       detectionsByOriginalPath,
     );
     throwIfAborted(request.signal);
-    const detectedPatches = processDetectedBubbleLayouts({
-      page: request.page,
-      imageWidth: detection.imageWidth,
-      imageHeight: detection.imageHeight,
-      detections: detection.detections,
-      policy: request.policy,
-      paddingRatio: request.paddingRatio,
-      sharedOwnershipGapPx: request.sharedOwnershipGapPx,
-      sourceEraseMask: request.sourceEraseMask,
-      pageRevision,
-    });
+    const detectedPatches = await processRenderedBubbleLayouts(
+      {
+        page: request.page,
+        imageWidth: detection.imageWidth,
+        imageHeight: detection.imageHeight,
+        detections: detection.detections,
+        policy: request.policy,
+        paddingRatio: request.paddingRatio,
+        sharedOwnershipGapPx: request.sharedOwnershipGapPx,
+        sourceEraseMask: request.sourceEraseMask,
+        pageRevision,
+      },
+      request.targetBlockIds,
+      request.signal,
+      () => loadPageImage(request.page.imagePath, options.decodeFallback),
+      request.imagePath === request.page.inpaintedImagePath
+        ? () => loadPageImage(request.imagePath, options.decodeFallback)
+        : undefined,
+    );
+    throwIfAborted(request.signal);
     return await prepareEraseResult(
       options,
       request,
@@ -145,7 +154,7 @@ async function prepareEraseResult(
   options: BubbleLayoutRunnerFactoryOptions,
   request: BubbleLayoutRunnerRequest,
   detection: ComicPageDetectionResult,
-  detectedPatches: ReturnType<typeof processDetectedBubbleLayouts>,
+  detectedPatches: BubbleLayoutRunnerResult["patches"],
 ): Promise<BubbleLayoutRunnerResult> {
   let original: ReturnType<typeof loadPageImage> | undefined;
   const loadOriginal = () =>
@@ -185,7 +194,7 @@ async function resolveContextualText(
   options: BubbleLayoutRunnerFactoryOptions,
   request: BubbleLayoutRunnerRequest,
   detection: ComicPageDetectionResult,
-  patches: ReturnType<typeof processDetectedBubbleLayouts>,
+  patches: BubbleLayoutRunnerResult["patches"],
   loadOriginal: () => ReturnType<typeof loadPageImage>,
 ) {
   if (
@@ -241,7 +250,7 @@ async function resolveContextualText(
 async function resolveSourceEraseEdges(
   request: BubbleLayoutRunnerRequest,
   detection: ComicPageDetectionResult,
-  patches: ReturnType<typeof processDetectedBubbleLayouts>,
+  patches: BubbleLayoutRunnerResult["patches"],
   loadOriginal: () => ReturnType<typeof loadPageImage>,
 ) {
   if (

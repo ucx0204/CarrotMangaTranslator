@@ -13,6 +13,7 @@ import { distanceToMask } from "./pageMaskComposite";
 import { largeIllustratedWindow } from "./qwenTextArtwork";
 import { nativeLuminance } from "./qwenOutlinedLettering";
 import { maskComponents } from "./rasterMasks";
+import { selectMaskPixels } from "./selectMaskPixels";
 
 /** The model owns the selected lettering. Its registered edit can meet the
  * untouched image anywhere within this narrow original-resolution rim. */
@@ -25,7 +26,7 @@ export function illustratedPlateEnvelope(
   const distance = distanceToMask(core, bounds.w, bounds.h);
   return trimWindowMask({
     bounds,
-    data: Uint8Array.from(distance, (v) => Number(v < radius)),
+    data: selectMaskPixels(distance, (v) => v < radius),
   });
 }
 

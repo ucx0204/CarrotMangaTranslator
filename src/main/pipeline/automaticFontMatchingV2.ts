@@ -390,9 +390,8 @@ function buildAutomaticFontDecision(
   const candidate = selected
     ? candidates.find((entry) => entry.fontId === selected)
     : undefined;
-  const inverseTextStyle = resolveAutomaticInverseTextStyle(
-    pixelInference?.glyphMorphology,
-  );
+  const mask = pixelInference?.glyphMorphology;
+  const inverseTextStyle = resolveAutomaticInverseTextStyle(mask, "display");
   return {
     result,
     role,

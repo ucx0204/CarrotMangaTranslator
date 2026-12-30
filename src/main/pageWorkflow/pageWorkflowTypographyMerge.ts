@@ -1,12 +1,14 @@
 import { workflowTypographyFields } from "../../shared/pageWorkflowPolicy";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PageWorkflowPlan } from "../../shared/pageWorkflowTypes";
+import { retainPrintedInk, type PrintedPage } from "./workflowPrintedInk";
 type Block = MangaPage["blocks"][number];
 
 export function mergeWorkflowTypography(
   page: MangaPage,
   result: MangaPage,
   plan: PageWorkflowPlan,
+  original?: PrintedPage,
 ): MangaPage {
   const byId = new Map(result.blocks.map((block) => [block.id, block]));
   const overwrite = plan.overwrite.includes("typography");
@@ -16,7 +18,7 @@ export function mergeWorkflowTypography(
       const output = byId.get(block.id);
       if (!output) return block;
       const fields = workflowTypographyFields(block, plan);
-      return {
+      const applied = {
         ...block,
         ...(fields.font ? workflowFontPatch(block, output, overwrite) : {}),
         ...(fields.size
@@ -41,6 +43,9 @@ export function mergeWorkflowTypography(
             }
           : {}),
       };
+      return fields.font && fields.size
+        ? retainPrintedInk(page, block, applied, original)
+        : applied;
     }),
   };
 }

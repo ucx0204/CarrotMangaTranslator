@@ -1,4 +1,9 @@
 import { clamp } from "../../shared/geometry";
+import {
+  tryPatternSamples,
+  tryPatternInk,
+  type PatternTextThresholds,
+} from "../runtimeSupport/nativeRaster";
 import type { PixelRect } from "./maskGeometry";
 import {
   finalizeDetectedTextMask,
@@ -32,13 +37,9 @@ export function buildPatternTextMask(
   }
 
   const thresholds = resolvePatternTextThresholds(sample);
-  const initial = buildInitialPatternMask(
-    bitmap,
-    width,
-    rect,
-    sample,
-    thresholds,
-  );
+  const initial =
+    tryPatternInk(bitmap, width, rect, sample.luminances, thresholds) ??
+    buildInitialPatternMask(bitmap, width, rect, sample, thresholds);
   const adaptive = finalizeDetectedTextMask({
     initial,
     luminances: sample.luminances,
@@ -71,19 +72,12 @@ export function buildPatternTextMask(
 }
 
 type PatternTextSample = {
-  blueSamples: number[];
-  greenSamples: number[];
+  blueSamples: Uint32Array;
+  greenSamples: Uint32Array;
   luminances: Float32Array;
-  luminanceSamples: number[];
+  luminanceSamples: Float64Array;
   pixelCount: number;
-  redSamples: number[];
-};
-
-type PatternTextThresholds = {
-  brightCutoff: number;
-  darkCutoff: number;
-  edgeThreshold: number;
-  medianColor: Rgb;
+  redSamples: Uint32Array;
 };
 
 function collectPatternTextSamples(
@@ -92,63 +86,56 @@ function collectPatternTextSamples(
   rect: PixelRect,
 ): PatternTextSample {
   const pixelCount = rect.w * rect.h;
-  const sample: PatternTextSample = {
-    blueSamples: [],
-    greenSamples: [],
-    luminances: new Float32Array(pixelCount),
-    luminanceSamples: [],
-    pixelCount,
-    redSamples: [],
-  };
   const sampleStep = Math.max(1, Math.floor(Math.max(rect.w, rect.h) / 140));
-  for (let y = 0; y < rect.h; y += 1) {
-    for (let x = 0; x < rect.w; x += 1) {
-      collectPatternTextSamplePixel(bitmap, width, rect, sample, {
-        sampleStep,
-        x,
-        y,
-      });
+  const native = tryPatternSamples(bitmap, width, rect, sampleStep);
+  if (native) return native;
+  const sample: PatternTextSample = {
+    blueSamples: new Uint32Array(256),
+    greenSamples: new Uint32Array(256),
+    luminances: new Float32Array(pixelCount),
+    luminanceSamples: new Float64Array(
+      Math.ceil(rect.w / sampleStep) * Math.ceil(rect.h / sampleStep),
+    ),
+    pixelCount,
+    redSamples: new Uint32Array(256),
+  };
+  // Percentiles use f64 samples even though edge detection reads the f32 grid.
+  let index = 0;
+  for (let y = 0; y < rect.h; y++) {
+    const sampled = y % sampleStep === 0;
+    for (let x = 0; x < rect.w; x++) {
+      const color = readRgb(bitmap, width, rect.x + x, rect.y + y);
+      const lum = luminance(color);
+      sample.luminances[y * rect.w + x] = lum;
+      if (!sampled || x % sampleStep !== 0) continue;
+      sample.luminanceSamples[index++] = lum;
+      sample.redSamples[color.r]++;
+      sample.greenSamples[color.g]++;
+      sample.blueSamples[color.b]++;
     }
   }
+  sample.luminanceSamples.sort();
   return sample;
-}
-
-function collectPatternTextSamplePixel(
-  bitmap: Buffer,
-  width: number,
-  rect: PixelRect,
-  sample: PatternTextSample,
-  point: { sampleStep: number; x: number; y: number },
-): void {
-  const color = readRgb(bitmap, width, rect.x + point.x, rect.y + point.y);
-  const lum = luminance(color);
-  sample.luminances[point.y * rect.w + point.x] = lum;
-  if (point.x % point.sampleStep !== 0 || point.y % point.sampleStep !== 0) {
-    return;
-  }
-  sample.luminanceSamples.push(lum);
-  sample.redSamples.push(color.r);
-  sample.greenSamples.push(color.g);
-  sample.blueSamples.push(color.b);
 }
 
 function resolvePatternTextThresholds(
   sample: PatternTextSample,
 ): PatternTextThresholds {
-  const sortedLum = sample.luminanceSamples.sort((left, right) => left - right);
+  const sortedLum = sample.luminanceSamples;
   const p12 = percentile(sortedLum, 0.12);
   const p25 = percentile(sortedLum, 0.25);
   const p50 = percentile(sortedLum, 0.5);
   const p75 = percentile(sortedLum, 0.75);
   const p88 = percentile(sortedLum, 0.88);
   return {
+    minimumColorDistance: 34,
     brightCutoff: Math.max(p50 + 24, p75 - 6),
     darkCutoff: Math.min(p50 - 18, p25 + 10),
     edgeThreshold: Math.max(18, Math.min(38, (p88 - p12) * 0.2)),
     medianColor: {
-      r: median(sample.redSamples),
-      g: median(sample.greenSamples),
-      b: median(sample.blueSamples),
+      r: median(sample.redSamples, sortedLum.length),
+      g: median(sample.greenSamples, sortedLum.length),
+      b: median(sample.blueSamples, sortedLum.length),
     },
   };
 }
@@ -178,9 +165,8 @@ function buildOtsuPatternMask(
   rect: PixelRect,
 ): { mask: Uint8Array; count: number } | null {
   const threshold = resolveOtsuThreshold(sample.luminances);
-  const sorted = [...sample.luminanceSamples].sort(
-    (left, right) => left - right,
-  );
+  // Reuse the exact ordered samples from the first pass.
+  const sorted = sample.luminanceSamples;
   const medianLuminance = percentile(sorted, 0.5);
   const separation = Math.abs(
     percentile(sorted, 0.95) - percentile(sorted, 0.05),
@@ -267,15 +253,19 @@ function isPatternTextPixel(
 ): boolean {
   const index = y * rect.w + x;
   const lum = sample.luminances[index] ?? 0;
-  const color = readRgb(bitmap, width, rect.x + x, rect.y + y);
-  const localEdge = localLuminanceEdge(sample.luminances, rect.w, rect.h, x, y);
-  const colorOutlier = colorDistance(color, thresholds.medianColor) >= 34;
-  const darkStroke = lum <= thresholds.darkCutoff;
-  const brightStroke =
-    lum >= thresholds.brightCutoff && localEdge >= thresholds.edgeThreshold;
+  if (lum > thresholds.darkCutoff && lum < thresholds.brightCutoff)
+    return false;
+  if (
+    lum <= thresholds.darkCutoff &&
+    colorDistance(
+      readRgb(bitmap, width, rect.x + x, rect.y + y),
+      thresholds.medianColor,
+    ) >= thresholds.minimumColorDistance
+  )
+    return true;
   return (
-    (darkStroke || brightStroke) &&
-    (localEdge >= thresholds.edgeThreshold || colorOutlier)
+    localLuminanceEdge(sample.luminances, rect.w, rect.h, x, y) >=
+    thresholds.edgeThreshold
   );
 }
 
@@ -283,12 +273,18 @@ function emptyPatternMask(pixelCount: number): PatternTextMaskResult {
   return { mask: new Uint8Array(pixelCount), count: 0, strategy: "none" };
 }
 
-function median(values: number[]): number {
-  const sorted = [...values].sort((left, right) => left - right);
-  return Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0);
+// RGB samples are bytes. Count them in one pass and take the same upper
+// median as the sorted array, including even-sized samples.
+function median(histogram: Uint32Array, count: number): number {
+  let target = Math.floor(count / 2);
+  for (let channel = 0; channel < histogram.length; channel++) {
+    target -= histogram[channel];
+    if (target < 0) return channel;
+  }
+  return 0;
 }
 
-function percentile(sortedValues: number[], ratio: number): number {
+function percentile(sortedValues: Float64Array, ratio: number): number {
   if (sortedValues.length === 0) {
     return 0;
   }

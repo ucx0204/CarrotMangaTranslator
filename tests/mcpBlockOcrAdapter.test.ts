@@ -6,6 +6,14 @@ import { PNG } from "pngjs";
 import { expect, it, vi } from "vitest";
 import type { recognizeMcpBlock } from "../src/main/mcp/mcpBlockOcrAdapter";
 import { recoveryLibrary } from "./mcpErasureRecovery.fixture";
+import { makeRasterPng } from "./helpers/imageFixtures";
+
+const originalPng = makeRasterPng(
+  1000,
+  1600,
+  [255, 255, 255, 255],
+  [10, 20, 37, 255, 255, 255],
+);
 
 type Runtime = NonNullable<Parameters<typeof recognizeMcpBlock>[5]>;
 async function fixture() {
@@ -14,10 +22,7 @@ async function fixture() {
     createFromBuffer: nativePng,
   };
   const f = await recoveryLibrary(nativeImage);
-  const raster = new PNG({ width: 1000, height: 1600 });
-  raster.data.fill(255);
-  raster.data[4 * (20 * 1000 + 10)] = 37;
-  const original = PNG.sync.write(raster);
+  const original = Buffer.from(originalPng);
   await writeFile(f.original, original);
   const { recognizeMcpBlock } =
     await import("../src/main/mcp/mcpBlockOcrAdapter");

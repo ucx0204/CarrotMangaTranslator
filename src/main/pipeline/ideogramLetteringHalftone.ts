@@ -15,12 +15,19 @@ import {
 } from "./ideogramLetteringScreen";
 
 import { visitLetteringCounters } from "./ideogramLetteringStroke";
+import { printWidths } from "./ideogramLetteringSoundInk";
+import { printedDots, screenOnPaper } from "./ideogramLetteringScreenPaper";
+import { clearedSoundDominates } from "./ideogramLetteringSoundClearance";
 import { byte } from "./ideogramLetteringColors";
 
 // Distinguish screen printed on the sound from hatching behind it. Use
 // differences only to vote for entire ink islands: a dark stroke crossing a
 // dark part of the picture must not be punched through at that crossing.
-export function separateSoundInk(src: PNG, clean: PNG) {
+export function separateSoundInk(
+  src: PNG,
+  clean: PNG,
+  target?: Pick<PNG, "width" | "height">,
+) {
   const { width: w, height: h, data } = src;
   const mask = new Uint8Array(w * h);
   const n = mask.length;
@@ -39,7 +46,7 @@ export function separateSoundInk(src: PNG, clean: PNG) {
     if (v < 75 && delta > 50) changed++;
     if (v > 193 && delta < -50) reverse++;
   }
-  if (changed < Math.max(n * 0.018, reverse * 1.5)) return src;
+  if (!clearedSoundDominates(src, clean, changed, reverse, target)) return src;
   const { votes, covered } = selectClearedStrokes(src, clean, mask);
   if (
     dark - covered < n * 0.06 ||
@@ -93,58 +100,6 @@ function preserveInterior(src: PNG, mask: Uint8Array) {
   return result;
 }
 
-// Only sample closed interiors. Screentone covering the panel itself must
-// not become a fill, even where the outside of the lettering touches it.
-export function interiorScreen({ width: w, height: h, data }: PNG) {
-  const a = new Float64Array(w + h),
-    b = new Float64Array(w + h);
-  let area = 0,
-    strength = 0,
-    regions = 0;
-  function add(queue: Uint32Array, size: number) {
-    if (size < w * h * 0.004) return;
-    let local = 0;
-    for (let j = 0; j < size; j++) {
-      const i = queue[j],
-        x = i % w,
-        y = (i - x) / w,
-        k = 4 * i;
-      if (x < 2 || x >= w - 2 || y < 2 || y >= h - 2) continue;
-      const diff =
-        data[k] -
-        (data[k - 8] + data[k + 8] + data[k - 8 * w] + data[k + 8 * w]) / 4;
-      a[x + y] += diff;
-      b[x + h - y] += diff;
-      local += Math.abs(diff);
-    }
-    strength += local;
-    area += size;
-    if (local > size * 17) regions++;
-  }
-  function measure() {
-    if (regions < 2 || area < 0.065 * w * h || strength < area * 17) return;
-    const wave = screenFrequency(a, b, strength * 1.5, 333);
-    if (!wave) return;
-    const k = Math.PI * 2 * wave.rate,
-      contrast = Math.min(1, strength / (area * 55));
-    return (i: number, distance: number, pen: number) => {
-      const x = i % w,
-        y = (i - x) / w,
-        u =
-          Math.cos((x + y) * k - wave.ph1) +
-          Math.cos((x + h - y) * k - wave.ph2);
-      // Preserve a light margin between pale dots and the outside outline.
-      const fade = Math.min(
-        1,
-        Math.max(0, distance - pen * (1.8 - contrast * 0.65)),
-      );
-      const dark = byte((0.9 * contrast - 1.35 - u) * 240 + 107);
-      return 255 - fade * dark * (0.35 + 0.65 * contrast);
-    };
-  }
-  return { add, measure };
-}
-
 // Measuring high frequencies inside the strokes excludes the white keyline,
 // the tone of the paper and the lines of the drawing behind the sound.
 function sampleScreen({ width: w, height: h, data }: PNG, box: TitleIsland) {
@@ -184,7 +139,14 @@ function sampleScreen({ width: w, height: h, data }: PNG, box: TitleIsland) {
   return { box, wave, tones, pale: Math.min(...tones) > 128 };
 }
 
-type Print = NonNullable<ReturnType<typeof sampleScreen>>;
+type DotPrint = { width: number; tones: Float64Array };
+type Print = NonNullable<ReturnType<typeof sampleScreen>> & { dots?: DotPrint };
+
+function dotValue(tones: Float64Array, pattern: number) {
+  const x = Math.min(23, Math.max(0, (pattern + 2) * 6 - 0.5)),
+    i = Math.floor(x);
+  return tones[i] + (tones[Math.min(23, i + 1)] - tones[i]) * (x - i);
+}
 
 function measuredPrints(src: PNG) {
   const { width: w, height: h, data } = src;
@@ -211,11 +173,20 @@ function measuredPrints(src: PNG) {
     const print = sampleScreen(src, box);
     if (print) prints.push(print);
   }
+  return consistentPrints(src, prints, mask);
+}
+function consistentPrints(src: PNG, prints: Print[], mask: Uint8Array) {
+  const { width: w, height: h } = src;
   // Small isolated screentone fragments near a panel edge belong to the artwork.
   const area = prints.reduce((n, p) => n + p.box.w * p.box.h, 0);
   if (area < w * h * 0.075) return;
   const first = prints[0].wave.rate;
   if (prints.some((p) => Math.abs(p.wave.rate - first) > 0.015)) return;
+  const tones = printedDots(src, prints, mask);
+  if (tones) {
+    const dots = { width: printWidths(mask, w)(0.8), tones };
+    for (const print of prints) print.dots = dots;
+  }
   return prints;
 }
 
@@ -329,7 +300,7 @@ function placement(
   return { cells, inks };
 }
 function screenValue(
-  { tones, wave, pale }: Print,
+  { tones, wave, pale, dots }: Print,
   cell: SoundCell,
   x: number,
   y: number,
@@ -342,8 +313,36 @@ function screenValue(
   const k = Math.PI * 2 * wave.rate;
   const pattern =
     Math.cos((x + y) * k - wave.ph1) + Math.cos((x + h - y) * k - wave.ph2);
+  if (dots) return dotValue(dots.tones, pattern);
   if (pale) return byte(128 + 4 * (128 + 0.42 * (level - 150) + 90 * pattern));
   return byte(128 + 4 * (level * 1.6 - 204 + 50 * (v - 0.5) + 90 * pattern));
+}
+
+function outlineShade(
+  body: number,
+  distance: number,
+  other: number,
+  pen: number,
+  width: number,
+) {
+  if (width) {
+    const fade = Math.max(0, Math.min(1, -distance - width * 1.45));
+    const fill = 255 + (body - 255) * fade;
+    return fill * Math.min(1, Math.max(0, -distance - width * 0.65 + 0.5));
+  }
+  if (distance <= 0)
+    return body * Math.min(1, Math.max(0, -distance - pen * 0.66 + 0.5));
+  const bevel = Math.min(distance - 0.35, 0.8 - pen * 0.8 - other);
+  return 255 * Math.max(Math.min(distance, other) - 0.8, bevel);
+}
+
+function screenBorder(print: Print, pen: number, light: boolean, model?: PNG) {
+  const width = Math.min(print.dots?.width ?? 0, pen * 2);
+  const margin = width ? width * 0.4 + 0.75 : pen * 1.8;
+  const texture = width ? undefined : model;
+  const shiftX = light ? 0 : Math.round(1.4 * pen),
+    shiftY = light ? 0 : Math.round(2.45 * pen);
+  return { width, margin, texture, shiftX, shiftY };
 }
 
 // Reprint the measured screen only within the new model silhouette. Keep
@@ -361,8 +360,12 @@ function printEffect(
   const outside = letteringDistances(alpha, w),
     inside = letteringDistances(alpha, w, undefined, true);
   const pen = Math.min(w, h) * 0.0085;
-  const shiftX = light ? 0 : Math.round(1.4 * pen),
-    shiftY = light ? 0 : Math.round(2.45 * pen);
+  const { width, margin, texture, shiftX, shiftY } = screenBorder(
+    prints[0],
+    pen,
+    light,
+    model,
+  );
   const vertical = h > w * 1.32;
   for (let i = 0; i < alpha.length; i++) {
     const x = i % w,
@@ -378,18 +381,14 @@ function printEffect(
         ? (outside[translated] - inside[translated]) / 12
         : 4096;
     const edge = Math.min(distance, other);
-    const opacity = byte((pen * 1.8 + 0.5 - edge) * 255);
+    const opacity = byte((margin + 0.5 - edge) * 255);
     if (!opacity) {
       data.fill(0, i * 4, i * 4 + 4);
       continue;
     }
     const body =
-      model?.data[4 * i + 1] ?? screenValue(prints[j], cells[j], x, y, h);
-    let value = body * Math.min(1, Math.max(0, -distance - pen * 0.66 + 0.5));
-    if (distance > 0) {
-      const bevel = Math.min(distance - 0.35, 0.8 - pen * 0.8 - other);
-      value = byte(255 * Math.max(edge - 0.8, bevel));
-    }
+      texture?.data[4 * i + 1] ?? screenValue(prints[j], cells[j], x, y, h);
+    const value = outlineShade(body, distance, other, pen, width);
     data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = byte(value);
     data[4 * i + 3] = opacity;
   }
@@ -400,10 +399,11 @@ export function screenedEffect(
   src: PNG,
   text: string,
   local = src,
+  clean?: PNG,
 ): SoundComposition | undefined {
   if (!/^[가-힣]+$/u.test(text)) return;
   const prints = measuredPrints(src);
-  if (!prints) return;
+  if (!prints || screenOnPaper(src, clean, prints)) return;
   const locations = src === local ? prints : (measuredPrints(local) ?? prints);
   const pose = placement(locations, local, text.length);
   if (!pose) return;
@@ -415,14 +415,14 @@ export function screenedEffect(
           (_, i) =>
             prints[Math.floor(((i + 0.5) * prints.length) / cells.length)],
         );
-  const light = prints.every((p) => p.pale);
+  const light = prints.every((p) => p.pale || p.dots);
   const order =
     local.height > local.width * 1.32 ? "top to bottom" : "left to right";
   return {
     cells,
     fontFamily: "black-han-sans",
     arrangement: "the same layout, " + order,
-    sample: light ? generatedScreen : undefined,
+    sample: light && !prints[0].dots ? generatedScreen : undefined,
     display: (layer, model) => printEffect(layer, inks, cells, light, model),
   };
 }

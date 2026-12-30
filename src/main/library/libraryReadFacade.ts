@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { ChapterSnapshot, LibraryIndex } from "../../shared/libraryTypes";
 import {
   getChapterPageMetadata as getChapterPageMetadataUnlocked,
+  readChapterPageIndex as readChapterPageIndexUnlocked,
   listLibrary as listLibraryUnlocked,
   openChapter as openChapterUnlocked,
   resolvePagesForRun as resolvePagesForRunUnlocked,
@@ -124,5 +125,11 @@ export async function loadTranslationCheckpoint(
 export function getChapterPageMetadata(workId: string, chapterId: string) {
   return withLibraryNavigationRead(() =>
     getChapterPageMetadataUnlocked(workId, chapterId),
+  );
+}
+
+export function readChapterPageIndex(chapterId: string) {
+  return withLibraryNavigationRead(() =>
+    readChapterPageIndexUnlocked(chapterId),
   );
 }

@@ -159,6 +159,12 @@ export type VerifiedCrossScriptProxyInferenceV1 = Readonly<{
   candidates: readonly CrossScriptProxyCandidateV1[];
 }>;
 
+/** After full catalog validation, the pixel model needs only identity and style. */
+export type FontMatchingPixelCandidate = Pick<
+  AutomaticFontCandidate,
+  "fontId" | "weight" | "width" | "italic" | "serif"
+>;
+
 export type FontMatchingPageInferenceRequest = Readonly<{
   page: MangaPage;
   /** Main-process-only borrowed raster; never included in a worker message. */

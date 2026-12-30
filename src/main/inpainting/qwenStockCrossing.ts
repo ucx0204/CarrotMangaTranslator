@@ -1,6 +1,6 @@
 import type { PixelRect } from "./maskGeometry";
 import type { BrushFace, BrushField } from "./qwenSoundRim";
-import { retainTerminalPanelRule } from "./qwenSoundRim";
+import { retainTerminalPanelRule } from "./qwenTerminalPanelRule";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import { smoothPrintTone } from "./qwenPrintTone";
 

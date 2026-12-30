@@ -22,6 +22,7 @@ type Input = {
   block: MangaPage["blocks"][number];
   segmentation: KoharuTypographySegmentation;
   owner: Mask;
+  measured?: Mask;
   original: Buffer;
   result: Buffer;
   changed: Uint8Array;
@@ -127,8 +128,10 @@ function printed(o: Input, frame: PixelRect) {
 
 function exclusions(o: Input, peers: ReturnType<typeof reserved>) {
   const { page, protectedMask } = o;
+  const keep = o.measured?.protectedAccents;
   return (x: number, y: number) =>
     protectedMask?.[y * page.width + x] ||
+    (keep && readWindowMaskPixel(keep, x, y)) ||
     peers.some(
       ({ box, owner }) =>
         pointInRect({ x, y }, box) &&

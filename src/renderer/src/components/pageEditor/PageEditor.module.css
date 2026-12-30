@@ -353,10 +353,6 @@ tr:hover .grip,
     border-bottom: 1px solid var(--border-soft);
   }
 
-  .imageColumn {
-    width: 44px;
-  }
-
   .thumbnail {
     width: 30px;
     height: 42px;
@@ -364,5 +360,11 @@ tr:hover .grip,
 
   .history {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .oldNameColumn {
+    width: 21%;
   }
 }

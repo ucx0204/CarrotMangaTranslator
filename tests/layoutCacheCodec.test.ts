@@ -1,5 +1,5 @@
 import { serialize, deserialize } from "node:v8";
-import { inflateRawSync, zstdCompress } from "node:zlib";
+import { inflateRawSync, zstdCompress, zstdDecompressSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { createLayoutCacheCodec } from "../src/main/bubbleLayout/layoutCacheCodec";
 
@@ -63,4 +63,24 @@ it("retains DEFLATE compatibility if either native zstd operation is unavailable
     expect(inflateRawSync(packed).equals(raw)).toBe(true);
     expect((await codec.unpack(packed)).equals(raw)).toBe(true);
   }
+});
+
+it("matches the existing plane order for independent tiles, including the last incomplete word", async () => {
+  const tile = 32 * 1024;
+  const input = Buffer.alloc(2 * tile + 4119);
+  for (let i = 0; i < input.length; i++)
+    input[i] = (i * 101 + Math.floor(i / 257)) % 251;
+  const expected = Buffer.from(input);
+  for (let start = 0; start < input.length; start += tile) {
+    const records = Math.floor(Math.min(tile, input.length - start) / 4);
+    for (let i = 0; i < records * 4; i++)
+      expected[start + (i % 4) * records + Math.floor(i / 4)] =
+        input[start + i];
+  }
+  const codec = createLayoutCacheCodec();
+  const packed = await codec.pack(Buffer.from(input));
+  if (typeof zstdCompress === "function")
+    expect(zstdDecompressSync(packed).equals(expected)).toBe(true);
+  else expect(inflateRawSync(packed).equals(input)).toBe(true);
+  expect((await codec.unpack(packed)).equals(input)).toBe(true);
 });

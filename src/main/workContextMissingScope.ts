@@ -1,5 +1,5 @@
 import type { AnalyzeWorkContextResult } from "../shared/workContextAnalysisTypes";
-import type { ChapterSnapshot } from "../shared/libraryTypes";
+import type { WorkTextChapter } from "./workContextAiTypes";
 import type { WorkStyleGuide } from "../shared/workContextTypes";
 import { getChapterStoryMemory } from "./library";
 import { tMain } from "./i18n";
@@ -10,9 +10,9 @@ import { tMain } from "./i18n";
  * mark future chapters as analyzed.
  */
 export async function filterUnanalyzedChapters(
-  chapters: ChapterSnapshot[],
-): Promise<ChapterSnapshot[]> {
-  const unanalyzed: ChapterSnapshot[] = [];
+  chapters: WorkTextChapter[],
+): Promise<WorkTextChapter[]> {
+  const unanalyzed: WorkTextChapter[] = [];
   for (const chapter of chapters) {
     const hasTranslatedPage = chapter.pages.some(
       (page) => page.analysisStatus === "completed",

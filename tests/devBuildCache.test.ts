@@ -258,6 +258,7 @@ function createRuntimeAssetsCacheFixture() {
   mkdirSync(pycacheDir, { recursive: true });
   mkdirSync(transportDir, { recursive: true });
   writeFileSync(join(scriptsDir, "prepare-runtime.cjs"), "prepare");
+  writeFileSync(join(scriptsDir, "runtime-asset-publication.cjs"), "prepare");
   writeFileSync(join(scriptsDir, "dev-build-cache.cjs"), "cache");
   writeFileSync(join(scriptsDir, "dev-file-digests.cjs"), "digests");
   writeFileSync(join(sourceDir, "root.cjs"), "root");
@@ -665,6 +666,36 @@ describe("dev content build cache", () => {
     ).toBe(readFileSync(fixture.runtimeSupportSource, "utf8"));
   });
 
+  it("tracks native pattern, byte-plane and chapter kernels for supported runtime builds", () => {
+    const { step } = createRuntimeAssetsCacheFixture();
+    const crate = join(step.root, "tools", "carrot-raster");
+    mkdirSync(join(crate, "src"), { recursive: true });
+    for (const p of [
+      "Cargo.toml",
+      "Cargo.lock",
+      "src/lib.rs",
+      "src/ffi.rs",
+      "src/pattern.rs",
+      "src/byte_planes.rs",
+      "src/chapter_blocks.rs",
+      "src/masks.rs",
+      "src/scanlines.rs",
+    ])
+      writeFileSync(join(crate, p), "kernel");
+    writeFileSync(join(step.root, "scripts", "stage-raster-core.cjs"), "stage");
+    const native =
+      (process.platform === "win32" && process.arch === "x64") ||
+      (process.platform === "darwin" && process.arch === "arm64");
+    for (const name of ["pattern.rs", "byte_planes.rs", "chapter_blocks.rs"]) {
+      const path = join(crate, "src", name);
+      expect(step.getInputFiles().includes(path)).toBe(native);
+      const before = cache.planCachedBuildStep(step).inputFingerprint;
+      writeFileSync(path, "kernel updated");
+      expect(cache.planCachedBuildStep(step).inputFingerprint !== before).toBe(
+        native,
+      );
+    }
+  });
   it("uses the runtime preparer's development-file exclusions", () => {
     const fixture = createRuntimeAssetsCacheFixture();
 
@@ -699,6 +730,16 @@ describe("dev content build cache", () => {
     });
 
     writeFileSync(fixture.pycacheFile, "changed bytecode");
+    expect(cache.planCachedBuildStep(fixture.step).decision).toBe("skip");
+
+    const publisher = join(
+      fixture.step.root,
+      "scripts",
+      "runtime-asset-publication.cjs",
+    );
+    writeFileSync(publisher, "new publisher");
+    expect(cache.planCachedBuildStep(fixture.step).decision).toBe("build");
+    writeFileSync(publisher, "prepare");
     expect(cache.planCachedBuildStep(fixture.step).decision).toBe("skip");
 
     writeFileSync(join(fixture.sourceDir, "root.cjs"), "changed root");

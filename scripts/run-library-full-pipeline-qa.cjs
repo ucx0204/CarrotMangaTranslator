@@ -482,12 +482,6 @@ async function resolveRunCommandConfig(options) {
   if (execute && fs.existsSync(runDir)) {
     throw new Error(`Run directory already exists: ${runDir}`);
   }
-  if (execute) {
-    const runtimeAssets = synchronizeQaRuntimeAssets(ROOT);
-    console.log(
-      `[font-qa] runtime assets ${runtimeAssets.status}: ${runtimeAssets.reason}`,
-    );
-  }
   const runtimeRelease = await resolveRuntimeReleaseForQa({
     runtimeDir,
     execute,
@@ -543,14 +537,23 @@ function assertRunnableCohort(cohort, allowHoldout) {
  */
 async function resolveRuntimeReleaseForQa(options) {
   if (!options.execute) return null;
-  const runtimeRelease = await readFontMatchingRuntimeReleaseMarker(
-    options.runtimeDir,
-  );
-  assertFontMatchingRuntimeReleaseAllowed(
-    runtimeRelease,
-    options.allowQaOnlyRuntime,
-  );
-  return runtimeRelease;
+  async function checkRelease() {
+    const marker = await readFontMatchingRuntimeReleaseMarker(
+      options.runtimeDir,
+    );
+    assertFontMatchingRuntimeReleaseAllowed(marker, options.allowQaOnlyRuntime);
+    return marker;
+  }
+  // Reject an inadmissible external bundle before touching the live app.
+  // Always read the final marker again after staging, including the default.
+  if (
+    options.runtimeDir !==
+    path.join(ROOT, "out", "app-runtime", "font-matching")
+  )
+    await checkRelease();
+  const assets = synchronizeQaRuntimeAssets(ROOT);
+  console.log(`[font-qa] runtime assets ${assets.status}: ${assets.reason}`);
+  return checkRelease();
 }
 
 /**

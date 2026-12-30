@@ -22,6 +22,7 @@ import {
   sameInk,
   selectedSoundField,
 } from "./qwenSmallSound";
+import { selectMaskPixels } from "./selectMaskPixels";
 
 type Selection = FluxPlanOptions & { bitmap: Buffer };
 type Part = ReturnType<typeof enclosedParts>[number];
@@ -263,8 +264,9 @@ function titleMask(
     )
       reach[y] = Math.max(reach[y], radius);
   }
-  const data = Uint8Array.from(distance, (d, i) =>
-    Number(d <= Math.max(reach[Math.floor(i / w)], 4)),
+  const data = selectMaskPixels(
+    distance,
+    (d, i) => d <= Math.max(reach[Math.floor(i / w)], 4),
   );
   return selectedInkPlan({ bounds: rect, data });
 }

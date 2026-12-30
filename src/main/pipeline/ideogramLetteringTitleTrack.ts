@@ -55,14 +55,86 @@ function surroundsInk(points: Samples, bright: Samples) {
     p.reduce((s, r) => s + r.width * r.weight, 0) / mass(p);
   return thickness(dark) < thickness(bright) * 0.84;
 }
+// Light type can sit directly on a multicolour illustration whose average
+// brightness is too high for a dark reverse panel. Trust the removed white
+// cores only when they dominate the change and the original paired edges.
+function whiteOnColour(
+  src: PNG,
+  clean: PNG,
+  points: Samples,
+  bright: Samples,
+  total: number,
+  n: number,
+): Reading | undefined {
+  const white = bright.filter((p) => {
+    if (Math.min(...p.rgb) < 228) return false;
+    const ground = tone(clean.data, p.y * src.width + p.x);
+    return (
+      light(p.rgb) - light(ground) >= 46 &&
+      Math.max(...ground) - Math.min(...ground) >= 32
+    );
+  });
+  if (mass(white) < Math.max(42, total * 0.32, mass(points) * 0.76)) return;
+  return whiteLines(src, white, n);
+}
+
+function whiteLines(src: PNG, white: Samples, n: number): Reading | undefined {
+  const lines = visibleLines(white, false, src, n);
+  if (!lines) return;
+  return {
+    changed: white,
+    lines: lines.map((l) => ({ ...l, light: true, ink: [255, 255, 255] })),
+  };
+}
+
+// A prior cleanup can repaint a large portion of the illustration. Do not
+// let edges of the new artwork split a proven white title into extra rows.
+// Anchor to both flanks of the original ink and use the edit only as proof.
+function whitePrintAnchors(
+  src: PNG,
+  clean: PNG,
+  samples: Samples,
+  total: number,
+) {
+  const coloured = (rgb: RGB) => Math.max(...rgb) - Math.min(...rgb) >= 32;
+  const cores = samples.filter(
+    (s) =>
+      Math.min(...s.rgb) >= 228 &&
+      s.flank &&
+      s.opposite &&
+      coloured(s.flank) &&
+      coloured(s.opposite) &&
+      contrast(s) > 54,
+  );
+  const weight = mass(cores);
+  if (weight < Math.max(42, total * 0.5)) return;
+  let ground = 0,
+    changed = 0,
+    colour = 0;
+  for (const s of cores) {
+    ground += (light(s.rgb) - contrast(s)) * s.weight;
+    const after = tone(clean.data, s.y * src.width + s.x);
+    if (light(s.rgb) - light(after) < 46) continue;
+    changed += s.weight;
+    if (coloured(after)) colour += s.weight;
+  }
+  if (
+    ground >= 134 * weight &&
+    changed >= 0.95 * weight &&
+    colour >= 0.76 * weight
+  )
+    return cores;
+}
+
 function reversePrint(
   src: PNG,
   clean: PNG,
   points: Samples,
   vertical: boolean,
   n: number,
-  total: number,
+  samples: Samples,
 ): Reading | undefined {
+  const total = mass(samples);
   const bright = points.filter((s) => light(s.rgb) > 180 && contrast(s) > 54);
   const weight = mass(bright);
   if (weight < Math.max(18, total * 0.22)) return;
@@ -70,7 +142,15 @@ function reversePrint(
     (a, s) => a + light(tone(clean.data, s.y * src.width + s.x)) * s.weight,
     0,
   );
-  if (ground >= weight * 134 || surroundsInk(points, bright)) return;
+  if (surroundsInk(points, bright)) return;
+  if (!vertical && weight >= 0.48 * total) {
+    const cores = whitePrintAnchors(src, clean, samples, total);
+    if (cores) return whiteLines(src, cores, n);
+  }
+  if (ground >= weight * 134)
+    return vertical
+      ? undefined
+      : whiteOnColour(src, clean, points, bright, total, n);
   const lines = visibleLines(bright, vertical, src, n);
   if (lines)
     return {
@@ -132,7 +212,7 @@ export function titleTracks(
     const i = s.x + s.y * src.width;
     return delta(4 * i, src, clean) > 35;
   });
-  const reverse = reversePrint(src, clean, points, vertical, n, mass(samples));
+  const reverse = reversePrint(src, clean, points, vertical, n, samples);
   if (reverse) return reverse;
   const measured = printedRows(src, clean, samples, vertical, n);
   if (measured) {

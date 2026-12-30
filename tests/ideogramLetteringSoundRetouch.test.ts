@@ -3,6 +3,7 @@ import { assert, expect, it, vi } from "vitest";
 import type { IdeogramEdit } from "../src/main/application/ideogramEdit";
 import {
   letteringEdits,
+  letteringOnPaper,
   retouchSound,
 } from "../src/main/pipeline/ideogramLetteringSoundRetouch";
 import type { SoundComposition } from "../src/main/pipeline/ideogramLetteringSoundLayout";
@@ -250,4 +251,30 @@ it("recovers lost syllables with a Korean-only layout after two incompatible rea
   });
   expect(await b.render()).toBeUndefined();
   expect(b.edit).toHaveBeenCalledTimes(3);
+});
+
+it("sends dark guides for white title strokes without changing the light artwork", () => {
+  const layer = paint(lines, true),
+    template = paint(lines, true);
+  for (let i = 0; i < layer.data.length; i += 4) layer.data.fill(253, i, i + 3);
+  const original = Buffer.from(layer.data);
+  const guide = letteringOnPaper(layer, template);
+  expect(guide.data.equals(paint(lines).data)).toBe(true);
+  expect(printedDetail(guide, paint(wider(1)))).toBe(true);
+  expect(layer.data.equals(original)).toBe(true);
+  expect(template.data.equals(paint(lines, true).data)).toBe(true);
+  expect(letteringOnPaper(layer).data.equals(guide.data)).toBe(false);
+});
+
+it("keeps the measured colour, keyline and opacity when the print is already visible", () => {
+  const layer = paint(lines, true),
+    template = paint(lines, true);
+  for (let i = 0; i < layer.data.length; i += 4) {
+    layer.data[i] = 250;
+    layer.data[i + 1] = 225;
+    layer.data[i + 2] = 39;
+  }
+  const expected = letteringOnPaper(layer);
+  for (const ink of [template, paint([], true), paint([], true, 164)])
+    expect(letteringOnPaper(layer, ink).data.equals(expected.data)).toBe(true);
 });

@@ -10,7 +10,8 @@ import {
 } from "@testing-library/react";
 import { useTranslation } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { UiLocale } from "../src/shared/uiLocales";
+import { APP_I18N_RESOURCES } from "../src/shared/i18n/resources";
+import { SUPPORTED_UI_LOCALES, type UiLocale } from "../src/shared/uiLocales";
 import { appI18n, initializeAppI18n } from "../src/renderer/src/appI18n";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 import { useAppSessionCoreState } from "../src/renderer/src/app/session/useAppSessionCoreState";
@@ -35,7 +36,8 @@ afterEach(async () => {
 });
 
 describe("renderer UI locale runtime", () => {
-  it("uses English singular and plural counts consistently on both rails", () => {
+  it("uses English singular and plural counts consistently on both rails", async () => {
+    await initializeAppI18n("en");
     const t = appI18n.getFixedT("en", "components");
     for (const key of ["pageList.blockCount", "pageBlocks.count"]) {
       expect(t(key, { count: 1 })).toBe("1 block");
@@ -46,6 +48,79 @@ describe("renderer UI locale runtime", () => {
     expect(t("common.pageCount", { count: 15 })).toBe("15 pages");
     expect(t("pageBlocks.reviewProgress", { count: 1 })).toBe("1 needs review");
     expect(t("pageBlocks.reviewProgress", { count: 2 })).toBe("2 need review");
+  });
+
+  it.each(SUPPORTED_UI_LOCALES)(
+    "loads the complete renderer catalog for %s and only its review messages from main",
+    async (locale) => {
+      await initializeAppI18n(locale);
+      expect(appI18n.language).toBe(locale);
+      const { common, components, renderer, main } = APP_I18N_RESOURCES[locale];
+      expect(appI18n.getDataByLanguage(locale)).toEqual({
+        common,
+        components,
+        renderer,
+        main: { reviewImport: main.reviewImport },
+      });
+    },
+  );
+
+  it("cancels a pending language change when the active language is selected again", async () => {
+    window.mangaApi = createTestMangaGatewayStub({
+      onUiLocaleChanged: (listener: (locale: UiLocale) => void) => {
+        localeListener = listener;
+        return () => {
+          localeListener = null;
+        };
+      },
+    });
+    appI18n.removeResourceBundle("zh-Hans", "components");
+    render(<AppI18nProvider>window</AppI18nProvider>);
+    const changed = vi.fn();
+    appI18n.on("languageChanged", changed);
+    try {
+      await act(async () => {
+        localeListener?.("zh-Hans");
+        localeListener?.("ko");
+        await appI18n.reloadResources(["zh-Hans"]);
+      });
+      expect(appI18n.hasResourceBundle("zh-Hans", "components")).toBe(true);
+      expect(changed).not.toHaveBeenCalled();
+      expect(document.documentElement.lang).toBe("ko");
+      expect(appI18n.language).toBe("ko");
+    } finally {
+      appI18n.off("languageChanged", changed);
+    }
+  });
+
+  it("keeps the current language after a failed resource load and retries on a later selection", async () => {
+    await initializeAppI18n("en");
+    appI18n.removeResourceBundle("ja", "components");
+    const load = vi
+      .spyOn(appI18n, "reloadResources")
+      .mockResolvedValueOnce(undefined);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await initializeAppI18n("ja");
+      expect(log).toHaveBeenCalledWith(expect.any(String), "ja");
+      expect(appI18n.language).toBe("en");
+      expect(appI18n.t("app.title")).toBe("Carrot Manga Translator");
+      await initializeAppI18n("ja");
+      expect(appI18n.t("app.title")).toBe("キャロット漫画翻訳");
+      expect(load).toHaveBeenCalledTimes(2);
+      await initializeAppI18n("en");
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      load.mockRestore();
+      log.mockRestore();
+    }
+  });
+
+  it("retains the built-in Korean fallback when language resources are reloaded", async () => {
+    await appI18n.reloadResources(["ko"]);
+    expect(appI18n.getResourceBundle("ko", "components")).toEqual(
+      APP_I18N_RESOURCES.ko.components,
+    );
   });
 
   it("updates every subscribed window immediately after a locale event", async () => {

@@ -1,3 +1,4 @@
+import { consumeMaskRuns, cropMaskRuns } from "../maskRowRuns";
 import { clamp } from "../../shared/geometry";
 import type {
   InpaintingMaskStroke,
@@ -54,75 +55,29 @@ export function maskComponents(
   height: number,
   minArea: number,
 ): Array<{ rect: PixelRect; area: number; data: Uint8Array }> {
-  const visited = new Uint8Array(mask.length);
-  const queue: number[] = [];
-  const components: Array<{
-    rect: PixelRect;
-    area: number;
-    data: Uint8Array;
-  }> = [];
-  for (let index = 0; index < mask.length; index += 1) {
-    if (!mask[index] || visited[index]) {
-      continue;
-    }
-    queue.length = 0;
-    visited[index] = 1;
-    queue.push(index);
-    let area = 0;
-    let x1 = width;
-    let y1 = height;
-    let x2 = 0;
-    let y2 = 0;
-    for (let cursor = 0; cursor < queue.length; cursor += 1) {
-      const current = queue[cursor];
-      const x = current % width;
-      const y = Math.floor(current / width);
-      area += 1;
-      x1 = Math.min(x1, x);
-      y1 = Math.min(y1, y);
-      x2 = Math.max(x2, x + 1);
-      y2 = Math.max(y2, y + 1);
-      enqueueUnvisitedMaskNeighbors(mask, visited, queue, x, y, width, height);
-    }
-    if (area >= minArea) {
-      const rect = {
-        x: x1,
-        y: y1,
-        w: Math.max(1, x2 - x1),
-        h: Math.max(1, y2 - y1),
-      };
-      const data = new Uint8Array(rect.w * rect.h);
-      for (const componentIndex of queue) {
-        const x = componentIndex % width;
-        const y = Math.floor(componentIndex / width);
-        data[(y - rect.y) * rect.w + x - rect.x] = 1;
-      }
-      components.push({
-        area,
-        data,
-        rect,
-      });
-    }
-  }
+  const components: Array<{ area: number; data: Uint8Array; rect: PixelRect }> =
+    [];
+  visitMaskComponents(mask, width, height, minArea, (runs, area, rect) => {
+    const data = cropMaskRuns(runs, width, rect);
+    components.push({ area, data, rect });
+  });
   return components.sort((left, right) => right.area - left.area);
 }
 
-function enqueueUnvisitedMaskNeighbors(
+/**
+ * Each pair is a [start,end) interval on one scanline. The queue belongs to
+ * this pass and is reused once the callback returns. Visiting the rows on
+ * either side including one pixel at each end preserves 8-connectivity.
+ */
+export function visitMaskComponents(
   mask: Uint8Array,
-  visited: Uint8Array,
-  queue: number[],
-  x: number,
-  y: number,
   width: number,
   height: number,
+  minArea: number,
+  visit: (runs: readonly number[], area: number, rect: PixelRect) => void,
 ): void {
-  for (const neighbor of maskNeighbors(x, y, width, height)) {
-    if (!mask[neighbor] || visited[neighbor]) {
-      continue;
-    }
-    visited[neighbor] = 1;
-    queue.push(neighbor);
-  }
+  if (!Number.isSafeInteger(width) || width <= 0 || height <= 0) return;
+  consumeMaskRuns(new Uint8Array(mask), width, height, 8, minArea, visit);
 }
 
 export function readRgb(
@@ -310,28 +265,6 @@ function drawMaskCircle(
       }
     }
   }
-}
-
-function maskNeighbors(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-): number[] {
-  const neighbors: number[] = [];
-  for (let dy = -1; dy <= 1; dy += 1) {
-    for (let dx = -1; dx <= 1; dx += 1) {
-      if (dx === 0 && dy === 0) {
-        continue;
-      }
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
-        neighbors.push(ny * width + nx);
-      }
-    }
-  }
-  return neighbors;
 }
 
 function toHex(value: number): string {

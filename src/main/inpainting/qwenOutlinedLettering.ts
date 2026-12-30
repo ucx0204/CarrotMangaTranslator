@@ -1,3 +1,4 @@
+import { tryLetteringGray } from "../runtimeSupport/nativeRaster";
 import { brushPaper, sharedBrushRadius } from "./qwenSoundRim";
 import { measureNativeBrushInk } from "./qwenBrushInk";
 import {
@@ -181,6 +182,8 @@ export function nativeLuminance(
   stride: number,
   box: PixelRect,
 ) {
+  const fast = tryLetteringGray(bitmap, stride, box);
+  if (fast) return fast;
   const gray = new Uint8Array(box.w * box.h);
   for (let y = 0; y < box.h; y++) {
     let p = ((y + box.y) * stride + box.x) * 4;

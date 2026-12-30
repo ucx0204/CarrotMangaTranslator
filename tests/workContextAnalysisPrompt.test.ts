@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildWorkContextAnalysisPrompt,
+  projectWorkTextChapter,
   selectWorkTextForAnalysis,
   type WorkTextSelection,
 } from "../src/main/workContextAnalysisPrompt";
@@ -9,6 +10,118 @@ import { resolveLanguagePair } from "../src/shared/translationLanguages";
 import type { WorkStyleGuide } from "../src/shared/workContextTypes";
 
 describe("AI work context analysis prompt", () => {
+  it("retains speaker evidence, order and limited prompts without keeping page artwork", () => {
+    const chapters = [
+      makeResearchChapter(0, "最重要用語".repeat(60)),
+      makeResearchChapter(1, "お兄様"),
+      makeResearchChapter(2, "別の文章".repeat(40)),
+    ];
+    const page = chapters[1].pages[0];
+    page.dataUrl = "data:image/png;base64,AA==";
+    page.blocks[0].speakerId = "hero";
+    page.blocks[0].translatedText = "오라버니";
+    const text = chapters.map(projectWorkTextChapter);
+    expect(text[1].pages[0]).toEqual({
+      id: page.id,
+      name: page.name,
+      analysisStatus: "completed",
+      blocks: [
+        { sourceText: "お兄様", translatedText: "오라버니", speakerId: "hero" },
+      ],
+    });
+    expect(page.dataUrl).toContain("AA==");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+      for (const scope of ["chapter", "work"] as const) {
+        const options = {
+          workId: "work-a",
+          requestedChapterId: "chapter-1",
+          scope,
+          maxInputChars: 420,
+          priorityTerms: ["最重要用語"],
+          spreadAcrossWork: true,
+          languagePair: resolveLanguagePair({
+            sourceLanguage: "en",
+            targetLanguage: "fr",
+          }),
+        };
+        const result = selectWorkTextForAnalysis({
+          ...options,
+          chapters: text,
+        });
+        expect(result).toEqual(
+          selectWorkTextForAnalysis({ ...options, chapters }),
+        );
+        if (scope === "chapter") {
+          expect(result.text).toContain("CHAPTER 2: 2화");
+          expect(result.text).toContain('target="오라버니"');
+          expect(result.basePages[0].characterIds).toEqual(["hero"]);
+          expect(result.coverage).toMatchObject({
+            totalChapters: 3,
+            totalPages: 1,
+          });
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not format other chapters again for a single sequential analysis step", () => {
+    const previous = makeResearchChapter(0, "already processed");
+    const readPrevious = vi.fn(() => previous.pages[0].blocks);
+    const current = makeResearchChapter(1, "selected");
+    const chapters = [previous, current].map(projectWorkTextChapter);
+    Object.defineProperty(chapters[0].pages[0], "blocks", {
+      get: readPrevious,
+    });
+    const selected = selectWorkTextForAnalysis({
+      workId: "work-a",
+      requestedChapterId: current.id,
+      scope: "chapter",
+      chapters,
+      maxInputChars: 1000,
+    });
+    expect(readPrevious).not.toHaveBeenCalled();
+    expect(selected.text).toContain("selected");
+    expect(selected.coverage.includedChapters).toBe(1);
+  });
+
+  it("skips blank text but keeps translated-only pages at their original indices", () => {
+    const chapter = makeResearchChapter(0, "");
+    const translated = makeResearchChapter(1, "  ").pages[0];
+    chapter.pages[0].blocks[0].translatedText = "  ";
+    translated.blocks[0].translatedText = "여기야";
+    chapter.pages.push(translated);
+    chapter.pageOrder.push(translated.id);
+    const result = selectWorkTextForAnalysis({
+      workId: chapter.workId,
+      requestedChapterId: chapter.id,
+      chapters: [projectWorkTextChapter(chapter)],
+      scope: "chapter",
+      languagePair: resolveLanguagePair({
+        sourceLanguage: "ja",
+        targetLanguage: "ko",
+      }),
+      maxInputChars: 1_000,
+    });
+    expect(result.coverage).toMatchObject({
+      totalPages: 2,
+      includedPages: 1,
+      truncated: false,
+    });
+    expect(result.text).toContain('B1: source="" | ko="여기야"');
+    expect(result.basePages).toEqual([
+      expect.objectContaining({
+        pageId: translated.id,
+        pageIndex: 1,
+        translatedDigest: "여기야",
+        sourceDigest: "",
+      }),
+    ]);
+  });
+
   it("asks for glossary and characters from every included chapter", () => {
     const prompt = buildWorkContextAnalysisPrompt({
       guide: makeGuide(),

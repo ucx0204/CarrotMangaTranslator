@@ -1,4 +1,5 @@
 import { PNG } from "pngjs";
+import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import type { TypesettingImage } from "../application/codexTypesettingContracts";
 import { assertPageExportPngBuffer } from "../pageExportRasterSafety";
 import {
@@ -41,24 +42,25 @@ function inspectionMattes(image: TypesettingImage): TypesettingImage[] {
   if (bytes.byteLength !== estimated)
     throw new Error("효과음 검수 이미지 크기가 일치하지 않습니다.");
   assertPageExportPngBuffer(bytes, undefined, "효과음 검수");
-  const source = PNG.sync.read(bytes);
-  return [255, 0].map((matte) => ({
-    label: image.label,
-    dataUrl: `data:image/png;base64,${PNG.sync
-      .write(compositeInspectionMatte(source, matte))
-      .toString("base64")}`,
-  }));
+  const source = readRgbaPng(bytes);
+  // Encoding is synchronous. Reuse only the scratch pixels for this image.
+  const output = new PNG({ width: source.width, height: source.height });
+  return [255, 0].map((matte) => {
+    compositeInspectionMatte(source, output, matte);
+    return {
+      label: image.label,
+      dataUrl: prefix + writeRgbaPng(output).toString("base64"),
+    };
+  });
 }
 
-function compositeInspectionMatte(source: PNG, matte: number): PNG {
-  const output = new PNG({ width: source.width, height: source.height });
+function compositeInspectionMatte(source: PNG, output: PNG, matte: number) {
   for (let at = 0; at < source.data.length; at += 4) {
     const alpha = source.data[at + 3] / 255;
-    for (let channel = 0; channel < 3; channel++)
-      output.data[at + channel] = Math.round(
-        source.data[at + channel] * alpha + matte * (1 - alpha),
-      );
+    const background = matte * (1 - alpha);
+    output.data[at] = Math.round(source.data[at] * alpha + background);
+    output.data[at + 1] = Math.round(source.data[at + 1] * alpha + background);
+    output.data[at + 2] = Math.round(source.data[at + 2] * alpha + background);
     output.data[at + 3] = 255;
   }
-  return output;
 }

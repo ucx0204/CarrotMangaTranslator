@@ -6,6 +6,7 @@ import type { LibraryChapterSummary } from "../../shared/libraryTypes";
 import { assertUniqueIds, readLibraryJsonFile } from "./libraryJsonValidation";
 import { getChapterFilePath } from "./libraryPaths";
 import { readJsonFile } from "./storage";
+import { tryChapterBlockRanges } from "../runtimeSupport/nativeRaster";
 import { PageWorkflowReceiptSchema } from "../../shared/pageWorkflowReceipt";
 import { resolveChapterStatus } from "./chapterRecords";
 
@@ -35,6 +36,37 @@ const LibraryChapterSummarySourceSchema = LibraryChapterFileSchema.pick({
   pages: z.array(z.unknown()).max(MAX_PAGES_PER_REQUEST),
 });
 
+// The status reader only distinguishes absent, empty and non-empty blocks.
+// Keep this projection private to summary reads. Editing and recovery must
+// always load the complete payload, including all glyph and layout data.
+const nonempty = Buffer.from("[null]");
+function summaryBytes(source: Buffer) {
+  const ranges = tryChapterBlockRanges(source);
+  if (!ranges) return;
+  const parts: Buffer[] = [];
+  let cursor = 0;
+  for (let i = 0; i < ranges.length; i += 2) {
+    const start = ranges[i],
+      end = ranges[i + 1];
+    if (
+      start <= cursor ||
+      end > source.length ||
+      end - start < 128 ||
+      source[start] !== 91 ||
+      source[end - 1] !== 93
+    )
+      return;
+    // Accept the compact and indented storage formats. Extra whitespace in
+    // imported records can always use the full JSON reader.
+    const key = source.toString("latin1", Math.max(0, start - 10), start);
+    if (!key.endsWith('"blocks":') && key !== '"blocks": ') return;
+    parts.push(source.subarray(cursor, start), nonempty);
+    cursor = end;
+  }
+  parts.push(source.subarray(cursor));
+  return Buffer.concat(parts);
+}
+
 async function readChapterSummarySource(
   workId: string,
   chapterId: string,
@@ -42,6 +74,7 @@ async function readChapterSummarySource(
   const payload = await readJsonFile<unknown | null>(
     getChapterFilePath(workId, chapterId),
     null,
+    summaryBytes,
   );
   if (!payload) {
     return null;
@@ -106,15 +139,14 @@ async function chapterFileFingerprint(path: string): Promise<string | null> {
 
 type SummaryLoader = () => Promise<LibraryChapterSummary | null>;
 
-// The work and chapter lists each have four workers. Bound full JSON loads
-// across both loops and simultaneous list requests, not the cheap stat hits.
-const MAX_CHAPTER_SUMMARY_READS = 4;
-
-function createSummaryReader() {
+// A summary drops the bulk of the payload. Navigation also constructs full
+// editable copies, so it has fewer concurrent reads and a separate queue.
+export function createChapterReader(kind: "summary" | "navigation") {
+  const limit = kind === "summary" ? 4 : 2;
   let active = 0;
   const waiting: Array<() => void> = [];
-  return async (load: SummaryLoader) => {
-    if (active < MAX_CHAPTER_SUMMARY_READS) active++;
+  return async <T>(load: () => Promise<T>) => {
+    if (active < limit) active++;
     else await new Promise<void>((resolve) => waiting.push(resolve));
     try {
       return await load();
@@ -140,7 +172,7 @@ export function createChapterSummaryCache(
     string,
     { stamp: string; result: ReturnType<SummaryLoader> }
   >();
-  const read = createSummaryReader();
+  const read = createChapterReader("summary");
   function remember(
     path: string,
     stamp: string,

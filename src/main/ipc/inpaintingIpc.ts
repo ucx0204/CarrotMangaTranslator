@@ -14,7 +14,7 @@ import { sampleImageColor } from "../inpainting";
 import { disposeCachedInpaintingEngines } from "../inpainting/inpaintingEnginePool";
 import type { InpaintingRevisionStore } from "../inpainting/inpaintingRevisionStore";
 import { prepareInpaintingRevertRevision } from "../inpainting/inpaintingRevisionPreparation";
-import { startInpaintingJob } from "../jobs/inpaintingJobs";
+import { trustedHandleJobStart } from "./jobControlIpc";
 import {
   assertLibraryImagePath,
   openChapter,
@@ -93,14 +93,15 @@ export function createIdeogramIpcPorts(
 }
 
 function registerInpaintingJobIpc(context: IpcContext): void {
-  trustedHandleContract(
+  trustedHandleJobStart(
     context,
     inpaintingIpcContracts.startInpainting,
-    async (_event, request): Promise<StartInpaintingResult> =>
-      startInpaintingJob(
+    () => import("../jobs/inpaintingJobs.js"),
+    (jobs, executionSettings, request): Promise<StartInpaintingResult> =>
+      jobs.startInpaintingJob(
         {
           ...context,
-          executionSettings: await getAppSettings(context.appPaths),
+          executionSettings,
         },
         request,
       ),

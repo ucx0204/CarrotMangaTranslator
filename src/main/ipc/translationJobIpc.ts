@@ -1,6 +1,6 @@
 import { registerImageRedactionWorkspaceIpc } from "./imageRedactionWorkspaceIpc";
 import { confirmImageRedaction } from "../jobs/imageRedactionReview";
-import { getAppSettings } from "../settingsStore";
+import { trustedHandleJobStart } from "./jobControlIpc";
 import {
   readImageRedactionState,
   setImageRedactionEnabled,
@@ -21,11 +21,6 @@ import type {
   StartAnalysisResult,
   StartSoundEffectTranslationResult,
 } from "../../shared/analysisTypes";
-import {
-  startAnalysisJob,
-  startSoundEffectTranslationJob,
-  translateRegionJob,
-} from "../jobs/translationJobs";
 import type { IpcContext } from "./context";
 import { tMain } from "./localization";
 import { trustedHandleContract } from "./trustedIpc";
@@ -70,14 +65,16 @@ export function registerTranslationJobIpc(context: IpcContext): void {
 }
 
 function registerTranslationStartIpc(context: IpcContext): void {
-  trustedHandleContract(
+  const load = () => import("../jobs/translationJobs.js");
+  trustedHandleJobStart(
     context,
     translationJobIpcContracts.startAnalysis,
-    async (_event, rawRequest: unknown): Promise<StartAnalysisResult> =>
-      startAnalysisJob(
+    load,
+    (jobs, executionSettings, rawRequest): Promise<StartAnalysisResult> =>
+      jobs.startAnalysisJob(
         {
           ...context,
-          executionSettings: await getAppSettings(context.appPaths),
+          executionSettings,
         },
         parseIpcPayload(
           StartAnalysisRequestSchema,
@@ -87,14 +84,15 @@ function registerTranslationStartIpc(context: IpcContext): void {
       ),
   );
 
-  trustedHandleContract(
+  trustedHandleJobStart(
     context,
     translationJobIpcContracts.translateRegion,
-    async (_event, rawRequest: unknown): Promise<RegionAnalysisResult> =>
-      translateRegionJob(
+    load,
+    (jobs, executionSettings, rawRequest): Promise<RegionAnalysisResult> =>
+      jobs.translateRegionJob(
         {
           ...context,
-          executionSettings: await getAppSettings(context.appPaths),
+          executionSettings,
         },
         parseIpcPayload(
           RegionAnalysisRequestSchema,
@@ -104,14 +102,15 @@ function registerTranslationStartIpc(context: IpcContext): void {
       ),
   );
 
-  trustedHandleContract(
+  trustedHandleJobStart(
     context,
     translationJobIpcContracts.translateRegions,
-    async (_event, rawRequest: unknown): Promise<RegionBatchResult> =>
-      translateRegionJob(
+    load,
+    (jobs, executionSettings, rawRequest): Promise<RegionBatchResult> =>
+      jobs.translateRegionJob(
         {
           ...context,
-          executionSettings: await getAppSettings(context.appPaths),
+          executionSettings,
         },
         parseIpcPayload(
           RegionBatchRequestSchema,
@@ -121,17 +120,19 @@ function registerTranslationStartIpc(context: IpcContext): void {
       ),
   );
 
-  trustedHandleContract(
+  trustedHandleJobStart(
     context,
     translationJobIpcContracts.startSoundEffectTranslation,
-    async (
-      _event,
-      rawRequest: unknown,
+    load,
+    (
+      jobs,
+      executionSettings,
+      rawRequest,
     ): Promise<StartSoundEffectTranslationResult> =>
-      startSoundEffectTranslationJob(
+      jobs.startSoundEffectTranslationJob(
         {
           ...context,
-          executionSettings: await getAppSettings(context.appPaths),
+          executionSettings,
         },
         parseIpcPayload(
           StartSoundEffectTranslationRequestSchema,

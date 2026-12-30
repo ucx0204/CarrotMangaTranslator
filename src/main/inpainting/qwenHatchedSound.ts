@@ -2,7 +2,7 @@ import { hatchBankSampler } from "./qwenHatchBanks";
 import { dominantHatchAngle, hatchOrientation } from "./qwenHatchDirection";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import { soundStencilWindow } from "./qwenRuledPaper";
-import { retainTerminalPanelRule } from "./qwenSoundRim";
+import { retainTerminalPanelRule } from "./qwenTerminalPanelRule";
 import type { FluxWorkerRequest } from "./fluxWorkerTypes";
 import { writeNativeCrop } from "./fluxCropIO";
 import { nativeImage } from "electron";

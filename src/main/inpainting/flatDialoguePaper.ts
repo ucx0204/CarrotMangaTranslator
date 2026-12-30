@@ -229,7 +229,7 @@ function inside(word: PixelRect, x: number, y: number) {
 
 /** Require a uniform bank around the type, including independent empty
  * cells. A continuing pen stroke, tint or texture vetoes the shortcut. */
-function paperSupport(field: Field, ink: Uint8Array, color: number[]) {
+export function paperSupport(field: Field, ink: Uint8Array, color: number[]) {
   const { bounds, original, stride, word } = field;
   const { w, h } = bounds;
   const data = dilateBinaryMaskDisk(ink, w, h, 4);
@@ -385,12 +385,21 @@ function faintFringe(sample: Ringing, i: number, x: number, y: number) {
 /** A frame touching the OCR box can disqualify flat paper. Keep that frame.
  * Only extend into pale, locally supported noise inside the reading, before
  * peer and owner clipping. No changes to the RGB estimate or to the alpha. */
-export function includePaperRinging(sample: Ringing, word: PixelRect) {
+export function includePaperRinging(
+  sample: Ringing,
+  word: PixelRect,
+  support?: (i: number, x: number, y: number) => boolean,
+) {
   const { bounds, data } = sample;
   for (let y = word.y; y < word.y + word.h; y++)
     for (let x = word.x; x < word.x + word.w; x++) {
       const i = (y - bounds.y) * bounds.w + x - bounds.x;
-      if (!data[i] && faintFringe(sample, i, x, y)) data[i] = 1;
+      if (
+        !data[i] &&
+        faintFringe(sample, i, x, y) &&
+        (!support || support(i, x, y))
+      )
+        data[i] = 1;
     }
 }
 

@@ -114,7 +114,9 @@ async function preview(
         close: () => {},
         render: async () => ({
           text: block.translatedText,
-          template: PNG.sync.read(PNG.sync.write(template)),
+          // The renderer returns decoded pixels. Keep the round trip without
+          // testing every PNG filter when preparing this fixed template.
+          template: PNG.sync.read(PNG.sync.write(template, { filterType: 0 })),
         }),
       }),
     },

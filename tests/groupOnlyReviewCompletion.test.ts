@@ -18,6 +18,55 @@ afterEach(() => {
 });
 
 describe("group-only review completion transport", () => {
+  it("keeps the official Chat Completions field when capping a crop (#229)", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        choices: [
+          { message: { content: '{"labels":[]}' }, finish_reason: "stop" },
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const baseUrl = "https://api.openai.com/v1";
+    await requestGroupOnlyCropCompletion(
+      { baseUrl },
+      {
+        modelProvider: "openai-api",
+        apiBaseUrl: baseUrl,
+        apiModel: "gpt-5.5",
+        apiKey: "test",
+        maxTokens: 8192,
+        ocrBboxHints: [],
+      },
+      {
+        prompt: "Return labels.",
+        systemPrompt: "Return JSON.",
+        candidateOrder: [],
+        responseFormat: {
+          schema: {
+            type: "object",
+            properties: {},
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        role: "semantic-review-crop",
+        path: "crop.png",
+        dataUrl: "data:image/png;base64,Y3JvcA==",
+      },
+      5,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body),
+    ) as Record<string, unknown>;
+    expect(body.max_completion_tokens).toBe(900);
+    expect(body).not.toHaveProperty("max_tokens");
+    expect(body).not.toHaveProperty("temperature");
+    expect(body).not.toHaveProperty("top_p");
+  });
+
   it("uses the Responses token field and tolerates a missing case payload", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

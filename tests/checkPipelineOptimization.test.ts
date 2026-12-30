@@ -213,17 +213,35 @@ describe("distributed Check completeness", () => {
     const workflow = parseYaml(
       readFileSync(join(process.cwd(), ".github/workflows/check.yml"), "utf8"),
     );
+    expect(workflow.concurrency).toEqual({
+      group: "check-${{ github.event.pull_request.number || github.ref }}",
+      "cancel-in-progress": true,
+    });
     for (const prefix of ["windows", "macos-arm64"]) {
       const gate = workflow.jobs[`${prefix}-check`];
       expect(gate.needs).toEqual([`${prefix}-build`, `${prefix}-tests`]);
-      expect(gate.if).toBe("always()");
+      // A skipped PR gate can appear successful. Keep its explicit verdict
+      // while allowing the newer push to cancel the previous branch run.
+      expect(gate.if).toBe(
+        "${{ !cancelled() || github.event_name == 'pull_request' }}",
+      );
+      expect(gate["runs-on"]).toBe(
+        prefix === "windows" ? "windows-latest" : "macos-26",
+      );
+      expect(gate["continue-on-error"]).toBeUndefined();
+      expect(gate.steps[0].if).toBeUndefined();
+      expect(gate.steps[0]["continue-on-error"]).toBeUndefined();
       expect(gate.steps[0].env).toEqual({
         BUILD_RESULT: `\${{ needs.${prefix}-build.result }}`,
         TEST_RESULT: `\${{ needs.${prefix}-tests.result }}`,
       });
-      expect(gate.steps[0].run).toContain(
+      expect(gate.steps[0].run).toBe(
         'test "$BUILD_RESULT" = success && test "$TEST_RESULT" = success',
       );
+      expect(gate.steps).toContainEqual({
+        name: "Merge full test coverage and enforce existing gates",
+        run: "npm run check -- --phase=merge",
+      });
       const tests = workflow.jobs[`${prefix}-tests`];
       expect(tests.strategy.matrix.shard).toEqual([1, 2, 3, 4]);
       expect(tests.strategy["fail-fast"]).toBe(false);
@@ -237,6 +255,35 @@ describe("distributed Check completeness", () => {
 });
 
 describe("check DAG", () => {
+  it("uses the release Cargo target in the Apple Silicon import check and preserves other hosts", () => {
+    const { parseOptions } =
+      require("../scripts/prepare-import-source-runner.cjs") as {
+        parseOptions(
+          args: string[],
+          host: { platform: string; arch: string },
+        ): { target?: string; copyCanonical: boolean };
+      };
+    const stage = check
+      .createStages()
+      .find((s) => s.id === "prepare-import-source-runner");
+    expect(stage).toBeDefined();
+    const args = stage?.args ?? [];
+    const mac = { platform: "darwin", arch: "arm64" };
+    expect(parseOptions(args, mac)).toEqual({
+      target: "aarch64-apple-darwin",
+      copyCanonical: false,
+    });
+    expect(parseOptions(args, { ...mac, arch: "x64" }).target).toBeUndefined();
+    expect(parseOptions([], { platform: "win32", arch: "arm64" })).toEqual({
+      target: undefined,
+      copyCanonical: true,
+    });
+    expect(parseOptions(["--target", "x86_64-apple-darwin"], mac)).toEqual({
+      target: "x86_64-apple-darwin",
+      copyCanonical: true,
+    });
+  });
+
   it("keeps all 27 gates and their production ordering constraints", () => {
     const stages = check.createStages();
     expect(stages.map((stage) => stage.id)).toEqual([

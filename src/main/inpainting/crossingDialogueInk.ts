@@ -110,7 +110,7 @@ function copyPiece(p: Part, r: Rect, cover: Uint8Array, target: Uint8Array) {
   return p.area;
 }
 
-function detectedPieces(o: Reading, print: Mask, frame: Rect) {
+export function detectedPieces(o: Reading, print: Mask, frame: Rect) {
   const { w, h } = frame;
   const ink = neutralInk(o, frame);
   if (!ink) return;
@@ -181,15 +181,19 @@ export function measureCrossingDialogue(
 // slanted line. The balloon mask may cut a glyph in half, even when the
 // text detector has already registered both halves. Restrict recovery to
 // isolated, dark, native print. Never expand to the rectangular OCR box.
-function registeredReading(o: Reading, s: KoharuTypographySegmentation) {
+export function registeredReading(o: Reading, s: KoharuTypographySegmentation) {
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]{2}/u.test(o.reading))
+    return registeredPrint(o, s);
+}
+
+export function registeredPrint(o: Reading, s: KoharuTypographySegmentation) {
   const { word, page } = o;
   const area = word.w * word.h;
   if (
     area > 210000 ||
     Math.min(word.w, word.h) < 18 ||
     s.imageWidth !== page.width ||
-    s.imageHeight !== page.height ||
-    !/[\p{Script=Hiragana}\p{Script=Katakana}]{2}/u.test(o.reading)
+    s.imageHeight !== page.height
   )
     return;
   const matches = s.detections.filter(({ label, box: [x, y, r, b] }) => {
@@ -258,7 +262,7 @@ function splitPrint(o: Reading, print: Mask) {
 }
 type Split = NonNullable<ReturnType<typeof splitPrint>>;
 
-function compactGlyph(p: Part, bounds: Rect, word: Rect, peers: Rect[]) {
+export function compactGlyph(p: Part, bounds: Rect, word: Rect, peers: Rect[]) {
   const { w, h } = p.rect;
   const x = p.rect.x + bounds.x,
     y = p.rect.y + bounds.y;
@@ -311,7 +315,7 @@ function splitGlyph(f: Split, p: Part, word: Rect, peers: Rect[]) {
   };
 }
 
-function sameColumn(a: Rect, b: Rect) {
+export function sameColumn(a: Rect, b: Rect) {
   const overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const gap = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
   return (

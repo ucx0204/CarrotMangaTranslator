@@ -364,6 +364,19 @@ describe("API conversation HTTP boundaries", () => {
       apiUserAgent: "default",
     };
     expect(() =>
+      buildChatRequestHeaders({ ...options, apiConversationId: undefined }),
+    ).toThrow(/scope is missing/);
+    expect(withApiConversation({})).toEqual({});
+    const unseeded = withApiConversation({
+      ...options,
+      apiConversationId: undefined,
+    });
+    expect(unseeded.apiConversationId).toBeTruthy();
+    expect(
+      withApiConversation({ ...options, apiConversationId: undefined })
+        .apiConversationId,
+    ).not.toBe(unseeded.apiConversationId);
+    expect(() =>
       buildChatRequestHeaders({
         ...options,
         apiCustomHeadersJson: '{"X-Session":"static"}',

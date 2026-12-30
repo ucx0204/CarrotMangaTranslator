@@ -37,7 +37,7 @@ afterEach(async () => {
   }
 });
 
-async function fixture() {
+async function startupFiles() {
   // macOS aliases /var to /private/var. The cache intentionally rejects
   // symlink ancestors, so the unchanged-path fixture uses its real directory.
   const root = await realpath(
@@ -53,6 +53,19 @@ async function fixture() {
     JSON.parse(await readFile(chapterPath, "utf8")),
   );
   const reportError = vi.fn();
+  const listLibrary = vi.fn(async () => ({
+    workOrder: [chapter.workId],
+    works: [
+      {
+        id: chapter.workId,
+        title: "test",
+        chapterOrder: [chapter.id],
+        chapters: [{ ...chapter, pageCount: 1 }],
+        createdAt: chapter.createdAt,
+        updatedAt: chapter.updatedAt,
+      },
+    ],
+  }));
   const create = () => {
     const service = new LinkedWorkspaceSyncService({
       dataRoot: root,
@@ -67,19 +80,7 @@ async function fixture() {
       reportError,
       dependencies: {
         openChapter,
-        listLibrary: async () => ({
-          workOrder: [chapter.workId],
-          works: [
-            {
-              id: chapter.workId,
-              title: "test",
-              chapterOrder: [chapter.id],
-              chapters: [{ ...chapter, pageCount: 1 }],
-              createdAt: chapter.createdAt,
-              updatedAt: chapter.updatedAt,
-            },
-          ],
-        }),
+        listLibrary,
         updatePagesAfterInpainting: vi.fn(),
         createPageExportRenderSession: async () => ({
           renderPage: async () => Buffer.from("result"),
@@ -91,6 +92,20 @@ async function fixture() {
     services.push(service);
     return service;
   };
+  return {
+    root,
+    chapter,
+    chapterPath,
+    openChapter,
+    create,
+    reportError,
+    listLibrary,
+  };
+}
+
+async function fixture() {
+  const files = await startupFiles();
+  const { create, chapter, openChapter } = files;
   const initial = create();
   await initial.initialize();
   await initial.connect({
@@ -104,8 +119,40 @@ async function fixture() {
   await baseline.initialize();
   await baseline.dispose();
   openChapter.mockClear();
-  return { root, chapter, chapterPath, openChapter, create, reportError };
+  return files;
 }
+
+it("defers the first library read until a connection or pending deletion needs it", async () => {
+  const f = await startupFiles();
+  f.listLibrary.mockRejectedValue(new Error("invalid library"));
+  const clean = f.create();
+  await clean.initialize();
+  expect(clean.listStatuses()).toEqual([]);
+  expect(f.listLibrary).not.toHaveBeenCalled();
+  await clean.dispose();
+  const recovery = join(f.root, "linked-deletions");
+  await mkdir(recovery, { recursive: true });
+  const journal = join(recovery, "pending.json");
+  const pending = JSON.stringify({
+    id: f.chapter.workId,
+    chapterIds: [f.chapter.id],
+    recordIds: [],
+    files: [],
+  });
+  await writeFile(journal, pending);
+  await expect(f.create().initialize()).rejects.toThrow("invalid library");
+  expect(f.listLibrary).toHaveBeenCalledTimes(1);
+  expect(await readFile(journal, "utf8")).toBe(pending);
+});
+
+it("keeps a connected workspace gated on a valid owner list", async () => {
+  const f = await fixture();
+  const registry = join(f.root, "linked-workspaces.json");
+  const before = await readFile(registry, "utf8");
+  f.listLibrary.mockRejectedValue(new Error("invalid library"));
+  await expect(f.create().initialize()).rejects.toThrow("invalid library");
+  expect(await readFile(registry, "utf8")).toBe(before);
+});
 
 it("skips only the unchanged idle connection audit across service restarts", async () => {
   const f = await fixture();

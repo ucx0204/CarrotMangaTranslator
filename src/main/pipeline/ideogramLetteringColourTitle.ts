@@ -324,6 +324,7 @@ function arrange(
     fontFamily: "nanum-myeongjo",
     keepText: true,
     title: true,
+    pageGrid: true,
     fineSerifs: !!shape,
     shape,
     display(layer, model) {

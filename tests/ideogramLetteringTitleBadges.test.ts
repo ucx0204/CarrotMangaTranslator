@@ -1,5 +1,6 @@
 import { PNG } from "pngjs";
 import { assert, expect, it } from "vitest";
+import { measurePrintedBrush } from "../src/main/pipeline/ideogramLetteringBrush";
 import { badgeTitle } from "../src/main/pipeline/ideogramLetteringTitleBadges";
 import { titleColumns } from "../src/main/pipeline/ideogramLetteringColumns";
 
@@ -97,4 +98,97 @@ it("does not promote preserved artwork, plain discs, mixed shapes, an explicit f
   box(boxy, 68, 58, 173, 50, 22);
   box(boxy, 80, 69, 152, 23, 255);
   expect(badgeTitle(boxy, clean, text, src)).toBeUndefined();
+});
+it.each([true, false])(
+  "keeps the existing circles transparent and centers new letters on cleared badges, linked=%s",
+  (linked) => {
+    const src = specimen(linked),
+      clean = paper();
+    chain(clean, 49, linked, false);
+    const plan = badgeTitle(src, clean, text, src);
+    assert(plan);
+    const discs = plan.cells.slice(2, 5);
+    expect(discs.map((c) => Math.round(c.x + c.w / 2))).toEqual([
+      376, 432, 488,
+    ]);
+    expect(discs.every((c) => c.fontFamily === "seoul-namsan")).toBe(true);
+    expect(plan.cells[0].fontFamily).toBeUndefined();
+    const layer = plan.display(
+      new PNG({ width: src.width, height: src.height }),
+    );
+    expect(layer.data.some(Boolean)).toBe(false);
+    // White lettering left in even one emblem is not a clean background.
+    box(clean, 429, 60, 6, 25, 255);
+    expect(badgeTitle(src, clean, text, src)).toBeUndefined();
+  },
+);
+
+it.each([65, 98, 121, 126])(
+  "uses an inset shadow only on repeated darker lower edges, rim %i",
+  (rim) => {
+    const src = paper(),
+      clean = paper();
+    for (const [x, y] of [
+      [30, 36],
+      [95, 40],
+      [172, 35],
+      [240, 44],
+      [30, 149],
+      [120, 150],
+      [214, 163],
+      [302, 168],
+      [397, 152],
+      [487, 151],
+    ]) {
+      // Two joined strokes with the same rim along the bottom and right.
+      box(src, x, y, 58, 17, 98);
+      box(src, x + 55, y, 3, 17, rim);
+      box(src, x, y + 14, 58, 3, rim);
+      box(src, x + 20, y, 17, 71, 98);
+      box(src, x + 34, y, 3, 71, rim);
+      box(src, x + 20, y + 68, 17, 3, rim);
+    }
+    chain(src, 49, true, true);
+    chain(clean, 49, true, false);
+    const plan = badgeTitle(src, clean, text, src);
+    assert(plan);
+    expect(plan.fontFamily).toBe("chosun-gungseo");
+    const mask = new PNG({ width: src.width, height: src.height });
+    for (const c of plan.cells)
+      box(
+        mask,
+        Math.floor(c.x + c.w / 2) - 6,
+        Math.floor(c.y + c.h / 2) - 6,
+        12,
+        12,
+        0,
+      );
+    const layer = plan.display(mask);
+    const value = (n: number, d = 0) => {
+      const c = plan.cells[n],
+        x = Math.floor(c.x + c.w / 2) + d,
+        y = Math.floor(c.y + c.h / 2) + d;
+      return layer.data[4 * (x + layer.width * y) + 1];
+    };
+    if (rim < 98) expect(value(0, 5)).toBeLessThan(value(0));
+    else expect(value(0, 5)).toBe(value(0));
+    expect(value(2, 5)).toBe(255);
+  },
+);
+
+it("ignores plain paper, noisy brushwork and an isolated rim without a second axis", () => {
+  const src = paper();
+  expect(measurePrintedBrush(src, [])).toBeUndefined();
+  const group = new Uint32Array(src.width * src.height).map((_, i) => i);
+  for (let y = 35; y < 215; y += 40) {
+    box(src, 30, y, 520, 18, 98);
+    box(src, 30, y + 15, 520, 3, 64);
+  }
+  expect(measurePrintedBrush(src, [group])?.shade).toBe(0);
+  for (let y = 35; y < 215; y += 40)
+    for (let x = 30; x < 550; x += 4) {
+      box(src, x, y - 2, 2, 4, 98);
+      box(src, x, y + 16, 2, 3, 255);
+    }
+  expect(measurePrintedBrush(src, [group])).toBeUndefined();
 });

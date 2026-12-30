@@ -4,6 +4,7 @@ import { fillEnclosedMaskHoles } from "../bubbleLayout/bubbleMaskComponents";
 import { distanceFromMaskBoundary } from "../bubbleLayout/bubbleDistanceTransform";
 import { mergeMaskIntoPage, pointInRect, type PixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
+import { selectMaskPixels } from "./selectMaskPixels";
 
 type Stroke = ReturnType<typeof maskComponents>[number];
 type Field = {
@@ -209,9 +210,8 @@ export function measureLargeSoundInk(
     kind === "solid"
       ? smoothPrintTone(Float32Array.from(gray), bounds, "fine-pen", 0.65)
       : gray;
-  const binary = Uint8Array.from(tone, (v) =>
-    Number(v < (kind === "solid" ? 192 : 148)),
-  );
+  const threshold = kind === "solid" ? 192 : 148;
+  const binary = selectMaskPixels(tone, (v) => v < threshold);
   const parts = maskComponents(binary, bounds.w, bounds.h, 62)
     .filter((p) => insideSelection(p.rect, local))
     .map((p) =>

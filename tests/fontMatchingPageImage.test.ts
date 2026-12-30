@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadFontMatchingPageRaster } from "../src/main/fontMatchingPageImage";
+import {
+  createFontMatchingRasterReader,
+  loadFontMatchingPageRaster,
+} from "../src/main/fontMatchingPageImage";
 import type { ImageDecodeFallback } from "../src/main/regionCrop";
 import { makePage } from "./helpers/automaticFontMatchingV2Fixtures";
 
@@ -39,6 +42,44 @@ it("preserves the native bitmap for a page Electron supports", async () => {
     bgra: Uint8Array.from(bgra),
   });
   expect(nativeImage.createFromBuffer).not.toHaveBeenCalled();
+  expect(readRuntime).not.toHaveBeenCalled();
+});
+
+it("reuses original pixels within one reader and reads a changed file on retry", async () => {
+  const replacement = Buffer.from([96, 12, 34, 255]);
+  nativeImage.createFromPath.mockReturnValueOnce(image).mockReturnValueOnce({
+    ...image,
+    toBitmap: () => replacement,
+  });
+  const first = createFontMatchingRasterReader(page);
+  expect(nativeImage.createFromPath).not.toHaveBeenCalled();
+  const classifier = await first(page);
+  const cancelled = new AbortController();
+  cancelled.abort();
+  await expect(first(page, cancelled.signal)).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(await first(page)).toBe(classifier);
+  expect(nativeImage.createFromPath).toHaveBeenCalledTimes(1);
+  expect((await createFontMatchingRasterReader(page)(page)).bgra).toEqual(
+    Uint8Array.from(replacement),
+  );
+  expect(nativeImage.createFromPath).toHaveBeenCalledTimes(2);
+});
+
+it("borrows exactly the BGRA pixels from a native bitmap with an offset", async () => {
+  const storage = Buffer.alloc(16, 42);
+  const view = storage.subarray(5, 9);
+  bgra.copy(view);
+  nativeImage.createFromPath.mockReturnValueOnce({
+    ...image,
+    toBitmap: () => view,
+  });
+  const raster = await loadFontMatchingPageRaster(page, undefined, readRuntime);
+  expect(raster.bgra.buffer).toBe(storage.buffer);
+  expect(raster.bgra.byteOffset).toBe(view.byteOffset);
+  expect(raster.bgra).toEqual(Uint8Array.from(bgra));
+  expect(Buffer.isBuffer(raster.bgra)).toBe(false);
   expect(readRuntime).not.toHaveBeenCalled();
 });
 

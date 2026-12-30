@@ -179,17 +179,26 @@ export class LinkedWorkspaceStore {
   }
 
   async replaceRecord(record: LinkedWorkspaceRecordV1): Promise<void> {
-    await this.mutateRegistry((registry) => ({
-      ...registry,
-      records: [
-        ...registry.records.filter(
-          (candidate) =>
-            candidate.id !== record.id &&
-            candidate.chapterId !== record.chapterId,
-        ),
-        linkedWorkspaceRecordSchema.parse(record),
-      ],
-    }));
+    await this.runExclusive(async () => {
+      const current = await this.readRegistry();
+      const checked = linkedWorkspaceRecordSchema.parse(record);
+      const records = current.records.filter(
+        (candidate) =>
+          candidate.id !== checked.id &&
+          candidate.chapterId !== checked.chapterId,
+      );
+      records.push(checked);
+      const next = { ...current, records };
+      // readRegistry validates every existing record. A replacement only
+      // removes entries and appends one validated record. Only an insertion
+      // can exceed the registry's length limit.
+      await writeJsonFile(
+        this.registryPath,
+        records.length > current.records.length
+          ? registrySchema.parse(next)
+          : next,
+      );
+    });
   }
 
   /** Called only by the initialized service owner, under its metadata tail. */

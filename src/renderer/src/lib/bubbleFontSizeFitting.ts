@@ -130,6 +130,7 @@ export type HorizontalParagraph = {
 export function canReflowKoreanParagraph(
   { block, text, allowReflow }: HorizontalParagraph,
   shaped: boolean,
+  allowMixedWords?: boolean,
 ) {
   if (
     !allowReflow ||
@@ -150,10 +151,14 @@ export function canReflowKoreanParagraph(
     !(shaped && isGeneratedBubbleLayout(block.bubbleLayout))
   )
     return false;
-  return canBalanceKoreanText(block, text);
+  return canBalanceKoreanText(block, text, Boolean(allowMixedWords));
 }
 
-function canBalanceKoreanText(block: TranslationBlock, text: string) {
+function canBalanceKoreanText(
+  block: TranslationBlock,
+  text: string,
+  allowMixedWords: boolean,
+) {
   // A legacy source-matched line still permits character breaks. Explicit
   // character wrapping and strict word wrapping retain their original rules.
   const flexible =
@@ -164,7 +169,8 @@ function canBalanceKoreanText(block: TranslationBlock, text: string) {
     flexible &&
     text.length <= 128 &&
     /[가-힣]/u.test(text) &&
-    !/[^가-힣 \p{P}~〜～⋯‥]|^ | $| {2}/u.test(text)
+    (allowMixedWords || !/[0-9A-Za-z]/u.test(text)) &&
+    !/[^0-9A-Za-z가-힣 \p{P}~〜～⋯‥]|^ | $| {2}/u.test(text)
   );
 }
 
@@ -175,7 +181,7 @@ function forbiddenEdge(value: string, first: boolean, last: boolean) {
   );
 }
 
-// Only precomposed Hangul, spaces and punctuation reach this pass. Count a
+// The word-fit pass also counts letters and digits in mixed words. Count a
 // clipped ending separately from a complete one-syllable utterance such as 왜?
 export function koreanBreaks(text: string, lines: BlockTextLine[]) {
   let punctuation = 0,
@@ -191,8 +197,10 @@ export function koreanBreaks(text: string, lines: BlockTextLine[]) {
     const value = line.runs.map((run) => run.text).join("");
     const end = start + (line.sourceTextLength ?? value.length);
     const visible = value.trim();
-    const syllables = value.match(/[가-힣]/gu)?.length ?? 0;
-    const splitAfter = /^[가-힣]{2}$/u.test(text.slice(end - 1, end + 1));
+    const syllables = value.match(/[A-Za-z0-9가-힣]/gu)?.length ?? 0;
+    const splitAfter = /^[가-힣a-zA-Z0-9]{2}$/u.test(
+      text.slice(end - 1, end + 1),
+    );
     if (splitAfter) splits.push(end);
     endingMarks = !syllables;
     if (endingMarks) punctuation++;

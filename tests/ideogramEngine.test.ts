@@ -1,7 +1,9 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { release as osRelease, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { PNG } from "pngjs";
+import { makePngChunk } from "./helpers/imageFixtures";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppPaths } from "../src/main/appPaths";
 import type { IdeogramEdit } from "../src/main/application/ideogramEdit";
@@ -577,27 +579,103 @@ it("rejects unsupported edits and non-opaque references before opening a worker"
   expect(await readdir(root)).toEqual([]);
 });
 
-it("interrupts a pending edit, rejects overlap, and removes temporary inputs before release", async () => {
-  const controller = new AbortController();
-  const run = vi.fn<Run>(
-    async (_, signal) =>
-      new Promise<QwenGpuStatus>((_, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason), {
-          once: true,
-        });
-      }),
-  );
-  const { instance, session } = worker(run, "q4", controller.signal);
-  const pending = instance.edit(job());
-  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
-  await expect(instance.edit(job())).rejects.toThrow(/이미/);
-  controller.abort();
-  await expect(pending).rejects.toThrow();
+it("rejects damaged or partially transparent PNGs and reuses the worker for an opaque RGB edit", async () => {
+  const corrupt = Buffer.from(source);
+  corrupt[corrupt.length - 13] ^= 1;
+  const short = Buffer.concat([
+    source.subarray(0, 33),
+    makePngChunk("IDAT", deflateSync(Buffer.alloc(3))),
+    source.subarray(-12),
+  ]);
+  const pixels = PNG.sync.read(source);
+  const rgb = PNG.sync.write(pixels, { colorType: 2 });
+  const transparentColor = Buffer.concat([
+    rgb.subarray(0, 33),
+    makePngChunk("tRNS", Buffer.from([0, 10, 0, 10, 0, 10])),
+    rgb.subarray(33),
+  ]);
+  pixels.data[pixels.data.length - 1] = 254;
+  const partial = PNG.sync.write(pixels, { filterType: 4 });
+  const outputs = [short, partial, rgb];
+  let index = 0;
+  const run = vi.fn<Run>(async ([file]) => {
+    const request = JSON.parse(await readFile(file, "utf8"));
+    await writeFile(request.output, outputs[index++]);
+    return "ready";
+  });
+  const { instance, session } = worker(run);
+  for (const invalid of [corrupt, short, partial, transparentColor]) {
+    await expect(
+      instance.edit({ ...job(), refs: [source, invalid] }),
+    ).rejects.toThrow();
+  }
+  expect(run).not.toHaveBeenCalled();
+  expect(await readdir(root)).toEqual([]);
+  await expect(instance.edit(job())).rejects.toThrow(/Incomplete/);
+  expect(await readdir(root)).toEqual([]);
+  await expect(instance.edit(job())).rejects.toThrow(/불투명/);
+  expect(await readdir(root)).toEqual([]);
+  expect(await instance.edit({ ...job(), refs: [rgb] })).toEqual(rgb);
+  expect(run).toHaveBeenCalledTimes(3);
   expect(await readdir(root)).toEqual([]);
   await instance.dispose();
   expect(session.dispose).toHaveBeenCalledOnce();
-  await expect(instance.edit(job())).rejects.toThrow();
 });
+
+it.each([
+  [352, 256],
+  [320, 288],
+])(
+  "rejects a valid PNG from a different target (%i x %i) and cleans up",
+  async (width, height) => {
+    const wrong = new PNG({ width, height });
+    wrong.data.fill(255);
+    const run = vi.fn<Run>(async ([file]) => {
+      const request = JSON.parse(await readFile(file, "utf8"));
+      await writeFile(request.output, PNG.sync.write(wrong));
+      return "ready";
+    });
+    const { instance } = worker(run);
+    await expect(instance.edit(job())).rejects.toThrow(/크기가 요청과/);
+    expect(run).toHaveBeenCalledOnce();
+    expect(await readdir(root)).toEqual([]);
+    await instance.dispose();
+  },
+);
+
+it.each(["batch cancellation", "worker shutdown"])(
+  "rejects overlap and removes pending inputs before session release on %s",
+  async (reason) => {
+    const controller = new AbortController();
+    const run = vi.fn<Run>(
+      async (_, signal) =>
+        new Promise<QwenGpuStatus>((_, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    const { instance, session } = worker(run, "q4", controller.signal);
+    session.dispose.mockImplementation(async () => {
+      expect(await readdir(root)).toEqual([]);
+    });
+    const pending = instance.edit(job());
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+    await expect(instance.edit(job())).rejects.toThrow(/이미/);
+    const release =
+      reason === "worker shutdown" ? instance.dispose() : undefined;
+    if (!release) controller.abort();
+    expect(session.dispose).not.toHaveBeenCalled();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(await readdir(root)).toEqual([]);
+    await (release ?? instance.dispose());
+    expect(session.dispose).toHaveBeenCalledOnce();
+    await expect(instance.edit(job())).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(run).toHaveBeenCalledOnce();
+  },
+);
 
 it("propagates memory pressure, competing jobs, lost telemetry and malformed output without retry", async () => {
   const run = vi

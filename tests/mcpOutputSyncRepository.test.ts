@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, it, vi } from "vitest";
-import { retentionFixture } from "./mcpRetention.fixture";
+import { repositoryStorageFixture } from "./mcpRetentionStorage.fixture";
 import {
   syncOwner,
   syncReview,
@@ -11,7 +11,7 @@ import {
 } from "./mcpOutputSync.fixture";
 
 async function setup() {
-  const f = await retentionFixture();
+  const f = await repositoryStorageFixture();
   const { McpOutputSyncRepository } =
     await import("../src/main/mcp/mcpOutputSyncRepository");
   const repository = new McpOutputSyncRepository(f.storage);

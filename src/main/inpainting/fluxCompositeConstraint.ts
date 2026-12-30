@@ -22,20 +22,24 @@ export function qwenCompositeOwnership(
   const constraint = args.runOptions.compositeConstraints?.[args.index];
   if (constraint) {
     const allowed = projectWindowMask(constraint, crop.paddedBounds);
+    // Include the measured glow during decoding. The compositor still
+    // fades from the core and never crosses the reserved neighboring ink.
+    if (constraint.slantedHalo) return allowed;
     for (let i = 0; i < mask.length; i++) {
       if (!allowed[i]) mask[i] = 0;
     }
     // The reviewed title owns less than the conditioning mask. Score only
     // the pixels that this same hard constraint permits the compositor to write.
-    if (
-      args.runOptions.windowMasks?.[args.index]?.ideogramPrint ===
-      "framed-title"
-    )
-      return mask;
+    if (framedTitle(args)) return mask;
   }
-  return mask.some((on, i) => !!on && !crop.localMask[i]) ? mask : undefined;
+  if (mask.some((on, i) => !!on && !crop.localMask[i])) return mask;
 }
 
+function framedTitle(args: FluxWindowProcessArgs) {
+  return (
+    args.runOptions.windowMasks?.[args.index]?.ideogramPrint === "framed-title"
+  );
+}
 export function prepareFluxComposite(options: {
   compositeConstraints?: Array<InpaintingWindowMask | null>;
   compositeMasks?: InpaintingWindowMask[];

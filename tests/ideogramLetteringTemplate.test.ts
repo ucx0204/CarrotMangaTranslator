@@ -177,6 +177,47 @@ it.each([
   },
 );
 
+it("keeps the blank source bound to each sheet when a renderer changes orientation", async () => {
+  const session = exportSession();
+  const open = vi.fn<typeof createPageExportRenderSession>(async () => session);
+  const controller = new AbortController();
+  const renderer = await createLetteringTemplateRenderer(
+    "root",
+    controller.signal,
+    undefined,
+    open,
+  );
+  try {
+    const [[options]] = open.mock.calls;
+    if (!options?.probeImageSize || !options.resolveImageUrl)
+      throw new Error("Missing isolated template source");
+    for (const [width, height] of [
+      [320, 256],
+      [256, 832],
+      [832, 256],
+    ]) {
+      const size = Object.freeze({ width, height });
+      session.renderTransparentPage.mockResolvedValueOnce(
+        PNG.sync.write(new PNG({ width, height })),
+      );
+      await renderer.render(block, size);
+      const path = session.renderTransparentPage.mock.lastCall?.[0].imagePath;
+      if (!path) throw new Error("Missing guide source");
+      const src = options.resolveImageUrl(path);
+      const blank = new PNG({ width, height });
+      blank.data.fill(255);
+      expect(src).toBe(
+        "data:image/png;base64," + PNG.sync.write(blank).toString("base64"),
+      );
+      await expect(
+        options.probeImageSize(path, controller.signal),
+      ).resolves.toStrictEqual(size);
+    }
+  } finally {
+    renderer.close();
+  }
+});
+
 it.each([
   [],
   [textLayout, textLayout],

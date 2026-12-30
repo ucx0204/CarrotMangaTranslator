@@ -2,13 +2,13 @@ import type {
   ChapterStoryMemory,
   PageStoryMemory,
 } from "../../shared/workContextTypes";
-import type { MangaPage } from "../../shared/libraryTypes";
+import type { WorkTextSourcePage } from "../workContextAiTypes";
 
 export function buildPageStoryMemory({
   page,
   pageIndex,
 }: {
-  page: MangaPage;
+  page: WorkTextSourcePage;
   pageIndex: number;
 }): PageStoryMemory {
   const sourceLines = page.blocks.map((block) => block.sourceText);
@@ -51,7 +51,7 @@ function compactLines(lines: string[], maxChars: number): string {
     : `${joined.slice(0, Math.max(0, maxChars - 3))}...`;
 }
 
-function collectKnownCharacterIds(page: MangaPage): string[] {
+function collectKnownCharacterIds(page: WorkTextSourcePage): string[] {
   return [
     ...new Set(
       page.blocks

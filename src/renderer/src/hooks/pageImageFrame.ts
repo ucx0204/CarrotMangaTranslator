@@ -1,9 +1,12 @@
-import type { PageImageRequestCoordinator } from "./pageImageDataUrlCache";
+import {
+  pageImageCacheKey,
+  type PageImageRequestCoordinator,
+} from "./pageImageDataUrlCache";
 
 export type PageImageFrame = {
   dataUrl: string;
   readyPageId: string | null;
-  renderedPageId: string | null;
+  renderedCacheKey: string | null;
   requestPageId: string | null;
   requestStatus: "idle" | "loading" | "error";
 };
@@ -11,7 +14,7 @@ export type PageImageFrame = {
 export const EMPTY_PAGE_IMAGE_FRAME: PageImageFrame = {
   dataUrl: "",
   readyPageId: null,
-  renderedPageId: null,
+  renderedCacheKey: null,
   requestPageId: null,
   requestStatus: "idle",
 };
@@ -50,11 +53,12 @@ export function markPageImageFrameFailed(
 export function createReadyPageImageFrame(
   pageId: string,
   dataUrl: string,
+  cacheKey: string,
 ): PageImageFrame {
   return {
     dataUrl,
     readyPageId: pageId,
-    renderedPageId: pageId,
+    renderedCacheKey: cacheKey,
     requestPageId: null,
     requestStatus: "idle",
   };
@@ -90,7 +94,9 @@ export function resolveRenderablePageImages({
 }): { original: PageImageFrame; selected: PageImageFrame } {
   const selected = resolveRenderablePageImageFrame({
     cacheKey:
-      pageId && selectedImagePath ? `${pageId}:${selectedImagePath}` : null,
+      pageId && selectedImagePath
+        ? pageImageCacheKey(coordinator, pageId, selectedImagePath)
+        : null,
     coordinator,
     current: currentSelected,
     pageId,
@@ -102,7 +108,7 @@ export function resolveRenderablePageImages({
       : resolveRenderablePageImageFrame({
           cacheKey:
             pageId && originalImagePath
-              ? `${pageId}:original:${originalImagePath}`
+              ? pageImageCacheKey(coordinator, pageId, originalImagePath)
               : null,
           coordinator,
           current: currentOriginal,
@@ -128,14 +134,14 @@ function resolveRenderablePageImageFrame({
   if (!pageId || !cacheKey) {
     return EMPTY_PAGE_IMAGE_FRAME;
   }
-  if (current.renderedPageId === pageId) {
+  if (current.renderedCacheKey === cacheKey) {
     return current.requestPageId && current.requestPageId !== pageId
-      ? createReadyPageImageFrame(pageId, current.dataUrl)
+      ? createReadyPageImageFrame(pageId, current.dataUrl, cacheKey)
       : current;
   }
   const cachedDataUrl = pageImageCache.get(cacheKey);
   if (cachedDataUrl && coordinator.preloadedByUrl.has(cachedDataUrl)) {
-    return createReadyPageImageFrame(pageId, cachedDataUrl);
+    return createReadyPageImageFrame(pageId, cachedDataUrl, cacheKey);
   }
   if (current.requestPageId === pageId && current.requestStatus === "error") {
     return current;

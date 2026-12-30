@@ -12,7 +12,10 @@ import {
   sameSoundFrame,
 } from "../ideogramReviewedSound";
 import { backgroundSoundInk } from "../inpainting/backgroundSoundInk";
-import { erasedSoundStrokes } from "../inpainting/erasedSoundStrokes";
+import {
+  erasedSoundStrokes,
+  retainedSoundMark,
+} from "../inpainting/erasedSoundStrokes";
 import { loadPageImage } from "../inpainting/imageIO";
 import {
   buildMaskFromBitmapDifference,
@@ -123,7 +126,8 @@ function backgroundRemoved(
 
 // A receipt establishes that the area changed, not that every letter was
 // removed. Retry a visibly intact, detached stroke on otherwise white paper.
-function retainedInk(before: Buffer, after: Buffer, { w, h }: PixelRect) {
+function retainedInk(before: Buffer, after: Buffer, box: PixelRect) {
+  const { w, h } = box;
   if (before.equals(after)) return true;
   const n = w * h;
   if (n > 240_000) return false;
@@ -136,8 +140,8 @@ function retainedInk(before: Buffer, after: Buffer, { w, h }: PixelRect) {
   }
   return (
     white > 0.65 * n &&
-    maskComponents(ink, w, h, Math.max(24, 0.008 * n)).some(
-      ({ rect: r }) => r.x > 0 && r.y > 0 && r.x + r.w < w && r.y + r.h < h,
+    maskComponents(ink, w, h, Math.max(24, 0.008 * n)).some((piece) =>
+      retainedSoundMark(piece, box),
     )
   );
 }

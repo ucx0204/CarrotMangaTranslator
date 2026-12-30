@@ -217,6 +217,47 @@ describe("whole-page Font Matching pixel inference", () => {
     expect(mixed.page.blocks[2].fontFamily).toBeUndefined();
   });
 
+  it("preserves all pixel ranks, style fits and calibration with the worker's five fields", async () => {
+    const candidates = makeCandidates();
+    const input = {
+      page: makePage(),
+      blocks: [{ blockId: "worker", item: makeItem() }],
+      boundary: USER_PAGE_FONT_MATCHING_BOUNDARY,
+      loadRaster: async () => makeRaster(),
+      model: makeToyRuntime(candidates, {
+        selectedIndex: 0,
+        calibratedIndex: 1,
+      }).model,
+    };
+    const baseline = await inferFontMatchingPagePixels({
+      ...input,
+      candidates,
+    });
+    const projected = candidates.map(
+      ({ fontId, weight, width, italic, serif }) => ({
+        fontId,
+        weight,
+        width,
+        italic,
+        serif,
+      }),
+    );
+    const worker = await inferFontMatchingPagePixels({
+      ...input,
+      candidates: projected,
+    });
+    expect(
+      worker.get("worker")?.localEvidence.rankedCandidates.length,
+    ).toBeGreaterThan(0);
+    expect(worker).toStrictEqual(baseline);
+    await expect(
+      inferFontMatchingPagePixels({
+        ...input,
+        candidates: projected.reverse(),
+      }),
+    ).rejects.toThrow("candidate order drifted");
+  });
+
   it("uses failed release-quality points only for QA or an explicit manual-v2 acceptance", async () => {
     const candidates = makeCandidates();
     const production = makeToyRuntime(candidates, {

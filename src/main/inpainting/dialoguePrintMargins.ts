@@ -1,3 +1,4 @@
+import { completeCrossingWhiteMargin } from "./crossingWhiteMargin";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import type { PaperSelection } from "./qwenAutomaticDialogue";
@@ -7,6 +8,7 @@ import {
   measuredTitleGlow,
   protectFollowingColour,
 } from "./ideogramColourStock";
+import { completeSharedDialoguePrint } from "./sharedDialoguePrint";
 import { completeRepeatedRow } from "./repeatedDialogueRow";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { maskComponents } from "./rasterMasks";
@@ -356,6 +358,8 @@ export class DialoguePrintMargins {
       this.independent.set(plan.modelMask, b);
   }
   apply(o: PaperSelection, context: PatternMaskContext) {
+    completeSharedDialoguePrint(o, context);
+    completeCrossingWhiteMargin(o, context);
     const { independent } = this;
     if (!independent.size) return;
     for (const [i, modelMask] of context.inpaintWindowMasks.entries()) {

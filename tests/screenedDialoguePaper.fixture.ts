@@ -21,7 +21,7 @@ export type Dots = {
   tight?: boolean;
 };
 
-function lattice({
+export function lattice({
   pitch = 6.7,
   angle = Math.PI / 4,
   shift = [0.4, 1.2],

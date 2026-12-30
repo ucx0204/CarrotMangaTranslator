@@ -72,12 +72,10 @@ export async function inpaintDrawnPatternPage(
 
   const engine = requireInpaintingEngine(options.inpaintingEngine);
   const beforeBitmap = Buffer.from(input.bitmap);
-  const boundary = options.preparedMask
-    ? Uint8Array.from(input.pageMask, (value) => (value ? 0 : 1))
-    : undefined;
   await runDrawnPatternInpainting(input, engine, options, page.imagePath);
   // Padding/context may guide inference, but cannot authorize extra final pixels.
-  restoreHiddenPixels(beforeBitmap, input.bitmap, boundary);
+  if (options.preparedMask)
+    restoreHiddenPixels(beforeBitmap, input.bitmap, input.pageMask, "editable");
   const blocksErased = countChangedComponents(
     beforeBitmap,
     input,
@@ -187,7 +185,9 @@ async function runDrawnPatternInpainting(
     input.bitmap,
     input.width,
     input.height,
-    input.pageMask,
+    // A native engine may adjust its working mask. Keep the reviewed mask
+    // immutable for both compositing and persistence.
+    options.preparedMask ? new Uint8Array(input.pageMask) : input.pageMask,
     resolvePatternInpaintWindows(
       input.components.map((component) => component.window),
       engine,

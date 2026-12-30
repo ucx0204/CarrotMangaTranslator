@@ -17,6 +17,18 @@ export class AbortableExclusiveGate {
   private active = false;
   private readonly queue: GateWaiter[] = [];
 
+  /** Keep only the lease in the queue. A completed page's tensors belong to
+   * the caller, and an aborted page need not wait for the active one. */
+  async run<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const lease = await this.acquire(signal);
+    try {
+      if (signal?.aborted) throw createAbortError();
+      return await work();
+    } finally {
+      lease.release();
+    }
+  }
+
   acquire(signal?: AbortSignal): Promise<AbortableExclusiveLease> {
     if (signal?.aborted) {
       return Promise.reject(createAbortError());

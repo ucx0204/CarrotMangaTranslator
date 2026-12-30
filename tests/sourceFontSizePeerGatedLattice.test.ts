@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { measureDottedColumnFace } from "../src/main/pipeline/sourceFontSizeTextEvidence";
 import { refinePageSourceFontSizeHypotheses } from "../src/main/pipeline/sourceFontSizePeerGatedLattice";
-import { refineNarrowVerticalLineCountRecoveries } from "../src/main/pipeline/sourceFontSizePeerGatedUpward";
+import {
+  measureRepeatedColumnFace,
+  refineNarrowVerticalLineCountRecoveries,
+} from "../src/main/pipeline/sourceFontSizePeerGatedUpward";
 import type {
   SourceFontSizeHypothesisCandidate,
   SourceFontSizeHypothesisTrial,
@@ -169,6 +173,149 @@ describe("page peer-gated source font-size lattice", () => {
     );
 
     expect(refined[0]?.facePx).toBe(15.402);
+  });
+});
+
+describe("independent evidence for an extra vertical gutter", () => {
+  function columns(
+    original = [20, 20, 17],
+    reduced = [20, 21],
+    width = 20.5,
+    confidence = 0.87,
+  ): SourceFontSizeHypothesisCandidate {
+    const repeat = (bands: number[]) => ({
+      face: bands[0],
+      bandFaces: bands,
+      confidence: 0.8,
+      lineCount: bands.length,
+    });
+    const two: SourceFontSizeHypothesisTrial = {
+      lineCount: 2,
+      majorPitch: repeat(reduced),
+      projection: estimate(width, confidence),
+      component: {
+        componentCount: 16,
+        confidence: 0.8,
+        lineCount: 2,
+        primaryFace: 32,
+        primaryMassShare: 0.97,
+      },
+    };
+    return {
+      ...candidate(
+        16,
+        3,
+        new Map([
+          [2, two],
+          [3, { ...two, lineCount: 3, majorPitch: repeat(original) }],
+        ]),
+      ),
+      glyphCount: 17,
+      bboxMajor: 216,
+      baseline: estimate(16, 0.71),
+    };
+  }
+
+  it("retains the smallest corroborated face without feeding font ranking", () => {
+    const input = columns();
+    expect(measureRepeatedColumnFace(input)).toEqual(estimate(20, 0.71));
+    expect(
+      measureRepeatedColumnFace(columns(undefined, undefined, 19)),
+    ).toEqual(estimate(19, 0.71));
+    expect(refinePageSourceFontSizeHypotheses([input])).toEqual([
+      input.baseline,
+    ]);
+    expect(input.baseline).toEqual(estimate(16, 0.71));
+  });
+
+  it("rejects dropped columns, weak corrections, disagreement and a body beyond its pitch", () => {
+    for (const input of [
+      { ...columns(), formulaLineCount: 2 },
+      { ...columns(), glyphCount: 7 },
+      { ...columns(), glyphCount: 49 },
+      { ...columns(), baseline: estimate(16, 0.85) },
+      { ...columns(), trialAt: () => null },
+      { ...columns(), baseline: estimate(12, 0.71) },
+      { ...columns(), bboxMajor: 170 },
+      {
+        ...columns(),
+        baseline: estimate(16, 0.8),
+        trialAt: columns(undefined, undefined, 20, 0.81).trialAt,
+      },
+      columns([20, 21]),
+      columns([18, 17, 18]),
+      columns(undefined, [20]),
+      columns(undefined, [20, 16]),
+      columns(undefined, undefined, 20, 0.7),
+      columns(undefined, [20, 20], 18),
+    ])
+      expect(measureRepeatedColumnFace(input)).toBeUndefined();
+  });
+});
+
+describe("Korean reading beside a dotted Japanese column", () => {
+  const dotted = {
+    lineCount: 2,
+    component: {
+      componentCount: 14,
+      confidence: 0.79,
+      lineCount: 2,
+      primaryFace: 24,
+      primaryMassShare: 0.92,
+    },
+    majorPitch: {
+      lineCount: 2,
+      confidence: 0.7,
+      face: 23,
+      bandFaces: [4, 23],
+    },
+    projection: estimate(17, 0.83),
+  };
+  const input = {
+    ...candidate(17, 2, new Map([[2, dotted]])),
+    bboxMajor: 160,
+    glyphCount: 9,
+  };
+  const read = (
+    q: SourceFontSizeHypothesisCandidate,
+    text = "どうします...?",
+  ) => measureDottedColumnFace(q, text, "어떻게 할까요...?");
+
+  it("accepts only the smaller of the two supporting measurements", () => {
+    expect(read(input)).toEqual(estimate(23, 0.7));
+    const other = {
+      ...dotted,
+      majorPitch: { ...dotted.majorPitch, face: 25, bandFaces: [25, 4] },
+    };
+    expect(
+      read({ ...input, glyphCount: 7, trialAt: () => other }, "さて…どうする"),
+    ).toEqual(estimate(24, 0.7));
+    expect(input.baseline).toEqual(estimate(17, 0.82));
+  });
+
+  it("rejects non-dialogue marks, inconsistent ink, crowded cells and uncertain gains", () => {
+    for (const text of ["原文文字...", "ああ♡...", "いや…いや…", "あれ!!"])
+      expect(read(input, text)).toBeUndefined();
+    for (const missing of [
+      null,
+      { ...dotted, component: null },
+      { ...dotted, majorPitch: null },
+      { ...dotted, component: { ...dotted.component, lineCount: 1 } },
+      { ...dotted, component: { ...dotted.component, primaryMassShare: 0.68 } },
+      { ...dotted, component: { ...dotted.component, primaryFace: 26 } },
+      { ...dotted, majorPitch: { ...dotted.majorPitch, bandFaces: [23] } },
+      { ...dotted, majorPitch: { ...dotted.majorPitch, bandFaces: [21, 23] } },
+    ])
+      expect(read({ ...input, trialAt: () => missing })).toBeUndefined();
+    for (const changed of [
+      { formulaLineCount: 1 },
+      { baseline: estimate(17, 0.4) },
+      { baseline: estimate(12, 0.8) },
+      { baseline: estimate(21, 0.8) },
+      { bboxMajor: 100 },
+      { bboxCross: 40 },
+    ])
+      expect(read({ ...input, ...changed })).toBeUndefined();
   });
 });
 

@@ -1,4 +1,5 @@
 import { utilityProcess, type UtilityProcess } from "electron";
+import { AbortableExclusiveGate } from "./abortableExclusiveGate";
 import {
   assertModelCleanupComplete,
   releaseModelResource,
@@ -17,7 +18,7 @@ type Reply<T> = { ok: true; result: T } | { ok: false; error: string };
  * process per model lifetime and admit one request at a time to that process. */
 export class InferenceUtilityProcess<Input, Output> {
   private child?: Child;
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly gate = new AbortableExclusiveGate();
 
   constructor(
     private readonly script: string,
@@ -26,28 +27,16 @@ export class InferenceUtilityProcess<Input, Output> {
   ) {}
 
   run(input: Input, signal?: AbortSignal): Promise<Output> {
-    return new Promise<Output>((resolve, reject) => {
-      const cancelQueued = () =>
-        reject(new DOMException("Aborted", "AbortError"));
-      if (signal?.aborted) {
-        cancelQueued();
-        return;
+    return this.gate.run(async () => {
+      assertModelCleanupComplete();
+      const child = this.child ?? this.start();
+      try {
+        return await this.request(child.process, input, signal);
+      } finally {
+        // A synchronous native call cannot receive cancellation messages.
+        if (signal?.aborted) await this.stop(child);
       }
-      signal?.addEventListener("abort", cancelQueued, { once: true });
-      const pending = this.enqueue(async () => {
-        signal?.removeEventListener("abort", cancelQueued);
-        signal?.throwIfAborted();
-        assertModelCleanupComplete();
-        const child = this.child ?? this.start();
-        try {
-          return await this.request(child.process, input, signal);
-        } finally {
-          // A synchronous native call cannot receive cancellation messages.
-          if (signal?.aborted) await this.stop(child);
-        }
-      });
-      void pending.then(resolve, reject);
-    });
+    }, signal);
   }
 
   private request(proc: UtilityProcess, input: Input, signal?: AbortSignal) {
@@ -83,17 +72,11 @@ export class InferenceUtilityProcess<Input, Output> {
   }
 
   dispose(): Promise<boolean> {
-    return this.enqueue(async () => {
+    return this.gate.run(async () => {
       if (!this.child) return false;
       await this.stop(this.child);
       return true;
     });
-  }
-
-  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    const pending = this.tail.then(operation);
-    this.tail = Promise.allSettled([pending]);
-    return pending;
   }
 
   private start(): Child {

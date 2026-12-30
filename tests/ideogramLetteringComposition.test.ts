@@ -13,6 +13,7 @@ import {
   prepareSoundComposition,
   soundSpecimenWork,
 } from "../src/main/pipeline/ideogramLetteringComposition";
+import { composeSoundSheet } from "../src/main/pipeline/ideogramLetteringSoundSheet";
 import { titleColumns } from "../src/main/pipeline/ideogramLetteringColumns";
 import { letteringBatchCrops } from "../src/main/pipeline/ideogramLetteringRaster";
 import {
@@ -117,7 +118,8 @@ function specimen() {
       });
       return {
         text: block.translatedText,
-        template: PNG.sync.read(PNG.sync.write(template)),
+        // Skip adaptive filter selection for the synthetic specimen only.
+        template: PNG.sync.read(PNG.sync.write(template, { filterType: 0 })),
       };
     },
   );
@@ -486,9 +488,13 @@ it("keeps the checked accent and trailing mark on a reviewed vertical burst with
   expect(work.item.guide).toMatch(/^data:image\/png/);
 });
 
-it.each([6, 20, 34])(
-  "compares multiple pen weights in a single local sheet and retains the full approved word, width=%i",
-  async (thickness) => {
+it.each([
+  [6, false],
+  [20, true],
+  [34, false],
+] as const)(
+  "retains the full approved word across one sheet and retouch, width=%i, restored panel=%s",
+  async (thickness, panel) => {
     const work = soundSpecimenWork(reviewed("찌릿"), "current");
     const ref = paper(),
       clean = paper();
@@ -498,6 +504,7 @@ it.each([6, 20, 34])(
       rect(ref, 96 - Math.floor(j * 0.39), 290 + j, thickness, 1, 0);
       rect(ref, 162 + Math.floor(j * 0.21), 300 + j, thickness, 1, 0);
     }
+    if (panel) rect(clean, 202, 31, 10, 450, 0);
     const sheet = specimen();
     const result = await prepareSoundComposition(work, ref, sheet, "current", {
       background: clean,
@@ -524,6 +531,12 @@ it.each([6, 20, 34])(
     );
     assert(pick);
     expect(pick.layer.width).toBe(work.dimensions.width);
+    if (panel)
+      expect(
+        pick.layer.data.some(
+          (v, k) => k % 4 === 3 && v > 16 && (k >> 2) % pick.layer.width >= 217,
+        ),
+      ).toBe(false);
     expect(pick.layer.data.some((v, i) => i % 4 === 3 && v > 190)).toBe(true);
   },
 );
@@ -919,3 +932,50 @@ it("inverts only RGB of the reference when a pale specimen is requested", () => 
   invertLetteringReference(src);
   expect([...src.data]).toEqual([247, 222, 77, 40, 54, 145, 231, 255]);
 });
+
+it.each([
+  [256, 512, 440, 928, 440, 928],
+  [256, 512, 256, 512, 256, 512],
+  [256, 512, 216, 832, 256, 512],
+  [256, 512, 536, 896, 448, 896],
+  [512, 640, 1024, 1152, 916, 1145],
+])(
+  "keeps badge lettering sharp at %i×%i with a %i×%i page target without inflating the model grid",
+  async (width, height, tw, th, ow, oh) => {
+    const work = reviewed("첫봄!");
+    work.dimensions = { width, height, target: { width: tw, height: th } };
+    const renderer = specimen();
+    const plan = await composeSoundSheet(
+      work,
+      renderer,
+      {
+        arrangement: "row with a reversed badge",
+        keepText: true,
+        pageGrid: true,
+        cells: [
+          { x: 14, y: 110, w: 72, h: 122 },
+          { x: 108, y: 149, w: 80, h: 80, fontFamily: "seoul-namsan" },
+          { x: 210, y: 115, w: 26, h: 115 },
+        ],
+        fontFamily: "chosun-gungseo",
+        display: (mask) => mask,
+      },
+      "첫봄!",
+      paper(width, height),
+    );
+    const { guide } = plan;
+    assert(plan.print);
+    const layer = plan.print(guide);
+    assert(layer);
+    expect([guide.width, guide.height]).toEqual([width, height]);
+    expect([layer.width, layer.height]).toEqual([ow, oh]);
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    const [block, , cells] = renderer.render.mock.calls[0];
+    expect(block.fontFamily).toBe("chosun-gungseo");
+    expect(cells?.map((g) => [g.glyph, g.fontFamily])).toEqual([
+      ["첫", undefined],
+      ["봄", "seoul-namsan"],
+      ["!", undefined],
+    ]);
+  },
+);

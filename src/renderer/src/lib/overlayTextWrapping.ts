@@ -123,6 +123,9 @@ export function measureStyledGraphemes(
   let runIndex = 0;
   let runEnd = normalizedRuns[0]?.text.length ?? 0;
   let textOffset = 0;
+  // Resolve at the first grapheme in each run, after cross-run segmentation.
+  let measuredRun: TextStyleRun | undefined;
+  let style: ReturnType<TextRunStyleResolver> | undefined;
   for (const segment of segmentGraphemes(combinedText)) {
     while (runIndex < normalizedRuns.length - 1 && textOffset >= runEnd) {
       runIndex += 1;
@@ -133,18 +136,21 @@ export function measureStyledGraphemes(
       bold: false,
       italic: false,
     };
-    const style = resolveRunStyle?.(run) ?? {
-      fontSizePx: fontSize,
-      fontFamily,
-      opacity: 1,
-    };
-    context.font = buildFontForStyle(
-      style.fontSizePx,
-      style.fontFamily,
-      run.bold,
-      run.italic,
-      run.fontWeight,
-    );
+    if (measuredRun !== run || !style) {
+      measuredRun = run;
+      style = resolveRunStyle?.(run) ?? {
+        fontSizePx: fontSize,
+        fontFamily,
+        opacity: 1,
+      };
+      context.font = buildFontForStyle(
+        style.fontSizePx,
+        style.fontFamily,
+        run.bold,
+        run.italic,
+        run.fontWeight,
+      );
+    }
     graphemes.push({
       ...run,
       text: segment,

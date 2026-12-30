@@ -6,7 +6,7 @@ import {
   type UiLocale,
 } from "../../shared/uiLocales";
 import { uiLocaleGateway } from "./api/uiLocaleGateway";
-import { appI18n } from "./appI18n";
+import { appI18n, setAppLocale } from "./appI18n";
 import { parsePanelRoute } from "./panels/panelRoute";
 
 export function AppI18nProvider({
@@ -30,11 +30,7 @@ function LocaleEffects(): null {
     };
     appI18n.on("languageChanged", handleLanguageChanged);
     const unsubscribe = uiLocaleGateway.onUiLocaleChanged((nextLocale) => {
-      const normalizedLocale = normalizeUiLocale(nextLocale);
-      if (normalizedLocale === normalizeUiLocale(appI18n.language)) {
-        return;
-      }
-      void appI18n.changeLanguage(normalizedLocale);
+      void setAppLocale(normalizeUiLocale(nextLocale));
     });
     return () => {
       appI18n.off("languageChanged", handleLanguageChanged);

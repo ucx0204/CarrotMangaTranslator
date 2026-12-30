@@ -356,8 +356,7 @@ function finishWhiteDialogue(
     context.validationBlockIds.length !== page.blocks.length
   )
     return;
-  if (edit.engine?.model === "qwen-image-2.1")
-    repairCaptionPaper(edit, page, source);
+  if (edit.engine) repairCaptionPaper(edit, page, source, edit.engine.model);
   if (!context.inpaintSpeechBubbleWindows.some(Boolean)) return;
   for (const block of page.blocks) {
     const m = detectedReading(block, context, edit);

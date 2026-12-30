@@ -52,6 +52,7 @@ export function measureBalancedBubbleParagraph(
   letterSpacingPx: number,
   wordBreak: TextWordBreak,
   attachPunctuation = false,
+  protectedOffsets?: ReadonlySet<number>,
 ): BalancedParagraph | null {
   if (
     !graphemes.length ||
@@ -68,7 +69,7 @@ export function measureBalancedBubbleParagraph(
     letterSpacingPx,
     wordBreak,
     attachPunctuation,
-  ).measure();
+  ).measure(protectedOffsets);
 }
 
 class BalancedParagraphSolver {
@@ -78,6 +79,9 @@ class BalancedParagraphSolver {
   private readonly content = [0];
   private readonly visible = [0];
   private readonly prefix = [0];
+  // End of the visible prefix. Keep trailing spaces in the source range.
+  private readonly lastInk = [0];
+  private readonly breakable: boolean[] = [];
   private readonly idealWidth: number;
   private readonly memo = new Map<number, ParagraphPath | null>();
 
@@ -107,14 +111,23 @@ class BalancedParagraphSolver {
       this.content.push(
         this.content[i] + Number(CONTENT_GLYPH.test(glyph.text)),
       );
-      this.visible.push(
-        this.visible[i] + Number(!SPACE_GLYPH.test(glyph.text)),
-      );
+      const blank = SPACE_GLYPH.test(glyph.text);
+      this.visible.push(this.visible[i] + Number(!blank));
+      this.lastInk.push(blank ? this.lastInk[i] : i + 1);
     }
     this.idealWidth = this.width(0, graphemes.length) / slots.length;
   }
 
-  measure(): BalancedParagraph | null {
+  measure(protectedOffsets?: ReadonlySet<number>): BalancedParagraph | null {
+    if (protectedOffsets) {
+      // Editable source offsets count UTF-16 code units, unlike the solver's
+      // grapheme indices. A protected boundary can only remove a break.
+      let offset = 0;
+      for (const [i, glyph] of this.graphemes.entries()) {
+        offset += glyph.text.length;
+        if (protectedOffsets.has(offset)) this.breakable[i + 1] = false;
+      }
+    }
     const selected = this.solve(0, 0);
     if (!selected) return null;
     let start = 0;
@@ -144,12 +157,21 @@ class BalancedParagraphSolver {
   }
 
   private width(start: number, end: number): number {
-    while (end > start && SPACE_GLYPH.test(this.graphemes[end - 1].text)) end--;
-    return end === start
+    end = this.lastInk[end];
+    return end <= start
       ? 0
       : this.prefix[end] -
           this.prefix[start] -
           resolveGraphemeSpacing(this.graphemes[end - 1], this.letterSpacingPx);
+  }
+
+  private canEnd(start: number, end: number, finalRow: boolean) {
+    // Only the boundary check is independent of the path and slot.
+    return (
+      this.visible[start] !== this.visible[end] &&
+      (!finalRow || end === this.graphemes.length) &&
+      (this.breakable[end] ??= this.allowsBreak(end))
+    );
   }
 
   private allowsBreak(end: number): boolean {
@@ -236,8 +258,7 @@ class BalancedParagraphSolver {
     for (let end = start + 1; end <= lastEnd; end++) {
       const measuredWidth = this.width(start, end);
       if (measuredWidth > this.slots[row].availableWidth + 1e-6) break;
-      if (this.visible[start] === this.visible[end] || !this.allowsBreak(end))
-        continue;
+      if (!this.canEnd(start, end, remaining === 1)) continue;
       const tail = this.solve(row + 1, end);
       if (!tail) continue;
       const candidate = this.extend(tail, start, end, measuredWidth);

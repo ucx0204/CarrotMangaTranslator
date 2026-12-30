@@ -1,4 +1,3 @@
-import type { ChapterSnapshot, MangaPage } from "../shared/libraryTypes";
 import type {
   WorkContextAnalysisScope,
   WorkContextAnalysisCoverage,
@@ -9,7 +8,11 @@ import {
   type ResolvedLanguagePair,
 } from "../shared/translationLanguages";
 import { buildPageStoryMemory } from "./pipeline/storyMemoryBuilder";
-import type { BasePageMemory } from "./workContextAiTypes";
+import type {
+  BasePageMemory,
+  WorkTextChapter,
+  WorkTextSourcePage,
+} from "./workContextAiTypes";
 import {
   selectPriorityTextItemIndexes,
   spreadItemIndexes,
@@ -24,9 +27,8 @@ export type WorkTextSelection = {
 type WorkTextPage = {
   workId: string;
   chapterId: string;
-  chapterTitle: string;
   chapterIndex: number;
-  page: MangaPage;
+  page: WorkTextSourcePage;
   pageIndex: number;
   section: string;
 };
@@ -34,6 +36,25 @@ type WorkTextPage = {
 const MAX_PAGE_SECTION_CHARS = 2200;
 const MAX_BLOCK_TEXT_CHARS = 260;
 const MAX_REPAIR_OUTPUT_CHARS = 32000;
+
+/** Retain the text needed for a whole-work analysis, releasing page artwork
+ * and layout data as each fully validated snapshot leaves scope. */
+export function projectWorkTextChapter(
+  chapter: WorkTextChapter,
+): WorkTextChapter {
+  const { workId, id, title } = chapter;
+  const pages = chapter.pages.map(({ id, name, analysisStatus, blocks }) => ({
+    id,
+    name,
+    analysisStatus,
+    blocks: blocks.map(({ sourceText, translatedText, speakerId }) => ({
+      sourceText,
+      translatedText,
+      speakerId,
+    })),
+  }));
+  return { workId, id, title, pages };
+}
 
 export function selectWorkTextForAnalysis({
   workId,
@@ -47,7 +68,7 @@ export function selectWorkTextForAnalysis({
 }: {
   workId: string;
   requestedChapterId: string;
-  chapters: ChapterSnapshot[];
+  chapters: WorkTextChapter[];
   scope: WorkContextAnalysisScope;
   maxInputChars: number;
   languagePair?: ResolvedLanguagePair;
@@ -55,15 +76,12 @@ export function selectWorkTextForAnalysis({
   spreadAcrossWork?: boolean;
 }): WorkTextSelection {
   const pair = languagePair ?? resolveLanguagePair(null);
-  const pages = chapters.flatMap((chapter, chapterIndex) =>
-    chapter.pages.map((page, pageIndex) =>
+  const candidatePages = chapters.flatMap((chapter, chapterIndex) => {
+    if (scope === "chapter" && chapter.id !== requestedChapterId) return [];
+    return chapter.pages.map((page, pageIndex) =>
       makeWorkTextPage(chapter, chapterIndex, page, pageIndex, pair),
-    ),
-  );
-  const candidatePages =
-    scope === "chapter"
-      ? pages.filter((page) => page.chapterId === requestedChapterId)
-      : pages;
+    );
+  });
   const textPages = candidatePages.filter((page) => page.section.trim());
   const selected = selectPagesWithinBudget(
     textPages,
@@ -270,9 +288,9 @@ function addPagesToSelection(
 }
 
 function makeWorkTextPage(
-  chapter: ChapterSnapshot,
+  chapter: WorkTextChapter,
   chapterIndex: number,
-  page: MangaPage,
+  page: WorkTextSourcePage,
   pageIndex: number,
   languagePair: ResolvedLanguagePair,
 ): WorkTextPage {
@@ -291,7 +309,6 @@ function makeWorkTextPage(
   return {
     workId: chapter.workId,
     chapterId: chapter.id,
-    chapterTitle: chapter.title,
     chapterIndex,
     page,
     pageIndex,
@@ -301,7 +318,7 @@ function makeWorkTextPage(
 
 function formatBlockLine(
   blockIndex: number,
-  block: MangaPage["blocks"][number],
+  block: WorkTextSourcePage["blocks"][number],
   languagePair: ResolvedLanguagePair,
 ): string {
   const source = capText(block.sourceText, MAX_BLOCK_TEXT_CHARS);

@@ -1,7 +1,7 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   probeImageBuffer,
   probeImageFile,
@@ -63,6 +63,20 @@ describe("image header preflight", () => {
       expect(() => probeImageBuffer(badChunk, "bad-first-chunk.png")).toThrow(
         /헤더/,
       );
+    });
+
+    it("respects the visible extent of a header inside a larger typed array", () => {
+      const bytes = new Uint8Array(48).fill(255);
+      bytes.set(makePngHeader(371, 582), 8);
+      const header = bytes.subarray(8, 32);
+      expect(probeImageBuffer(header, "slice.png")).toMatchObject({
+        width: 371,
+        height: 582,
+        byteLength: 24,
+      });
+      for (const short of [header.subarray(0, 23), header.subarray(0, 0)]) {
+        expect(() => probeImageBuffer(short, "short.png")).toThrow(/헤더/);
+      }
     });
 
     it("rejects truncated and invalid signatures", () => {
@@ -295,6 +309,158 @@ describe("image header preflight", () => {
       await expect(rm(imagePath)).resolves.toBeUndefined();
     });
 
+    it("reads ordinary JPEG markers together without scanning the image body", async () => {
+      const dir = await makeTempDir();
+      const imagePath = join(dir, "page.jpg");
+      const bytes = Buffer.concat([
+        makeJpeg({
+          width: 1200,
+          height: 800,
+          orientation: 6,
+          appSegments: [Buffer.alloc(140)],
+        }),
+        Buffer.alloc(8192),
+      ]);
+      await writeFile(imagePath, bytes);
+      const prototype = await fileHandlePrototype(imagePath);
+      const read = vi.spyOn(prototype, "read");
+      try {
+        await expect(probeImageFile(imagePath, "page.jpg")).resolves.toEqual(
+          probeImageBuffer(bytes, "page.jpg"),
+        );
+        expect(read).toHaveBeenCalledTimes(1);
+        const result = await read.mock.results[0].value;
+        expect(result.bytesRead).toBeLessThanOrEqual(1024);
+      } finally {
+        read.mockRestore();
+      }
+    });
+
+    it("keeps marker, EXIF and RIFF boundaries across file reads", async () => {
+      const dir = await makeTempDir();
+      const path = join(dir, "page");
+      const jpeg = makeJpeg({ width: 812, height: 1221 });
+      const extended = Buffer.concat([makeExifPayload(8), Buffer.alloc(5000)]);
+      const rotated = Buffer.concat([
+        jpeg.subarray(0, 2),
+        jpegSegment(0xe0, Buffer.alloc(1017)),
+        jpegSegment(0xe1, extended),
+        jpeg.subarray(2),
+      ]);
+      const padded = makeJpeg({
+        width: 1032,
+        height: 1360,
+        fillBeforeSof: 3000,
+      });
+      const webp = makeWebp([
+        webpChunk("JUNK", Buffer.alloc(1019)),
+        webpChunk("JUNK", Buffer.alloc(16385)),
+        makeVp8Webp(992, 1205).subarray(12),
+      ]);
+      for (const bytes of [rotated, padded, webp]) {
+        await writeFile(path, bytes);
+        await expect(probeImageFile(path, "page")).resolves.toEqual(
+          probeImageBuffer(bytes, "page"),
+        );
+        await writeFile(path, bytes.subarray(0, -1));
+        await expect(probeImageFile(path, "page")).rejects.toMatchObject({
+          code: "INVALID_IMAGE_HEADER",
+        });
+      }
+    });
+
+    it("caps read-ahead when the file has many widely spaced segments", async () => {
+      const dir = await makeTempDir();
+      const path = join(dir, "sparse.jpg");
+      const bytes = makeJpeg({
+        width: 482,
+        height: 685,
+        appSegments: Array(96).fill(Buffer.alloc(3072)),
+      });
+      await writeFile(path, bytes);
+      const prototype = await fileHandlePrototype(path);
+      const read = vi.spyOn(prototype, "read");
+      try {
+        await expect(probeImageFile(path, "sparse.jpg")).resolves.toEqual(
+          probeImageBuffer(bytes, "sparse.jpg"),
+        );
+        const reads = await Promise.all(
+          read.mock.results.map(({ value }) => value),
+        );
+        // 96 APP segments need four bytes each, in addition to the signature and SOF.
+        expect(
+          reads.reduce((sum, { bytesRead }) => sum + bytesRead, 0),
+        ).toBeLessThanOrEqual(64 * 1024 + 96 * 4 + 32);
+      } finally {
+        read.mockRestore();
+      }
+    });
+
+    it("rejects a source changed during the probe and reads the replacement on the next call", async () => {
+      const dir = await makeTempDir();
+      const imagePath = join(dir, "page.png");
+      await writeFile(imagePath, makePngHeader(30, 45));
+      const read = await afterFirstRead(imagePath, () =>
+        writeFile(
+          imagePath,
+          Buffer.concat([makePngHeader(600, 900), Buffer.alloc(12)]),
+        ),
+      );
+      try {
+        await expect(probeImageFile(imagePath, "page.png")).rejects.toThrow(
+          /이미지 파일을 읽지 못했습니다/,
+        );
+        await expect(
+          probeImageFile(imagePath, "page.png"),
+        ).resolves.toMatchObject({ width: 600, height: 900 });
+      } finally {
+        read.mockRestore();
+      }
+    });
+
+    it("rejects a JPEG truncated while seeking past a large APP segment", async () => {
+      const dir = await makeTempDir();
+      const imagePath = join(dir, "page.jpg");
+      const bytes = makeJpeg({
+        width: 1133,
+        height: 1777,
+        appSegments: [Buffer.alloc(3000)],
+      });
+      await writeFile(imagePath, bytes);
+      const read = await afterFirstRead(imagePath, () =>
+        writeFile(imagePath, bytes.subarray(0, 1024)),
+      );
+      try {
+        await expect(
+          probeImageFile(imagePath, "page.jpg"),
+        ).rejects.toMatchObject({
+          code: "INVALID_IMAGE_HEADER",
+        });
+        expect(read).toHaveBeenCalledTimes(2);
+      } finally {
+        read.mockRestore();
+      }
+    });
+
+    it("stops when cancelled after the first read, even with all remaining markers in memory", async () => {
+      const dir = await makeTempDir();
+      const imagePath = join(dir, "page.jpg");
+      await writeFile(
+        imagePath,
+        makeJpeg({ width: 1200, height: 800, orientation: 8 }),
+      );
+      const controller = new AbortController();
+      const read = await afterFirstRead(imagePath, () => controller.abort());
+      try {
+        await expect(
+          probeImageFile(imagePath, "page.jpg", undefined, controller.signal),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(read).toHaveBeenCalledTimes(1);
+      } finally {
+        read.mockRestore();
+      }
+    });
+
     it("honors an already-aborted signal", async () => {
       const dir = await makeTempDir();
       const imagePath = join(dir, "page.png");
@@ -308,6 +474,28 @@ describe("image header preflight", () => {
     });
   });
 });
+
+async function fileHandlePrototype(filePath: string) {
+  const handle = await open(filePath, "r");
+  await handle.close();
+  return Object.getPrototypeOf(handle) as typeof handle;
+}
+
+async function afterFirstRead(
+  filePath: string,
+  effect: () => void | Promise<void>,
+) {
+  const prototype = await fileHandlePrototype(filePath);
+  const original = prototype.read;
+  return vi.spyOn(prototype, "read").mockImplementationOnce(async function (
+    this: typeof prototype,
+    ...args
+  ) {
+    const result = await original.call(this, ...args);
+    await effect();
+    return result;
+  });
+}
 
 async function makeTempDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "image-header-probe-"));

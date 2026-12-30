@@ -122,6 +122,12 @@ export function validateLibraryTransactionJournalPaths(
   journal: LibraryTransactionJournal,
 ): void {
   const targets: string[] = [];
+  // Trailing "/" makes target equality and ancestor relations adjacent in
+  // lexicographic order, even for siblings like "a-1" before "a/b".
+  const ordered = journal.steps.map((step) => `${step.target}/`).sort();
+  const checkPairs = ordered.some(
+    (target, index) => index > 0 && target.startsWith(ordered[index - 1]),
+  );
   const privatePaths = new Set<string>();
 
   for (const step of journal.steps) {
@@ -134,18 +140,10 @@ export function validateLibraryTransactionJournalPaths(
         "transaction 대상은 .transactions 내부를 가리킬 수 없습니다.",
       );
     }
-    for (const existing of targets) {
-      if (
-        existing === target ||
-        existing.startsWith(`${target}/`) ||
-        target.startsWith(`${existing}/`)
-      ) {
-        throw new Error(
-          `transaction target이 중복되거나 서로 겹칩니다: ${existing}, ${target}`,
-        );
-      }
+    if (checkPairs) {
+      assertNoTargetOverlap(targets, target);
+      targets.push(target);
     }
-    targets.push(target);
 
     const registerPrivatePath = (
       value: string | undefined,

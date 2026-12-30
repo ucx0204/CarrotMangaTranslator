@@ -300,7 +300,7 @@ function scoreStroke(score: StrokeScore, a: Buffer, b: Buffer, k: number) {
   }
 }
 
-function copiedSound(inputs: Inputs, result: Buffer, owner: Uint8Array) {
+export function copiedSound(inputs: Inputs, result: Buffer, owner: Uint8Array) {
   const { stencil, width, original } = inputs;
   const steps = [-3, 3, -3 * width, 3 * width];
   const score: StrokeScore = {

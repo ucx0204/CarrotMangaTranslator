@@ -13,14 +13,23 @@ const executable =
     ? "mgt-import-source-runner.exe"
     : "mgt-import-source-runner";
 
-/** @param {string[]} argv */
-function parseOptions(argv) {
+/**
+ * @param {string[]} argv
+ * @param {Pick<NodeJS.Process, "platform" | "arch">} [host]
+ */
+function parseOptions(argv, host = process) {
   const targetIndex = argv.indexOf("--target");
+  // The packaged runner is built with an explicit triple. Use that same
+  // Cargo target during Check so the second locked build can reuse it.
+  const nativeTarget =
+    host.platform === "darwin" && host.arch === "arm64"
+      ? "aarch64-apple-darwin"
+      : undefined;
   return {
     target:
       targetIndex >= 0 && argv[targetIndex + 1]
         ? argv[targetIndex + 1]
-        : undefined,
+        : nativeTarget,
     copyCanonical: !argv.includes("--no-copy"),
   };
 }

@@ -97,6 +97,10 @@ it("preserves the vertical path across an internal space and turns a trailing da
   const dash = required("스윽—", src);
   expect(dash.cells.at(-1)?.angle).toBe(Math.PI / 2);
   expect(dash.cells[0].angle).toBe(0);
+  expect(required("빤히ー", src).cells).toEqual(dash.cells);
+  const joined = required("두ー둥", src);
+  expect(joined.cells[1].angle).toBe(Math.PI / 2);
+  expect(joined.cells).toEqual(required("두—둥", src).cells);
   const wide = sheet(240, 100);
   mark(wide, 10, 40, 212, 9);
   const row = required("띵—", wide);

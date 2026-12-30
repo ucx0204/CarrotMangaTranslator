@@ -1,3 +1,5 @@
+import { matchBalloonRim } from "../bubbleLayout/balloonRim";
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
 import { usesTypographyInpainting } from "../../shared/inpaintingSettingsTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import {
@@ -6,16 +8,21 @@ import {
 } from "../../shared/pageWorkflowPolicy";
 import type { SoundEffectReviewRegion } from "../../shared/soundEffectReview";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
-import { finishDialogueContour } from "./dialogueContour";
+import { finishDialogueContour, measuredPanelJoin } from "./dialogueContour";
 import type {
   PatternPageInpaintingOptions,
   WorkflowDialogueSide,
 } from "./inpaintingTypes";
 import { nativeKoharuTextInstance } from "./koharuTypographyMask";
-import { bboxToPixelRect, expandRect, type PixelRect } from "./maskGeometry";
+import {
+  bboxToPixelRect,
+  expandRect,
+  resolveBlockSourceBboxInPixels,
+  type PixelRect,
+} from "./maskGeometry";
 import { neutralCrop } from "./neutralBitmap";
-import { measureWorkflowSideInk } from "./workflowSideInk";
-import { interruptedSideRule } from "./workflowSideRule";
+import { measureWorkflowSideInk, measureRimReading } from "./workflowSideInk";
+import { interruptedSideRule, interruptedSidePanel } from "./workflowSideRule";
 
 type Edit = {
   page: MangaPage;
@@ -119,6 +126,20 @@ function detectorMask(
   return native && projectWindowMask(native, bounds);
 }
 
+function sideRegion(
+  page: MangaPage,
+  block: MangaPage["blocks"][number],
+  id: string,
+  rim?: RimReading,
+) {
+  const region = page.soundEffectReview?.regions.find((r) => r.id === id);
+  if (rim) {
+    if (!region && id === "rim-" + rim.query) return { block, rim };
+    return;
+  }
+  if (region) return { region, block };
+}
+
 function acceptedRegion(
   { page, erasedBlockIds }: Edit,
   pair: WorkflowDialogueSide,
@@ -134,10 +155,7 @@ function acceptedRegion(
     block.workflowOrigin.geometryKey !== workflowRegionKey(page, block)
   )
     return;
-  const region = page.soundEffectReview?.regions.find(
-    (r) => r.id === pair.regionId,
-  );
-  if (region) return { region, block };
+  return sideRegion(page, block, pair.regionId, proof.rim);
 }
 
 function paint(o: Edit, b: PixelRect, ink: Uint8Array, paper: number) {
@@ -152,7 +170,15 @@ function paint(o: Edit, b: PixelRect, ink: Uint8Array, paper: number) {
   }
 }
 
-function measureSide(o: Edit, region: SoundEffectReviewRegion) {
+function sidePrefix(block: MangaPage["blocks"][number]) {
+  return block.workflowOrigin?.sideReading?.prefix;
+}
+
+function measureSide(
+  o: Edit,
+  region: SoundEffectReviewRegion,
+  block: MangaPage["blocks"][number],
+) {
   const { width, height, page } = o;
   const side = bboxToPixelRect(region.bbox, page);
   if (side.w * side.h > 32768) return;
@@ -163,8 +189,58 @@ function measureSide(o: Edit, region: SoundEffectReviewRegion) {
   const gray = neutralCrop({ ...o, bitmap: o.source }, bounds);
   const done = neutralCrop(o, bounds);
   if (!gray || !done) return;
-  const marks = measureWorkflowSideInk({ gray, bounds, instance });
-  if (marks) return { done, gray, side, bounds, ...marks };
+  const marks = measureWorkflowSideInk(
+    { gray, bounds, instance },
+    sidePrefix(block),
+  );
+  if (marks) return { done, gray, side, bounds, ...marks, join: undefined };
+  const segmentation = o.options.typographySegmentation;
+  if (!segmentation) return;
+  const panel = interruptedSidePanel(
+    { gray, bounds, instance },
+    page,
+    o.source,
+    side,
+  );
+  if (!panel || done.some((v, i) => panel.scope[i] && v !== gray[i])) return;
+  const join = measuredPanelJoin(
+    {
+      page,
+      block,
+      segmentation,
+      readingBounds: side,
+      owner: { bounds, data: panel.scope },
+      original: o.source,
+      result: o.bitmap,
+      changed: o.pageMask,
+    },
+    panel.links,
+  );
+  if (join) return { done, gray, side, bounds, ...panel, join };
+}
+
+function verifiedRim(
+  o: Edit,
+  block: MangaPage["blocks"][number],
+  rim: RimReading,
+) {
+  const segmentation = o.options.typographySegmentation;
+  if (!segmentation) return;
+  const body = matchBalloonRim(segmentation.detections, rim.box, o.page);
+  if (!body) return;
+  const word = resolveBlockSourceBboxInPixels(block, o.page);
+  const [x, y, right, bottom] = body;
+  // The detector may refine the main crop slightly before OCR. A nearby
+  // but different body must not confer ownership of the margin.
+  if (
+    Math.abs(x - word.x) + Math.abs(right - word.x - word.w) > 0.35 * word.w ||
+    Math.abs(y - word.y) + Math.abs(bottom - word.y - word.h) > 0.35 * word.h
+  )
+    return;
+  const m = measureRimReading(o.source, o.width, o.height, rim);
+  if (!m) return;
+  const done = neutralCrop(o, m.bounds);
+  if (done) return { ...m, done, join: undefined };
 }
 
 function restoreRule(o: Edit, c: NonNullable<ReturnType<typeof measureSide>>) {
@@ -182,9 +258,11 @@ function restoreRule(o: Edit, c: NonNullable<ReturnType<typeof measureSide>>) {
 
 function clean(
   o: Edit,
-  { region, block }: NonNullable<ReturnType<typeof acceptedRegion>>,
+  { region, block, rim }: NonNullable<ReturnType<typeof acceptedRegion>>,
 ) {
-  const measured = measureSide(o, region);
+  const measured = rim
+    ? verifiedRim(o, block, rim)
+    : measureSide(o, region, block);
   if (!measured) return false;
   const { done, gray, side, bounds, strokes, edit, paper } = measured;
   // A single model window may have already removed both readings. Preserve
@@ -196,7 +274,8 @@ function clean(
   paint(o, bounds, edit, paper);
   if (paper >= 249) restoreRule(o, measured);
   const segmentation = o.options.typographySegmentation;
-  if (paper >= 249 && segmentation)
+  if (measured.join) measured.join();
+  else if (paper >= 249 && segmentation)
     finishDialogueContour({
       page: o.page,
       block,

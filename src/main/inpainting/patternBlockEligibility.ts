@@ -1,3 +1,4 @@
+import { slantedPrint } from "./ideogramSlantedPrint";
 import { coverTitle, type Peer } from "./ideogramCoverTitle";
 import { includeTipCorners } from "./ideogramTipEdge";
 import type { CoverChecks } from "./ideogramTitleTypes";
@@ -117,8 +118,12 @@ export function shouldUseOriginalPatternImage(
   );
 }
 
+function ownerMetadata(m: InpaintingWindowMask) {
+  return m.ideogramPrint === "glow" || m.slantedHalo;
+}
+
 /** Detector ownership is approximate; a selected balloon must not cut peer ink. */
-function protectUnselectedPatternText(
+function protectPeers(
   mask: InpaintingWindowMask,
   options: {
     page: MangaPage;
@@ -153,14 +158,14 @@ function protectUnselectedPatternText(
     const ink = peerTextInk(block, rect, options, peerBitmap);
     clearPeerPixels(data, bounds, { left, top, right, bottom }, ink);
   }
-  if (data && options.soundPeer && mask.ideogramPrint === "glow")
+  if (data && options.soundPeer && ownerMetadata(mask))
     return { ...mask, data };
   return data ? { bounds, data } : mask;
 }
 function peerTextInk(
   block: TranslationBlock,
   rect: PixelRect,
-  options: Parameters<typeof protectUnselectedPatternText>[1],
+  options: Parameters<typeof protectPeers>[1],
   peerBitmap?: Buffer,
 ) {
   if (!block.sourceText.trim()) return;
@@ -204,7 +209,7 @@ export function protectUnselectedFluxPlan(
   plan: Required<
     Pick<TitlePlan, "modelMask" | "compositeMask" | "constraint" | "featherPx">
   >,
-  options: Parameters<typeof protectUnselectedPatternText>[1] & {
+  options: Parameters<typeof protectPeers>[1] & {
     conditionOnTypography?: boolean;
   },
   peerBitmap?: Buffer,
@@ -212,12 +217,8 @@ export function protectUnselectedFluxPlan(
   // Qwen conditions on the letters themselves. A nearby unselected drawing
   // must remain visible to the model when it reconstructs the chosen text.
   if (options.conditionOnTypography)
-    plan.modelMask = protectUnselectedPatternText(plan.modelMask, options);
-  plan.compositeMask = protectUnselectedPatternText(
-    plan.compositeMask,
-    options,
-    peerBitmap,
-  );
+    plan.modelMask = protectPeers(plan.modelMask, options);
+  plan.compositeMask = protectPeers(plan.compositeMask, options, peerBitmap);
   // A fallback/SFX rectangle needs the same peer protection as a detected
   // balloon, including its outer feather. Keep legacy unconstrained output
   // exactly when no neighboring source ink intersects the write envelope.
@@ -231,16 +232,12 @@ export function protectUnselectedFluxPlan(
     bounds,
     data: new Uint8Array(bounds.w * bounds.h).fill(1),
   };
-  const protectedEnvelope = protectUnselectedPatternText(
-    envelope,
-    options,
-    peerBitmap,
-  );
+  const protectedEnvelope = protectPeers(envelope, options, peerBitmap);
   if (plan.constraint || protectedEnvelope !== envelope)
     plan.constraint = protectedEnvelope;
 }
 
-type BalloonSelection = Parameters<typeof protectUnselectedPatternText>[1] & {
+type BalloonSelection = Parameters<typeof protectPeers>[1] & {
   width: number;
   height: number;
   bitmap?: Buffer;
@@ -260,7 +257,7 @@ export function protectGlyphWindow(
   options: BalloonSelection,
   block: TranslationBlock,
 ) {
-  const selected = protectUnselectedPatternText(mask, options);
+  const selected = protectPeers(mask, options);
   const owner = options.sourceEraseConstraintsByBlock?.[block.id];
   if (!owner) {
     const guide = resolveFluxBubbleConstraint(options, block);
@@ -380,7 +377,8 @@ export function verifiedSoundPeer(
   if (!face && context)
     return (
       reviewedTitlePeer(o, b, plan, context, bboxToPixelRect, measure) ??
-      coverTitle(o, b, plan, bboxToPixelRect, context, titleTools)
+      coverTitle(o, b, plan, bboxToPixelRect, context, titleTools) ??
+      slantedPrint(o, b, plan, bboxToPixelRect)
     );
   if (!face || !s || !sound.matchesSingleSelection(o, b)) return;
   const f = face.bounds,

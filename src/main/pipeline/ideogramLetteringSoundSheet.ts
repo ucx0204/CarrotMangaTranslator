@@ -159,7 +159,12 @@ async function renderSheet(
   const fonts = faces(style);
   const cells = fonts.flatMap((fontFamily, j) =>
     glyphs.map((glyph, i) => ({
-      ...(j && /[가-힣]/u.test(glyph) && { fontFamily }),
+      ...(/[가-힣]/u.test(glyph) &&
+        (j
+          ? { fontFamily }
+          : style.cells[i]?.fontFamily && {
+              fontFamily: style.cells[i].fontFamily,
+            })),
       glyph,
       x: (i % cols) * side,
       y: (j * rows + Math.floor(i / cols)) * side,
@@ -245,19 +250,21 @@ async function soundSheet(
   marks: ReturnType<typeof soundMarks>,
 ) {
   const { width, height } = work.dimensions;
-  const { template, boxes, glyphs, fonts } = await renderSheet(
-    work,
-    renderer,
-    style,
-    text,
-  );
+  const sheet = await renderSheet(work, renderer, style, text);
+  const { template, boxes, glyphs, fonts } = sheet;
   style.shape?.(template, boxes.slice(0, glyphs.length));
-  const draw = (scale: number, row: number, cells = style.cells) => {
+  const draw = (
+    scale: number,
+    row: number,
+    cells = style.cells,
+    sy = scale,
+  ) => {
     const canvas = new PNG({
       width: Math.round(width * scale),
-      height: Math.round(height * scale),
+      height: Math.round(height * sy),
     });
-    (marks?.layout ?? cells).forEach(({ x, y, w, h, angle, stretch }, i) =>
+    (marks?.layout ?? cells).forEach(({ x, y, w, h, angle, stretch }, i) => {
+      if (i === marks?.index) return;
       layGlyph(
         canvas,
         template,
@@ -265,29 +272,30 @@ async function soundSheet(
         !stretch && !/[가-힣]/u.test(glyphs[i]),
         {
           x: x * scale,
-          y: y * scale,
+          y: y * sy,
           w: w * scale,
-          h: h * scale,
+          h: h * sy,
           angle,
         },
         row && style.hand && /[가-힣]/u.test(glyphs[i])
           ? bending(style.hand, i, angle ?? 0)
           : undefined,
-      ),
-    );
+      );
+    });
     if (marks) {
       const { x, y, w, h } = marks.to;
       layGlyph(canvas, marks.sheet, marks.from, false, {
         x: x * scale,
-        y: y * scale,
+        y: y * sy,
         w: w * scale,
-        h: h * scale,
+        h: h * sy,
       });
     }
     return canvas;
   };
   const { hand } = style;
-  if (!hand) return (scale: number) => draw(scale, 0);
+  if (!hand)
+    return (scale: number, sy = scale) => draw(scale, 0, style.cells, sy);
   const scale = Math.min(
     work.dimensions.target.width / width,
     work.dimensions.target.height / height,
@@ -315,6 +323,16 @@ async function soundSheet(
   return (k: number) => matchWeight(draw(k, index, chosen), hand, scale / k);
 }
 
+function retouchStyle(
+  style: SoundComposition,
+  clear: ReturnType<typeof soundClearance>,
+): SoundComposition {
+  if (!clear || !style.hand) return style;
+  return {
+    ...style,
+    display: (mask, model) => style.display(clear(mask, "retouch"), model),
+  };
+}
 export async function composeSoundSheet(
   work: LetteringWork,
   renderer: LetteringGuideRenderer,
@@ -329,7 +347,7 @@ export async function composeSoundSheet(
       ? soundClearance(placement, background, work.dimensions.target)
       : undefined;
   const marks =
-    style.keepText && !style.hand?.hollow && background
+    style.keepText && background
       ? soundMarks(
           placement,
           background,
@@ -337,6 +355,7 @@ export async function composeSoundSheet(
           text,
           work.dimensions.target,
           style.cells,
+          style.hand?.hollow,
         )
       : undefined;
   const rawSheet = await soundSheet(work, renderer, style, text, marks);
@@ -352,7 +371,10 @@ export async function composeSoundSheet(
     };
   }
   const layer = style.display(ink);
-  const guide = letteringOnPaper(style.hand ? ink : layer);
+  const guide = letteringOnPaper(
+    style.hand ? ink : layer,
+    style.title && !style.hand ? ink : undefined,
+  );
   const print = (raw: PNG) => {
     if (!printedDetail(guide, raw)) return;
     const { target } = work.dimensions;
@@ -361,6 +383,14 @@ export async function composeSoundSheet(
     // preserving both the GPU input and the existing raster budget.
     const x = target.width / width,
       y = target.height / height;
+    if (
+      style.pageGrid &&
+      Math.max(x, y) > 1.05 &&
+      Math.min(x, y) >= 1 &&
+      Math.max(x, y) <= 2 &&
+      target.width * target.height <= 1048576
+    )
+      return style.display(rawSheet(x, y), raw);
     const scale =
       style.title && Math.max(x, y) > Math.min(x, y) * 1.15
         ? Math.max(x, y)
@@ -373,6 +403,6 @@ export async function composeSoundSheet(
     layer,
     display: undefined,
     print,
-    retouch: retouchSound(style, ink, text),
+    retouch: retouchSound(retouchStyle(style, clear), ink, text),
   };
 }

@@ -3,6 +3,7 @@ import { soundPhrase } from "../src/main/pipeline/ideogramLetteringSoundPhrase";
 import { planSoundComposition } from "../src/main/pipeline/ideogramLetteringSoundPlan";
 import { makeBlock, makePage } from "./unifiedInpaintingUiFixtures";
 import { generatedScreen } from "../src/main/pipeline/ideogramLetteringScreen";
+import { interiorScreen } from "../src/main/pipeline/ideogramLetteringScreenPaper";
 import { assert, expect, it } from "vitest";
 import {
   screenedEffect,
@@ -258,4 +259,141 @@ it("retains the screen alignment for the reviewed word before considering ordina
   expect(typed.cells).toEqual(screenPlan.cells);
   expect(typed.arrangement).toBe(screenPlan.arrangement);
   expect(typed.hand).toBeUndefined();
+});
+
+it("keeps the measured black, grey and paper values of an interior screen at the stroke edge", () => {
+  const src = screen();
+  const interior = interiorScreen(src);
+  for (let i = 0; i < 2; i++) {
+    const box = Uint32Array.from(
+      { length: 96 * 96 },
+      (_, n) =>
+        (42 + i * 65 + Math.floor(n / 96)) * src.width +
+        32 +
+        i * 172 +
+        (n % 96),
+    );
+    interior.add(box, box.length);
+  }
+  const shade = interior.measure();
+  assert(shade);
+  expect(
+    [0, 6, 7, 11, 14, 15, 17, 21].map((x) =>
+      shade(47 * src.width + x + 32, 10, 4),
+    ),
+  ).toEqual([255, 201, 0, 0, 255, 181, 171, 0]);
+  expect(shade(47 * src.width + 39, 0, 4)).toBe(255);
+});
+
+function imprint(
+  opts: {
+    side?: number;
+    edge?: number;
+    period?: number;
+    dark?: number;
+    count?: number;
+    connected?: boolean;
+    vertical?: boolean;
+    first?: number;
+  } = {},
+) {
+  const { side, edge, period, dark, count, connected, vertical } = {
+    side: 95,
+    edge: 5,
+    period: 5.5,
+    dark: 0.93,
+    count: 2,
+    connected: true,
+    vertical: false,
+    ...opts,
+  };
+  const src = new PNG({
+    width: vertical ? 256 : 384,
+    height: vertical ? 384 : 256,
+  });
+  src.data.fill(255);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 384; x++) {
+      const i = vertical ? x * src.width + y : y * src.width + x;
+      let c = 255;
+      for (let j = 0; j < count; j++) {
+        const x0 = j ? 200 : 55,
+          y0 = 40;
+        const d = Math.min(x - x0, x0 + side - x, y - y0, y0 + 170 - y);
+        const t = (2 * Math.PI) / period;
+        const r = Math.cos(t * (x + y)) + Math.cos(t * (x - y));
+        if (d >= 0 && d < edge) c = 0;
+        if (d >= edge + 2) c = r < -(j ? dark : (opts.first ?? dark)) ? 7 : 255;
+      }
+      if (connected && x >= 60 && x < 210 && y >= 40 && y < 44) c = 0;
+      src.data.set([c, c, c, 255], i * 4);
+    }
+  }
+  return src;
+}
+it.each([
+  { connected: true, vertical: false, period: 5.5 },
+  { connected: false, vertical: true, period: 6.8 },
+])(
+  "transfers the pitch and measured density inside closed outlines, %o",
+  (options) => {
+    const src = imprint(options);
+    const print = screenedEffect(src, "콰앙");
+    assert(print);
+    const { width, height } = src;
+    const layer = new PNG({ width, height });
+    const model = new PNG({ width, height });
+    for (let y = 28; y < height - 28; y++)
+      for (let x = 28; x < width - 28; x++)
+        layer.data[(y * width + x) * 4 + 3] = 255;
+    const result = print.display(layer, model);
+    let count = 0,
+      dots = 0,
+      atDot = 0,
+      atPaper = 0;
+    const t = (2 * Math.PI) / options.period;
+    for (let y = 48; y < height - 48; y++)
+      for (let x = 48; x < width - 48; x++) {
+        const v = result.data[4 * (y * width + x)];
+        const phase = Math.cos((x + y) * t) + Math.cos((x - y) * t);
+        if (v < 128) dots++;
+        if (phase < -1.5 && v < 85) atDot++;
+        if (phase > 0 && v > 225) atPaper++;
+        count++;
+      }
+    expect(dots / count).toBeGreaterThan(0.14);
+    expect(dots / count).toBeLessThan(0.26);
+    expect(atDot / count).toBeGreaterThan(0.05);
+    expect(atPaper / count).toBeGreaterThan(0.45);
+    const at = (x: number, c = 0) =>
+      result.data[4 * ((height >> 1) * width + x) + c];
+    expect(at(28)).toBe(0);
+    expect(at(12, 3)).toBe(0);
+    expect(at(width - 12, 3)).toBe(0);
+  },
+);
+it("keeps the existing model path for a mixed fill or a single isolated screen", () => {
+  for (const options of [
+    { first: -0.1 },
+    { count: 1, connected: false },
+    { first: 2 },
+  ]) {
+    const print = screenedEffect(imprint(options), "쾅");
+    assert(print);
+    expect(print.sample).toBe(generatedScreen);
+  }
+});
+it("leaves a persistent halftone on the page when the brush covering it is removed", () => {
+  const ink = screen(),
+    paper = screen(),
+    plain = screen();
+  plain.data.fill(255);
+  for (let i = 0; i < paper.data.length; i += 4) {
+    const v = Math.min(255, paper.data[i] + 65);
+    paper.data.fill(v, i, i + 3);
+  }
+  expect(screenedEffect(ink, "와앙", ink, paper)).toBeUndefined();
+  expect(screenedEffect(ink, "와앙", ink, plain)).toBeDefined();
+  expect(screenedEffect(ink, "와앙", ink, ink)).toBeDefined();
+  expect(screenedEffect(ink, "와앙", ink, screen(true))).toBeDefined();
 });

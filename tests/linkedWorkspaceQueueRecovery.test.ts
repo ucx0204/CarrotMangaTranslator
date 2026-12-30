@@ -10,6 +10,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeChapter } from "./fixtures/linkedWorkspace";
+import { isLibraryArtifactRetained } from "../src/main/libraryStore/libraryArtifactRetention";
+import { libraryMutationCoordinator } from "../src/main/libraryStore/libraryMutationCoordinator";
+import { withLibraryMutation } from "../src/main/library/lock";
 import {
   DEFAULT_RASTER_EXPORT_SETTINGS,
   type LinkedSyncQueueItemV1,
@@ -23,6 +26,16 @@ import type { ChapterSnapshot, MangaPage } from "../src/shared/libraryTypes";
 vi.mock("electron", () => ({
   app: { getVersion: () => "test" },
   shell: { openPath: async () => "" },
+  nativeImage: {
+    createFromPath: (path: string) => ({
+      isEmpty: () => false,
+      getSize: () => ({ width: 1, height: 1 }),
+      toBitmap: () =>
+        Buffer.from(
+          path.endsWith("erased.png") ? [255, 255, 255, 255] : [0, 0, 0, 255],
+        ),
+    }),
+  },
 }));
 import { LinkedWorkspaceSyncService } from "../src/main/linkedWorkspace/linkedWorkspaceSyncService";
 import { connectImportedChapters } from "../src/main/ipc/linkedWorkspaceImport";
@@ -36,6 +49,8 @@ afterEach(async () => {
 });
 function runtime(dataRoot: string, chapter: ChapterSnapshot) {
   const reportError = vi.fn();
+  const openChapter = vi.fn(async () => structuredClone(chapter));
+  const updatePagesAfterInpainting = vi.fn();
   const renderPage = vi.fn(async (snapshot: MangaPage) =>
     Buffer.from(snapshot.blocks[0]?.translatedText ?? ""),
   );
@@ -61,8 +76,8 @@ function runtime(dataRoot: string, chapter: ChapterSnapshot) {
       reportError,
       dependencies: {
         listLibrary: async () => library,
-        openChapter: async () => structuredClone(chapter),
-        updatePagesAfterInpainting: vi.fn(),
+        openChapter,
+        updatePagesAfterInpainting,
         createPageExportRenderSession: async () => ({
           renderPage,
           close: () => {},
@@ -73,7 +88,14 @@ function runtime(dataRoot: string, chapter: ChapterSnapshot) {
     services.push(service);
     return service;
   };
-  return { reportError, renderPage, library, create };
+  return {
+    reportError,
+    renderPage,
+    library,
+    create,
+    openChapter,
+    updatePagesAfterInpainting,
+  };
 }
 async function fixture(custom = false) {
   if (custom) vi.useRealTimers();
@@ -85,10 +107,14 @@ async function fixture(custom = false) {
   if (!page) throw new Error("missing page");
   page.imagePath = join(dataRoot, "001.png");
   await writeFile(page.imagePath, "source");
-  const { reportError, renderPage, library, create } = runtime(
-    dataRoot,
-    chapter,
-  );
+  const {
+    reportError,
+    renderPage,
+    library,
+    create,
+    openChapter,
+    updatePagesAfterInpainting,
+  } = runtime(dataRoot, chapter);
   const service = create();
   await service.initialize();
   const customRoot = join(dataRoot, "custom");
@@ -131,6 +157,8 @@ async function fixture(custom = false) {
     chapter,
     page,
     service,
+    openChapter,
+    updatePagesAfterInpainting,
     renderPage,
     reportError,
     queueItem,
@@ -184,6 +212,91 @@ it("replaces an obsolete terminal failure with the unpublished current revision 
   );
   expect(next.getStatus(f.chapter.id).pendingCount).toBe(0);
 });
+it("reads a normal page once for capture and retains it until publication", async () => {
+  const f = await fixture();
+  f.edit("version in the export");
+  await f.service.notifyPagesSaved(f.chapter.id, [f.page.id]);
+  f.openChapter.mockClear();
+  let opensAtRender = 0;
+  let held = false;
+  f.renderPage.mockImplementationOnce(async (page) => {
+    opensAtRender = f.openChapter.mock.calls.length;
+    held = isLibraryArtifactRetained(page.imagePath);
+    return Buffer.from(page.blocks[0].translatedText ?? "");
+  });
+  await drain(f.service);
+  expect(f.renderPage).toHaveBeenCalledTimes(1);
+  expect(opensAtRender).toBe(1);
+  expect(held).toBe(true);
+  expect(isLibraryArtifactRetained(f.page.imagePath)).toBe(false);
+  expect(f.openChapter).toHaveBeenCalledTimes(2); // The mirror reads current chapter metadata separately.
+  expect(f.service.getStatus(f.chapter.id).pendingCount).toBe(0);
+});
+
+it("rechecks a custom output after the filesystem check and only renders the new revision", async () => {
+  const f = await fixture();
+  f.page.outputBaseName = "custom-output";
+  f.edit("superseded");
+  await f.service.notifyPagesSaved(f.chapter.id, [f.page.id]);
+  f.openChapter.mockImplementationOnce(async () => {
+    const before = structuredClone(f.chapter);
+    f.edit("fresh");
+    return before;
+  });
+  await drain(f.service);
+  await drain(f.service);
+  expect(f.reportError).not.toHaveBeenCalled();
+  expect(f.renderPage).toHaveBeenCalledTimes(1);
+  expect(f.renderPage.mock.calls[0][0].blocks[0].translatedText).toBe("fresh");
+  expect(f.service.getStatus(f.chapter.id).pendingCount).toBe(0);
+});
+
+it("persists an old missing mask outside the read lock before rendering its saved revision", async () => {
+  const f = await fixture();
+  await mkdir(join(f.dataRoot, "pages"));
+  f.page.imagePath = join(f.dataRoot, "pages", "001.png");
+  f.page.inpaintedImagePath = join(f.dataRoot, "erased.png");
+  await writeFile(f.page.imagePath, "source");
+  await writeFile(f.page.inpaintedImagePath, "erased");
+  f.updatePagesAfterInpainting.mockImplementation(
+    async (_id: string, pages: MangaPage[]) => {
+      await withLibraryMutation(async () => {
+        Object.assign(f.page, pages[0]);
+      });
+    },
+  );
+  await f.service.notifyPagesSaved(f.chapter.id, [f.page.id]);
+  await drain(f.service);
+  await drain(f.service);
+  expect(f.updatePagesAfterInpainting).toHaveBeenCalledTimes(1);
+  expect(f.page.maskProvenance).toBe("derived-diff");
+  expect(f.page.inpaintMaskPath).toContain(join(f.dataRoot, "mask"));
+  expect(f.renderPage).toHaveBeenCalledTimes(1);
+  expect(f.renderPage.mock.calls[0][0].inpaintMaskPath).toBe(
+    f.page.inpaintMaskPath,
+  );
+  expect(f.service.getStatus(f.chapter.id).pendingCount).toBe(0);
+});
+
+it("rejects an invalid output path without leaking a snapshot lease", async () => {
+  const f = await fixture();
+  f.edit("new version");
+  await f.service.notifyPagesSaved(f.chapter.id, [f.page.id]);
+  const records = Reflect.get(f.service, "records") as Map<
+    string,
+    LinkedWorkspaceRegistryV1["records"][number]
+  >;
+  const paths = records.get(f.queueItem().connectionId)?.resultRelativePaths;
+  if (!paths) throw new Error("missing output paths");
+  paths[f.page.id] = "../outside.png";
+  const active = libraryMutationCoordinator.getActiveCountForTests();
+  await drain(f.service);
+  expect(f.renderPage).not.toHaveBeenCalled();
+  expect(f.service.getStatus(f.chapter.id).pendingCount).toBe(1);
+  expect(isLibraryArtifactRetained(f.page.imagePath)).toBe(false);
+  expect(libraryMutationCoordinator.getActiveCountForTests()).toBe(active);
+});
+
 it("refreshes a version changed before capture without recording a save failure", async () => {
   const f = await fixture();
   await f.service.notifyPagesSaved(f.chapter.id, [f.page.id]);

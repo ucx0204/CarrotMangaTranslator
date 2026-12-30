@@ -1,10 +1,12 @@
 import React from "react";
 import type { MangaPage } from "../../../shared/libraryTypes";
 import {
+  cancelUnusedPageDecodes,
   clearPageImageRequestCache,
   createPageImageRequestCoordinator,
   getCachedPageImageDataUrl,
   getDecodedPageImage,
+  pageImageCacheKey,
   preloadPageImage,
   type PageImageRequestCoordinator,
 } from "./pageImageDataUrlCache";
@@ -63,7 +65,6 @@ type FrameRequest = PageCache & {
   cacheRevision: number;
   pageId: string | null;
   imagePath: string | null;
-  original?: boolean;
   recoverUnavailableImage?: UsePageImageDataUrlsOptions["recoverUnavailableImage"];
 };
 
@@ -105,11 +106,21 @@ export function usePageImageDataUrls({
     ...owner,
     cacheRevision,
     pageId,
-    original: true,
     imagePath: sharedSource ? null : originalImagePath,
   });
   useNeighborPagePrefetch(owner, neighborTargets, recoverUnavailableImage);
 
+  React.useEffect(() => {
+    if (!coordinator.preloadInFlightByUrl.size) return;
+    const keep = new Set<string>();
+    if (originalImagePath) keep.add(originalImagePath);
+    if (selectedImagePath) keep.add(selectedImagePath);
+    for (const target of neighborTargets) {
+      keep.add(target.imagePath);
+      if (target.originalImagePath) keep.add(target.originalImagePath);
+    }
+    cancelUnusedPageDecodes(coordinator, keep);
+  }, [coordinator, originalImagePath, selectedImagePath, neighborTargets]);
   const { original, selected } = resolveRenderablePageImages({
     coordinator,
     currentOriginal: sharedSource ? currentSelected : currentOriginal,
@@ -137,7 +148,6 @@ function useDecodedPageFrame({
   cacheRevision,
   pageId,
   imagePath,
-  original,
   recoverUnavailableImage,
 }: FrameRequest): PageImageFrame {
   const [frame, setFrame] = React.useState<PageImageFrame>(
@@ -148,15 +158,15 @@ function useDecodedPageFrame({
       setFrame(EMPTY_PAGE_IMAGE_FRAME);
       return;
     }
-    const cacheKey = original
-      ? `${pageId}:original:${imagePath}`
-      : `${pageId}:${imagePath}`;
+    const cacheKey = pageImageCacheKey(coordinator, pageId, imagePath);
     const ready = getDecodedPageImage(cache, coordinator, cacheKey);
     if (ready) {
       setFrame((current) =>
-        current.readyPageId === pageId && current.dataUrl === ready
+        current.readyPageId === pageId &&
+        current.renderedCacheKey === cacheKey &&
+        current.dataUrl === ready
           ? current
-          : createReadyPageImageFrame(pageId, ready),
+          : createReadyPageImageFrame(pageId, ready, cacheKey),
       );
       return;
     }
@@ -167,7 +177,7 @@ function useDecodedPageFrame({
     void loadDecodedPageImage(cache, coordinator, cacheKey, imagePath, current)
       .then((url) => {
         if (current() && url !== undefined)
-          setFrame(createReadyPageImageFrame(pageId, url));
+          setFrame(createReadyPageImageFrame(pageId, url, cacheKey));
       })
       .catch(async (error) => {
         if (!current()) return;
@@ -190,7 +200,6 @@ function useDecodedPageFrame({
     cacheRevision,
     pageId,
     imagePath,
-    original,
     recoverUnavailableImage,
   ]);
   return frame;
@@ -202,6 +211,7 @@ async function loadDecodedPageImage(
   cacheKey: string,
   imagePath: string,
   current: () => boolean,
+  prefetch = false,
 ) {
   const dataUrl = await getCachedPageImageDataUrl(
     cache,
@@ -213,8 +223,16 @@ async function loadDecodedPageImage(
   // A late URL from an abandoned page must not start a full-size decode or
   // displace the next page's decoded frame.
   if (!current()) return;
-  await preloadPageImage(coordinator, dataUrl, current);
-  return dataUrl;
+  // Leave the selected pair ahead of an already-warm neighbor in the four-frame cache.
+  if (prefetch && coordinator.preloadedByUrl.has(dataUrl)) return dataUrl;
+  try {
+    await preloadPageImage(coordinator, dataUrl, current, imagePath);
+    return dataUrl;
+  } catch (error) {
+    // A failed file revision must not poison later visits to the same path.
+    if (current() && cache.get(cacheKey) === dataUrl) cache.delete(cacheKey);
+    throw error;
+  }
 }
 
 function useNeighborPagePrefetch(
@@ -227,13 +245,17 @@ function useNeighborPagePrefetch(
     const epoch = coordinator.epoch;
     const current = () => !cancelled && coordinator.epoch === epoch;
     for (const target of neighborTargets) {
-      for (const request of createNeighborPageImageRequests(target)) {
+      for (const request of createNeighborPageImageRequests(
+        coordinator,
+        target,
+      )) {
         void loadDecodedPageImage(
           cache,
           coordinator,
           request.cacheKey,
           request.imagePath,
           current,
+          true,
         ).catch(async (error) => {
           if (!current()) return;
           if (
@@ -255,11 +277,12 @@ function useNeighborPagePrefetch(
 }
 
 function createNeighborPageImageRequests(
+  coordinator: PageImageRequestCoordinator,
   target: NeighborPageImageTarget,
 ): NeighborPageImageRequest[] {
   const requests = [
     {
-      cacheKey: `${target.pageId}:${target.imagePath}`,
+      cacheKey: pageImageCacheKey(coordinator, target.pageId, target.imagePath),
       imagePath: target.imagePath,
     },
   ];
@@ -268,7 +291,11 @@ function createNeighborPageImageRequests(
     target.originalImagePath !== target.imagePath
   ) {
     requests.push({
-      cacheKey: `${target.pageId}:original:${target.originalImagePath}`,
+      cacheKey: pageImageCacheKey(
+        coordinator,
+        target.pageId,
+        target.originalImagePath,
+      ),
       imagePath: target.originalImagePath,
     });
   }

@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const temporaryRoots: string[] = [];
@@ -196,6 +196,114 @@ describe("library startup load", () => {
       chapterId: fixture.chapterIds[0],
     });
     await expect(findChapterLocation(randomUUID())).resolves.toBeNull();
+  });
+
+  it("shares ordered work reads across simultaneous chapters and bounds full payloads independently", async () => {
+    const { libraryDir, chapterIds, workIds } = await createLibraryFixture(18, {
+      includeMissingWorkReference: true,
+    });
+    vi.doMock("../src/main/appPaths", () => ({
+      getAppPaths: () => ({ libraryDir }),
+    }));
+    const storage = await import("../src/main/libraryStore/storage");
+    const { openChapter } =
+      await import("../src/main/library/libraryReadFacade");
+    const read = storage.readJsonFile;
+    let active = 0,
+      peak = 0;
+    const observed = vi
+      .spyOn(storage, "readJsonFile")
+      .mockImplementation(async <T>(path: string, fallback?: T) => {
+        if (basename(path) !== "chapter.json") return read(path, fallback);
+        peak = Math.max(peak, ++active);
+        try {
+          return await read(path, fallback);
+        } finally {
+          active--;
+        }
+      });
+    const count = (name: string) =>
+      observed.mock.calls.filter(([file]) => basename(file) === name).length;
+    try {
+      const selected = [17, 0, 1, 14, 0, 3, 8].map((i) => chapterIds[i]);
+      const chapters = await Promise.all(selected.map((id) => openChapter(id)));
+      expect(chapters.map((chapter) => chapter.id)).toEqual(selected);
+      expect(chapters[1]).not.toBe(chapters[4]);
+      expect(count("index.json")).toBe(1);
+      expect(count("work.json")).toBe(workIds.length + 1);
+      expect(count("chapter.json")).toBe(selected.length);
+      expect(peak).toBe(2);
+      observed.mockClear();
+      await openChapter(chapterIds[0]);
+      expect(count("index.json")).toBe(1);
+      expect(count("work.json")).toBeLessThan(workIds.length);
+      await writeFile(
+        join(
+          libraryDir,
+          "works",
+          workIds[0],
+          "chapters",
+          chapterIds[0],
+          "chapter.json",
+        ),
+        "{",
+      );
+      const next = await Promise.allSettled(
+        chapterIds.slice(0, 5).map((id) => openChapter(id)),
+      );
+      expect(next.map((result) => result.status)).toEqual([
+        "rejected",
+        "fulfilled",
+        "fulfilled",
+        "fulfilled",
+        "fulfilled",
+      ]);
+      expect(active).toBe(0);
+    } finally {
+      observed.mockRestore();
+    }
+  });
+
+  it("refreshes repaired ownership while preserving per-chapter error order", async () => {
+    const { libraryDir, chapterIds, workIds } = await createLibraryFixture(3);
+    vi.doMock("../src/main/appPaths", () => ({
+      getAppPaths: () => ({ libraryDir }),
+    }));
+    const { findChapterLocation } =
+      await import("../src/main/libraryStore/libraryFiles");
+    const middle = join(libraryDir, "works", workIds[1], "work.json");
+    const work = JSON.parse(await readFile(middle, "utf8"));
+    await writeJson(middle, {
+      ...work,
+      chapterOrder: [chapterIds[1], chapterIds[1]],
+    });
+    const [early, late] = await Promise.allSettled([
+      findChapterLocation(chapterIds[0]),
+      findChapterLocation(chapterIds[2]),
+    ]);
+    expect(early).toEqual({
+      status: "fulfilled",
+      value: {
+        workId: workIds[0],
+        chapterId: chapterIds[0],
+      },
+    });
+    expect(late).toMatchObject({
+      status: "rejected",
+      reason: expect.any(Error),
+    });
+    await writeJson(middle, { ...work, chapterOrder: [chapterIds[2]] });
+    await expect(findChapterLocation(chapterIds[2])).resolves.toEqual({
+      workId: workIds[1],
+      chapterId: chapterIds[2],
+    });
+    await writeJson(join(libraryDir, "index.json"), {
+      workOrder: [...workIds].reverse(),
+    });
+    await expect(findChapterLocation(chapterIds[2])).resolves.toEqual({
+      workId: workIds[2],
+      chapterId: chapterIds[2],
+    });
   });
 
   it("keeps a chapter visible when only its page payload is corrupt", async () => {
@@ -472,4 +580,303 @@ it("projects display metadata in page order and never returns block artwork", as
   await expect(
     getChapterPageMetadata(randomUUID(), chapterId),
   ).rejects.toThrow();
+});
+
+async function redactionWork() {
+  const { libraryDir, workIds, chapterIds } = await createLibraryFixture(1);
+  const workId = workIds[0];
+  const workDir = join(libraryDir, "works", workId);
+  const createdAt = "2026-01-01T00:00:00.000Z";
+  const dates = { createdAt, updatedAt: createdAt };
+  const chapterOrder = [chapterIds[0], randomUUID(), randomUUID()];
+  const chapters = [];
+  await writeJson(join(workDir, "work.json"), {
+    id: workId,
+    title: "work",
+    chapterOrder,
+    ...dates,
+  });
+  for (const [index, id] of chapterOrder.entries()) {
+    const dir = join(workDir, "chapters", id);
+    await mkdir(dir, { recursive: true });
+    const pages = [];
+    for (const name of ["A", "B"]) {
+      const imagePath = join(dir, name + ".jpg");
+      const pageId = index + "-" + name;
+      await writeFile(imagePath, pageId);
+      pages.push({
+        id: pageId,
+        name,
+        width: 100,
+        height: 200,
+        imagePath,
+        blocks: [],
+        analysisStatus: "idle",
+        ...dates,
+      });
+    }
+    const chapter = {
+      id,
+      workId,
+      title: "chapter " + index,
+      sourceKind: "images",
+      status: "idle",
+      ...dates,
+      pages,
+      pageOrder: pages.map((page) => page.id).reverse(),
+    };
+    const file = join(dir, "chapter.json");
+    await writeJson(file, chapter);
+    chapters.push({ file, chapter });
+  }
+  vi.doMock("../src/main/appPaths", () => ({
+    getAppPaths: () => ({ libraryDir, dataRoot: libraryDir }),
+  }));
+  return { libraryDir, workId, chapters };
+}
+
+it("keeps work and page order, source hashes and lifetime when opening a redaction draft", async () => {
+  const { libraryDir, workId, chapters } = await redactionWork();
+  const { prepareRedactionWorkspace } =
+    await import("../src/main/imageRedactionWorkspacePreparation");
+  const { closeRedactionWorkspace, getRedactionWorkspacePage } =
+    await import("../src/main/imageRedactionWorkspaceSessions");
+  const { ownRedactionWorkspace } =
+    await import("../src/main/ipc/redactionWorkspaceOwners");
+  const work = await prepareRedactionWorkspace(
+    { kind: "work", workId },
+    libraryDir,
+  );
+  expect(work.pages.map((p) => p.name)).toEqual([
+    "chapter 0 · B",
+    "chapter 0 · A",
+    "chapter 1 · B",
+    "chapter 1 · A",
+    "chapter 2 · B",
+    "chapter 2 · A",
+  ]);
+  for (const page of work.pages) {
+    expect(page.fingerprint).toBe(
+      createHash("sha256").update(page.id).digest("hex"),
+    );
+    expect(page.decision).toBe("unreviewed");
+    expect(page).not.toHaveProperty("blocks");
+    expect(page).not.toHaveProperty("dataUrl");
+  }
+  // A window that vanished during the asynchronous open may not retain a draft.
+  const { signal } = getRedactionWorkspacePage(work.sessionId, "1-B");
+  const gone = {
+    id: 101,
+    isDestroyed: () => true,
+    once: vi.fn(),
+    removeListener: vi.fn(),
+  };
+  await expect(ownRedactionWorkspace(gone, work.sessionId)).rejects.toThrow(
+    "window was closed",
+  );
+  expect(signal.aborted).toBe(true);
+  expect(() => getRedactionWorkspacePage(work.sessionId, "1-B")).toThrow(
+    "만료",
+  );
+  expect(await closeRedactionWorkspace(work.sessionId)).toBe(false);
+  const chapterRequest = {
+    kind: "chapter" as const,
+    chapterId: chapters[1].chapter.id,
+  };
+  const selected = await prepareRedactionWorkspace(
+    { ...chapterRequest, pageIds: ["1-A", "1-B"] },
+    libraryDir,
+  );
+  expect(selected.pages.map((page) => page.name)).toEqual(["B", "A"]);
+  expect(await closeRedactionWorkspace(selected.sessionId)).toBe(true);
+  for (const pageIds of [["1-A", "1-A"], ["0-B"], ["missing"]]) {
+    await expect(
+      prepareRedactionWorkspace({ ...chapterRequest, pageIds }, libraryDir),
+    ).rejects.toThrow("목록이 변경");
+  }
+});
+
+it("rejects foreign sources, inconsistent chapter identities and invalid selection before redaction", async () => {
+  const { libraryDir, workId, chapters } = await redactionWork();
+  const { prepareRedactionWorkspace } =
+    await import("../src/main/imageRedactionWorkspacePreparation");
+  const { file, chapter } = chapters[1];
+  const request = { kind: "chapter" as const, chapterId: chapter.id };
+  const foreign = chapters[2].chapter.pages[0].imagePath;
+  await writeJson(file, {
+    ...chapter,
+    pages: chapter.pages.map((page) => ({ ...page, imagePath: foreign })),
+  });
+  await expect(prepareRedactionWorkspace(request, libraryDir)).rejects.toThrow(
+    "이미지 경로",
+  );
+  await writeJson(file, { ...chapter, workId: randomUUID() });
+  await expect(prepareRedactionWorkspace(request, libraryDir)).rejects.toThrow(
+    "보관함 위치",
+  );
+  await writeJson(file, { ...chapter, pageOrder: ["unlisted"] });
+  await expect(
+    prepareRedactionWorkspace({ kind: "work", workId }, libraryDir),
+  ).rejects.toThrow("페이지 순서");
+  await writeJson(file, chapter);
+  await expect(
+    prepareRedactionWorkspace(
+      { kind: "work", workId: randomUUID() },
+      libraryDir,
+    ),
+  ).rejects.toThrow("선택한 작품을 찾을 수 없습니다.");
+  await rm(chapter.pages[0].imagePath);
+  await expect(
+    prepareRedactionWorkspace({ kind: "work", workId }, libraryDir),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("rejects a work request when an earlier owner claims the same redaction chapter", async () => {
+  const { libraryDir, workIds } = await createLibraryFixture(2, {
+    shareChapterId: true,
+  });
+  vi.doMock("../src/main/appPaths", () => ({
+    getAppPaths: () => ({ libraryDir, dataRoot: libraryDir }),
+  }));
+  const { prepareRedactionWorkspace } =
+    await import("../src/main/imageRedactionWorkspacePreparation");
+  await expect(
+    prepareRedactionWorkspace({ kind: "work", workId: workIds[1] }, libraryDir),
+  ).rejects.toThrow("화 목록이 변경");
+});
+
+it("shares owner reads for redaction while keeping checkpoint validation on editor navigation", async () => {
+  const { libraryDir, workId, chapters } = await redactionWork();
+  const { createPageRevision } = await import("../src/shared/pageRevision");
+  const {
+    TRANSLATION_CHECKPOINT_PIPELINE_CONTRACT,
+    TRANSLATION_CHECKPOINT_SCHEMA_VERSION,
+  } = await import("../src/shared/translationCheckpoint");
+  const { chapter, file } = chapters[1];
+  const [page, peer] = chapter.pages;
+  const common = {
+    schemaVersion: TRANSLATION_CHECKPOINT_SCHEMA_VERSION,
+    pipelineContractVersion: TRANSLATION_CHECKPOINT_PIPELINE_CONTRACT,
+    inputRevision: createPageRevision(page),
+    sourceLanguage: "ja",
+    targetLanguage: "ko",
+    blockMode: "auto",
+    savedAt: page.updatedAt,
+  };
+  const artifactPath = join(
+    ".translation-checkpoint-" + randomUUID(),
+    "checkpoint.json",
+  );
+  const artifact = join(dirname(file), artifactPath);
+  await mkdir(dirname(artifact));
+  await writeJson(artifact, {
+    ...common,
+    pageId: page.id,
+    translationDurationMs: 42,
+    prepared: {
+      kind: "ready",
+      resultKind: "completed",
+      blocks: [],
+      warnings: [],
+    },
+  });
+  const source = await readFile(artifact);
+  const translationCheckpoint = {
+    ...common,
+    artifactPath,
+    sha256: createHash("sha256").update(source).digest("hex"),
+    byteSize: source.length,
+  };
+  await writeJson(file, {
+    ...chapter,
+    pages: [{ ...page, translationCheckpoint }, peer],
+  });
+  const { prepareRedactionWorkspace } =
+    await import("../src/main/imageRedactionWorkspacePreparation");
+  const { closeRedactionWorkspace } =
+    await import("../src/main/imageRedactionWorkspaceSessions");
+  const { openChapter } = await import("../src/main/library/libraryReadFacade");
+  const storage = await import("../src/main/libraryStore/storage");
+  const checkpoints =
+    await import("../src/main/libraryStore/translationCheckpointStore");
+  const reads = vi.spyOn(storage, "readJsonFile"),
+    validate = vi.spyOn(checkpoints, "loadTranslationCheckpointArtifact");
+  try {
+    const work = await prepareRedactionWorkspace(
+      { kind: "work", workId },
+      libraryDir,
+    );
+    expect(await closeRedactionWorkspace(work.sessionId)).toBe(true);
+    // One library listing, one owner scan shared by all three chapters.
+    for (const name of ["index.json", "work.json"])
+      expect(
+        reads.mock.calls.filter(([path]) => basename(path) === name),
+      ).toHaveLength(2);
+    const single = await prepareRedactionWorkspace(
+      { kind: "chapter", chapterId: chapter.id },
+      libraryDir,
+    );
+    expect(single.pages.map((p) => p.name)).toEqual(["B", "A"]);
+    expect(await closeRedactionWorkspace(single.sessionId)).toBe(true);
+    expect(validate).not.toHaveBeenCalled();
+    const opened = await openChapter(chapter.id);
+    expect(
+      opened.pages.find((p) => p.id === page.id)?.translationCheckpoint,
+    ).toEqual(translationCheckpoint);
+    expect(validate).toHaveBeenCalledOnce();
+    expect(await readFile(artifact)).toEqual(source);
+  } finally {
+    reads.mockRestore();
+    validate.mockRestore();
+  }
+});
+
+it("reports failures in work order, applies the page limit before hashing and permits a fresh retry", async () => {
+  const { libraryDir, workId, chapters } = await redactionWork();
+  const { prepareRedactionWorkspace } =
+    await import("../src/main/imageRedactionWorkspacePreparation");
+  const { closeRedactionWorkspace } =
+    await import("../src/main/imageRedactionWorkspaceSessions");
+  const facade = await import("../src/main/library/libraryReadFacade");
+  const fingerprints = await import("../src/main/imageFingerprint");
+  const original = facade.readChapterPageIndex;
+  const pageIndex = vi.spyOn(facade, "readChapterPageIndex");
+  const hashed = vi.spyOn(fingerprints, "fingerprintImageFile");
+  const request = { kind: "work" as const, workId };
+  try {
+    const first = chapters[0].chapter.id,
+      second = chapters[1].chapter.id;
+    pageIndex.mockImplementation(async (id) => {
+      if (id === first) {
+        await original(id);
+        throw new Error("first chapter changed");
+      }
+      if (id === second) throw new Error("second chapter missing");
+      return original(id);
+    });
+    await expect(
+      prepareRedactionWorkspace(request, libraryDir),
+    ).rejects.toThrow("first chapter changed");
+    pageIndex.mockImplementation(async (id) => {
+      const index = await original(id);
+      return id === first
+        ? {
+            ...index,
+            pages: Array.from({ length: 9_999 }, () => index.pages[0]),
+          }
+        : index;
+    });
+    await expect(
+      prepareRedactionWorkspace(request, libraryDir),
+    ).rejects.toThrow("10,000");
+    expect(hashed).not.toHaveBeenCalled();
+    pageIndex.mockImplementation(original);
+    const fresh = await prepareRedactionWorkspace(request, libraryDir);
+    expect(hashed).toHaveBeenCalledTimes(6);
+    expect(fresh.pages).toHaveLength(6);
+    expect(await closeRedactionWorkspace(fresh.sessionId)).toBe(true);
+  } finally {
+    pageIndex.mockRestore();
+    hashed.mockRestore();
+  }
 });

@@ -52,6 +52,7 @@ import {
   type FontMatchingPageInferencePort,
   type FontMatchingPageInferenceRequest,
   type FontMatchingPageInferenceResult,
+  type FontMatchingPixelCandidate,
   type VerifiedAutomaticFontPixelInferenceV2,
 } from "./fontMatchingPagePixelInferenceTypes";
 import {
@@ -539,7 +540,8 @@ export async function inferFontMatchingPagePixels({
   signal,
   model,
   loadRaster,
-}: FontMatchingPageInferenceRequest & {
+}: Omit<FontMatchingPageInferenceRequest, "candidates"> & {
+  candidates: readonly FontMatchingPixelCandidate[];
   model: FontMatchingRuntimeModel;
   loadRaster: (
     page: MangaPage,
@@ -819,7 +821,7 @@ function buildPixelInferenceRows({
 }: {
   blocks: readonly FontMatchingPageInferenceBlock[];
   glyphMorphologies: readonly FontMatchingGlyphMorphologyV1[];
-  candidates: readonly AutomaticFontCandidate[];
+  candidates: readonly FontMatchingPixelCandidate[];
   model: FontMatchingRuntimeModel;
   features: Float32Array;
   outputs: Readonly<Record<string, FloatTensorLike>>;
@@ -1147,7 +1149,7 @@ function roleLogitProbability(
 type PixelInferenceRowInput = Readonly<{
   block: FontMatchingPageInferenceBlock;
   boundary: FontMatchingInferenceInputBoundary;
-  candidates: readonly AutomaticFontCandidate[];
+  candidates: readonly FontMatchingPixelCandidate[];
   features: Float32Array;
   glyphMorphology?: FontMatchingGlyphMorphologyV1;
   model: FontMatchingRuntimeModel;
@@ -1489,7 +1491,7 @@ function selectFeaturePrefixRows(
 }
 
 function buildRankedCandidates(
-  candidates: readonly AutomaticFontCandidate[],
+  candidates: readonly FontMatchingPixelCandidate[],
   probabilities: readonly number[],
   style: FontMatchingSourceStyleV2,
   role: FontMatchRolePredictionV2,
@@ -1533,7 +1535,7 @@ function buildRankedCandidates(
 }
 
 function candidateStyleFit(
-  candidate: AutomaticFontCandidate,
+  candidate: FontMatchingPixelCandidate,
   style: FontMatchingSourceStyleV2,
 ): number {
   const candidateWeight = clampProbability((candidate.weight - 100) / 800);
@@ -2313,7 +2315,7 @@ function assertSessionNames(
 
 function assertInferenceCatalog(
   model: FontMatchingRuntimeModel,
-  candidates: readonly AutomaticFontCandidate[],
+  candidates: readonly FontMatchingPixelCandidate[],
 ): void {
   if (
     !sameStrings(

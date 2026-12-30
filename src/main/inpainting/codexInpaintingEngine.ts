@@ -1,3 +1,8 @@
+import {
+  nativeBitmapFromPng,
+  readNativeImagePng,
+} from "../runtimeSupport/nativeImagePng";
+import { writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { externalImageMask } from "../imageRedactionContext";
 import {
   flattenImageRedaction,
@@ -151,16 +156,17 @@ async function inpaintCodexWindow(
     height: rect.h,
   });
   const mask = cropMask(request, rect);
-  await writeFile(join(directory, `source-${index}.png`), crop.toPNG());
+  const sourcePng = crop.toPNG();
+  await writeFile(join(directory, `source-${index}.png`), sourcePng);
   await writeFile(
     join(directory, `permission-${index}.png`),
-    PNG.sync.write(mask.image),
+    writeRgbaPng(mask.image),
   );
   const output = await generateCodexErasedCrop(
     client,
     directory,
     request.signal,
-    crop.toDataURL(),
+    `data:image/png;base64,${sourcePng.toString("base64")}`,
     mask.image,
     request.mode,
     prepareCodexErasureTargets(request.targets, rect, window),
@@ -170,7 +176,7 @@ async function inpaintCodexWindow(
   const decoded = nativeImage.createFromBuffer(output);
   if (decoded.isEmpty())
     throw new Error("Codex 원문 제거 결과를 읽지 못했습니다.");
-  const original = PNG.sync.read(crop.toPNG());
+  const original = readNativeImagePng(crop);
   const { candidate, aspectMismatch, crops } = prepareCodexRepairFrames(
     decoded,
     crop,
@@ -215,13 +221,7 @@ function pasteRepair(
   rect: PixelRect,
   repair: ReturnType<typeof compositeCodexRepair>,
 ) {
-  const repairedPng = Object.assign(
-    new PNG({ width: rect.w, height: rect.h }),
-    repair.output,
-  );
-  const pixels = nativeImage
-    .createFromBuffer(PNG.sync.write(repairedPng))
-    .toBitmap();
+  const pixels = nativeBitmapFromPng(repair.output);
   for (let y = 0; y < rect.h; y++) {
     for (let x = 0; x < rect.w; x++) {
       if (!repair.difference.opacity[y * rect.w + x]) continue;

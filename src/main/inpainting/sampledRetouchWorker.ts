@@ -7,6 +7,11 @@ import {
 import { dirname } from "node:path";
 import { PNG } from "pngjs";
 import {
+  readRgbaPng,
+  tryWriteMaskPng,
+  writeRgbaPng,
+} from "../runtimeSupport/rasterPng";
+import {
   applyRetouchPatch,
   rasterSampledRetouch,
   updateRetouchDifferenceMask,
@@ -21,7 +26,7 @@ type Cache = {
   currentPath: string;
   original: Buffer;
   current: Buffer;
-  mask: Uint8Array;
+  mask: Buffer;
   width: number;
   height: number;
 };
@@ -40,7 +45,7 @@ async function decode(
     bytes.readUInt32BE(20) !== task.height
   )
     throw new Error("복사 원본과 페이지 크기가 일치하지 않습니다.");
-  return PNG.sync.read(bytes).data;
+  return readRgbaPng(bytes).data;
 }
 
 async function execute(
@@ -96,6 +101,7 @@ async function execute(
     cache.current,
     cache.mask,
     patch.positions,
+    255,
   );
   check();
   await writeResult(task, cache);
@@ -130,13 +136,15 @@ async function loadCache(
     cache = null;
     const original = await decode(task.originalPath, task);
     check();
-    const current =
-      task.currentPath === task.originalPath
-        ? Buffer.from(original)
-        : await decode(task.currentPath, task);
+    const pristine = task.currentPath === task.originalPath;
+    const current = pristine
+      ? Buffer.from(original)
+      : await decode(task.currentPath, task);
     check();
-    const mask = new Uint8Array(task.width * task.height);
-    updateRetouchDifferenceMask(original, current, mask);
+    // Keep cached differences in grayscale so each stroke updates only its patch.
+    const mask = Buffer.alloc(task.width * task.height);
+    if (!pristine)
+      updateRetouchDifferenceMask(original, current, mask, undefined, 255);
     cache = {
       originalPath: task.originalPath,
       currentPath: task.currentPath,
@@ -159,36 +167,34 @@ async function writeResult(
   await mkdir(dirname(task.maskPath), { recursive: true });
   await writeFile(
     task.outputPath,
-    PNG.sync.write(
+    writeRgbaPng(
       Object.assign(new PNG(), {
         width: task.width,
         height: task.height,
         data: current.current,
       }),
-      { deflateLevel: 3 },
+      3,
     ),
     { flag: "wx" },
   );
   if (Atomics.load(new Int32Array(task.cancel), 0))
     throw new Error("도장 작업을 취소했습니다.");
-  // Grayscale mask avoids another full RGBA page buffer.
-  const maskData = Buffer.from(current.mask);
-  for (let i = 0; i < maskData.length; i++) maskData[i] = maskData[i] ? 255 : 0;
   await writeFile(
     task.maskPath,
-    PNG.sync.write(
-      Object.assign(new PNG(), {
-        width: task.width,
-        height: task.height,
-        data: maskData,
-      }),
-      {
-        inputColorType: 0,
-        inputHasAlpha: false,
-        colorType: 0,
-        deflateLevel: 3,
-      },
-    ),
+    tryWriteMaskPng(current.mask, task.width, task.height, 3) ??
+      PNG.sync.write(
+        Object.assign(new PNG(), {
+          width: task.width,
+          height: task.height,
+          data: current.mask,
+        }),
+        {
+          inputColorType: 0,
+          inputHasAlpha: false,
+          colorType: 0,
+          deflateLevel: 3,
+        },
+      ),
     { flag: "wx" },
   );
 }

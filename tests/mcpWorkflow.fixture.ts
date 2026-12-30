@@ -193,16 +193,17 @@ export async function workflowFixture(erase?: McpOperationExecutor) {
     return { input, receipt };
   };
   const done = async (id: string) => {
-    await vi.waitFor(
+    return vi.waitFor(
       async () => {
-        if ((await get(id)).status === "running")
+        const snapshot = await get(id);
+        if (snapshot.status === "running")
           throw new Error("Workflow still running");
+        return snapshot;
       },
       // Allow durable output/cleanup to use the existing CI test budget;
       // the enclosing test still enforces the configured total deadline.
       { timeout: 45000 },
     );
-    return get(id);
   };
   const closeCurrent = async () => {
     await current.workflow.close();

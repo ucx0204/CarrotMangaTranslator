@@ -6,6 +6,7 @@ import {
   measureUniformStyledWrappedTextInSlots,
 } from "../src/renderer/src/lib/bubbleTextWrapping";
 import {
+  measureStyledGraphemes,
   measureStyledWrappedText,
   type TextMeasurementContext,
 } from "../src/renderer/src/lib/overlayTextWrapping";
@@ -15,6 +16,50 @@ import {
 } from "../src/renderer/src/lib/overlayTextSegmentation";
 
 describe("overlay text word breaking", () => {
+  it("resolves each visible style once per measurement across a combining grapheme", () => {
+    const runs: TextStyleRun[] = [
+      { text: "가나e", bold: true, italic: false },
+      { text: "\u0301한글", bold: false, italic: true, widthScale: 0.9 },
+    ];
+    const context = {
+      font: "",
+      measureText() {
+        return {
+          width: Number(/(\d+)px/u.exec(this.font)?.[1]),
+        } as TextMetrics;
+      },
+    };
+    const styles: string[] = [];
+    const measure = (size: number) =>
+      measureStyledGraphemes(context, runs, size, "sans-serif", (run) => {
+        styles.push(run.text);
+        return {
+          fontFamily: "sans-serif",
+          fontSizePx: run.bold ? size : 2 * size,
+          opacity: 1,
+        };
+      });
+    const first = measure(10);
+    expect(first.map((g) => g.text)).toEqual([
+      "가",
+      "나",
+      "e\u0301",
+      "한",
+      "글",
+    ]);
+    expect(first.map((g) => g.width)).toEqual([10, 10, 10, 18, 18]);
+    expect(first.map((g) => g.italic)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(styles).toEqual(runs.map((run) => run.text));
+    expect(measure(20).map((g) => g.width)).toEqual([20, 20, 20, 36, 36]);
+    expect(styles).toHaveLength(4);
+  });
+
   it("preserves inline leading on an empty paragraph in a shaped bubble", () => {
     const result = measureStyledWrappedTextInSlots(
       fixedMeasureContext,

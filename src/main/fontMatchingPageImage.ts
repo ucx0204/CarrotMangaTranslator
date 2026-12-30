@@ -5,8 +5,26 @@ import type { ImageDecodeFallback } from "./regionCrop";
 import { decodeOriginalThroughRuntime } from "./simplePageRuntime";
 import type { FontMatchingRasterPage } from "./pipeline/fontMatchingPagePixelPreprocessing";
 
+/** A request owns one lazy decode. A consumer timeout cannot cancel its peers. */
+export function createFontMatchingRasterReader(
+  page: MangaPage,
+  signal?: AbortSignal,
+  decode: typeof loadFontMatchingPageRaster = loadFontMatchingPageRaster,
+) {
+  let raster: Promise<FontMatchingRasterPage> | undefined;
+  return async (requested: MangaPage, consumer?: AbortSignal) => {
+    consumer?.throwIfAborted();
+    if (requested !== page) throw new Error("Typography raster page mismatch.");
+    raster ??= decode(page, signal);
+    const result = await raster;
+    consumer?.throwIfAborted();
+    return result;
+  };
+}
+
 /**
- * Load the immutable original page as Electron's native BGRA bitmap.
+ * Borrow the immutable original page's native BGRA bitmap for reading.
+ * Keep the exact view on the main thread. Only a worker gets a separate copy.
  *
  * electron is required lazily inside this function because this module is
  * imported transitively by the font matching worker_threads worker (via
@@ -49,7 +67,7 @@ export async function loadFontMatchingPageRaster(
   return {
     width: size.width,
     height: size.height,
-    bgra: Uint8Array.from(bitmap),
+    bgra: new Uint8Array(bitmap.buffer, bitmap.byteOffset, bitmap.byteLength),
   };
 }
 

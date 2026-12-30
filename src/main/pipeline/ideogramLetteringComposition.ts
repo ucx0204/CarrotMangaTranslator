@@ -38,30 +38,44 @@ import type {
   LetteringWork,
 } from "./ideogramLetteringTemplate";
 
+function isolateShortSound(
+  block: LetteringWork["block"],
+  guideStyle: IdeogramLetteringRequest["guideStyle"],
+) {
+  return (
+    guideStyle !== "myeongjo-bold" &&
+    automaticSoundLayout(block) &&
+    /^[가-힣]{1,5}[!?…]?$/u.test(block.translatedText.normalize("NFC"))
+  );
+}
+
 export function fitLetteringCrop(
   { style, original, background, styleBackground }: LetteringCrop,
   work: LetteringWork,
   guideStyle: IdeogramLetteringRequest["guideStyle"],
 ) {
   const { block, dimensions: size } = work;
-  const auto =
-    guideStyle !== "myeongjo-bold" &&
-    automaticSoundLayout(block) &&
-    /^[가-힣]{1,5}[!?…]?$/u.test(block.translatedText.normalize("NFC"));
-  const fit = (pixels: Buffer, clean?: PNG) => {
-    const src = fitLetteringReference(pixels, size);
-    return auto && clean ? separateSoundInk(src, clean) : src;
-  };
-  const clean = background && fitLetteringReference(background, size);
-  const placement = fit(original, clean);
+  const auto = isolateShortSound(block, guideStyle);
+  const fit = (src: PNG, clean?: PNG) =>
+    auto && clean ? separateSoundInk(src, clean, size.target) : src;
+  const placementPair = {};
+  const raw = fitLetteringReference(original, size, placementPair);
+  const clean =
+    background && fitLetteringReference(background, size, placementPair);
+  const placement = fit(raw, clean);
   const isolated = style && auto ? backdropSample(style, work) : undefined;
+  const stylePair = {};
+  const reference =
+    style && !isolated
+      ? fitLetteringReference(style, size, stylePair)
+      : undefined;
   const styleClean =
     isolated?.paper ??
     (styleBackground
-      ? fitLetteringReference(styleBackground, size)
+      ? fitLetteringReference(styleBackground, size, stylePair)
       : undefined);
   const source =
-    isolated?.source ?? (style ? fit(style, styleClean) : placement);
+    isolated?.source ?? (reference ? fit(reference, styleClean) : placement);
   const images = {
     original,
     cleanPixels: background,

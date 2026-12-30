@@ -8,7 +8,7 @@ import { loadCrossScriptProxyRuntimeModel } from "./fontMatchingCrossScriptProxy
 import { loadFontExpressionModel } from "./fontMatchingExpressionRuntime";
 import { loadFontTextureModel } from "./fontMatchingTextureRuntime";
 import { completeFontPaletteInference } from "./fontMatchingPaletteInference";
-import { loadFontMatchingPageRaster } from "../fontMatchingPageImage";
+import { createFontMatchingRasterReader } from "../fontMatchingPageImage";
 import {
   createDefaultFontMatchingPageInferencePort,
   sameCandidateSnapshot,
@@ -36,21 +36,25 @@ function createFontPaletteFallback(options: {
       if (!selection.renderCandidates) return options.base.inferPage(request);
       const invalid = options.validateCatalog(request, selection);
       if (invalid) return invalid;
+      const loadRaster = createFontMatchingRasterReader(
+        request.page,
+        request.signal,
+        request.loadRaster,
+      );
       const result = await options.base.inferPage({
         ...request,
         candidates: selection.candidates,
+        loadRaster,
       });
       if (
         result.runtimeArtifactStatus?.state !== "ready" ||
         result.pixelInferenceByBlockId.size === 0
       )
         return result;
+      request.signal?.throwIfAborted();
       resources ??= loadResources(options.proxyDirectory());
       const { model, expressionModel, textureModel } = await resources;
-      const raster = await loadFontMatchingPageRaster(
-        request.page,
-        request.signal,
-      );
+      const raster = await loadRaster(request.page, request.signal);
       return {
         ...result,
         pixelInferenceByBlockId: await completeFontPaletteInference({

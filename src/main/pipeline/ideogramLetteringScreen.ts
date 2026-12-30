@@ -23,12 +23,19 @@ type Context = {
 type Workspace = ReturnType<typeof penWorkspace>;
 const tau = Math.PI * 2;
 function harmonic(strip: Float64Array, rate: number) {
+  // A single rotation per frequency keeps the two projections in phase.
+  const a = Math.cos(rate * tau),
+    b = Math.sin(rate * tau);
   let x = 0,
-    y = 0;
-  for (let i = 0; i < strip.length; i++) {
-    const angle = i * rate * tau;
-    x += strip[i] * Math.cos(angle);
-    y += strip[i] * Math.sin(angle);
+    y = 0,
+    c = 1,
+    s = 0;
+  for (const value of strip) {
+    x += value * c;
+    y += value * s;
+    const u = c * a - s * b;
+    s = s * a + c * b;
+    c = u;
   }
   return { strong: Math.hypot(x, y), angle: Math.atan2(y, x) };
 }
@@ -40,11 +47,12 @@ export function screenFrequency(
   b: Float64Array,
   light: number,
   upper = 200,
+  lower = 80,
 ) {
   let best = 0,
     wave:
       { rate: number; ph1: number; ph2: number; strength: number } | undefined;
-  for (let i = 80; i <= upper; i++) {
+  for (let i = lower; i <= upper; i++) {
     const rate = i / 1000;
     const u = harmonic(a, rate),
       v = harmonic(b, rate);

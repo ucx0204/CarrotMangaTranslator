@@ -281,7 +281,10 @@ function rimPlan(
   };
 }
 
-export function displayToneBins(o: Source, selected: Uint8Array) {
+export function displayToneBins(
+  o: Pick<Source, "bitmap" | "sourceRect" | "width">,
+  selected: Uint8Array,
+) {
   const { bitmap: m, sourceRect: b, width } = o;
   const hist = new Uint32Array(512);
   for (let i = 0; i < selected.length; i++) {

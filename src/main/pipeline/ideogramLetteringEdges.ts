@@ -43,7 +43,14 @@ export function difference(a: number, b: number) {
   );
 }
 function contrast(p: Uint8Array, i: number, j: number) {
-  return difference(toneAt(p, i), toneAt(p, j));
+  // Keep the packed RGB comparison's zero for an out-of-frame sample.
+  const a = i * 4,
+    b = j * 4;
+  return Math.max(
+    Math.abs((p[a] | 0) - (p[b] | 0)),
+    Math.abs((p[a + 1] | 0) - (p[b + 1] | 0)),
+    Math.abs((p[a + 2] | 0) - (p[b + 2] | 0)),
+  );
 }
 export function fraction(x: number) {
   return Math.max(0, Math.min(1, x));
@@ -68,28 +75,52 @@ function hue(tone: number) {
   return Math.round(sector * 6 + 36) % 36;
 }
 
+function matteColumns(
+  w: number,
+  top: number,
+  bottom: number,
+  changed: (i: number) => boolean,
+) {
+  let left = w,
+    right = 0;
+  for (let y = top; y < bottom; y++) {
+    const row = y * w;
+    for (let x = 0; x < left; x++)
+      if (changed(row + x)) {
+        left = x;
+        break;
+      }
+    for (let x = w - 1; x >= right; x--)
+      if (changed(row + x)) {
+        right = x + 1;
+        break;
+      }
+  }
+  return { left, right };
+}
+
 // fitLetteringReference may have centered a crop on a constant matte. The outer
 // matte itself cannot tell us whether the original has a uniform background.
 function originalFrame({ width: w, height: h, data: p }: PNG) {
-  let left = w,
-    top = h,
-    right = 0,
-    bottom = 0;
-  for (let i = 0; i < w * h; i++) {
-    if (contrast(p, i, 0) <= 5) continue;
-    const x = i % w,
-      y = Math.floor(i / w);
-    left = Math.min(left, x);
-    right = Math.max(right, x + 1);
-    top = Math.min(top, y);
-    bottom = Math.max(bottom, y + 1);
-  }
+  // Stop at the first and last non-matte rows. A full-height silhouette
+  // already excludes the centered crop, regardless of its horizontal bounds.
+  const full = { x: 0, y: 0, w, h };
+  const changed = (i: number) => contrast(p, i, 0) > 5;
+  let start = 0,
+    end = w * h;
+  while (start < end && !changed(start)) start++;
+  if (start === end) return full;
+  while (end > start && !changed(end - 1)) end--;
+  const top = Math.floor(start / w);
+  const bottom = Math.ceil(end / w);
+  if ((bottom - top) / h >= 0.91) return full;
+  const { left, right } = matteColumns(w, top, bottom, changed);
   const centered =
     Math.abs(left + right - w) <= 4 && Math.abs(top + bottom - h) <= 4;
   const span = Math.max((right - left) / w, (bottom - top) / h);
   if (centered && span > 0.85 && span < 0.91)
     return { x: left, y: top, w: right - left, h: bottom - top };
-  return { x: 0, y: 0, w, h };
+  return full;
 }
 
 function artwork(

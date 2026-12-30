@@ -8,6 +8,7 @@ import { columnSamples } from "../src/main/pipeline/ideogramLetteringTitlePanels
 import { titleColumns } from "../src/main/pipeline/ideogramLetteringColumns";
 import {
   printedRows,
+  splitTitle,
   trackedSoundCells,
   letteringReferenceFrame,
   mapPrintedRows,
@@ -20,6 +21,21 @@ import {
   runBrush,
   soundPressure,
 } from "../src/main/pipeline/ideogramLetteringSoundPen";
+
+it("keeps closing punctuation with the phrase on a long title and honors interior spaces", () => {
+  const groups = splitTitle("모험의 끝?! 그 후의 이야기", [
+    { capacity: 4 },
+    { capacity: 6 },
+  ]);
+  expect(groups.map((row) => row.map((g) => g.c).join(""))).toEqual([
+    "모험의끝?!",
+    "그후의이야기",
+  ]);
+  expect(groups[1].filter((g) => g.space).map((g) => g.c)).toEqual([
+    "후",
+    "이",
+  ]);
+});
 
 // Four runs over noisy stock. Individual crosses contain many disconnected
 // Japanese-style ink measurements. No page pixels are stored in the tests.

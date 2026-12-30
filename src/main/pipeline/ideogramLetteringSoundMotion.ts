@@ -367,7 +367,9 @@ export function phrasePen(
   const sequence = text.replaceAll(" ", "");
   const letters = sequence.replace(/[^가-힣]/gu, "");
   if (!measuredPhrase(run, text, letters.length)) return run;
-  if (!/^[가-힣.…⋯·•—―–!?~〜～,，、]+$/u.test(sequence)) return run;
+  if (/[ー—―–]/u.test(sequence) && run?.cells.some((cell) => cell.stretch))
+    return run;
+  if (!/^[가-힣.…⋯·•ー—―–!?~〜～,，、]+$/u.test(sequence)) return run;
   const ink = reviewedSoundInk(
     { ...block, translatedText: letters },
     style,

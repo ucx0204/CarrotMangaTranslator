@@ -56,6 +56,60 @@ describe("automatic inverse text polarity", () => {
     expect(inverse.outlineColor).toBe("#141414");
   });
 
+  const fine = {
+    foregroundMeanLuma: 188,
+    backgroundMeanLuma: 15,
+    medianComponentDistanceMean: 1.03,
+    medianComponentFill: 0.39,
+    connectedComponentCount: 58,
+    foregroundPixelCount: 900,
+  };
+
+  it("prints fine antialiased light strokes without using the crop as a font anchor", () => {
+    const morphology = makeMorphology(fine);
+    expect(resolveAutomaticInverseTextStyle(morphology)).toBeUndefined();
+    const style = resolveAutomaticInverseTextStyle(morphology, "display");
+    expect(style?.defaultColorsOnly).toBe(true);
+    const block = {
+      ...makeBlock(),
+      textColor: "#111111",
+      outlineColor: "#ffffff",
+    };
+    const decision = makeDecision(style);
+    expect(applyAutomaticFontDecisionV2(block, decision)).toMatchObject({
+      textColor: "#f7f7f2",
+      outlineColor: "#141414",
+    });
+    for (const custom of [
+      { textColor: "#813442" },
+      { outlineColor: "#fff088" },
+    ]) {
+      expect(
+        applyAutomaticFontDecisionV2({ ...block, ...custom }, decision),
+      ).toMatchObject(custom);
+    }
+  });
+  it.each([
+    { foregroundMeanLuma: 174 },
+    { backgroundMeanLuma: 21 },
+    { backgroundMeanLuma: -1 },
+    { foregroundMeanLuma: Infinity },
+    { medianComponentDistanceMean: 0.99 },
+    { medianComponentDistanceMean: 1.51 },
+    { connectedComponentCount: 3 },
+    { connectedComponentCount: 129 },
+    { foregroundPixelCount: 399 },
+    { foregroundPixelCount: 2501 },
+    { medianComponentFill: 0.17 },
+  ])("rejects ambiguous fine-stroke evidence %j", (patch) => {
+    expect(
+      resolveAutomaticInverseTextStyle(
+        makeMorphology({ ...fine, ...patch }),
+        "display",
+      ),
+    ).toBeUndefined();
+  });
+
   it("keeps applied colors across repeated automatic decisions", () => {
     const first = applyAutomaticFontDecisionV2(
       makeBlock(),

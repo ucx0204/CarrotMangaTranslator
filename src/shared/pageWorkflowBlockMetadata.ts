@@ -6,6 +6,17 @@ const PixelBox = z.tuple([
   z.number().finite(),
   z.number().finite(),
 ]);
+// A low-confidence column stays private to a single dialogue pass. It
+// never creates a selectable effect or a second translation block.
+const RimReadingSchema = z
+  .object({
+    box: PixelBox,
+    query: z.number().int().nonnegative(),
+    confidence: z.number().min(0).max(1),
+  })
+  .strict();
+export type RimReading = z.infer<typeof RimReadingSchema>;
+
 export const WorkflowRecognitionSegmentSchema = z.object({
   x1: z.number().finite(),
   y1: z.number().finite(),
@@ -20,6 +31,7 @@ export const WorkflowBlockMetadataSchema = z
     sideReading: z
       .object({
         regionId: z.string().min(1).max(80),
+        rim: RimReadingSchema.optional(),
         key: z.string().length(16),
         prefix: z.string().min(1).max(16).optional(),
       })

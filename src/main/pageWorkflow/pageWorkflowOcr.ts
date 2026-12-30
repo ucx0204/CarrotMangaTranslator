@@ -1,3 +1,10 @@
+import type { ClippedReading } from "../bubbleLayout/contracts";
+import {
+  appendClippedCrops,
+  captureCaptionOutline,
+  confirmClippedCrops,
+  type ConfirmedClippedReading,
+} from "./workflowClippedReadings";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { z } from "zod";
@@ -25,9 +32,15 @@ import { buildKeepBlocksOcrResult } from "../pipeline/keepBlocksResult";
 import { drawingGuideCache } from "../soundEffectDrawingGuides";
 import {
   appendSideCrops,
+  currentDialogueRead,
   markDialogueSides,
   mergeSideReadings,
 } from "./workflowSideReadings";
+
+import { confirmSharedColumn } from "./japaneseDialogueOverlap";
+import { isNonRetriableRuntimeError } from "../pipeline/failure";
+import { isAbortErrorLike } from "../abortSignal";
+import { logPipelineWarning } from "../pipeline/pipelineLogger";
 
 type DrawingHints = Map<string, MangaPage["blocks"][number]["bbox"][]>;
 
@@ -49,6 +62,7 @@ export function workflowDrawingHints(
   plan: PageWorkflowPlan,
   pending: DrawingHints,
   detect: typeof prepareHayaiRegions = prepareHayaiRegions,
+  clipped?: Map<string, ClippedReading[]>,
 ): typeof prepareHayaiRegions {
   if (
     page.blocks.length ||
@@ -62,13 +76,15 @@ export function workflowDrawingHints(
     return detect;
   return async (options) => {
     const result = await detect(options, undefined, true);
-    const { manifest, drawingHints } = result;
+    const { manifest, drawingHints, clippedReadings } = result;
     if (
-      drawingHints?.length &&
-      manifest.dialogueRegions.length &&
-      manifest.width === page.width &&
-      manifest.height === page.height
+      !manifest.dialogueRegions.length ||
+      manifest.width !== page.width ||
+      manifest.height !== page.height
     )
+      return result;
+    if (clippedReadings?.length) clipped?.set(page.id, clippedReadings);
+    if (drawingHints?.length)
       pending.set(
         page.id,
         drawingHints.map((box) => normalizedRegion(box, page)),
@@ -85,6 +101,15 @@ function alreadyDetected(page: MangaPage, plan: PageWorkflowPlan) {
   );
 }
 
+function reviewedEffects(manifest: HayaiRegionManifest, page: MangaPage) {
+  return manifest.effectRegions.map((region) => ({
+    id: region.regionId,
+    bbox: normalizedRegion(region.bbox, page),
+    detectorConfidence: region.detectorConfidence,
+    sourceDetectionIds: region.sourceDetectionIds,
+  }));
+}
+
 export async function detectWorkflowBlocks(
   page: MangaPage,
   options: TranslationOptions,
@@ -94,7 +119,7 @@ export async function detectWorkflowBlocks(
   context?: Parameters<typeof markDialogueSides>[0],
 ): Promise<MangaPage> {
   if (alreadyDetected(page, plan)) return page;
-  const { manifest, panelOrder } = await detect(options);
+  const { manifest, panelOrder, rimReadings } = await detect(options);
   const detectionId = randomUUID();
   const blocks = manifest.dialogueRegions.map((region, index) => {
     const block = overlayItemToBlock(
@@ -152,31 +177,42 @@ export async function detectWorkflowBlocks(
       regionOverrides: [],
       manualRegions: [],
       resolvedRegions: [],
-      regions: manifest.effectRegions.map((region) => ({
-        id: region.regionId,
-        bbox: normalizedRegion(region.bbox, page),
-        detectorConfidence: region.detectorConfidence,
-        sourceDetectionIds: region.sourceDetectionIds,
-      })),
+      regions: reviewedEffects(manifest, page),
     },
   };
-  return context ? markDialogueSides(context, detected, options) : detected;
+  const rims =
+    manifest.width === page.width && manifest.height === page.height
+      ? rimReadings
+      : undefined;
+  return context
+    ? markDialogueSides(context, detected, options, rims)
+    : detected;
 }
 
-export async function readWorkflowSource(
+function allowSharedColumn(
   page: MangaPage,
   options: TranslationOptions,
   plan: PageWorkflowPlan,
-  runtime: TranslationRuntimePort,
-  runId?: string,
+  run: string | undefined,
   model?: InpaintingModel,
-): Promise<MangaPage> {
-  const targets = workflowTargetBlocks(page, "ocr", plan);
-  if (!targets.length) return page;
+) {
+  const fx = page.soundEffectReview;
+  return (
+    fx?.producer === "hayai-regions-v1" &&
+    !fx.manualRegions.length &&
+    !fx.regionOverrides.length &&
+    !fx.resolvedRegions.length &&
+    currentDialogueRead(page, plan, options, run, model)
+  );
+}
+
+async function readManifest(
+  manifest: HayaiRegionManifest,
+  options: TranslationOptions,
+  runtime: TranslationRuntimePort,
+) {
   if (!runtime.collectPreparedHayaiHints)
     throw new Error("HayaiOCR 고정 영역 판독을 사용할 수 없습니다.");
-  const manifest = manifestForBlocks(page, targets);
-  const probes = appendSideCrops(page, plan, options, runId, manifest, model);
   await mkdir(options.outputDir, { recursive: true });
   const path = join(options.outputDir, "workflow-regions.json");
   await writeFile(path, JSON.stringify(manifest), "utf8");
@@ -184,7 +220,7 @@ export async function readWorkflowSource(
     ...options,
     ocrBboxRegionsPath: path,
   });
-  const hints = z
+  return z
     .array(
       z.object({
         id: z.number().int().positive(),
@@ -195,23 +231,93 @@ export async function readWorkflowSource(
       }),
     )
     .parse(result.hints);
+}
+
+async function readColumn(
+  manifest: HayaiRegionManifest,
+  options: TranslationOptions,
+  runtime: TranslationRuntimePort,
+) {
+  try {
+    return await readManifest(
+      manifest,
+      { ...options, outputDir: join(options.outputDir, "shared-column") },
+      runtime,
+    );
+  } catch (error) {
+    options.abortSignal?.throwIfAborted();
+    if (isNonRetriableRuntimeError(error) || isAbortErrorLike(error))
+      throw error;
+    logPipelineWarning("Skipped optional shared column confirmation", {
+      error,
+    });
+    return [];
+  }
+}
+
+function freshDetection(page: MangaPage, runId: string | undefined) {
+  // A no-op detect on existing blocks records identical input and output.
+  // Only the first read of this run's newly detected geometry owns direction.
+  const receipt = page.pageWorkflow;
+  const detection = receipt?.steps.detect;
+  return (
+    receipt !== undefined &&
+    receipt.runId === runId &&
+    detection?.status === "completed" &&
+    detection.inputKey !== detection.outputKey &&
+    detection.outputKey === workflowStageKey(page, "detect") &&
+    (!receipt.steps.ocr || receipt.steps.ocr.status === "failed")
+  );
+}
+
+export async function readWorkflowSource(
+  page: MangaPage,
+  options: TranslationOptions,
+  plan: PageWorkflowPlan,
+  runtime: TranslationRuntimePort,
+  runId?: string,
+  model?: InpaintingModel,
+  clipped?: ClippedReading[],
+  accepted?: ConfirmedClippedReading[],
+): Promise<MangaPage> {
+  const targets = workflowTargetBlocks(page, "ocr", plan);
+  if (!targets.length) return page;
+  const manifest = manifestForBlocks(page, targets);
+  const probes = appendSideCrops(page, plan, options, runId, manifest, model);
+  const outlines =
+    clipped?.length &&
+    !probes.length &&
+    allowSharedColumn(page, options, plan, runId, model)
+      ? appendClippedCrops(page, manifest, clipped)
+      : [];
+  const hints = confirmClippedCrops(
+    await readManifest(manifest, options, runtime),
+    outlines,
+    captureCaptionOutline(page, targets, manifest, accepted),
+  );
   const byId = new Map(hints.map((hint) => [hint.id, hint]));
   const recognized = new Map(
     targets.map((block, index) => [block.id, byId.get(index + 1)]),
   );
   if (targets.some((block) => !recognized.get(block.id)))
     throw new Error("일부 블록의 OCR 결과가 누락되었습니다.");
-  // A no-op detect on existing blocks records identical input and output.
-  // Only the first read of this run's newly detected geometry owns direction.
-  const receipt = page.pageWorkflow;
-  const detection = receipt?.steps.detect;
-  const fresh =
-    receipt !== undefined &&
-    receipt.runId === runId &&
-    detection?.status === "completed" &&
-    detection.inputKey !== detection.outputKey &&
-    detection.outputKey === workflowStageKey(page, "detect") &&
-    (!receipt.steps.ocr || receipt.steps.ocr.status === "failed");
+  const fresh = freshDetection(page, runId);
+  // Appended side crops are evidence only. A rim fragment on another
+  // bubble must not disable the independent column check on this page.
+  const plain = ({ id }: { id: number }) => {
+    const block = targets[id - 1];
+    return !!block && !block.workflowOrigin?.sideReading;
+  };
+  const shared = fresh
+    ? await confirmSharedColumn(
+        manifest.dialogueRegions.filter(plain),
+        hints.filter(plain),
+        async (dialogueRegions) => {
+          if (!allowSharedColumn(page, options, plan, runId, model)) return [];
+          return readColumn({ ...manifest, dialogueRegions }, options, runtime);
+        },
+      )
+    : undefined;
   const output: MangaPage = {
     ...page,
     blocks: page.blocks.map((block) => {
@@ -230,7 +336,7 @@ export async function readWorkflowSource(
         );
       return {
         ...block,
-        sourceText: hint.ocrText,
+        sourceText: shared?.get(hint.id) ?? hint.ocrText,
         ...(vertical ? { sourceDirection: "vertical" as const } : {}),
         ...(block.workflowOrigin
           ? {

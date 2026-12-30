@@ -113,6 +113,9 @@ function carriage(layer: PNG, lanes: Lane[], vertical: boolean, span: number) {
   for (let i = length - 1; i >= 0; i--) follow(i, i + 1);
   return track;
 }
+function keepLane({ left, right }: Lane, span: number) {
+  return right - left < span * 0.29 || (left === 0 && right === span);
+}
 function move(layer: PNG, lanes: Lane[], vertical: boolean, span: number) {
   const { data, width: w, height: h } = layer;
   const n = vertical ? w : h,
@@ -121,8 +124,8 @@ function move(layer: PNG, lanes: Lane[], vertical: boolean, span: number) {
   const count = vertical ? h : w;
   const track = carriage(layer, lanes, vertical, span);
   for (let i = 0; i < count; i++) {
+    if (keepLane(track[i], span)) continue;
     const { left, right } = track[i];
-    if (right - left < span * 0.29 || right - left === span) continue;
     const offset = vertical ? i * w : i;
     for (let x = 0; x < n; x++) row[x] = data[(offset + x * step) * 4 + 3];
     const factor = span / (right - left);
@@ -136,8 +139,179 @@ function move(layer: PNG, lanes: Lane[], vertical: boolean, span: number) {
   return layer;
 }
 
-export function soundClearance(src: PNG, clean: PNG, target: Size) {
+// Project across the clean drawing. A long dark run alone could be a
+// coat, a stem or hatching. Require two light banks and part of the
+// rule to have been hidden under the source lettering.
+type PanelSide = {
+  vertical: boolean;
+  side: number;
+  edge: number;
+  restored: number;
+};
+type Frame = ReturnType<typeof letteringReferenceFrame>;
+function divider(
+  src: PNG,
+  clean: PNG,
+  frame: Frame,
+  vertical: boolean,
+  side: number,
+) {
+  const across = vertical ? frame.w : frame.h,
+    along = vertical ? frame.h : frame.w;
+  const step = vertical ? 1 : src.width,
+    row = vertical ? src.width : 1;
+  const start =
+    frame.y * src.width + frame.x + (side < 0 ? 0 : (across - 1) * step);
+  const count = Math.min(64, along),
+    dark = (x: number) => {
+      let hits = 0;
+      for (let t = 0; t < count; t++) {
+        const y = Math.floor(((t + 0.5) * along) / count);
+        if (clean.data[4 * (start + row * y - x * side * step) + 1] < 75)
+          hits++;
+        else if (t + 1 - hits > count * 0.08) return false;
+      }
+      return true;
+    };
+  const band = darkBand(dark, across);
+  if (!band) return;
+  const { first, edge } = band;
+  const restored = hiddenDivider(src, clean, {
+    across,
+    along,
+    row,
+    start,
+    step: side * step,
+    first,
+    edge,
+  });
+  if (restored) return { vertical, side, edge: edge / across, restored };
+}
+function darkBand(dark: (x: number) => boolean, across: number) {
+  for (let x = Math.round(across * 0.045); x < across * 0.38; x++) {
+    if (!dark(x)) continue;
+    const first = x;
+    do {
+      x++;
+    } while (x < across * 0.38 && dark(x));
+    if (x - first < Math.max(2, across * 0.012)) continue;
+    if (x < across * 0.36 && x - first <= across * 0.085)
+      return { first, edge: x };
+    return;
+  }
+}
+function hiddenDivider(
+  src: PNG,
+  clean: PNG,
+  {
+    across,
+    along,
+    row,
+    start,
+    step,
+    first,
+    edge,
+  }: {
+    across: number;
+    along: number;
+    row: number;
+    start: number;
+    step: number;
+    first: number;
+    edge: number;
+  },
+) {
+  const gap = Math.max(2, Math.round(across * 0.019));
+  let restored = 0,
+    inner = 0,
+    outer = 0;
+  for (let y = 0; y < along; y++) {
+    const i = start + y * row;
+    if (clean.data[(i - (edge + gap) * step) * 4 + 1] > 184) inner++;
+    if (clean.data[(i - (first - gap) * step) * 4 + 1] > 158) outer++;
+    for (let x = first; x < edge; x++) {
+      const k = (i - x * step) * 4 + 1;
+      if (src.data[k] > 193 && clean.data[k] < 95) restored++;
+    }
+  }
+  if (
+    inner < 0.68 * along ||
+    outer < 0.36 * along ||
+    restored < 0.24 * (edge - first) * along
+  )
+    return;
+  return restored;
+}
+function repairedPanelEdge(src: PNG, clean: PNG, target: Size) {
   if (src.width !== clean.width || src.height !== clean.height) return;
+  const frame = letteringReferenceFrame(src, target);
+  if (Math.min(frame.w, frame.h) < 64) return;
+  let rule: PanelSide | undefined;
+  for (const vertical of [true, false])
+    for (const side of [-1, 1]) {
+      const d = divider(src, clean, frame, vertical, side);
+      if (!d) continue;
+      if (rule) return;
+      rule = d;
+    }
+  if (!rule) return;
+  const points = clearedPoints(src, clean, target)?.points;
+  if (!points) return;
+  if (onInnerSide(src, rule, points)) return rule;
+}
+function onInnerSide(src: PNG, rule: PanelSide, points: SoundPoint[]) {
+  const span = rule.vertical ? src.width : src.height;
+  let outside = 0,
+    near = 0;
+  for (const p of points) {
+    const x = (rule.vertical ? p.x : p.y) / span;
+    const d = (rule.side < 0 ? x : 1 - x) - rule.edge;
+    if (d < 0) outside++;
+    else if (d < 0.18) near++;
+  }
+  return outside <= points.length * 0.14 && near >= points.length * 0.08;
+}
+
+// Translate the whole impression first. Keep the stroke height and the
+// distances between components intact unless the ink actually needs space.
+function besidePanel(layer: PNG, { vertical, side, edge }: PanelSide) {
+  const n = vertical ? layer.width : layer.height,
+    step = vertical ? 1 : layer.width;
+  let first = n,
+    last = -1;
+  for (let i = 0, k = 3; k < layer.data.length; i++, k += 4) {
+    if (layer.data[k] <= 2) continue;
+    const x = vertical ? i % n : Math.floor(i / step);
+    const j = side < 0 ? x : n - 1 - x;
+    first = Math.min(first, j);
+    last = Math.max(last, j);
+  }
+  const start = Math.ceil((edge + 0.034) * n),
+    end = Math.floor(0.974 * n);
+  if (first >= start) return layer;
+  const scale = Math.min(1, (end - start) / (last - first + 1));
+  if (scale < 0.74) return layer;
+  const delta = start - scale * first;
+  const left = side < 0 ? delta : n - (delta + n * scale);
+  const lane = { left, right: left + n * scale };
+  return move(layer, [lane], vertical, n);
+}
+
+type ClearSound = (layer: PNG, pass?: "retouch") => PNG;
+export function soundClearance(
+  src: PNG,
+  clean: PNG,
+  target: Size,
+): ClearSound | undefined {
+  if (src.width !== clean.width || src.height !== clean.height) return;
+  const panel = repairedPanelEdge(src, clean, target);
+  if (panel) return (layer: PNG) => besidePanel(layer, panel);
+  // A freehand pass can lengthen a stem across a straight border again.
+  // A contour bend, in contrast, is relative to the unadjusted template.
+  const bend = objectClearance(src, clean, target);
+  if (bend) return (layer, pass) => (pass === "retouch" ? layer : bend(layer));
+}
+function objectClearance(src: PNG, clean: PNG, target: Size) {
   const { width: w, height: h } = src;
   const vertical = target.height > target.width;
   if (Math.max(w, h) < Math.min(w, h) * 1.24) return;
@@ -169,4 +343,19 @@ export function soundClearance(src: PNG, clean: PNG, target: Size) {
   }
   if (!lanes.some((b) => b.right - b.left < span)) return;
   return (layer: PNG) => move(layer, lanes, vertical, span);
+}
+
+// Restoring a black panel rule under white edging adds darkness.
+// Discount only the verified interruption of that rule.
+export function clearedSoundDominates(
+  src: PNG,
+  clean: PNG,
+  changed: number,
+  reverse: number,
+  target: Size = src,
+) {
+  if (changed < src.width * src.height * 0.018) return false;
+  if (changed >= reverse * 1.5) return true;
+  const panel = repairedPanelEdge(src, clean, target);
+  return !!panel && changed >= (reverse - panel.restored) * 1.5;
 }

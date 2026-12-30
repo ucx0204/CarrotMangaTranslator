@@ -1,3 +1,4 @@
+import { finishChapterHeading } from "./ideogramChapterHeading";
 import { matchTitleSeam } from "./ideogramTitleSeam";
 import { fineTitleCandidate } from "./ideogramFineTitle";
 import {
@@ -69,7 +70,7 @@ export function measureManualTitle(
   return { id: row.id, allowed: plan.compositeMask };
 }
 export function finishManualTitle(
-  ...args: Parameters<typeof finishPartialColumn>
+  ...args: Parameters<typeof finishChapterHeading>
 ) {
   const [edit, frames, target, context, geometry] = args;
   if (context.foil) return finishFoil(edit, target, context, context.foil);
@@ -77,6 +78,8 @@ export function finishManualTitle(
     return finishTitleRow(edit, target, context, context.titleRow);
   if (context.coverChecks?.get(frames[0].block.id)?.column)
     return finishTwinColumn(edit, target, context, frames[0].block, geometry);
+  const heading = finishChapterHeading(...args);
+  if (heading) return heading;
   matchTitleSeam(...args);
   return finishPartialColumn(...args);
 }

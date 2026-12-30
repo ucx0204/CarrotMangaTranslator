@@ -143,7 +143,7 @@ function VerticalPresentationSymbol({
       data-vertical-source={token.text}
       style={{
         textCombineUpright: token.kind === "combine" ? "all" : undefined,
-        textOrientation: "upright",
+        textOrientation: token.kind === "rotate" ? "mixed" : "upright",
       }}
     >
       {token.displayText}

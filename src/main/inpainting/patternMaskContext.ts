@@ -1,3 +1,4 @@
+import { finishBalloonScreen } from "./dialogueScreenRepair";
 import { finishColumnResidues } from "./qwenColumnPaper";
 import type { CoverChecks } from "./ideogramTitleTypes";
 import { limitSoundEdit } from "./ideogramSoundScope";
@@ -12,7 +13,12 @@ import * as sound from "./ideogramSoundPaper";
 import { crossedBalloonPaper } from "./crossedBalloonPaper";
 import * as stops from "./qwenPaperStops";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
-import { finishQwenCaptions, type CaptionEdit } from "./qwenCaptionPaper";
+import { isIdeogramModel } from "../../shared/ideogramModels";
+import {
+  finishPrintLines,
+  finishQwenCaptions,
+  type CaptionEdit,
+} from "./qwenCaptionPaper";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   bboxToPixelRect,
@@ -133,7 +139,8 @@ export function collectPaperGradient(
   const { page, width, height } = o;
   if (width !== page.width || height !== page.height) return false;
   const edge = o.sourceEraseConstraintsByBlock?.[block.id]?.outlinedReading;
-  if (!edge) collectPaperCorrection(o, block, selection, context);
+  const crossing = crossedBalloonPaper(o, block, edge);
+  if (!edge && !crossing) collectPaperCorrection(o, block, selection, context);
   const bounds = expandRect(selection, width, height, 14);
   const isolated = () =>
     block.textRole === "sound" &&
@@ -141,13 +148,13 @@ export function collectPaperGradient(
       (b) =>
         b.id === block.id || !rectsTouchOrOverlap(bounds, sourceBox(b, page)),
     );
-  const patch = edge
-    ? crossedBalloonPaper(o, block, edge)
-    : (sound.measureIdeogramSoundPaper(o, block) ??
-      selectedPaperGradient(o, block, selection, bounds, bboxToPixelRect) ??
-      (isolated()
-        ? measureScreenedSound(o, block, selection, bounds)
-        : undefined));
+  const regular = () =>
+    sound.measureIdeogramSoundPaper(o, block) ??
+    selectedPaperGradient(o, block, selection, bounds, bboxToPixelRect) ??
+    (isolated()
+      ? measureScreenedSound(o, block, selection, bounds)
+      : undefined);
+  const patch = edge || crossing ? crossing : regular();
   if (!patch) return false;
   (context.measuredPaper ??= []).push({ blockId: block.id, patch, evidence });
   return true;
@@ -160,8 +167,7 @@ export function collectScreenedDialogue(
   context: PatternMaskContext,
   evidence?: SourceGlyphEvidence,
 ) {
-  if (context.supplementalPaper?.length) return false;
-  const patch = measureScreenedDialogue(o, b, plan);
+  const patch = measureScreenedDialogue(o, b, plan, context.supplementalPaper);
   if (!patch) return false;
   if ("residue" in patch && patch.residue) {
     (context.columnResidues ??= []).push(patch);
@@ -262,6 +268,7 @@ export function pasteMeasuredPaper(
   }
   if (!edit) return;
   stops.finishDialogueMarks(edit, bitmap, context);
+  finishBalloonScreen(edit, bitmap, context);
   return limitSoundEdit(edit, bitmap, context, geometry);
 }
 
@@ -304,13 +311,12 @@ function collectPaperCorrection(
 }
 
 function sharesStopCentre(options: Options, id: string, dot: PixelRect) {
-  const x = dot.x + dot.w / 2,
-    y = dot.y + dot.h / 2;
-  return options.page.blocks.some((peer) => {
-    if (peer.id === id) return false;
-    const p = bboxToPixelRect(peer.bbox, options.page);
-    return x >= p.x && y >= p.y && x < p.x + p.w && y < p.y + p.h;
-  });
+  const center = { x: dot.x + dot.w / 2, y: dot.y + dot.h / 2 };
+  return options.page.blocks.some(
+    (peer) =>
+      peer.id !== id &&
+      pointInRect(center, bboxToPixelRect(peer.bbox, options.page)),
+  );
 }
 
 function detectedText(
@@ -390,23 +396,16 @@ export function repairWhiteDialogue(
     pasteQwenPaperGradient(patch, result, width);
 }
 
-/** Bind a model window to exactly one OCR region before reading its margin. */
 export function repairCaptionPaper(
   edit: CaptionEdit,
   page: MangaPage,
   source: Buffer,
+  model = "qwen-image-2.1",
 ) {
+  if (isIdeogramModel(model)) return finishPrintLines(edit, page, source);
+  if (model !== "qwen-image-2.1") return;
   finishColumnResidues(edit, page, source);
-  finishQwenCaptions(edit, page, source, (area) => {
-    const overlaps = (r: PixelRect) => rectsTouchOrOverlap(area, r);
-    const blocks = page.blocks.filter((b) => overlaps(sourceBox(b, page)));
-    if (blocks.length !== 1) return;
-    const block = blocks[0],
-      word = sourceBox(block, page);
-    const frame = expandRect(area, page.width, page.height, 10);
-    const inWord = (x: number, y: number) => pointInRect({ x, y }, word);
-    return { block, word, frame, overlaps, inWord };
-  });
+  finishQwenCaptions(edit, page, source);
 }
 
 export function restoreTitleRules(

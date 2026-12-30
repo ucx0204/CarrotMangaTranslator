@@ -46,6 +46,7 @@ function swapRedBlue(bytes: Buffer) {
 function nativePng(image: PNG) {
   return {
     isEmpty: () => false,
+    getScaleFactors: () => [1],
     getSize: () => ({ width: image.width, height: image.height }),
     toBitmap: () => swapRedBlue(image.data),
     toPNG: () => PNG.sync.write(image),
@@ -80,6 +81,40 @@ describe("region translation artwork commit", () => {
       expect([...background.data.subarray(index * 4, index * 4 + 4)]).toEqual(
         index === 15 ? [1, 2, 3, 255] : [90, 90, 90, 90],
       );
+  });
+  it("matches bytewise compositing for unaligned pixels, transparency, prior edits and protected masks", () => {
+    const rect = { x: 4, y: 7, w: 37, h: 23 };
+    const background = solid(59, 35, 0);
+    const original = solid(rect.w, rect.h, 0);
+    const patch = solid(rect.w, rect.h, 0);
+    for (const [n, image] of [background, original, patch].entries()) {
+      const data = Buffer.alloc(image.data.length + n + 1).subarray(n + 1);
+      for (let i = 0; i < data.length; i++)
+        data[i] = (i * 7 + Math.floor(i / 3) + n * 53) % 256;
+      image.data = data;
+    }
+    const expected = Buffer.from(background.data);
+    const mask = new Uint8Array(rect.w * rect.h);
+    for (let i = 0; i < mask.length; i++) {
+      mask[i] = [1, 128, 255, 0, 0, 0, 0][i % 7];
+      if (i % 3 === 1) original.data.copy(patch.data, 4 * i, 4 * i, 4 * i + 4);
+      if (i % 5 === 0) patch.data[4 * i + 3] = 0;
+      if (mask[i]) continue;
+      const from = 4 * i;
+      const old = original.data.subarray(from, from + 4);
+      const replacement = patch.data.subarray(from, from + 4);
+      if (old.equals(replacement)) continue;
+      const row = (rect.y + Math.floor(i / rect.w)) * background.width;
+      replacement.copy(expected, 4 * (row + rect.x + (i % rect.w)));
+    }
+    const immutable = [original.data, patch.data, mask].map((b) =>
+      Buffer.from(b),
+    );
+    mergeRegionArtwork(background, original, patch, rect, mask);
+    expect(background.data.equals(expected)).toBe(true);
+    expect(immutable[0].equals(original.data)).toBe(true);
+    expect(immutable[1].equals(patch.data)).toBe(true);
+    expect(immutable[2].equals(mask)).toBe(true);
   });
   it("rejects a resized patch before modifying any background pixel", () => {
     const image = solid(6, 5, 90);

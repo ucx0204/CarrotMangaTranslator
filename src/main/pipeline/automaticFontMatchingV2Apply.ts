@@ -2,6 +2,8 @@ import type { TranslationBlock } from "../../shared/textTypes";
 import { isEditorialVocalTurn } from "../../shared/editorialUtteranceSize";
 import {
   resolveAutomaticTextOutlineColor,
+  resolveEffectiveTextColor,
+  resolveEffectiveTextOutlineColor,
   resolveEffectiveTextOutlineWidthPx,
 } from "../../shared/textOutline";
 import type { AutomaticFontDecisionV2 } from "./automaticFontMatchingV2";
@@ -12,7 +14,6 @@ export function applyAutomaticFontDecisionV2(
 ): TranslationBlock {
   const selection = applicableSelection(decision);
   if (!selection || !decision) return block;
-  const inverseTextStyle = decision.inverseTextStyle;
   const applied: TranslationBlock = {
     ...block,
     ...(block.fontRole === undefined
@@ -32,12 +33,7 @@ export function applyAutomaticFontDecisionV2(
     // Font matching may choose a face and source-polarity colors, but outline
     // thickness belongs to the user's block/default formatting. In particular,
     // never let a learned/profile selection replace it with a legacy scale.
-    ...(inverseTextStyle
-      ? {
-          textColor: inverseTextStyle.textColor,
-          outlineColor: inverseTextStyle.outlineColor,
-        }
-      : {}),
+    ...inverseColors(block, decision.inverseTextStyle),
   };
   if (
     decision.sourceChapterStyle?.runtimeVersion.startsWith("editorial-") &&
@@ -61,4 +57,19 @@ function applicableSelection(decision: AutomaticFontDecisionV2 | undefined) {
   return decision?.result.decision.mode === "apply"
     ? decision.result.selectedStyle
     : null;
+}
+
+function inverseColors(
+  block: TranslationBlock,
+  style: AutomaticFontDecisionV2["inverseTextStyle"],
+) {
+  if (!style) return;
+  if (
+    style.defaultColorsOnly &&
+    (resolveEffectiveTextColor(block) !== resolveEffectiveTextColor({}) ||
+      resolveEffectiveTextOutlineColor(block) !==
+        resolveEffectiveTextOutlineColor({}))
+  )
+    return;
+  return { textColor: style.textColor, outlineColor: style.outlineColor };
 }

@@ -8,7 +8,8 @@ import {
   type TranslationRuntimePort,
 } from "./pipeline/translationRuntimePort";
 import { loadRuntimeModules } from "./pipeline/runtimeModules";
-import { withLocalInferenceStages } from "./pipeline/localInferenceRuntimePort";
+import type { TranslationOptions } from "./appSettings";
+import { runLocalInference } from "./runtimeSupport/localInferenceSection";
 import type { OcrBboxResult, RuntimeModules } from "./pipeline/types";
 import { getAppPaths } from "./appPaths";
 import { createAnimeTextEvidencePort } from "./textDetection/animeTextEvidence";
@@ -17,6 +18,7 @@ import { prepareHayaiRegions } from "./textDetection/hayaiRegionPrepass";
 import type { HayaiRegionManifest } from "./textDetection/hayaiRegionManifest";
 import type { SoundEffectReviewRegion } from "../shared/soundEffectReview";
 import { disposeCachedKoharuLayoutSessions } from "./bubbleLayout/session";
+import { releaseIdleLayoutResults } from "./bubbleLayout/detector";
 
 const gpuMemoryCoordinator: GpuMemoryCoordinator = {
   releaseIdleResources: disposeCachedInpaintingEngines,
@@ -66,6 +68,59 @@ function getTranslationRuntimeResources(): TranslationRuntimeResources {
   return runtimeResources;
 }
 
+/**
+ * OCR, detection and the endpoint start (which frees idle local detectors)
+ * run on the local GPU. Jobs that share the model runtime take these stages
+ * in turn; the remote translation request itself stays outside the section.
+ */
+function withLocalInferenceStages(
+  port: TranslationRuntimePort,
+): TranslationRuntimePort {
+  const startSession = port.startPreparedHayaiSession;
+  const collectPrepared = port.collectPreparedHayaiHints;
+  return {
+    ...port,
+    startPreparedHayaiSession: startSession
+      ? (options) =>
+          runLocalInference(async () => {
+            const session = await startSession(options);
+            return {
+              collect: (page: TranslationOptions) =>
+                runLocalInference(
+                  () => session.collect(page),
+                  page.abortSignal,
+                ),
+              dispose: session.dispose,
+            };
+          }, options.abortSignal)
+      : undefined,
+    collectPreparedHayaiHints: collectPrepared
+      ? (options) =>
+          runLocalInference(() => collectPrepared(options), options.abortSignal)
+      : undefined,
+    startEndpointSession: (options) =>
+      runLocalInference(
+        () => port.startEndpointSession(options),
+        options.abortSignal,
+      ),
+    collectOcrHints: (options) =>
+      runLocalInference(
+        () => port.collectOcrHints(options),
+        options.abortSignal,
+      ),
+    collectOcrHintsBatch: (optionsList) =>
+      runLocalInference(
+        () => port.collectOcrHintsBatch(optionsList),
+        optionsList[0]?.abortSignal,
+      ),
+    annotateOcrGroupingEvidenceBatch: (optionsList, results) =>
+      runLocalInference(
+        () => port.annotateOcrGroupingEvidenceBatch(optionsList, results),
+        optionsList[0]?.abortSignal,
+      ),
+  };
+}
+
 export function loadTranslationRuntimePort(): TranslationRuntimePort {
   const { groupingEvidence, runtime } = getTranslationRuntimeResources();
   return withLocalInferenceStages(
@@ -81,6 +136,7 @@ export function loadTranslationRuntimePort(): TranslationRuntimePort {
 export async function disposeTranslationRuntimeResources(
   reason: string,
 ): Promise<boolean> {
+  if (reason === "main-window-closed") releaseIdleLayoutResults();
   const settled = await Promise.allSettled([
     runtimeResources?.groupingEvidence.releaseIdleResources(reason) ??
       Promise.resolve(false),

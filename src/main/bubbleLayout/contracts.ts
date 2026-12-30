@@ -1,3 +1,4 @@
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 import { KOHARU_LAYOUT_LABELS } from "./constants";
 import type { InpaintingWindowMask } from "../inpainting/inpaintingEngine";
@@ -29,6 +30,12 @@ export type ComicPageDetection = {
   score: number;
   /** KoharuLayout instance mask. Parser-produced detections always carry it. */
   mask?: KoharuInstanceMask;
+  /** Decoration on this automatic OCR pass. The raw detector remains unchanged. */
+  reviewAsDrawing?: true;
+  /** Isolated print on the original page, verified only for automatic OCR. */
+  verifiedColumn?: "margin" | "pair";
+  /** Source y after a separate group of emphasis marks above a reading. */
+  firstGlyph?: number;
 };
 
 /** Restore the detector's uniform grid for binary geometry and path ownership. */
@@ -63,12 +70,20 @@ export type NativeLayoutRequest = {
   providerPreference?: readonly KoharuExecutionProvider[];
 };
 
+export type ClippedReading = {
+  detected: ComicDetectionBox;
+  outline: ComicDetectionBox;
+};
+
 export type ComicPageDetectionResult = {
   imageWidth: number;
   imageHeight: number;
   detections: ComicPageDetection[];
   /** Optional coordinates for a manual review tool. Never own mask pixels. */
   letteringHints?: ComicDetectionBox[];
+  /** An explicit OCR pass still has to confirm every probe twice. */
+  rimReadings?: RimReading[];
+  clippedReadings?: ClippedReading[];
   executionProvider?: "dml" | "cpu" | "wasm" | "cuda";
   preparedText?: ReadonlyMap<
     string,

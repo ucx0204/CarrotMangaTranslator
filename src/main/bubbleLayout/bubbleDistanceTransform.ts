@@ -4,11 +4,32 @@ export function erodeBinaryMask(
   height: number,
   insetPx: number,
 ): Uint8Array {
+  if (insetPx === 1) return erodeOnePixel(mask, width, height);
   const distances = distanceFromMaskBoundary(mask, width, height);
   const threshold = Math.max(1, insetPx);
   const eroded = new Uint8Array(mask.length);
   for (let index = 0; index < mask.length; index += 1) {
     eroded[index] = mask[index] && distances[index] > threshold ? 1 : 0;
+  }
+  return eroded;
+}
+
+// The outermost ring has zero clearance, even when it is ink. With the
+// one-pixel threshold only the four axial neighbors can exclude a pixel.
+function erodeOnePixel(mask: Uint8Array, width: number, height: number) {
+  const eroded = new Uint8Array(mask.length);
+  for (let y = 2; y < height - 2; y++) {
+    const end = (y + 1) * width - 2;
+    for (let i = y * width + 2; i < end; i++) {
+      eroded[i] =
+        mask[i] &&
+        mask[i - 1] &&
+        mask[i + 1] &&
+        mask[i - width] &&
+        mask[i + width]
+          ? 1
+          : 0;
+    }
   }
   return eroded;
 }

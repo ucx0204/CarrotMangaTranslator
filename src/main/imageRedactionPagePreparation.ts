@@ -1,10 +1,14 @@
-import type { MangaPage } from "../shared/libraryTypes";
 import type {
   ImageRedactionPage,
   ImageRedactionStroke,
 } from "../shared/imageRedaction";
 import { assertSupportedRedactionSize } from "../shared/imageRedactionLimits";
 import { fingerprintImageFile } from "./imageFingerprint";
+
+export type RedactionSourcePage = Omit<
+  ImageRedactionPage,
+  "fingerprint" | "strokes"
+>;
 
 type SavedPages = Record<
   string,
@@ -13,7 +17,7 @@ type SavedPages = Record<
 
 /** Bound source reads; loading a preview never grants review or transmission approval. */
 export async function prepareImageRedactionPages(
-  pages: readonly MangaPage[],
+  pages: readonly RedactionSourcePage[],
   saved: SavedPages,
   signal?: AbortSignal,
 ): Promise<ImageRedactionPage[]> {

@@ -20,6 +20,10 @@ import {
 } from "./maskGeometry";
 import { neutralCrop } from "./neutralBitmap";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
+import {
+  isVerticalDisplayCaption,
+  measureVerticalCaptions,
+} from "./qwenVerticalCaptionStock";
 
 type Part = ReturnType<typeof measurePaperInk>["parts"][number];
 type Selection = {
@@ -34,11 +38,16 @@ function touches(r: Rect, [x, y, right, bottom]: readonly number[]) {
   return r.x < right && r.y < bottom && r.x + r.w > x && r.y + r.h > y;
 }
 
-function matchingPrint({ o, word, bounds, em }: Selection) {
+function matchingPrint({ o, block, word, bounds, em }: Selection) {
   const sg = o.typographySegmentation;
   if (!sg || sg.imageWidth !== o.width || sg.imageHeight !== o.height) return;
   const near = sg.detections.filter((d) => touches(bounds, d.box));
-  const texts = near.filter((d) => d.label === "text");
+  // A second strip may reach the outer sampling bank. It must remain
+  // separated from this reading and can only validate the shared stock.
+  const columns =
+    block.sourceDirection === "vertical" && isVerticalDisplayCaption(word);
+  const scan = columns ? { ...bounds, x: word.x - 4, w: word.w + 8 } : bounds;
+  const texts = near.filter((d) => d.label === "text" && touches(scan, d.box));
   if (texts.length !== 1) return;
   const [x, y, right, bottom] = texts[0].box;
   if (
@@ -52,7 +61,8 @@ function matchingPrint({ o, word, bounds, em }: Selection) {
   )
     return;
   const sounds = near.filter((d) => d.label === "onomatopoeia");
-  return { detection: texts[0], sounds, score: texts[0].score };
+  const adjacent = near.some((d) => d.label === "text" && d !== texts[0]);
+  return { detection: texts[0], sounds, score: texts[0].score, adjacent };
 }
 
 function applicable(
@@ -92,11 +102,11 @@ function registered(s: Selection) {
     if (rectsTouchOrOverlap(r, bounds))
       reserve.push(expandRect(r, o.width, o.height, 2));
   }
-  const permitted = (x: number, y: number) =>
-    pointInRect({ x, y }, word) &&
+  const permitted = (x: number, y: number, reading = word) =>
+    pointInRect({ x, y }, reading) &&
     (!owner || !!readWindowMaskPixel(owner, x, y)) &&
     !reserve.some((box) => pointInRect({ x, y }, box));
-  return { text, permitted, reverse: !owner };
+  return { text, permitted, reverse: !owner, adjacent: found.adjacent };
 }
 
 type Field = Selection & NonNullable<ReturnType<typeof registered>>;
@@ -284,6 +294,53 @@ function inkForRun(f: Field, gray: Uint8Array) {
   return { ink, dist: distance(ink) };
 }
 
+// An OCR crop can end at the stem of a final exclamation point. A verified
+// native text box sometimes also includes its dot a few pixels below.
+function columnReading({ word, block, text, bounds, em }: Field) {
+  if (!/[!！?？、。，,]$/u.test(block.sourceText.trim())) return word;
+  const end = Math.min(
+    bounds.y + bounds.h,
+    text.bounds.y + text.bounds.h + 1,
+    word.y + word.h + Math.ceil(0.55 * em),
+  );
+  return { ...word, h: Math.max(word.h, end - word.y) };
+}
+
+// Measure the stock with its neighbouring strips in view. Apply it only
+// to the selected label. The shared rails and any intervening page art
+// remain byte-for-byte original, even for closely typeset cover columns.
+function reversedColumn(f: Field) {
+  const { o, block, word, bounds } = f;
+  if (
+    !f.reverse ||
+    block.sourceDirection !== "vertical" ||
+    !isVerticalDisplayCaption(word)
+  )
+    return;
+  const frame = expandRect(word, o.width, o.height, 85);
+  const plate = measureVerticalCaptions(o.bitmap, o, word, f.text, frame);
+  if (!plate || !originalQwenPage(o.page)) return;
+  const reading = columnReading(f);
+  const data = new Uint8Array(bounds.w * bounds.h);
+  const pixels = new Uint8Array(3 * data.length);
+  let ink = 0;
+  for (let k = 0; k < plate.data.length; k++) {
+    if (!plate.data[k]) continue;
+    const x = frame.x + (k % frame.w),
+      y = frame.y + Math.floor(k / frame.w);
+    const visible = o.bitmap[4 * (o.width * y + x) + 1] > 64;
+    if (!f.permitted(x, y, reading)) {
+      if (visible) return;
+      continue;
+    }
+    const i = (y - bounds.y) * bounds.w + x - bounds.x;
+    data[i] = 1;
+    pixels.fill(plate.levels[k], 3 * i, 3 * i + 3);
+    if (visible) ink++;
+  }
+  if (ink >= 100) return { bounds, data, pixels };
+}
+
 /** Re-measure the paper around isolated, natively registered glyphs if the
  * outer banks include artwork or an opposite-colour margin. No model result
  * is trusted to alter a missing, crossed, or unselected printed component. */
@@ -299,6 +356,8 @@ export function measureDetachedDialogue(
   const native = registered(info);
   if (!native || !automaticIdeogramDialogue(o, block)) return;
   const f = { ...info, ...native };
+  const column = reversedColumn(f);
+  if (column || native.adjacent) return column;
   const gray = neutralCrop(o, bounds);
   if (!gray) return;
   if (f.reverse) for (let i = 0; i < gray.length; i++) gray[i] = 255 - gray[i];

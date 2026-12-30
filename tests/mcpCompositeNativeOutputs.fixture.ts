@@ -62,6 +62,7 @@ function outputValues(chapter: ReturnType<typeof editingChapter>) {
   const saved: McpCompositeNativePage["saved"] = {
     workId: chapter.workId,
     workTitle: "Output selection",
+    readingDirection: "auto",
     chapter,
     styleGuide: {
       schemaVersion: 1,

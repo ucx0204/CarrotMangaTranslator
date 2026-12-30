@@ -27,7 +27,7 @@ type HarnessApi = {
   getChapter: () => ChapterSnapshot | null;
   getDirty: () => boolean;
   getPersistence: () => ReturnType<typeof useChapterPersistence>;
-  refreshSameChapter: () => void;
+  refreshSameChapter: (timing?: MangaPage["processingTiming"]) => void;
   rerenderUnrelated: () => void;
   saveNow: () => Promise<void>;
   updateText: (text: string) => void;
@@ -197,6 +197,71 @@ describe("chapter persistence save queue", () => {
     expect(api.current.getDirty()).toBe(false);
     expect(api.current.getPersistence().saveStatus).toBe("saved");
   });
+
+  it.each(["none", "local", "updated"])(
+    "reuses verified receipt fingerprints without replacing timing (%s)",
+    async (timing) => {
+      const initial = makeChapter("old", "2026-01-01T00:00:00.000Z");
+      const receipt = makeChapter("normalized", "2026-01-01T00:00:01.000Z");
+      const page = receipt.pages[0];
+      receipt.pages = [page];
+      page.blockOrder = ["block-1"];
+      const measured = (
+        ms: number,
+      ): NonNullable<MangaPage["processingTiming"]> => ({
+        version: 1,
+        stages: { ocr: ms },
+        measuredAt: initial.updatedAt,
+      });
+      if (timing !== "none") {
+        page.processingTiming = measured(1);
+        initial.pages[0].processingTiming = measured(2);
+      }
+      const originalReceiptTime = page.processingTiming;
+      const latestTime =
+        timing === "updated" ? measured(3) : initial.pages[0].processingTiming;
+      let reads = 0;
+      observeTranslatedTextReads(page.blocks[0], () => {
+        reads++;
+      });
+      const baseBlocksHash = hashTranslationBlocks(page.blocks);
+      const readsPerHash = reads;
+      reads = 0;
+      const first = createDeferred<ChapterSnapshot>();
+      savePagesBlocksPatchMock
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue(makeChapter("second", "2026-01-01T00:00:02.000Z"));
+      const { api } = renderHarness(undefined, initial);
+      act(() => api.current.updateText("draft"));
+      let save!: Promise<void>;
+      await act(async () => {
+        save = api.current.saveNow();
+        await flushMicrotasks();
+      });
+      expect(savePagesBlocksPatchMock).toHaveBeenCalledOnce();
+      if (timing === "updated")
+        act(() => api.current.refreshSameChapter(latestTime));
+      await act(async () => {
+        first.resolve(receipt);
+        await save;
+      });
+      if (timing !== "updated") expect(reads).toBe(readsPerHash);
+      expect(page.processingTiming).toBe(originalReceiptTime);
+      expect(api.current.getChapter()?.pages[1]).toBe(initial.pages[1]);
+      expect(api.current.getChapter()?.pages[0].processingTiming).toBe(
+        latestTime,
+      );
+      expect(api.current.getChapter()?.pages[0].blocks).toBe(page.blocks);
+      act(() => api.current.updateText("second"));
+      await act(async () => api.current.saveNow());
+      expect(savePagesBlocksPatchMock.mock.calls[1][0].pages[0]).toMatchObject({
+        baseBlocksHash,
+        baseBlockOrderHash: hashStableValue(page.blockOrder),
+        baseUpdatedAt: page.updatedAt,
+        blocks: [{ translatedText: "second" }],
+      });
+    },
+  );
 
   it("serializes overlapping manual saves and resaves the latest chapter state", async () => {
     const firstSave = createDeferred<ChapterSnapshot>();
@@ -501,6 +566,42 @@ describe("chapter persistence save queue", () => {
     expect(savePagesBlocksPatchMock).not.toHaveBeenCalled();
   });
 
+  it.each(["unmount", "edit"])(
+    "keeps a newer autosave cancellable after an in-flight save fails (%s)",
+    async (next) => {
+      vi.useFakeTimers();
+      const first = createDeferred<ChapterSnapshot>();
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      savePagesBlocksPatchMock
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue(makeChapter("latest", "2026-01-01T00:00:05.000Z"));
+      const { api, unmount } = renderHarness();
+      act(() => api.current.updateText("first"));
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(savePagesBlocksPatchMock).toHaveBeenCalledOnce();
+      act(() => api.current.updateText("pending"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+        first.reject(new Error("save failed"));
+      });
+      expect(error).toHaveBeenCalled();
+      expect(api.current.getDirty()).toBe(true);
+      if (next === "unmount") unmount();
+      else act(() => api.current.updateText("latest"));
+      await act(async () => vi.advanceTimersByTimeAsync(150));
+      expect(savePagesBlocksPatchMock).toHaveBeenCalledOnce();
+      await act(async () => vi.advanceTimersByTimeAsync(250));
+      if (next === "edit") {
+        expect(savePagesBlocksPatchMock).toHaveBeenCalledTimes(2);
+        expect(
+          savePagesBlocksPatchMock.mock.calls[1][0].pages[0].blocks[0]
+            .translatedText,
+        ).toBe("latest");
+        expect(api.current.getDirty()).toBe(false);
+      } else expect(savePagesBlocksPatchMock).toHaveBeenCalledOnce();
+    },
+  );
+
   it("does not postpone autosave when unrelated session state rerenders", async () => {
     vi.useFakeTimers();
     savePagesBlocksPatchMock.mockResolvedValue(
@@ -728,10 +829,14 @@ function ChapterPersistenceHarness({
       getChapter: () => currentChapterRef.current,
       getDirty: () => persistence.dirty,
       getPersistence: () => persistence,
-      refreshSameChapter: () => {
+      refreshSameChapter: (timing) => {
         const current = currentChapterRef.current;
         if (current) {
           const refreshed = { ...current };
+          if (timing)
+            refreshed.pages = current.pages.map((page, i) =>
+              i ? page : { ...page, processingTiming: timing },
+            );
           currentChapterRef.current = refreshed;
           setChapterState(refreshed);
         }

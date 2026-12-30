@@ -1,3 +1,4 @@
+import { touchingDialoguePaper } from "./touchingDialoguePaper";
 import { measureBalloonEdgeReading } from "./qwenBalloonEdgeReading";
 import {
   measureCrossingDialogue,
@@ -159,10 +160,24 @@ function completeClippedColumn(
   if (!column) {
     if (!segmentation || !freshPrint(input.page, block)) return patch;
     const split = splitDialogueFringe(input, segmentation);
+    if (!split && !patch.sharedInpaintGroupIds?.length) {
+      const paper = touchingDialoguePaper(input, segmentation);
+      if (paper)
+        return {
+          ...patch,
+          sourceEraseConstraint: {
+            ...unionWindowMasks(input.owner, paper),
+            captionPaper: paper,
+          },
+        };
+    }
     return split
       ? {
           ...patch,
-          sourceEraseConstraint: unionWindowMasks(input.owner, split),
+          sourceEraseConstraint: {
+            ...unionWindowMasks(input.owner, split),
+            splitReading: split.bounds,
+          },
         }
       : patch;
   }

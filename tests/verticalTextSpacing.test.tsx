@@ -76,6 +76,44 @@ describe("vertical text spacing", () => {
     expect(segmentVerticalTextGraphemes("가!!나")).toEqual(["가", "!!", "나"]);
   });
 
+  it("groups ASCII ellipses once and rotates brackets without changing the copied text", () => {
+    const text = "제목(2세)... 소식!";
+    const units = segmentVerticalTextGraphemes(text);
+    expect(units).toContain("...");
+    expect(units.join("")).toBe(text);
+    expect(segmentVerticalTextGraphemes("3.1......")).toEqual([
+      "3",
+      ".",
+      "1",
+      "...",
+      "...",
+    ]);
+    const { container, rerender } = render(
+      <TextWithVerticalSpacing
+        direction="vertical"
+        text={text}
+        spacing={{ fontSizePx: 20, lineHeight: 1.2, letterSpacingEm: 0 }}
+      />,
+    );
+    expect(container.querySelectorAll("[data-vertical-cell]")).toHaveLength(
+      units.length,
+    );
+    const bracket = container.querySelectorAll<HTMLElement>(
+      '[data-vertical-symbol="rotate"]',
+    );
+    expect(Array.from(bracket, (b) => b.textContent)).toEqual(["(", ")"]);
+    expect(Array.from(bracket, (b) => b.style.textOrientation)).toEqual([
+      "mixed",
+      "mixed",
+    ]);
+    expect(
+      container
+        .querySelector('[data-vertical-presentation="ellipsis"]')
+        ?.getAttribute("data-vertical-source"),
+    ).toBe("...");
+    rerender(<TextWithVerticalSpacing direction="horizontal" text={text} />);
+    expect(container.textContent).toBe(text);
+  });
   it("renders paired punctuation as one upright vertical unit", () => {
     const source = "가!!나!?다?!라??마";
     const { container, rerender } = render(

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { TranslationOptions } from "../src/main/appSettings";
 import type { LibraryChapter, LibraryWork } from "../src/shared/libraryTypes";
 import { applyWorkContextResearchOperations } from "../src/shared/workContextResearchProposal";
 import type { WorkContextResearchOperation } from "../src/shared/workContextResearchTypes";
@@ -18,6 +19,116 @@ describe("work context files", () => {
         await rm(dir, { recursive: true, force: true });
       }
     }
+  });
+
+  it("keeps chapter order, selected pages and the last successful guide across short, empty and failed analyses", async () => {
+    const rootDir = await createTempLibrary();
+    const library = await loadLibrary(rootDir);
+    const { runSequentialWorkAnalysis } =
+      await import("../src/main/workContextSequentialAnalysis");
+    const { projectWorkTextChapter } =
+      await import("../src/main/workContextAnalysisPrompt");
+    const { createEmptyCounts } =
+      await import("../src/main/workContextAiMergeUtils");
+    const { tMain } = await import("../src/main/i18n");
+    const ids = ["chapter-a", "chapter-b", "chapter-c", "chapter-d"];
+    await seedLibrary(rootDir, ids);
+    const snapshots = await Promise.all(
+      ids.map((id) => library.openChapter(id)),
+    );
+    const chapters = snapshots.map(projectWorkTextChapter);
+    for (const chapter of chapters) {
+      if (chapter.id === "chapter-b") continue;
+      for (const page of chapter.pages)
+        page.blocks.push({
+          sourceText: chapter.id + "原".repeat(220),
+          translatedText: "번역",
+        });
+    }
+    const dispose = vi.fn(async () => undefined);
+    const handle = {
+      baseUrl: "http://127.0.0.1:1",
+      child: null,
+      startedByScript: false,
+    };
+    const startEndpointSession = vi.fn(async () => ({ handle, dispose }));
+    const seen = vi.fn();
+    const guide = await library.getWorkStyleGuide("work-1");
+    const firstSaved = "2026-01-02T00:00:00.000Z";
+    const lastSaved = "2026-01-03T00:00:00.000Z";
+    const memory = await library.getChapterStoryMemory("chapter-a");
+    const result = await runSequentialWorkAnalysis({
+      workId: "work-1",
+      guide,
+      chapters,
+      maxInputChars: 475,
+      request: { chapterId: "chapter-a", scope: "work" },
+      options: {
+        sourceLanguage: "ja",
+        targetLanguage: "ko",
+      } as TranslationOptions,
+      startEndpointSession,
+      runChapterAnalysis: async ({
+        request,
+        selection,
+        guide: current,
+        endpoint,
+      }) => {
+        const id = request.chapterId;
+        seen(
+          request,
+          current.updatedAt,
+          selection.basePages.map((page) => page.chapterId),
+          endpoint,
+        );
+        if (id === "chapter-c") throw new Error("analysis unavailable");
+        return {
+          styleGuide: {
+            ...current,
+            updatedAt: id === "chapter-a" ? firstSaved : lastSaved,
+          },
+          storyMemory: { ...memory, chapterId: id },
+          coverage: selection.coverage,
+          counts: {
+            ...createEmptyCounts(),
+            pageSummariesUpserted: selection.basePages.length,
+          },
+          warnings: selection.coverage.truncated
+            ? ["partial", "check", "check"]
+            : [],
+        };
+      },
+    });
+    expect(seen.mock.calls).toEqual(
+      ["chapter-a", "chapter-c", "chapter-d"].map((id, index) => [
+        { chapterId: id, scope: "chapter" },
+        index === 0 ? guide.updatedAt : firstSaved,
+        [id],
+        handle,
+      ]),
+    );
+    expect(result.coverage).toMatchObject({
+      totalChapters: 4,
+      totalPages: 6,
+      includedChapters: 3,
+      includedPages: 3,
+      truncated: true,
+    });
+    expect(result.styleGuide.updatedAt).toBe(lastSaved);
+    expect(result.storyMemory.chapterId).toBe("chapter-a");
+    expect(result.counts.pageSummariesUpserted).toBe(2);
+    expect(result.warnings).toEqual([
+      tMain("workContext.warnings.chaptersTruncated", { count: 1 }),
+      tMain("workContext.warnings.prefixed", {
+        chapter: "1화",
+        warning: "check",
+      }),
+      tMain("workContext.warnings.chapterNoText", { chapter: "2화" }),
+      tMain("workContext.warnings.chapterFailed", { chapter: "3화" }),
+      tMain("workContext.warnings.chaptersFailed", { count: 1 }),
+    ]);
+    expect(startEndpointSession).toHaveBeenCalledOnce();
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it("returns defaults when files are missing and persists style guide/story memory", async () => {

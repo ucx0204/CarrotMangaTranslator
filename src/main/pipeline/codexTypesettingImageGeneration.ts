@@ -1,3 +1,5 @@
+import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
+import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { nativeImage } from "electron";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -52,7 +54,7 @@ export async function cleanIllustratedRegions(
   > = [];
   if (!page.inpaintedImagePath)
     throw new Error("합성할 배경 이미지가 없습니다.");
-  const base = PNG.sync.read(await readFile(page.inpaintedImagePath));
+  const base = readRgbaPng(await readFile(page.inpaintedImagePath));
   for (const region of illustrated) {
     signal.throwIfAborted();
     try {
@@ -67,7 +69,7 @@ export async function cleanIllustratedRegions(
           `Reconstruct ALL magenta holes in image 1 as continuous background artwork. Image 2 is the WHITE edit-permission mask; image 3 is the original crop for surrounding-artwork reference only. Every masked stroke, including disconnected marks, outlines, long brush strokes and clipped letter fragments, must disappear. Do not restore the original lettering from image 3 or interpret its masked strokes as speed lines. The recognized source label ${JSON.stringify(region.sourceText)} is context only, never a limit on the mask. Match linework, screentone and texture. Add no replacement letters or magenta. Return one complete edited crop at the same aspect ratio and alignment; preserve all unmasked pixels. ${repair ? `Correct these observed failures: ${JSON.stringify(repair.issues.filter((issue) => issue.regionId === region.id))}` : ""}`,
           erasureImageInputs(
             crop.image,
-            PNG.sync.read(Buffer.from(crop.mask.split(",")[1], "base64")),
+            readRgbaPng(Buffer.from(crop.mask.split(",")[1], "base64")),
           ),
           { width: crop.width, height: crop.height },
         ));
@@ -98,7 +100,7 @@ export async function cleanIllustratedRegions(
       });
     }
   }
-  await writeFile(page.inpaintedImagePath, PNG.sync.write(base));
+  await writeFile(page.inpaintedImagePath, writeRgbaPng(base));
   return { page, issues, backgroundCandidates };
 }
 
@@ -154,9 +156,9 @@ async function generationCrop(
     bounds,
     permission,
     blendOpacity,
-    blendMask: `data:image/png;base64,${PNG.sync.write(blendMask).toString("base64")}`,
+    blendMask: `data:image/png;base64,${writeRgbaPng(blendMask).toString("base64")}`,
     image,
-    mask: `data:image/png;base64,${PNG.sync.write(mask).toString("base64")}`,
+    mask: `data:image/png;base64,${writeRgbaPng(mask).toString("base64")}`,
   };
 }
 
@@ -189,16 +191,14 @@ async function applyGeneratedBackground(
   const generated = nativeImage.createFromBuffer(output);
   if (generated.isEmpty())
     throw new Error("ImageGen 배경 결과가 비어 있습니다.");
-  const patch = PNG.sync.read(
-    generated
-      .resize({
-        width: crop.width,
-        height: crop.height,
-        quality: "best",
-      })
-      .toPNG(),
+  const patch = readNativeImagePng(
+    generated.resize({
+      width: crop.width,
+      height: crop.height,
+      quality: "best",
+    }),
   );
-  const source = PNG.sync.read(Buffer.from(crop.image.split(",")[1], "base64"));
+  const source = readRgbaPng(Buffer.from(crop.image.split(",")[1], "base64"));
   const { bounds, left, top } = crop;
   const erase = { ...bounds, x: bounds.x - left, y: bounds.y - top };
   const registration = registerTypesettingPatch(

@@ -1,8 +1,5 @@
-import type {
-  ChapterSnapshot,
-  LibraryIndex,
-  MangaPage,
-} from "../shared/libraryTypes";
+import type { ChapterSnapshot, LibraryIndex } from "../shared/libraryTypes";
+import type { WorkTextChapter, WorkTextSourcePage } from "./workContextAiTypes";
 import type {
   ChapterStoryMemory,
   PageStoryMemory,
@@ -54,30 +51,39 @@ async function buildUsageFromLibrary(
   repository: WorkContextUsageRepository,
 ): Promise<WorkContextUsage> {
   const work = library.works.find((candidate) => candidate.id === workId);
-  if (!work) {
+  if (!work || (!guide.glossary.length && !guide.characters.length)) {
     return buildWorkContextUsageFromLoadedChapters(workId, guide, []);
   }
-  const chapters = await Promise.all(
-    work.chapters.map(async (chapterSummary) => {
+  const usage = createUsageCollector(workId, guide);
+  await Promise.all(
+    work.chapters.map(async (chapterSummary, index) => {
       const [chapter, memory] = await Promise.all([
         repository.openChapter(chapterSummary.id),
         repository.getChapterStoryMemory(chapterSummary.id),
       ]);
-      return { chapter, memory };
+      usage.collect(index, chapter, memory);
     }),
   );
-  return buildWorkContextUsageFromLoadedChapters(workId, guide, chapters);
+  return usage.result();
 }
 
 export function buildWorkContextUsageFromLoadedChapters(
   workId: string,
   guide: WorkStyleGuide,
   chapters: ReadonlyArray<{
-    chapter: ChapterSnapshot;
+    chapter: WorkTextChapter;
     memory: ChapterStoryMemory;
   }>,
   signal?: AbortSignal,
 ): WorkContextUsage {
+  const usage = createUsageCollector(workId, guide);
+  for (const [index, { chapter, memory }] of chapters.entries()) {
+    usage.collect(index, chapter, memory, signal);
+  }
+  return usage.result();
+}
+
+function createUsageCollector(workId: string, guide: WorkStyleGuide) {
   const glossary = new Map<string, MutableMetric>(
     guide.glossary.map((entry) => [entry.id, emptyMetric(entry.id)]),
   );
@@ -93,7 +99,12 @@ export function buildWorkContextUsageFromLoadedChapters(
       ...(entry.aliases ?? []),
     ]),
   );
-  for (const [chapterIndex, { chapter, memory }] of chapters.entries()) {
+  function collect(
+    chapterIndex: number,
+    chapter: WorkTextChapter,
+    memory: ChapterStoryMemory,
+    signal?: AbortSignal,
+  ) {
     signal?.throwIfAborted();
     const memoriesByPageId = new Map(
       memory.pages.map((pageMemory) => [pageMemory.pageId, pageMemory]),
@@ -116,9 +127,12 @@ export function buildWorkContextUsageFromLoadedChapters(
   }
 
   return {
-    workId,
-    glossary: [...glossary.values()],
-    characters: [...characters.values()],
+    collect,
+    result: () => ({
+      workId,
+      glossary: [...glossary.values()],
+      characters: [...characters.values()],
+    }),
   };
 }
 
@@ -134,7 +148,7 @@ function collectPageUsage({
   glossary,
   characters,
 }: {
-  page: MangaPage;
+  page: WorkTextSourcePage;
   pageMemory?: PageStoryMemory;
   chapterId: string;
   chapterTitle: string;
@@ -209,7 +223,7 @@ function collectCharacterUsage({
   evidence: Set<string>;
   lastSeen: WorkContextUsageLastSeen;
   metrics: Map<string, MutableMetric>;
-  page: MangaPage;
+  page: WorkTextSourcePage;
   sourceText: string;
 }): void {
   for (const matcher of matchers) {
@@ -235,7 +249,13 @@ function recordPage(
   if (!metric) return;
   metric.pageCount += 1;
   metric.mentionCount += Math.max(0, mentionCount);
-  metric.lastSeen = lastSeen;
+  // Chapter reads may finish out of order. Pages within one chapter stay ordered.
+  if (
+    !metric.lastSeen ||
+    lastSeen.chapterIndex >= metric.lastSeen.chapterIndex
+  ) {
+    metric.lastSeen = lastSeen;
+  }
 }
 
 export function countTextMentions(text: string, rawKeys: string[]): number {

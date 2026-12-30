@@ -1,3 +1,4 @@
+import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { nativeImage } from "electron";
 import { PNG } from "pngjs";
 import type { EditorLetteringFrame } from "../../shared/ideogramEditorFrame";
@@ -64,7 +65,7 @@ export function editorFrameProtection(page: MangaPage, frames: Frames) {
 
 function visibleLayer(dataUrl: string, placement: BBox) {
   const raw = Buffer.from(dataUrl.slice(header.length), "base64");
-  const source = PNG.sync.read(raw);
+  const source = readRgbaPng(raw);
   const fullWidth = source.width / placement.w,
     fullHeight = source.height / placement.h;
   // Bound transparent margins even if a tiny corner is all that remains
@@ -83,7 +84,7 @@ function visibleLayer(dataUrl: string, placement: BBox) {
   const layer =
     scale === 1
       ? source
-      : PNG.sync.read(
+      : readRgbaPng(
           nativeImage
             .createFromBuffer(raw)
             .resize({ width: w, height: h, quality: "best" })
@@ -93,7 +94,7 @@ function visibleLayer(dataUrl: string, placement: BBox) {
   const x = Math.min(width - w, Math.round(placement.x * width)),
     y = Math.min(height - h, Math.round(placement.y * height));
   PNG.bitblt(layer, output, 0, 0, w, h, x, y);
-  const padded = header + PNG.sync.write(output).toString("base64");
+  const padded = header + writeRgbaPng(output).toString("base64");
   return padded.length <= 8_000_000 ? padded : undefined;
 }
 

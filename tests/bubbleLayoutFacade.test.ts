@@ -8,6 +8,12 @@ import { WorkflowLayoutDetections } from "../src/main/bubbleLayout/workflowLayou
 import type { BubbleLayout } from "../src/shared/bubbleLayout";
 import type { MangaPage } from "../src/shared/libraryTypes";
 import { makeRasterPng } from "./helpers/imageFixtures";
+import {
+  exteriorPair,
+  exteriorPaper,
+  original,
+  title,
+} from "./workflowDialogueLayout.fixture";
 
 vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
@@ -49,6 +55,95 @@ afterEach(async () => {
 });
 
 describe("production bubble layout failure fallback", () => {
+  it("checks exterior writing space only against the page's erased background", async () => {
+    const files = await createPageFiles();
+    const { page, detections, imageWidth, imageHeight } = exteriorPair(
+      false,
+      files,
+    );
+    await writeFile(files.original, exteriorPaper(false, false).toPNG());
+    await writeFile(files.cleaned, exteriorPaper().toPNG());
+    bubbleRuntimeMocks.ensureKoharuLayoutAssets.mockResolvedValue({
+      modelPath: "test.onnx",
+    });
+    bubbleRuntimeMocks.detectKoharuPageLayout.mockResolvedValue({
+      imageWidth,
+      imageHeight,
+      detections,
+    });
+    const { createProductionBubbleLayoutRunner } =
+      await import("../src/main/bubbleLayout/bubbleLayoutFacade");
+    const runner = createProductionBubbleLayoutRunner({ dataRoot: files.root });
+    const request = {
+      imagePath: files.cleaned,
+      page,
+      policy: "balanced" as const,
+      signal: new AbortController().signal,
+    };
+    try {
+      const original = await runner.runPage({
+        ...request,
+        imagePath: files.original,
+      });
+      expect(original.patches[0].bubbleLayout?.modelId).not.toContain(
+        "exterior-note",
+      );
+      const result = await runner.runPage(request);
+      expect(result.patches[0].bubbleLayout?.modelId).toContain(
+        "exterior-note",
+      );
+      expect(result.patches[1].bubbleLayout?.modelId).not.toContain(
+        "exterior-note",
+      );
+      expect(result.patches[0].sourceEraseConstraint).toBeUndefined();
+      expect(bubbleRuntimeMocks.detectKoharuPageLayout).toHaveBeenCalledOnce();
+    } finally {
+      await runner.dispose?.();
+    }
+  });
+  it("uses the original caption plate only for final layout, even with a different cleaned page", async () => {
+    const files = await createPageFiles();
+    const { page, detections, imageWidth, imageHeight } = title(88, files);
+    await writeFile(files.original, original().toPNG());
+    await writeFile(
+      files.cleaned,
+      makeRasterPng(imageWidth, imageHeight, [255, 255, 255, 255]),
+    );
+    bubbleRuntimeMocks.ensureKoharuLayoutAssets.mockResolvedValue({
+      modelPath: "test.onnx",
+    });
+    bubbleRuntimeMocks.detectKoharuPageLayout.mockResolvedValue({
+      imageWidth,
+      imageHeight,
+      detections,
+    });
+    const { createProductionBubbleLayoutRunner } =
+      await import("../src/main/bubbleLayout/bubbleLayoutFacade");
+    const runner = createProductionBubbleLayoutRunner({ dataRoot: files.root });
+    const req = {
+      imagePath: files.cleaned,
+      page,
+      policy: "balanced" as const,
+      signal: new AbortController().signal,
+    };
+    try {
+      expect(
+        (await runner.runPage({ ...req, sourceEraseMask: true })).patches,
+      ).toEqual([]);
+      expect(
+        (await runner.runPage({ ...req, targetBlockIds: [] })).patches,
+      ).toEqual([]);
+      const result = await runner.runPage(req);
+      expect(result.patches).toHaveLength(1);
+      expect(result.patches[0].bubbleLayout?.modelId).toContain(
+        "printed-plate",
+      );
+      expect(result.patches[0].sourceEraseConstraint).toBeUndefined();
+      expect(bubbleRuntimeMocks.detectKoharuPageLayout).toHaveBeenCalledOnce();
+    } finally {
+      await runner.dispose?.();
+    }
+  });
   it.each([200, 203])(
     "preserves the detected balloon erase boundary on a %ipx source",
     async (sourceWidth) => {

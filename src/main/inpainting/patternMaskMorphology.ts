@@ -1,3 +1,5 @@
+import { visitMaskComponents } from "./rasterMasks";
+import { tryDilateDisk } from "../runtimeSupport/nativeRaster";
 import type { PixelRect } from "./maskGeometry";
 
 type BinaryMask = { count: number; mask: Uint8Array };
@@ -61,11 +63,16 @@ export function localLuminanceEdge(
 ): number {
   const center = luminances[y * width + x] ?? 0;
   let maxDiff = 0;
-  for (const neighbor of maskNeighbors(x, y, width, height)) {
-    maxDiff = Math.max(
-      maxDiff,
-      Math.abs(center - (luminances[neighbor] ?? center)),
-    );
+  const left = Math.max(0, x - 1),
+    right = Math.min(width - 1, x + 1);
+  for (
+    let row = Math.max(0, y - 1);
+    row <= Math.min(height - 1, y + 1);
+    row++
+  ) {
+    for (let i = row * width + left; i <= row * width + right; i++) {
+      maxDiff = Math.max(maxDiff, Math.abs(center - (luminances[i] ?? center)));
+    }
   }
   return maxDiff;
 }
@@ -109,6 +116,11 @@ function dilateDiskRuns(
   radius: number,
 ) {
   const output = new Uint8Array(mask.length);
+  if (
+    width * height === mask.length &&
+    tryDilateDisk(mask, width, radius, output)
+  )
+    return output;
   const horizontalReach = Array.from({ length: radius + 1 }, (_, dy) =>
     Math.floor(Math.sqrt(radius * radius - dy * dy)),
   );
@@ -171,51 +183,41 @@ function removeTinyMaskComponents(
   focusRect?: PixelRect,
 ): BinaryMask {
   const output = new Uint8Array(mask.length);
-  const visited = new Uint8Array(mask.length);
-  const queue: number[] = [];
   let keptCount = 0;
-
-  for (let index = 0; index < mask.length; index += 1) {
-    const component = collectMaskComponent(
-      mask,
-      visited,
-      queue,
-      width,
-      height,
-      index,
-    );
+  visitMaskComponents(mask, width, height, minArea, (runs, area) => {
     if (
-      component.length < minArea ||
-      !componentBelongsToFocus(component, width, rect, focusRect)
-    ) {
-      continue;
-    }
-    for (const pixel of component) {
-      output[pixel] = 1;
-    }
-    keptCount += component.length;
-  }
+      focusRect &&
+      !componentBelongsToFocus(runs, area, width, rect, focusRect)
+    )
+      return;
+    for (let i = 0; i < runs.length; i += 2)
+      output.fill(1, runs[i], runs[i + 1]);
+    keptCount += area;
+  });
   return { mask: output, count: keptCount };
 }
 
 function componentBelongsToFocus(
-  component: number[],
+  runs: readonly number[],
+  area: number,
   width: number,
   rect: PixelRect,
-  focusRect?: PixelRect,
+  focusRect: PixelRect,
 ): boolean {
-  if (!focusRect) {
-    return true;
+  let inside = 0;
+  for (let i = 0; i < runs.length; i += 2) {
+    const start = runs[i],
+      y = rect.y + Math.floor(start / width);
+    if (y < focusRect.y || y >= focusRect.y + focusRect.h) continue;
+    const x = rect.x + (start % width),
+      end = x + runs[i + 1] - start;
+    inside += Math.max(
+      0,
+      Math.min(end, Math.ceil(focusRect.x + focusRect.w)) -
+        Math.max(x, Math.ceil(focusRect.x)),
+    );
   }
-  let insideCount = 0;
-  for (const index of component) {
-    const x = index % width;
-    const y = Math.floor(index / width);
-    if (pointInsideRect(rect.x + x, rect.y + y, focusRect)) {
-      insideCount += 1;
-    }
-  }
-  return insideCount > 0 && insideCount / component.length >= 0.12;
+  return inside / area >= 0.12;
 }
 
 function protectOutlineFringe({
@@ -257,68 +259,6 @@ function protectOutlineFringe({
     }
   }
   return output;
-}
-
-function collectMaskComponent(
-  mask: Uint8Array,
-  visited: Uint8Array,
-  queue: number[],
-  width: number,
-  height: number,
-  startIndex: number,
-): number[] {
-  if (!mask[startIndex] || visited[startIndex]) {
-    return [];
-  }
-  queue.length = 0;
-  const component: number[] = [];
-  visited[startIndex] = 1;
-  queue.push(startIndex);
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    const current = queue[cursor];
-    component.push(current);
-    const x = current % width;
-    const y = Math.floor(current / width);
-    enqueueMaskNeighbors(mask, visited, queue, x, y, width, height);
-  }
-  return component;
-}
-
-function enqueueMaskNeighbors(
-  mask: Uint8Array,
-  visited: Uint8Array,
-  queue: number[],
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-): void {
-  for (const neighbor of maskNeighbors(x, y, width, height)) {
-    if (!mask[neighbor] || visited[neighbor]) {
-      continue;
-    }
-    visited[neighbor] = 1;
-    queue.push(neighbor);
-  }
-}
-
-function maskNeighbors(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-): number[] {
-  const neighbors: number[] = [];
-  for (let dy = -1; dy <= 1; dy += 1) {
-    for (let dx = -1; dx <= 1; dx += 1) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if ((dx !== 0 || dy !== 0) && isInside(nx, ny, width, height)) {
-        neighbors.push(ny * width + nx);
-      }
-    }
-  }
-  return neighbors;
 }
 
 function pointInsideRect(x: number, y: number, rect: PixelRect): boolean {

@@ -8,6 +8,8 @@ import {
   type Psd,
 } from "ag-psd";
 import { PNG } from "pngjs";
+import { readRgbaPng } from "../runtimeSupport/rasterPng";
+import { createPsdBackgroundEncoder } from "./pagePsdBackground";
 import { resolveBlockRenderBbox } from "../../shared/geometry";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { parseRichText, type TextStyleRun } from "../../shared/richTextMarkup";
@@ -40,21 +42,21 @@ export function buildPagePsd({
   resolveFontName,
 }: BuildPagePsdInput): Buffer {
   const composite = decodePagePng(compositePng, page);
-  const original = decodePagePng(originalBackgroundPng, page);
+  const encodePsdBackground = createPsdBackgroundEncoder();
   // ag-psd serializes children in PSD record order: bottom layer first. Keep
   // the backgrounds at the beginning and append text in visual paint order so
   // Photoshop presents text above cleanup, and cleanup above the original.
   const children: Layer[] = [
     {
       name: "원본 배경 (Original)",
-      imageData: original,
+      ...encodePsdBackground(decodePagePng(originalBackgroundPng, page)),
       protected: { composite: true, position: true, transparency: true },
     },
   ];
   if (cleanedBackgroundPng) {
     children.push({
       name: "정리 배경 (Inpaint)",
-      imageData: decodePagePng(cleanedBackgroundPng, page),
+      ...encodePsdBackground(decodePagePng(cleanedBackgroundPng, page)),
     });
   }
   const text = buildTextLayers(page, textLayers, resolveFontName);
@@ -79,7 +81,7 @@ export function buildPagePsd({
       },
       {
         name: "완성 이미지 · 편집 시 숨김 (Exact output)",
-        imageData: composite,
+        ...encodePsdBackground(composite),
       },
     ],
     imageResources: {
@@ -338,7 +340,12 @@ function decodePagePng(
   png: Buffer,
   page: Pick<MangaPage, "width" | "height" | "name">,
 ): PixelData {
-  const decoded = PNG.sync.read(png, { skipRescale: true });
+  // Chromium captures use 8-bit samples. Preserve the PSD reader's original
+  // precision for other IHDR bit depths, which pngjs would otherwise rescale.
+  const decoded =
+    png[24] === 8
+      ? readRgbaPng(png)
+      : PNG.sync.read(png, { skipRescale: true });
   if (decoded.width !== page.width || decoded.height !== page.height) {
     throw new Error(
       `PSD layer dimensions changed for ${page.name}: ${decoded.width}x${decoded.height}`,

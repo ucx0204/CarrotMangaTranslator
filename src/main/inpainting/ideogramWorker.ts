@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { PNG } from "pngjs";
+import { readRgbaPng } from "../runtimeSupport/rasterPng";
 import type { IdeogramVariant } from "../../shared/ideogramModels";
 import type { IdeogramEdit } from "../application/ideogramEdit";
 import type { QwenControlSession } from "./qwenControlSession";
@@ -44,7 +44,7 @@ function checkImage(bytes: Buffer, expected?: IdeogramEdit) {
   checkSize(width, height);
   if (expected && (expected.width !== width || expected.height !== height))
     throw new Error("Ideogram 결과 크기가 요청과 다릅니다.");
-  const image = PNG.sync.read(bytes);
+  const image = readRgbaPng(bytes);
   for (let i = 3; i < image.data.length; i += 4)
     if (image.data[i] !== 255)
       throw new Error("Ideogram에는 불투명한 PNG 이미지가 필요합니다.");

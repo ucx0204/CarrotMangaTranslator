@@ -1,3 +1,4 @@
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
 import { hashStableValue } from "../../shared/blockFingerprint";
 import {
   DEFAULT_INPAINTING_MODEL,
@@ -82,7 +83,7 @@ function original(page: MangaPage, block: Block) {
 function unedited(page: MangaPage) {
   return (
     page.analysisStatus === "idle" &&
-    !!page.soundEffectReview?.regions.length &&
+    !!page.soundEffectReview &&
     !page.inpaintedImagePath &&
     !page.inpaintMaskPath &&
     !page.erasedWorkflowRegions &&
@@ -133,6 +134,7 @@ export function markDialogueSides(
   context: Context,
   page: MangaPage,
   options: TranslationOptions,
+  rims: RimReading[] = [],
 ): MangaPage {
   const { runId, plan, settings } = context;
   if (
@@ -141,7 +143,7 @@ export function markDialogueSides(
     !unedited(page)
   )
     return page;
-  const columns = dialogueSides(page);
+  const columns = dialogueSides(page, rims);
   if (
     !columns.length ||
     columns.length > 2 ||
@@ -155,6 +157,7 @@ export function markDialogueSides(
       if (!pair || !block.workflowOrigin) return block;
       const sideReading = {
         regionId: pair.region.id,
+        ...(pair.region.rim && { rim: pair.region.rim }),
         key: pendingKey(page, pair, runId),
       };
       return {
@@ -204,6 +207,18 @@ function hasPendingSide(page: MangaPage) {
   });
 }
 
+export function currentDialogueRead(
+  page: MangaPage,
+  plan: PageWorkflowPlan,
+  options: TranslationOptions,
+  run: string | undefined,
+  model?: InpaintingModel,
+) {
+  return (
+    !!run && automatic(plan, options, model) && sameDetection(page, plan, run)
+  );
+}
+
 export function appendSideCrops(
   page: MangaPage,
   plan: PageWorkflowPlan,
@@ -216,8 +231,7 @@ export function appendSideCrops(
   if (
     !run ||
     !hasPendingSide(page) ||
-    !automatic(plan, options, model) ||
-    !sameDetection(page, plan, run)
+    !currentDialogueRead(page, plan, options, run, model)
   )
     return requests;
   const regions = manifest.dialogueRegions;
@@ -248,6 +262,7 @@ function twoCrops(
   first: Hint | undefined,
   second: Hint | undefined,
   block: Block,
+  probe: Probe,
 ) {
   if (
     !first ||
@@ -262,6 +277,8 @@ function twoCrops(
     first.ocrText,
     second.ocrText,
     block.sourceText,
+    !!probe.region.rim,
+    probe.acrossCorner,
   );
 }
 
@@ -281,11 +298,12 @@ export function mergeSideReadings(
       if (!probe || !block.workflowOrigin) return block;
       const first = byId.get(probe.first),
         second = byId.get(probe.first + 1);
-      const prefix = unique ? twoCrops(first, second, block) : undefined;
+      const prefix = unique ? twoCrops(first, second, block, probe) : undefined;
       const sourceText = (prefix ?? "") + block.sourceText;
       const sideReading = prefix
         ? {
             regionId: probe.region.id,
+            ...(probe.region.rim && { rim: probe.region.rim }),
             prefix,
             key: recognizedKey(page, probe, run, prefix, sourceText),
           }
@@ -356,6 +374,7 @@ export function resolveDialogueSides(
     .filter(
       ({ blockId, regionId }) =>
         erased.has(blockId) &&
+        review.regions.some((region) => region.id === regionId) &&
         completed.some((c) => c.regionId === regionId && c.blockId === blockId),
     )
     .map((pair) => ({ ...pair, resolvedAt }));

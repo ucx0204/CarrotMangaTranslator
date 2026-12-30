@@ -25,10 +25,10 @@ import { parentPort } from "node:worker_threads";
 import { loadFontExpressionModel } from "./fontMatchingExpressionRuntime";
 import { loadFontTextureModel } from "./fontMatchingTextureRuntime";
 import type { MangaPage } from "../../shared/libraryTypes";
-import type { AutomaticFontCandidate } from "../../shared/fontMatchingTypes";
 import type {
   FontMatchingInferenceInputBoundary,
   FontMatchingPageInferenceBlock,
+  FontMatchingPixelCandidate,
   VerifiedAutomaticFontPixelInferenceV2,
 } from "./fontMatchingPagePixelInferenceTypes";
 import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
@@ -64,8 +64,8 @@ export type FontMatchingWorkerInferMessage = Readonly<{
   id: string;
   page: MangaPage;
   blocks: readonly FontMatchingPageInferenceBlock[];
-  candidates: readonly AutomaticFontCandidate[];
-  inferenceCandidates?: readonly AutomaticFontCandidate[];
+  candidates: readonly FontMatchingPixelCandidate[];
+  inferenceCandidates?: readonly FontMatchingPixelCandidate[];
   boundary: FontMatchingInferenceInputBoundary;
   qaPageRelativeRoleReroute?: boolean;
   raster: FontMatchingRasterPage;

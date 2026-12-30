@@ -9,6 +9,8 @@ import {
   tMain,
   tMainCommon,
 } from "../src/main/i18n";
+import { APP_I18N_RESOURCES } from "../src/shared/i18n/resources";
+import { SUPPORTED_UI_LOCALES } from "../src/shared/uiLocales";
 
 const tempDirs: string[] = [];
 
@@ -20,6 +22,25 @@ afterEach(async () => {
 });
 
 describe("main-process i18n", () => {
+  it.each(SUPPORTED_UI_LOCALES)(
+    "keeps native and common messages for %s in sync",
+    (locale) => {
+      expect(setMainLocale(locale)).toBe(locale);
+      const catalog = APP_I18N_RESOURCES[locale];
+      expect(tMainCommon("app.title")).toBe(catalog.common.app.title);
+      expect(tMainCommon("panel.editorTitle")).toBe(
+        catalog.common.panel.editorTitle,
+      );
+      expect(tMain("dialogs.saveText")).toBe(catalog.main.dialogs.saveText);
+      expect(tMain("dialogs.filters.images")).toBe(
+        catalog.main.dialogs.filters.images,
+      );
+      expect(tMain("import.defaultWorkTitle")).toBe(
+        catalog.main.import.defaultWorkTitle,
+      );
+    },
+  );
+
   it("switches native UI translations synchronously", () => {
     setMainLocale("en");
     expect(getMainLocale()).toBe("en");
@@ -39,6 +60,17 @@ describe("main-process i18n", () => {
       "utf8",
     );
     await initializeMainLocaleFromSettings(settingsPath, "en-US");
+    expect(getMainLocale()).toBe("zh-Hant");
+    expect(tMain("dialogs.saveText")).toBe("儲存文字");
+  });
+
+  it("keeps native dialogs localized when saved settings cannot be parsed", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "mgt-i18n-"));
+    tempDirs.push(dir);
+    const settingsPath = join(dir, "settings.json");
+    await writeFile(settingsPath, '{"ui":', "utf8");
+    setMainLocale("ja");
+    await initializeMainLocaleFromSettings(settingsPath, "zh-TW");
     expect(getMainLocale()).toBe("zh-Hant");
     expect(tMain("dialogs.saveText")).toBe("儲存文字");
   });

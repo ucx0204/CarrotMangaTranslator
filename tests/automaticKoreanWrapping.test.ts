@@ -7,6 +7,8 @@ import {
 import type { TranslationBlock } from "../src/shared/textTypes";
 import { DEFAULT_BLOCK_FONT_CATALOG } from "../src/renderer/src/lib/fonts";
 import { resolveBlockTextLayout } from "../src/renderer/src/lib/overlayLayout";
+import { getTextMeasureContext } from "../src/renderer/src/lib/blockTextMeasurement";
+import { resolveAutomaticKoreanSpacing } from "../src/renderer/src/lib/automaticKoreanSpacing";
 import {
   resolveOverlayTextContentStyle,
   resolveOverlayTextWrapStyle,
@@ -318,7 +320,182 @@ function narrowDialogue(
   );
 }
 
+describe("automatic punctuation near the contour", () => {
+  function caption(text: string, width: number, shaped = false) {
+    return narrowDialogue(shaped, {
+      sourceFontFacePx: 20,
+      renderBbox: { x: 100, y: 100, w: width, h: 191 },
+      translatedText: text,
+    });
+  }
+  it.each([false, true])(
+    "attaches a short shouted ending at its existing size, shape=%s",
+    (shaped) => {
+      const b = caption("불량아!?", 60, shaped),
+        original = structuredClone(b);
+      const old = resolveBlockTextLayout(
+        b,
+        b.translatedText,
+        page,
+        page,
+        fonts,
+        { measuringDialoguePeers: true },
+      );
+      const result = layout(b);
+      expect(old.lines?.map((l) => l.runs.map((r) => r.text).join(""))).toEqual(
+        ["불량아", "!?"],
+      );
+      expect(result.rows).toEqual(["불량", "아!?"]);
+      expect(result.fontSizePx).toBe(old.fontSizePx);
+      expect(result.lines?.every((l) => Boolean(l.slot) === shaped)).toBe(true);
+      expect(result.overflow).toBe(false);
+      expect(
+        resolveOutputLineRanges(result.lines ?? [], b.translatedText),
+      ).toEqual([
+        { start: 0, end: 2 },
+        { start: 2, end: 5 },
+      ]);
+      expect(b).toEqual(original);
+    },
+  );
+  it("prefers a whole word, protects particles and respects explicit spacing", () => {
+    const b = caption("기다려!", 63);
+    const result = layout(b);
+    expect(result).toMatchObject({
+      rows: ["기다려!"],
+      fontSizePx: 21,
+      overflow: false,
+    });
+    expect(result.fittedSpacing?.fontWidthScale).toBeGreaterThanOrEqual(0.92);
+    expect(result.fittedSpacing?.letterSpacing).toBeUndefined();
+    expect(layout(caption("이것도!", 60)).rows).toEqual(["이것도", "!"]);
+    expect(layout({ ...b, letterSpacing: 0.1 }).fittedSpacing).toBeUndefined();
+    expect(
+      layout({ ...b, fontSizeIntent: "manual" }).fittedSpacing,
+    ).toBeUndefined();
+    expect(layout({ ...b, lineHeight: 1.3 }).fittedSpacing).toBeUndefined();
+  });
+  it("keeps an ending with a broad syllable at full height without thinning small ink", () => {
+    const context = getTextMeasureContext();
+    const read = context.measureText.bind(context);
+    const broad = vi
+      .spyOn(context, "measureText")
+      .mockImplementation((text) => {
+        const box = read(text);
+        return {
+          ...box,
+          actualBoundingBoxAscent: box.actualBoundingBoxAscent * 0.875,
+          actualBoundingBoxDescent: box.actualBoundingBoxDescent * 0.875,
+        };
+      });
+    try {
+      const b = caption("이것도!", 69);
+      const result = layout(b);
+      expect(result).toMatchObject({
+        rows: ["이것도!"],
+        fontSizePx: 24,
+        overflow: false,
+        fittedSpacing: { fontWidthScale: 0.88 },
+      });
+      expect(
+        layout({ ...b, fontWidthScale: 0.98 }).fittedSpacing,
+      ).toBeUndefined();
+      const small = { ...caption("이것도!", 38), sourceFontFacePx: 11 };
+      expect(layout(small).rows).toEqual(["이것도", "!"]);
+      expect(
+        layout({ ...caption("이것도!", 39), sourceFontFacePx: 11 })
+          .fittedSpacing?.fontWidthScale,
+      ).toBe(0.92);
+    } finally {
+      broad.mockRestore();
+    }
+  });
+  it("uses available letter spacing before narrowing the face and preserves the original string", () => {
+    const context = getTextMeasureContext();
+    const read = context.measureText.bind(context);
+    const probe = vi
+      .spyOn(context, "measureText")
+      .mockImplementation((text) => {
+        const box = read(text);
+        return { ...box, actualBoundingBoxRight: Math.max(0, box.width - 4) };
+      });
+    try {
+      const b = { ...caption("어서 와요!", 46), wordBreak: undefined };
+      const result = layout(b);
+      expect(result.rows).toEqual(["어서", "와요!"]);
+      expect(result.fittedSpacing).toMatchObject({
+        fontWidthScale: 1,
+        letterSpacing: -0.04,
+      });
+      expect(
+        resolveOverlayTextWrapStyle(b, result, fonts, true).letterSpacing,
+      ).toBe("-0.04em");
+      expect(b.letterSpacing).toBeUndefined();
+      const zoomed = resolveBlockTextLayout(
+        b,
+        b.translatedText,
+        page,
+        { width: 470, height: 470 },
+        fonts,
+        { textLayoutStageSize: page },
+      );
+      expect(zoomed.lines).toEqual(result.lines);
+      expect(zoomed.fittedSpacing).toEqual(result.fittedSpacing);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+});
+
 describe("automatic Korean spacing in narrow dialogue", () => {
+  it("keeps the original row pitch when the canvas reports no combined ink bounds", () => {
+    const block = narrowDialogue(true);
+    const before = resolveBlockTextLayout(
+      block,
+      block.translatedText,
+      page,
+      page,
+      fonts,
+      { measuringDialoguePeers: true },
+    );
+    const input = {
+      block,
+      text: block.translatedText,
+      fontCatalog: fonts,
+      pageSize: page,
+      scale: 1,
+      allowReflow: true,
+      fitInnerWidth: before.fitInnerWidth,
+      fitInnerHeight: before.fitInnerHeight,
+    };
+    expect(
+      resolveAutomaticKoreanSpacing(input, before, 46)?.fontSizePx,
+    ).toBeGreaterThan(before.fontSizePx);
+    const unsure = {
+      ...input,
+      block: { ...block, sourceFontSizeConfidence: 0.1 },
+    };
+    expect(resolveAutomaticKoreanSpacing(unsure, before, 46)).toBeNull();
+    const context = getTextMeasureContext();
+    const read = context.measureText.bind(context);
+    const incomplete = vi
+      .spyOn(context, "measureText")
+      .mockImplementation((text) => {
+        const measured = read(text);
+        return text.length === 1
+          ? measured
+          : {
+              ...measured,
+              actualBoundingBoxAscent: 0,
+              actualBoundingBoxDescent: 0,
+            };
+      });
+    try {
+      expect(resolveAutomaticKoreanSpacing(input, before, 46)).toBeNull();
+    } finally {
+      incomplete.mockRestore();
+    }
+  });
   it.each([false, true])(
     "enlarges the measured face without escaping the existing limits (contour %s)",
     (shaped) => {

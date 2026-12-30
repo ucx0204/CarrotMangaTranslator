@@ -227,9 +227,12 @@ describe("generated background registration", () => {
     }
     const result = registerTypesettingPatch(source, generated, erase);
     expect(result.accepted).toBe(true);
-    expect(result.transform.dx).toBeCloseTo(3, 0);
-    expect(result.transform.dy).toBeCloseTo(-2, 0);
-    expect(result.transform.scale).toBeCloseTo(1.01, 2);
+    // Capture the exact winning proposal and the complete context scores
+    // of the exhaustive fit, including low-weight samples near the end.
+    expect(result.transform).toEqual({ dx: 3, dy: -2, scale: 1.01 });
+    expect(result.samples).toBe(2704);
+    expect(result.contextErrorBefore).toBeCloseTo(0.24433455703551302, 10);
+    expect(result.contextErrorAfter).toBeCloseTo(0.05233824539648503, 10);
     expect(result.contextErrorAfter).toBeLessThan(
       result.contextErrorBefore / 4,
     );
@@ -276,8 +279,14 @@ describe("generated background registration", () => {
         y: 0,
         w: 128,
         h: 112,
-      }).accepted,
-    ).toBe(false);
+      }),
+    ).toMatchObject({
+      accepted: false,
+      samples: 0,
+      contextErrorBefore: 1,
+      contextErrorAfter: 1,
+      transform: { dx: 0, dy: 0, scale: 1 },
+    });
   });
 });
 

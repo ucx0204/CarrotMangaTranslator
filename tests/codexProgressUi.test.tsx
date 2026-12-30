@@ -27,7 +27,162 @@ import {
   type CodexPagePreview,
 } from "../src/shared/codexTypesettingProgress";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("unloads distant history images, reuses their URLs and keeps the selected full-size snapshot", async () => {
+  let notify!: IntersectionObserverCallback;
+  const observed = new Set<Element>();
+  const disconnect = vi.fn();
+  vi.stubGlobal("devicePixelRatio", 1);
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        notify = callback;
+      }
+      observe(item: Element) {
+        observed.add(item);
+      }
+      unobserve(item: Element) {
+        observed.delete(item);
+      }
+      disconnect = disconnect;
+    },
+  );
+  const getPageImageDataUrl = vi.fn(
+    async (path: string, edge?: number) =>
+      `data:image/png;base64,${btoa(path + edge)}`,
+  );
+  window.mangaApi = createTestMangaGatewayStub({ getPageImageDataUrl });
+  const preview = (index: number): CodexPagePreview => ({
+    pageId: String(index),
+    name: index + ".png",
+    stage: "reading",
+    imagePath: index + ".png",
+    width: 100,
+    height: 100,
+    regions: [],
+  });
+  const readFirstName = vi.fn(() => "1.png");
+  const history = [
+    {
+      ...preview(1),
+      get name() {
+        return readFirstName();
+      },
+    },
+    preview(2),
+    preview(3),
+  ];
+  const view = render(<CodexJobPreview history={history} />);
+  fireEvent.click(screen.getByRole("button", { name: /중간 결과/ }));
+  expect(await screen.findByRole("img", { name: "3.png" })).toBeTruthy();
+  const nav = within(screen.getByRole("navigation", { name: "이력" }));
+  const rows = nav.getAllByRole("listitem");
+  expect([...observed]).toEqual(rows);
+  expect(rows[0].querySelector("img")).toBeNull();
+  expect(rows[2].querySelector("img")).toBeTruthy();
+  const toggle = async (isIntersecting: boolean) =>
+    act(async () => {
+      const bounds = rows[0].getBoundingClientRect();
+      notify(
+        [
+          {
+            target: rows[0],
+            isIntersecting,
+            boundingClientRect: bounds,
+            intersectionRect: bounds,
+            intersectionRatio: isIntersecting ? 1 : 0,
+            rootBounds: null,
+            time: performance.now(),
+          },
+        ],
+        {} as IntersectionObserver,
+      );
+    });
+  expect(readFirstName).toHaveBeenCalled();
+  readFirstName.mockClear();
+  await toggle(true);
+  expect(rows[0].querySelector("img")?.src).toContain(btoa("1.png64"));
+  const calls = getPageImageDataUrl.mock.calls.length;
+  await toggle(false);
+  expect(rows[0].querySelector("img")).toBeNull();
+  await toggle(true);
+  view.rerender(<CodexJobPreview history={history} />);
+  expect(rows[0].querySelector("img")?.src).toContain(btoa("1.png64"));
+  expect(getPageImageDataUrl).toHaveBeenCalledTimes(calls);
+  expect(readFirstName).not.toHaveBeenCalled();
+
+  await toggle(false);
+  vi.stubGlobal("devicePixelRatio", 2);
+  await act(async () => {
+    fireEvent.resize(window);
+  });
+  expect(getPageImageDataUrl).not.toHaveBeenCalledWith("1.png", 128);
+  expect(rows[2].querySelector("img")?.src).toContain(btoa("3.png128"));
+  fireEvent.click(within(rows[0]).getByRole("button"));
+  expect(
+    (await screen.findByRole("img", { name: "1.png" })).getAttribute("src"),
+  ).toContain(btoa("1.pngundefined"));
+  expect(rows[0].querySelector("img")?.src).toContain(btoa("1.png128"));
+  expect(rows[2].querySelector("img")).toBeNull();
+  const next = appendCodexPreview(history, preview(4));
+  view.rerender(<CodexJobPreview history={next} />);
+  expect(screen.getByRole("img", { name: "1.png" })).toBeTruthy();
+  fireEvent.click(nav.getByRole("button", { name: /4\.png/ }));
+  expect(await screen.findByRole("img", { name: "4.png" })).toBeTruthy();
+  view.rerender(
+    <CodexJobPreview history={appendCodexPreview(next, preview(5))} />,
+  );
+  expect(await screen.findByRole("img", { name: "5.png" })).toBeTruthy();
+  view.unmount();
+  expect(disconnect).toHaveBeenCalledOnce();
+});
+
+it("ignores a late thumbnail and falls back to the latest retained snapshot if a pinned one disappears", async () => {
+  const preview = (name: string): CodexPagePreview => ({
+    pageId: name,
+    name,
+    imagePath: name,
+    stage: "review",
+    width: 100,
+    height: 100,
+    regions: [],
+  });
+  let finish!: (url: string) => void;
+  const stale = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const getPageImageDataUrl = vi
+    .fn(async (path: string) => `data:image/png;base64,${btoa(path)}`)
+    .mockReturnValueOnce(stale);
+  window.mangaApi = createTestMangaGatewayStub({ getPageImageDataUrl });
+  const first = preview("first.png"),
+    latest = preview("latest.png");
+  const view = render(<CodexJobPreview preview={first} />);
+  view.rerender(<CodexJobPreview history={[first, latest]} />);
+  const launcher = screen.getByRole("button", { name: /중간 결과/ });
+  const expectLatest = () =>
+    expect(launcher.querySelector("img")?.src).toContain(
+      btoa(latest.imagePath),
+    );
+  await waitFor(expectLatest);
+  await act(async () =>
+    finish("data:image/png;base64," + btoa(first.imagePath)),
+  );
+  expectLatest();
+  fireEvent.click(launcher);
+  const nav = within(screen.getByRole("navigation", { name: "이력" }));
+  fireEvent.click(nav.getByRole("button", { name: /first\.png/ }));
+  expect(await screen.findByRole("img", { name: first.name })).toBeTruthy();
+  view.rerender(<CodexJobPreview preview={latest} />);
+  expect(await screen.findByRole("img", { name: latest.name })).toBeTruthy();
+  expect(nav.queryByRole("button", { name: /first\.png/ })).toBeNull();
+});
+
 it("opens retained history without a live preview and recovers image loading failure", async () => {
   const getPageImageDataUrl = vi
     .fn()

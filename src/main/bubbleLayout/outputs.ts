@@ -1,3 +1,4 @@
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
 import {
   KOHARU_LAYOUT_MASK_SIZE,
   KOHARU_LAYOUT_QUERY_COUNT,
@@ -20,7 +21,8 @@ export function parseLayoutForReview(
   const dets = requireTensor(outputs.dets, "dets"),
     labels = requireTensor(outputs.labels, "labels"),
     masks = requireTensor(outputs.masks, "masks");
-  const indices = sparseMaskIndices(outputs.queries);
+  const rims: RimReading[] = [],
+    indices = sparseMaskIndices(outputs.queries);
   const hints = letteringHints(
     imageSize,
     detections,
@@ -39,8 +41,14 @@ export function parseLayoutForReview(
         return undefined;
       }
     },
+    rims,
   );
-  return hints.length ? { detections, letteringHints: hints } : { detections };
+  const result = hints.length
+    ? { detections, letteringHints: hints }
+    : { detections };
+  return rims.length && rims.length <= 2
+    ? { ...result, rimReadings: rims }
+    : result;
 }
 
 type MaskedDetection = ComicPageDetection & {
@@ -64,16 +72,9 @@ export function parseKoharuLayoutOutputs(
   const dets = requireTensor(outputs.dets, "dets");
   const labels = requireTensor(outputs.labels, "labels");
   const masks = requireTensor(outputs.masks, "masks");
-  assertTensorContract(
-    dets,
-    [1, KOHARU_LAYOUT_QUERY_COUNT, BOX_COORDINATES],
-    "dets",
-  );
-  assertTensorContract(
-    labels,
-    [1, KOHARU_LAYOUT_QUERY_COUNT, LOGIT_CLASSES],
-    "labels",
-  );
+  const grid = [1, KOHARU_LAYOUT_QUERY_COUNT];
+  assertTensorContract(dets, [...grid, BOX_COORDINATES], "dets");
+  assertTensorContract(labels, [...grid, LOGIT_CLASSES], "labels");
   const maskIndex = maskPlaneLookup(masks, outputs.queries);
 
   const ranked = Array.from({ length: labels.data.length }, (_, slot) => ({

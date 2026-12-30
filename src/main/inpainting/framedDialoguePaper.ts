@@ -241,13 +241,41 @@ function outsideFrame(mask: InpaintingWindowMask, r: Rect) {
   return { ...mask, data };
 }
 
-function neighboringCaption(o: PaperSelection, frame: Rect, model: Rect) {
+function captionFrame(o: PaperSelection, frame: Rect) {
   if (Math.min(frame.w, frame.h) < 64) return;
   const x = captionSide(o, frame, true, -1),
     y = captionSide(o, frame, false, -1),
     right = captionSide(o, frame, true, 1),
     bottom = captionSide(o, frame, false, 1);
   if (x == null || y == null || right == null || bottom == null) return;
+  return { x, y, right, bottom };
+}
+
+// Padded text in a narrow caption may reach the black rules. An inner
+// sample is safe only for a single native instance inside a closed frame.
+// All four edges and one JPEG cell's width next to them stay untouched.
+export function captionInterior(
+  o: PaperSelection,
+  b: TranslationBlock,
+  word: Rect,
+  owner: InpaintingWindowMask,
+) {
+  if (!o.measureIdeogramOutline || !isolated(o, b) || owner.clippedReading)
+    return;
+  const r = owner.bounds;
+  const x = Math.max(word.x, r.x + 8),
+    y = Math.max(word.y, r.y + 8);
+  const w = Math.min(word.x + word.w, r.x + r.w - 8) - x,
+    h = Math.min(word.y + word.h, r.y + r.h - 8) - y;
+  if (Math.min(w, h) < 96 || w * h < 32768) return;
+  if (captionFrame(o, r) && containedLabel(o, word, owner))
+    return { x, y, w, h };
+}
+
+function neighboringCaption(o: PaperSelection, frame: Rect, model: Rect) {
+  const edges = captionFrame(o, frame);
+  if (!edges) return;
+  const { x, y, right, bottom } = edges;
   const r = { x, y, w: right - x + 1, h: bottom - y + 1 };
   // A caption crossing the selected source needs its own reading. Never
   // subtract an identified character to preserve a speculative rectangle.

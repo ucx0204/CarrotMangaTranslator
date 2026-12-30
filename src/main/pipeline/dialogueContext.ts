@@ -20,7 +20,10 @@ import type {
 } from "../../shared/workContextTypes";
 import { evidenceContains } from "./pageContextEvidence";
 import { buildPageStoryMemory } from "./storyMemoryBuilder";
-import { isGenericSiblingTitle } from "./dialogueAddress";
+import {
+  isGenericSiblingTitle,
+  missingAddressExample,
+} from "./dialogueAddress";
 import { dialogueStyleHints } from "./dialogueStyle";
 
 export type DialoguePageInput = {
@@ -62,8 +65,16 @@ export function adaptDialogueContext(
     const speaker = names.get(block.speakerId ?? "");
     if (speaker) speakers[index + 1] = speaker;
   });
+  const sources = sourceLines(input);
+  const history = collectTurns(
+    input,
+    names,
+    pageIndex,
+    pageId,
+    context.recentPageCount,
+  );
   const turns = selectTurns(
-    collectTurns(input, names, pageIndex, pageId, context.recentPageCount),
+    history,
     speakers,
     evidence,
     input.fixedBlocks?.length,
@@ -73,10 +84,15 @@ export function adaptDialogueContext(
     guide,
     speakers,
     turns,
-    sourceLines(input),
+    sources,
     names,
+    history[0],
     input.fixedBlocks,
   );
+  const examples =
+    hints.styleHints.length || input.fixedBlocks?.some((b) => b.speakerId)
+      ? turns
+      : preferNameExample(turns, history, sources, guide);
   return {
     ...context,
     styleGuide: guide,
@@ -90,7 +106,7 @@ export function adaptDialogueContext(
     relationships.length ||
     Object.keys(speakers).length ||
     hints.styleHints.length
-      ? { dialogue: { turns, speakers, relationships, ...hints } }
+      ? { dialogue: { turns: examples, speakers, relationships, ...hints } }
       : {}),
   };
 }
@@ -102,7 +118,13 @@ function sourceLines(input: DialoguePageInput) {
     !isJapaneseLanguageCode(input.sourceLanguage)
   )
     return [];
+  const nonDialogue = new Set(
+    input.fixedBlocks
+      ?.filter(nonDialogueRole)
+      .map((b) => oneLine(b.sourceText)),
+  );
   return (input.sources ?? []).flatMap((source) => {
+    if (nonDialogue.has(source)) return [];
     const omitted = omitGlossaryTermsFromSource(source, input.omissionTerms);
     return omitted.matchedTerms.some((term) => /[\p{L}\p{N}]/u.test(term))
       ? []
@@ -205,13 +227,19 @@ function collectTurns(
   return turns;
 }
 
-function isExcluded(block: TranslationBlock): boolean {
+function nonDialogueRole(block: TranslationBlock): boolean {
   return (
     block.textRole === "sound" ||
     block.fontRole?.startsWith("sfx_") ||
     block.fontRole === "sign_ui_title" ||
     block.fontRole === "narration" ||
-    block.reviewStatus === "needs_review" ||
+    block.reviewStatus === "needs_review"
+  );
+}
+
+function isExcluded(block: TranslationBlock): boolean {
+  return (
+    nonDialogueRole(block) ||
     !block.sourceText ||
     !block.translatedText ||
     block.sourceText.length > 160 ||
@@ -251,6 +279,40 @@ function readTurn(
     target,
     ...(block.reviewStatus === "reviewed" ? { reviewed: true } : {}),
   };
+}
+
+function mentionsSibling(text: string) {
+  return BROTHER.test(text) || SISTER.test(text);
+}
+
+function preferNameExample(
+  selected: Turn[],
+  history: Turn[],
+  sources: string[],
+  guide: WorkStyleGuide,
+) {
+  if (
+    selected.length !== MAX_TURNS ||
+    history.length <= MAX_TURNS ||
+    selected.some((turn) => turn.reviewed || turn.speaker) ||
+    sources.some(mentionsSibling) ||
+    mentionsSibling(selected[0].source)
+  )
+    return selected;
+  const relevant = missingAddressExample(guide, sources, selected);
+  if (!relevant) return selected;
+  const recent = selected.slice(1);
+  const room =
+    MAX_TURN_CHARS -
+    recent.reduce((n, row) => n + row.source.length + row.target.length, 0);
+  const candidate = history.find(
+    (turn) =>
+      !turn.speaker &&
+      turn.source.length + turn.target.length <= room &&
+      !mentionsSibling(turn.source) &&
+      relevant(turn),
+  );
+  return candidate ? [candidate, ...recent] : selected;
 }
 
 function selectTurns(

@@ -1,4 +1,4 @@
-import { PNG } from "pngjs";
+import { readRgbaPng } from "./runtimeSupport/rasterPng";
 import type { RegionEditProtection } from "../shared/regionEditProtectionTypes";
 import type { CodexPageReading } from "../shared/codexTypesettingTypes";
 import {
@@ -113,7 +113,7 @@ function readMaskPixels(protection: MaskSource, page: PageSize) {
     throw new Error(
       "제외 영역의 이미지 크기가 다릅니다. 영역을 다시 확인해 주세요.",
     );
-  return PNG.sync.read(bytes).data;
+  return readRgbaPng(bytes).data;
 }
 
 function cropProtectionMask(data: Buffer, page: PageSize, crop: PixelRect) {

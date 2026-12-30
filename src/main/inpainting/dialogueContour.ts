@@ -1,11 +1,18 @@
 import { restoreJoinedContour } from "./dialogueContourJoin";
+import { coveredPixel, touchesEdit } from "./dialogueContourBanks";
+import { joinInterruptedPen } from "./dialogueContourFragment";
+import { restoreSplitBorder } from "./dialogueFringeScreen";
+import { restoreSilhouette } from "./dialogueContourSilhouette";
+import {
+  finishOutlinePaper,
+  recoverScreenedContour,
+} from "./dialogueContourPaper";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
-import type { MangaPage } from "../../shared/libraryTypes";
-import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import {
   contourArc,
   contourEnds,
-  type ContourSample,
+  type ContourField as Field,
+  rasterContour,
   type Endpoint,
 } from "./dialogueContourTrace";
 import {
@@ -20,20 +27,8 @@ import {
   type PixelRect,
 } from "./maskGeometry";
 
-type Field = {
-  page: MangaPage;
-  owner: InpaintingWindowMask;
-  block: MangaPage["blocks"][number];
-  segmentation: KoharuTypographySegmentation;
-  original: Buffer;
-  result: Buffer;
-  changed: Uint8Array;
-  protectedMask?: Uint8Array;
-  /** An independently verified reading outside the main dialogue box. */
-  readingBounds?: PixelRect;
-};
 type Arc = NonNullable<ReturnType<typeof contourArc>>;
-type Bubble = KoharuTypographySegmentation["detections"][number];
+type Bubble = Field["segmentation"]["detections"][number];
 
 function nearbyBalloons(f: Field, word: PixelRect) {
   const { width, height } = f.page,
@@ -116,7 +111,7 @@ function cleared(f: Field, arc: Arc, word: PixelRect, peers: PixelRect[]) {
     source += Number(
       Math.min(before(-3), before(-2), before(0), before(2), before(3)) < 163,
     );
-    covered += Number(f.changed[at(0)] > 0);
+    covered += Number(coveredPixel(f, at(0)));
     letter += Number(pointInRect({ x, y }, word));
   }
   return gapEvidence(points.length - 4, {
@@ -176,68 +171,27 @@ function nearEdit(f: Field, i: number, peers: PixelRect[], window?: PixelRect) {
   const { width } = f.page;
   const point = { x: i % width, y: Math.floor(i / width) };
   if (f.protectedMask?.[i] || reservedPoint(f, point, peers)) return false;
-  const m = f.changed;
   if (
     window &&
     pointInRect(point, window) &&
     readWindowMaskPixel(f.owner, point.x, point.y)
   )
     return true;
-  return Boolean(m[i] || m[i - 1] || m[i + 1] || m[i - width] || m[i + width]);
-}
-
-function stroke(
-  f: Field,
-  p: ContourSample,
-  q: ContourSample,
-  dark: number,
-  peers: PixelRect[],
-  ink: Map<number, number>,
-  window?: PixelRect,
-) {
-  const { width, height } = f.page,
-    dx = q.x - p.x,
-    dy = q.y - p.y;
-  const radius = (p.width * 0.5 * 255) / (255 - dark);
-  const l = dx * dx + dy * dy;
-  if (l === 0) return;
-  const left = Math.max(1, Math.floor(p.x - radius - 1)),
-    right = Math.min(width - 2, p.x + radius + 1);
-  const top = Math.max(1, Math.floor(p.y - radius - 1)),
-    bottom = Math.min(height - 2, p.y + radius + 1);
-  for (let y = top; y <= bottom; y++)
-    for (let x = left; x <= right; x++) {
-      const t = Math.min(1, Math.max(0, ((x - p.x) * dx + (y - p.y) * dy) / l));
-      const v = Math.hypot(p.x + t * dx - x, p.y + t * dy - y);
-      const opacity = Math.min(1, radius + 0.5 - v);
-      const i = y * width + x;
-      if (opacity <= 0 || !nearEdit(f, i, peers, window)) continue;
-      const shade = Math.round(255 - (255 - dark) * opacity);
-      const j = i * 4;
-      const a = f.result[j],
-        b = f.result[j + 1],
-        c = f.result[j + 2];
-      if (f.result[j + 3] !== 255 || Math.max(a, b, c) - Math.min(a, b, c) > 5)
-        continue;
-      if (shade < Math.min(a, b, c, ink.get(i) ?? 255)) ink.set(i, shade);
-    }
+  return touchesEdit(f, i, !!f.readingBounds && !window);
 }
 
 function paint(f: Field, arc: Arc, peers: PixelRect[], window?: PixelRect) {
-  const { p, q, points } = arc;
   const ink = new Map<number, number>();
-  for (let i = 0; i < points.length - 1; i++) {
-    const t = i / (points.length - 1);
-    stroke(
-      f,
-      points[i],
-      points[i + 1],
-      Math.min(35, p.shade * (1 - t) + q.shade * t),
-      peers,
-      ink,
-      window,
-    );
-  }
+  rasterContour(f.page, arc, (i, shade) => {
+    if (!nearEdit(f, i, peers, window)) return;
+    const j = i * 4;
+    const a = f.result[j],
+      b = f.result[j + 1],
+      c = f.result[j + 2];
+    if (f.result[j + 3] !== 255 || Math.max(a, b, c) - Math.min(a, b, c) > 5)
+      return;
+    if (shade < Math.min(a, b, c, ink.get(i) ?? 255)) ink.set(i, shade);
+  });
   for (const [i, shade] of ink) {
     f.result.fill(shade, 4 * i, 4 * i + 3);
     f.changed[i] = 1;
@@ -259,18 +213,49 @@ function gap(p: Endpoint, q: Endpoint, max: number) {
 
 export function finishDialogueContour(f: Field) {
   const word = f.readingBounds ?? sourceBox(f.block, f.page);
+  if (f.owner.splitReading)
+    restoreSplitBorder(
+      f,
+      word,
+      f.owner.splitReading,
+      nearbyBalloons(f, word),
+      reserved(f, word),
+    );
   if (word.w * word.h > 80000 || Math.min(word.w, word.h) < 12) return;
   const bubbles = nearbyBalloons(f, word);
   if (!bubbles.length) return;
+  if (f.readingBounds && restoreSilhouette(f, word, bubbles, reserved(f, word)))
+    return;
+  continuePen(f, word, bubbles);
+}
+
+function continuePen(f: Field, word: PixelRect, bubbles: Bubble[]) {
+  if (f.owner.outlinedReading)
+    finishOutlinePaper(f, f.owner.outlinedReading, bubbles);
   const em = Math.max(15, Math.min(40, f.block.sourceFontFacePx || 26));
   const ends = contourEnds(f.result, f.page, word, em);
   if (ends.length < 2 || ends.length > 32) return;
   const best = chooseArc(f, word, em, ends, bubbles);
-  if (!best) return;
+  if (!best) return finishPattern(f, word, ends, bubbles);
   restoreJoinedContour(f, best.arc, best.masks, (i) =>
     nearEdit(f, i, best.peers),
   );
   paint(f, best.arc, best.peers, best.wide ? word : undefined);
+}
+
+function finishPattern(
+  f: Field,
+  word: PixelRect,
+  ends: Endpoint[],
+  bubbles: Bubble[],
+) {
+  const peers = reserved(f, word);
+  const screen = recoverScreenedContour(f, word, ends, bubbles, peers);
+  if (screen) return paint(f, screen.arc, screen.peers, word);
+  const joined = joinInterruptedPen(f, word, ends, bubbles, peers);
+  if (!joined) return;
+  const band = { ...f, owner: joined.owner, readingBounds: word };
+  for (const arc of joined.arcs) paint(band, arc, joined.peers, word);
 }
 
 function chooseArc(
@@ -346,4 +331,21 @@ function verified(
     })
   )
     return pad;
+}
+
+// A panel joint has three separate anchors. Require both gaps to run
+// along the same detected balloon before the reading may be removed.
+export function measuredPanelJoin(f: Field, links: Arc[]) {
+  const word = f.readingBounds;
+  if (!word || links.length !== 2) return;
+  const peers = reserved(f, word);
+  if (peers.some((rect) => rectsTouchOrOverlap(rect, word))) return;
+  const verified = nearbyBalloons(f, word).some((b) => {
+    const mask = nativeKoharuTextInstance(b, f.page, "bubble");
+    return mask && links.every((arc) => boundary(arc, [mask], 0));
+  });
+  if (verified)
+    return () => {
+      for (const link of links) paint(f, link, peers, word);
+    };
 }

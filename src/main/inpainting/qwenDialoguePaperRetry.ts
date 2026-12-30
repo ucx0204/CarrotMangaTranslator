@@ -133,11 +133,11 @@ function retryOwner(
     return owner;
 }
 
-function hasNeighbor({ page }: Options, selected: string, word: PixelRect) {
+export function hasNeighbor({ page }: Options, id: string, word: Rect) {
   const gutter = expandRect(word, page.width, page.height, 2);
   return page.blocks.some(
     (block) =>
-      block.id !== selected &&
+      block.id !== id &&
       rectsTouchOrOverlap(gutter, resolveBlockSourceBboxInPixels(block, page)),
   );
 }
@@ -307,7 +307,7 @@ function matchesBox(
   if (tight && (d.score < 0.9 || Math.min(...gaps) < 0)) return false;
   return d.score >= 0.6 && Math.max(...gaps.map(Math.abs)) <= 16;
 }
-function detection(o: Options, word: Rect, frame: Rect, tight?: Rect) {
+export function detection(o: Options, word: Rect, frame: Rect, tight?: Rect) {
   const { page, width, height, typographySegmentation: sg } = o;
   if (!sg || sg.imageWidth !== width || sg.imageHeight !== height) return;
   const hits = sg.detections.filter(

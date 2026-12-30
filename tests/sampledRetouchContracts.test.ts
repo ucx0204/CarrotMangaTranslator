@@ -86,6 +86,18 @@ it("uses the characterized Electron premultiplied difference threshold for trans
   output[0] = 206;
   updateRetouchDifferenceMask(original, output, mask, Int32Array.of(0));
   expect([...mask]).toEqual([1, 0, 1]);
+  const grayscale = Buffer.alloc(3);
+  updateRetouchDifferenceMask(original, output, grayscale, undefined, 255);
+  expect([...grayscale]).toEqual([255, 0, 255]);
+  output[0] = 204;
+  updateRetouchDifferenceMask(
+    original,
+    output,
+    grayscale,
+    Int32Array.of(0),
+    255,
+  );
+  expect([...grayscale]).toEqual([0, 0, 255]);
 });
 
 it("retains the old point cap while accepting long sampled strokes", () => {

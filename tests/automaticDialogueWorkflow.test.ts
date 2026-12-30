@@ -228,7 +228,7 @@ it("does not infer a workflow from all ids, a stale marker or missing ids", () =
   assert(!auto("initial"));
 });
 
-it.each(["qwen-image-2.1", "ideogram-4.6-q4"] as const)(
+it.each(["qwen-image-2.1", "ideogram-4.6-q4", "flux-klein"] as const)(
   "passes explicit ids and the internal marker together only on first %s erasure",
   async (model) => {
     const { context, ids, page } = fixture();
@@ -272,6 +272,8 @@ it.each(["qwen-image-2.1", "ideogram-4.6-q4"] as const)(
       expect(options?.blockIds).toEqual(ids);
       expect(options?.preserveExistingInpainting).toBe(true);
       expect(options?.workflowDialogueRunId).toBe(expected);
+      if (model === "flux-klein")
+        expect(options?.workflowDialogueSides).toBeUndefined();
     };
     await erase(context.runId);
     context.plan.overwrite = ["erase"];

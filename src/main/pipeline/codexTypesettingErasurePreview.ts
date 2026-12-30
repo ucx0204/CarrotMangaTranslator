@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
+import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import type {
   CodexPageReading,
   CodexPageRegion,
@@ -242,7 +243,7 @@ function renderRegionPreview(
   if (!input.label.startsWith(`${region.id}; original context crop`))
     throw new Error("제거 미리보기의 원문 crop ID가 다릅니다.");
   const crop = codexSourceContextRect(region, context.page);
-  const source = PNG.sync.read(
+  const source = readRgbaPng(
     Buffer.from(input.dataUrl.split(",")[1], "base64"),
   );
   if (source.width !== crop.w || source.height !== crop.h)
@@ -273,7 +274,10 @@ function renderRegionPreview(
       y: mask.bounds.y - crop.y,
     },
   };
-  const overlay = PNG.sync.read(PNG.sync.write(source));
+  // This decoded crop is private. Once the overlay is encoded, a plain
+  // preview replaces every tinted pixel. Keep tagged crops on the original
+  // path so their gAMA round trip remains byte-for-byte identical.
+  const overlay = source.gamma ? PNG.sync.read(PNG.sync.write(source)) : source;
   tintPermission(overlay, local);
   const images = [
     input,
@@ -299,8 +303,7 @@ function renderRegionPreview(
 function pngImage(image: PNG, label: string): TypesettingImage {
   return {
     label,
-    dataUrl:
-      "data:image/png;base64," + PNG.sync.write(image).toString("base64"),
+    dataUrl: "data:image/png;base64," + writeRgbaPng(image).toString("base64"),
   };
 }
 

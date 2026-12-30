@@ -1,5 +1,12 @@
 import { restoreJoinedContour } from "../src/main/inpainting/dialogueContourJoin";
-import { contourArc } from "../src/main/inpainting/dialogueContourTrace";
+import {
+  finishDialogueContour,
+  measuredPanelJoin,
+} from "../src/main/inpainting/dialogueContour";
+import {
+  contourArc,
+  sampleContour,
+} from "../src/main/inpainting/dialogueContourTrace";
 import { expect, it } from "vitest";
 import { makePage, makeFilledDetection } from "./koharuTypographyMask.fixture";
 import { nativeKoharuTextInstance } from "../src/main/inpainting/koharuTypographyMask";
@@ -112,6 +119,8 @@ function crossing(horizontal = false) {
   };
   const run = () => pasteMeasuredPaper(context, result, width, edit);
   return {
+    owner,
+    word,
     page,
     block,
     context,
@@ -125,6 +134,74 @@ function crossing(horizontal = false) {
     run,
   };
 }
+
+it.each([false, true])(
+  "bridges a missing segment in a long reading only when its whole span is owned (gap %s)",
+  async (hole) => {
+    const { block, owner, source, result, context, pos, center, run } =
+      crossing();
+    block.sourceFontFacePx = 15;
+    // The halo is already white. Its middle rows have no changed pixels,
+    // even though confirmed strokes are visible on both sides of the gap.
+    for (let y = 56; y <= 118; y++)
+      for (let x = 42; x <= 97; x++) {
+        const index = pos(x, y);
+        if (y < 59 || y > 115) {
+          result.fill(255, 4 * index, 4 * index + 3);
+          context.pageMask[index] = 1;
+        }
+        if (y >= 79 && y <= 91) {
+          source.fill(255, 4 * index, 4 * index + 3);
+          context.pageMask[index] = 0;
+          if (hole) owner.data[index] = 0;
+        }
+      }
+    await run();
+    for (let y = 80; y <= 90; y++) {
+      const indices = [-2, -1, 0, 1, 2].map((d) => pos(center(y) + d, y));
+      const darkest = Math.min(...indices.map((i) => result[i * 4]));
+      if (hole) expect(darkest).toBe(255);
+      else expect(darkest).toBeLessThan(80);
+      expect(indices.some((i) => context.pageMask[i] === 1)).toBe(!hole);
+    }
+  },
+);
+
+it.each([false, true])(
+  "treats a diagonal contact as editable only for confirmed margin readings (%s)",
+  (side) => {
+    const {
+      page,
+      block,
+      owner,
+      word,
+      context,
+      source,
+      result,
+      bubble,
+      pos,
+      center,
+    } = crossing();
+    const i = pos(center(75), 75);
+    for (const d of [0, -1, 1, -width, width]) context.pageMask[i + d] = 0;
+    finishDialogueContour({
+      page,
+      block,
+      owner,
+      original: source,
+      result,
+      changed: context.pageMask,
+      segmentation: {
+        imageWidth: width,
+        imageHeight: height,
+        detections: [bubble],
+      },
+      readingBounds: side ? word : undefined,
+    });
+    expect(result[4 * i] < 80).toBe(side);
+    expect(context.pageMask[i]).toBe(Number(side));
+  },
+);
 
 it.each([false, true])(
   "joins two tangents across a cleared side caption without copying glyphs (transposed %s)",
@@ -225,6 +302,71 @@ it.each([
   await run();
   expect(result.equals(before)).toBe(true);
 });
+it.each([false, true])(
+  "reserves a neighbouring sound when joining two verified gaps in a panel (%s)",
+  (overlap) => {
+    const {
+      page,
+      block,
+      owner,
+      word,
+      context,
+      source,
+      result,
+      bubble,
+      pos,
+      center,
+    } = crossing();
+    const tip = (y: number, sign: number) => ({
+      x: center(y),
+      y,
+      dx: 0,
+      dy: sign,
+      shade: 10,
+      width: 2,
+      noise: 0,
+      length: 14,
+    });
+    const links = [59, 87].map((y) =>
+      sampleContour(tip(y, 1), tip(y + 28, -1), 28, 9),
+    );
+    const other = { x: overlap ? 91 : 102, y: 59, w: 20, h: 32 };
+    page.blocks.push({
+      ...block,
+      id: "unselected",
+      textRole: "sound",
+      bbox: pixelsToBbox(other, width, height),
+    });
+    const protectedMask = new Uint8Array(width * height);
+    const keep = pos(center(70), 70);
+    protectedMask[keep] = 1;
+    const restore = measuredPanelJoin(
+      {
+        page,
+        block,
+        owner,
+        readingBounds: word,
+        original: source,
+        result,
+        protectedMask,
+        changed: context.pageMask,
+        segmentation: {
+          imageWidth: width,
+          imageHeight: height,
+          detections: [bubble],
+        },
+      },
+      links,
+    );
+    expect(!!restore).toBe(!overlap);
+    const before = Buffer.from(result);
+    restore?.();
+    expect(result.equals(before)).toBe(overlap);
+    expect(result[keep * 4]).toBe(255);
+    if (!overlap) expect(result[pos(center(74), 74) * 4]).toBeLessThan(255);
+  },
+);
+
 function balloonJoin(rotated: boolean) {
   const original = Buffer.alloc(4 * width * height, 255),
     result = Buffer.from(original);

@@ -107,14 +107,18 @@ export function buildHayaiRegionManifest(
     return buildStripManifest(result, buildHayaiRegionManifest);
   const detections = prepareDetections(result);
   const rawText = trimBorrowedTextMaskTails(
-    detections.filter((item) => item.detection.label === "text"),
+    detections.filter(
+      ({ detection }) =>
+        detection.label === "text" && !detection.reviewAsDrawing,
+    ),
   );
   const bubbles = detections.filter(
     (item) => item.detection.label === "bubble",
   );
   const panels = detections.filter((item) => item.detection.label === "panel");
   const effects = detections.filter(
-    (item) => item.detection.label === "onomatopoeia",
+    ({ detection }) =>
+      detection.label === "onomatopoeia" || detection.reviewAsDrawing,
   );
   const textResult = rejectBroadSparseText(rawText, bubbles, panels);
   const text = textResult.kept;
@@ -962,7 +966,12 @@ function rejectBroadSparseText(
       item.maskBox,
       item.pageHeight,
     );
-    if (broadSparseProposal || pageSpanningVerticalStrip) {
+    // Only a source-verified, continuous line of print can
+    // bypass the strip check. This cannot rescue a broad sparse proposal.
+    if (
+      broadSparseProposal ||
+      (pageSpanningVerticalStrip && !item.detection.verifiedColumn)
+    ) {
       rejected += 1;
       continue;
     }
@@ -1448,6 +1457,20 @@ function shouldGroupEffects(
   return horizontal || vertical;
 }
 
+// The mask of an outlined column can extend through a trailing dash to
+// the panel rule below it. The verified detector box still covers the
+// artwork-bound letters. Limit only their vertical reading extent.
+function sourceColumnBox(members: MaskDetection[]): PixelBox {
+  const rect = unionBoxes(members.map((m) => m.maskBox));
+  const d = members[0].detection;
+  if (members.length === 1 && d.verifiedColumn === "pair") {
+    const y = Math.max(rect[1], Math.floor(d.box[1]));
+    const b = Math.min(rect[3], Math.ceil(d.box[3]));
+    if (b > y) return [rect[0], y, rect[2], b];
+  }
+  return rect;
+}
+
 function createRegion(
   members: MaskDetection[],
   kind: "dialogue" | "effect",
@@ -1476,12 +1499,7 @@ function createRegion(
   );
   return {
     kind,
-    bbox: padBox(
-      unionBoxes(members.map((member) => member.maskBox)),
-      width,
-      height,
-      padding,
-    ),
+    bbox: padBox(sourceColumnBox(members), width, height, padding),
     detectorConfidence: Math.max(
       ...members.map((member) => member.detection.score),
     ),

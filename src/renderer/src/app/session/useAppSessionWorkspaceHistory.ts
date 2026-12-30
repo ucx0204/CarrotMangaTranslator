@@ -11,6 +11,8 @@ import {
   workspaceHistoryBasisMatches,
   type WorkspaceChapterEditSnapshot,
   type WorkspaceMaskSnapshot,
+  type WorkspaceHistoryDirection,
+  type WorkspaceHistoryEntry,
 } from "../../lib/workspaceHistory";
 import type { ChapterSessionController } from "./useChapterSessionController";
 import {
@@ -71,11 +73,11 @@ export function useAppSessionWorkspaceHistory(
   );
 
   const state = chapter.derivedState.activities;
-  const currentChapter = chapter.core.currentChapter;
+  const { currentChapter, currentChapterRef } = chapter.core;
   const replayBlockedReason = useCallback<
     NonNullable<UseWorkspaceHistoryOptions["replayBlockedReason"]>
   >(
-    (entry, direction) => {
+    (entry, direction, phase) => {
       if (entry.kind === "mask-edit") return null;
       const { expected, targets } = workspaceReplayTargets(entry, direction);
       const resources = targets.map((page) =>
@@ -98,12 +100,14 @@ export function useAppSessionWorkspaceHistory(
         return "이 기록이 변경하는 페이지를 처리 중입니다. 완료 후 다시 시도해 주세요.";
       }
       if (!expected) return null;
-      const current = currentChapter;
+      // A job or local edit can update the live draft before React renders it.
+      const current =
+        phase === "apply" ? currentChapterRef.current : currentChapter;
       return current && workspaceHistoryBasisMatches(current, expected)
         ? null
         : "이후의 편집 또는 자동 결과와 충돌하여 이 기록을 적용할 수 없습니다.";
     },
-    [state, currentChapter],
+    [state, currentChapter, currentChapterRef],
   );
 
   const history = useWorkspaceHistory({
@@ -293,9 +297,8 @@ function markChangedBlockPagesDirty(
 }
 
 function workspaceReplayTargets(
-  ...[entry, direction]: Parameters<
-    NonNullable<UseWorkspaceHistoryOptions["replayBlockedReason"]>
-  >
+  entry: WorkspaceHistoryEntry,
+  direction: WorkspaceHistoryDirection,
 ) {
   const expected =
     entry.kind === "chapter-edit"

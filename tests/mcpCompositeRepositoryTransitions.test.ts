@@ -8,7 +8,7 @@ import {
   reserveCompositeCost,
   zeroCompositeCost,
 } from "../src/main/application/mcpCompositeWorkflowPolicy";
-import { retentionFixture } from "./mcpRetention.fixture";
+import { repositoryStorageFixture } from "./mcpRetentionStorage.fixture";
 import {
   compositeBound,
   compositeDigest,
@@ -22,7 +22,7 @@ import {
 } from "./mcpCompositeRepository.fixture";
 
 async function setup(input = newCompositeRecord()) {
-  const f = await retentionFixture();
+  const f = await repositoryStorageFixture();
   const { McpCompositeRepository } =
     await import("../src/main/mcp/mcpCompositeRepository");
   const repository = new McpCompositeRepository(f.storage);

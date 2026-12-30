@@ -26,7 +26,7 @@ export function makePngImage(width: number, height: number): Buffer {
   ]);
 }
 
-function makePngChunk(type: string, data: Buffer): Buffer {
+export function makePngChunk(type: string, data: Buffer): Buffer {
   const typeBytes = Buffer.from(type, "ascii");
   const body = Buffer.concat([typeBytes, data]);
   const chunk = Buffer.alloc(12 + data.length);

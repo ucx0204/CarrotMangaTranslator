@@ -16,9 +16,17 @@ function rasterCoreInputs(root) {
   if (!libraryName || !existsSync(join(crate, "Cargo.toml"))) return [];
   return [
     join(root, "scripts", "stage-raster-core.cjs"),
-    ...["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/ffi.rs"].map((p) =>
-      join(crate, p),
-    ),
+    ...[
+      "Cargo.toml",
+      "Cargo.lock",
+      "src/lib.rs",
+      "src/ffi.rs",
+      "src/byte_planes.rs",
+      "src/chapter_blocks.rs",
+      "src/masks.rs",
+      "src/pattern.rs",
+      "src/scanlines.rs",
+    ].map((p) => join(crate, p)),
   ];
 }
 

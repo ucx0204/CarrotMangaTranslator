@@ -7,6 +7,11 @@ import type { JobState } from "../src/shared/jobTypes";
 import type { ChapterSnapshot, MangaPage } from "../src/shared/libraryTypes";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 import { useAppSessionDerivedState } from "../src/renderer/src/app/session/useAppSessionDerivedState";
+import {
+  clearPageImageRequestCache,
+  createPageImageRequestCoordinator,
+  preloadPageImage,
+} from "../src/renderer/src/hooks/pageImageDataUrlCache";
 import { usePageImageDataUrls } from "../src/renderer/src/hooks/usePageImageDataUrls";
 
 beforeEach(() => {
@@ -141,6 +146,228 @@ describe("page image request coalescing", () => {
     expect(view.result.current.selectedPageImageDataUrl).toBe("active-edited");
   });
 
+  it("stops abandoned decodes but keeps both versions of a prefetched page when selected", async () => {
+    const waiting = deferred<void>();
+    const attempts: { url: string; image: ImmediateDecodingImage }[] = [];
+    class HeldImage extends ImmediateDecodingImage {
+      override decode() {
+        attempts.push({ url: this.src, image: this });
+        return waiting.promise;
+      }
+    }
+    vi.stubGlobal("Image", HeldImage);
+    installImageGateway(async (path) => path);
+    const target = (id: string) => ({
+      pageId: id,
+      imagePath: id + "-edited",
+      originalImagePath: id + "-raw",
+    });
+    const view = renderHook(
+      ({ id, near }: { id: string; near: string[] }) =>
+        usePageImageDataUrls({
+          chapterId: "chapter",
+          selectedPage: makePage(id, id + "-raw"),
+          selectedPageImagePath: id + "-edited",
+          neighborTargets: near.map(target),
+        }),
+      { initialProps: { id: "b", near: ["c", "a"] } },
+    );
+    await waitFor(() => expect(attempts).toHaveLength(6));
+    view.rerender({ id: "c", near: ["d", "b"] });
+    await waitFor(() => expect(attempts).toHaveLength(8));
+    for (const { url, image } of attempts) {
+      if (url.startsWith("a-")) expect(image.src).toMatch(/^data:image\/gif;/);
+      else expect(image.src).toBe(url);
+    }
+    await act(async () => waiting.resolve());
+    expect(view.result.current.selectedPageImageDataUrl).toBe("c-edited");
+    expect(view.result.current.selectedPageOriginalImageDataUrl).toBe("c-raw");
+    expect(attempts.filter((a) => a.url.startsWith("c-"))).toHaveLength(2);
+    // A cancelled image cannot be treated as decoded on a later visit.
+    view.rerender({ id: "a", near: [] });
+    await waitFor(() =>
+      expect(view.result.current.selectedPageImageDataUrl).toBe("a-edited"),
+    );
+    expect(attempts).toHaveLength(10);
+  });
+
+  it("keeps a shared URL under an alias and releases load handlers without image.decode", async () => {
+    const images: LoadOnlyImage[] = [];
+    class LoadOnlyImage {
+      src = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        images.push(this);
+      }
+    }
+    vi.stubGlobal("Image", LoadOnlyImage);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    installImageGateway(async (path) =>
+      path === "broken" ? path : "canonical",
+    );
+    const neighborTargets = [{ pageId: "b", imagePath: "alias" }];
+    const view = renderHook(
+      ({ id, path }) =>
+        usePageImageDataUrls({
+          chapterId: "c",
+          selectedPage: makePage(id, path),
+          selectedPageImagePath: null,
+          neighborTargets: id === "a" ? neighborTargets : undefined,
+        }),
+      { initialProps: { id: "a", path: "file" } },
+    );
+    await waitFor(() => expect(images).toHaveLength(1));
+    view.rerender({ id: "b", path: "alias" });
+    expect(images[0].src).toBe("canonical");
+    await act(async () => images[0].onload?.());
+    expect(view.result.current.selectedPageImageDataUrlPageId).toBe("b");
+    view.rerender({ id: "c", path: "broken" });
+    await waitFor(() => expect(images).toHaveLength(2));
+    await act(async () => images[1].onerror?.());
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(view.result.current.selectedPageImageDataUrl).toBe("canonical");
+    expect(view.result.current.selectedPageImageDataUrlPageId).toBeNull();
+    for (const image of images) {
+      expect(image.onload).toBeNull();
+      expect(image.onerror).toBeNull();
+    }
+  });
+
+  it("reuses an original while switching the same page between raw and retouched artwork", async () => {
+    const gateway = vi.fn(async (path: string) => path);
+    installImageGateway(gateway);
+    const page = makePage("p", "scan");
+    const renders: { path: string; ready: string | null; shown: string }[] = [];
+    const view = renderHook(
+      ({ path }) => {
+        const state = usePageImageDataUrls({
+          chapterId: "c",
+          selectedPage: page,
+          selectedPageImagePath: path,
+        });
+        renders.push({
+          path,
+          ready: state.selectedPageImageDataUrlPageId,
+          shown: state.selectedPageImageDataUrl,
+        });
+        return state;
+      },
+      { initialProps: { path: "edited" } },
+    );
+    await waitFor(() =>
+      expect(view.result.current.selectedPageOriginalImageDataUrl).toBe("scan"),
+    );
+    for (const path of ["scan", "edited", "scan", "edited"]) {
+      await act(async () => view.rerender({ path }));
+      expect(view.result.current.selectedPageImageDataUrl).toBe(path);
+    }
+    expect(
+      renders.some(({ path, ready, shown }) => ready === "p" && shown !== path),
+    ).toBe(false);
+    expect(gateway).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the selected pair warmer than a neighbor that was already decoded", async () => {
+    const paths: string[] = [];
+    class CountedImage extends ImmediateDecodingImage {
+      override async decode() {
+        paths.push(this.src);
+      }
+    }
+    vi.stubGlobal("Image", CountedImage);
+    installImageGateway(async (path) => path);
+    const target = (id: number) => ({
+      pageId: String(id),
+      imagePath: id + "-edited",
+      originalImagePath: id + "-raw",
+    });
+    const view = renderHook(
+      ({ id }: { id: number }) =>
+        usePageImageDataUrls({
+          chapterId: "c",
+          selectedPage: makePage(String(id), id + "-raw"),
+          selectedPageImagePath: id + "-edited",
+          neighborTargets: [target(id + 1), ...(id ? [target(id - 1)] : [])],
+        }),
+      { initialProps: { id: 0 } },
+    );
+    await waitFor(() =>
+      expect(view.result.current.selectedPageImageDataUrl).toBe("0-edited"),
+    );
+    for (const id of [1, 2, 3, 4]) {
+      await act(async () => view.rerender({ id }));
+      expect(view.result.current.selectedPageOriginalImageDataUrl).toBe(
+        id + "-raw",
+      );
+      expect(view.result.current.selectedPageImageDataUrl).toBe(id + "-edited");
+    }
+    expect(paths).toHaveLength(12);
+    expect(new Set(paths).size).toBe(12);
+  });
+
+  it("stops presenting an overwritten path as ready on the very first refresh render", async () => {
+    let revision = 0;
+    installImageGateway(async (path) => path + "-" + ++revision);
+    const page = makePage("p", "same");
+    const renders: { ready: string | null; shown: string; loading: boolean }[] =
+      [];
+    const view = renderHook(() => {
+      const state = usePageImageDataUrls({
+        chapterId: "c",
+        selectedPage: page,
+        selectedPageImagePath: null,
+      });
+      renders.push({
+        ready: state.selectedPageImageDataUrlPageId,
+        shown: state.selectedPageImageDataUrl,
+        loading: state.selectedPageImageLoading,
+      });
+      return state;
+    });
+    await waitFor(() =>
+      expect(view.result.current.selectedPageImageDataUrl).toBe("same-1"),
+    );
+    renders.length = 0;
+    await act(async () => view.result.current.clearPageImageCache());
+    expect(renders[0]).toEqual({ ready: null, shown: "same-1", loading: true });
+    expect(view.result.current.selectedPageImageDataUrl).toBe("same-2");
+    expect(view.result.current.selectedPageImageDataUrlPageId).toBe("p");
+  });
+
+  it("requests a fresh URL after a broken file revision fails to decode", async () => {
+    let revision = 0;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    class VersionedImage extends ImmediateDecodingImage {
+      override async decode() {
+        if (this.src === "p-v1") throw new Error("expired");
+      }
+    }
+    vi.stubGlobal("Image", VersionedImage);
+    installImageGateway(async (path) =>
+      path === "p" ? "p-v" + ++revision : path,
+    );
+    const view = renderHook(
+      ({ page }) =>
+        usePageImageDataUrls({
+          chapterId: "c",
+          selectedPage: page,
+          selectedPageImagePath: null,
+        }),
+      { initialProps: { page: makePage("p", "p") } },
+    );
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+    view.rerender({ page: makePage("q", "q") });
+    await waitFor(() =>
+      expect(view.result.current.selectedPageImageDataUrl).toBe("q"),
+    );
+    view.rerender({ page: makePage("p", "p") });
+    await waitFor(() =>
+      expect(view.result.current.selectedPageImageDataUrl).toBe("p-v2"),
+    );
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
   it("releases pending decodes when the editor clears the cache or unmounts", async () => {
     const pending = deferred<void>();
     const images: ImmediateDecodingImage[] = [];
@@ -163,11 +390,11 @@ describe("page image request coalescing", () => {
     await waitFor(() => expect(images).toHaveLength(1));
     expect(images[0].src).toBe("scan");
     act(() => view.result.current.clearPageImageCache());
-    expect(images[0].src).toBe("");
+    expect(images[0].src).toMatch(/^data:image\/gif;base64,R0lGODlhAQAB/);
     await waitFor(() => expect(images).toHaveLength(2));
     expect(images[1].src).toBe("scan");
     view.unmount();
-    expect(images[1].src).toBe("");
+    expect(images[1].src).toBe(images[0].src);
     pending.resolve();
     await pending.promise;
   });
@@ -724,7 +951,7 @@ describe("page image request coalescing", () => {
     },
   );
 
-  it("keeps decoded neighbor images bounded and releases them on unmount", async () => {
+  it("evicts decoded neighbors without changing their sources or leaving broken images", async () => {
     const instances: DecodingImage[] = [];
     class DecodingImage {
       decoding = "auto";
@@ -764,11 +991,34 @@ describe("page image request coalescing", () => {
       view.rerender({ index });
       await waitFor(() => expect(instances).toHaveLength(index + 2));
     }
-    expect(instances.slice(0, 3).every((image) => image.src === "")).toBe(true);
-    expect(instances.slice(3).every((image) => image.src !== "")).toBe(true);
-
+    const original = instances.map((image) => image.src);
+    expect(original.every((source) => source.startsWith("mgt-image:"))).toBe(
+      true,
+    );
+    for (const index of [4, 3, 2]) {
+      await act(async () => view.rerender({ index }));
+      expect(instances).toHaveLength(7);
+    }
+    view.rerender({ index: 1 });
+    await waitFor(() => expect(instances).toHaveLength(8));
+    expect(instances[7].src).toBe("mgt-image://library/neighbor-1.png");
     view.unmount();
-    expect(instances.every((image) => image.src === "")).toBe(true);
+    expect(instances.slice(0, 7).map((image) => image.src)).toEqual(original);
+  });
+  it("owns at most four decoded images and drops every reference at chapter close", async () => {
+    const owner = createPageImageRequestCoordinator();
+    const cache = new Map<string, string>();
+    for (const path of ["a", "b", "c", "d", "a", "e", "f"]) {
+      cache.set(path, path);
+      await preloadPageImage(owner, path, () => true);
+      expect(owner.preloadedByUrl.size).toBeLessThanOrEqual(4);
+    }
+    expect([...owner.preloadedByUrl.keys()]).toEqual(["d", "a", "e", "f"]);
+    clearPageImageRequestCache(cache, owner);
+    expect(cache.size).toBe(0);
+    expect(owner.preloadedByUrl.size).toBe(0);
+    expect(owner.inFlightByPath.size).toBe(0);
+    expect(owner.preloadInFlightByUrl.size).toBe(0);
   });
 });
 

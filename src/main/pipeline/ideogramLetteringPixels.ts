@@ -61,25 +61,36 @@ export function alpha(img: PNG) {
   return a;
 }
 
+// Track the rightmost maximum in each clipped window. Search backwards
+// only when that maximum leaves the window. Equal values keep the newest.
+function growLine(
+  source: Uint8Array,
+  out: Uint8Array,
+  start: number,
+  length: number,
+  stride: number,
+  radius: number,
+) {
+  const reach = Math.min(radius, length - 1) * stride;
+  const end = start + (length - 1) * stride;
+  let peak = start;
+  for (let i = start; i <= end + reach; i += stride) {
+    if (i <= end && source[i] >= source[peak]) peak = i;
+    else if (peak < i - 2 * reach) {
+      peak = Math.min(i, end);
+      for (let q = peak - stride; q >= i - 2 * reach; q -= stride)
+        peak = source[q] > source[peak] ? q : peak;
+    }
+    if (i >= start + reach) out[i - reach] = source[peak];
+  }
+}
+
 /** Separable max filter keeps the partial alpha of an antialiased outline. */
 export function grow(a: Uint8Array, w: number, h: number, r: number) {
   const out = new Uint8Array(a.length);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const p = y * w + x;
-      let extent = 0;
-      for (let q = Math.max(0, x - r); q <= Math.min(w - 1, x + r); q++)
-        extent = Math.max(extent, a[q + y * w]);
-      out[p] = extent;
-    }
   const grown = new Uint8Array(a.length);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const p = y * w + x;
-      let extent = 0;
-      for (let q = Math.max(0, y - r); q <= Math.min(h - 1, y + r); q++)
-        extent = Math.max(extent, out[x + q * w]);
-      grown[p] = extent;
-    }
+
+  for (let y = 0; y < h; y++) growLine(a, out, y * w, w, 1, r);
+  for (let x = 0; x < w; x++) growLine(out, grown, x, h, w, r);
   return grown;
 }

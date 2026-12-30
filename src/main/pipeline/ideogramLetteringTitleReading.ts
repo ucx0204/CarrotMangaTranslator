@@ -187,7 +187,7 @@ function wordCues(
 // Do not move an author's explicit line break to improve the geometry.
 export function reserveTitleBreaks(
   text: string,
-  lanes: { reverse?: boolean }[],
+  lanes: { reverse?: boolean; light?: boolean }[],
   measured: boolean,
   input: { reference?: unknown; compareRows: boolean },
 ) {
@@ -195,7 +195,7 @@ export function reserveTitleBreaks(
     !input.reference &&
     text.includes("\n") &&
     !lanes.some((l) => l.reverse) &&
-    !(measured && input.compareRows)
+    !(measured && (input.compareRows || lanes.every((l) => l.light)))
   );
 }
 export function titleGroups(

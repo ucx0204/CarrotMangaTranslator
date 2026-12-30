@@ -10,12 +10,16 @@ import type {
 } from "../../shared/libraryTypes";
 import { hydrateChapter } from "./chapterSnapshots";
 import { reorderRecords } from "./chapterRecords";
-import { readChapterSummaryFile } from "./libraryChapterSummaries";
+import {
+  createChapterReader,
+  readChapterSummaryFile,
+} from "./libraryChapterSummaries";
 import {
   findChapterLocation,
   readChapterFile,
   readIndexFile,
   readWorkFile,
+  type ChapterFile,
 } from "./libraryFiles";
 import { getWorksRoot } from "./libraryPaths";
 import { logLibraryWarning } from "./libraryLogger";
@@ -54,6 +58,8 @@ async function loadLibraryWorkSummary(
   return { ...work, chapters };
 }
 
+const readNavigationPayload = createChapterReader("navigation");
+
 async function readNavigationChapter(
   chapterId: string,
   expectedWorkId?: string,
@@ -69,7 +75,9 @@ async function readNavigationChapter(
   if (!locator) {
     throw new Error("열려는 화를 찾지 못했습니다.");
   }
-  const chapter = await readChapterFile(locator.workId, locator.chapterId);
+  const chapter = await readNavigationPayload(() =>
+    readChapterFile(locator.workId, locator.chapterId),
+  );
   if (!chapter) {
     throw new Error("열려는 화를 찾지 못했습니다.");
   }
@@ -81,6 +89,14 @@ export async function openChapter(
   expectedWorkId?: string,
 ): Promise<ChapterSnapshot> {
   const chapter = await readNavigationChapter(chapterId, expectedWorkId);
+  return openValidatedChapter(chapter);
+}
+
+/** The caller holds a library lock and has just validated this chapter file. */
+export async function openValidatedChapter(
+  chapter: ChapterFile,
+): Promise<ChapterSnapshot> {
+  const chapterId = chapter.id;
   const snapshot = hydrateChapter(chapter);
   const chapterDir = join(
     getWorksRoot(),
@@ -88,28 +104,50 @@ export async function openChapter(
     "chapters",
     chapter.id,
   );
-  const pages = await Promise.all(
-    snapshot.pages.map(async (page) => {
-      if (!page.translationCheckpoint) return page;
-      try {
-        await loadTranslationCheckpointArtifact(chapterDir, page);
-        return page;
-      } catch (error) {
-        logLibraryWarning(
-          "Translation checkpoint rejected while opening chapter",
-          {
-            chapterId,
-            pageId: page.id,
-            reason: error instanceof Error ? error.message : String(error),
-          },
-        );
-        const { translationCheckpoint: _checkpoint, ...withoutCheckpoint } =
-          page;
-        return withoutCheckpoint;
-      }
-    }),
-  );
+  const limit = checkpointReadLimit(snapshot.pages);
+  if (!limit) return snapshot;
+  const read = async (page: MangaPage) => {
+    if (!page.translationCheckpoint) return page;
+    try {
+      await loadTranslationCheckpointArtifact(chapterDir, page);
+      return page;
+    } catch (error) {
+      logLibraryWarning(
+        "Translation checkpoint rejected while opening chapter",
+        {
+          chapterId,
+          pageId: page.id,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+      );
+      const { translationCheckpoint: _checkpoint, ...withoutCheckpoint } = page;
+      return withoutCheckpoint;
+    }
+  };
+  const pages =
+    limit === Infinity
+      ? await Promise.all(snapshot.pages.map(read))
+      : await mapLibraryReads(snapshot.pages, read, limit);
   return { ...snapshot, pages };
+}
+
+// Metadata is validated with the chapter. Keep normal opens parallel while
+// bounding queued files and the declared payload of an interrupted long run.
+function checkpointReadLimit(pages: readonly MangaPage[]): number {
+  const budget = 16 * 1024 * 1024;
+  let count = 0;
+  let total = 0;
+  let largest = 0;
+  for (const page of pages) {
+    if (!page.translationCheckpoint) continue;
+    const size = page.translationCheckpoint.byteSize;
+    count++;
+    total += size;
+    largest = Math.max(largest, size);
+  }
+  if (!count) return 0;
+  if (total <= budget) return count > 128 ? 128 : Infinity;
+  return Math.max(1, Math.min(4, Math.floor(budget / largest)));
 }
 
 export async function resolvePagesForRun(
@@ -155,9 +193,15 @@ export async function getChapterPageMetadata(
   workId: string,
   chapterId: string,
 ): Promise<ChapterPageMetadata[]> {
+  return (await readChapterPageIndex(chapterId, workId)).pages;
+}
+
+/** Only validated source metadata. Editor state and translation checkpoints
+ * are loaded separately when opening a chapter for editing. */
+export async function readChapterPageIndex(chapterId: string, workId?: string) {
   const chapter = await readNavigationChapter(chapterId, workId);
   const ordered = reorderRecords(chapter.pages, chapter.pageOrder);
-  return ordered.map(
+  const pages: ChapterPageMetadata[] = ordered.map(
     ({
       id,
       name,
@@ -181,12 +225,14 @@ export async function getChapterPageMetadata(
       autoErase: autoErasePageHint({ blocks, translationCompletion }),
     }),
   );
+  return { workId: chapter.workId, title: chapter.title, pages };
 }
 
 /** Bound cold-start payload reads while preserving index order and failures. */
 async function mapLibraryReads<T, R>(
   items: readonly T[],
   read: (item: T) => Promise<R>,
+  limit = 4,
 ): Promise<R[]> {
   const results: R[] = new Array(items.length);
   let cursor = 0;
@@ -195,6 +241,8 @@ async function mapLibraryReads<T, R>(
       results[index] = await read(items[index]);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
   return results;
 }

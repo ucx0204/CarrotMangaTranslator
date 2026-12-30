@@ -337,3 +337,60 @@ export function fitDialogueScreen(samples: Samples, bank: Uint8Array) {
   const power = frequencyPower({ ...samples, points: sparse });
   if (fit.basis.every((f) => power(f) >= 8 * sparse.length)) return fit;
 }
+
+/** Tiny crops near the edge of a panel may have no integer shifts that
+ * repeat a compressed screen. Fit its two independent frequencies directly,
+ * using the same held-out scan pixels and interpolation as dialogue paper. */
+function panelDirections(samples: Samples) {
+  if (samples.points.length < 1100) return;
+  const train = samples.points.filter((_, i) => i % 5 !== 0);
+  const points = Array.from(
+    { length: 470 },
+    (_, i) => train[Math.floor(((i + 0.5) * train.length) / 470)],
+  );
+  const power = frequencyPower({ ...samples, points });
+  const candidates = [];
+  for (let k = 0; k <= 29; k++)
+    for (let j = -29; j <= 29; j++) {
+      const x = k / 64,
+        y = j / 64,
+        length = Math.hypot(x, y);
+      if (length < 0.155 || length > 0.49) continue;
+      const score = power({ x, y }) / points.length;
+      if (score > 11) candidates.push({ x, y, length, score });
+    }
+  candidates.sort((a, b) => b.score - a.score);
+  const a = candidates[0];
+  if (!a) return;
+  const b = candidates.find(
+    (z) =>
+      Math.abs(a.x * z.x + a.y * z.y) < 0.17 * a.length * z.length &&
+      Math.abs(a.length - z.length) < 0.16 * a.length,
+  );
+  if (b) return [a, b] as const;
+}
+export function fitPanelScreen(samples: Samples) {
+  const axes = panelDirections(samples);
+  if (!axes) return;
+  const fit = fitField(samples, [axes[0], axes[1]], 8, true);
+  if (
+    fit.center >= 142 &&
+    fit.center <= 211 &&
+    fit.correlation > 0.82 &&
+    fit.error < 31
+  )
+    return fit;
+}
+
+export function predictDialogueScreen(samples: Samples, bank: Uint8Array) {
+  const { gray } = samples;
+  const f = fitDialogueScreen(samples, bank);
+  if (!f || !(f.correlation > 0.955 && f.error <= 9 && f.gain < 1.12)) return;
+  const prediction = gray.map((_, i) =>
+    Math.max(
+      0,
+      Math.min(255, Math.round(f.center + (f.value(i) - f.center) * f.gain)),
+    ),
+  );
+  return { prediction, bank, level: f.center };
+}

@@ -19,6 +19,9 @@ beforeAll(async () => {
     "shared/sampledRetouch",
     "main/inpainting/sampledRetouchWorker",
     "main/inpainting/sampledRetouchRaster",
+    "main/runtimeSupport/rasterPng",
+    "main/runtimeSupport/nativeRaster",
+    "main/runtimeSupport/nativeRasterBinding",
     "main/inpainting/retouchPoisson",
     "main/inpainting/sampledRetouchDecode",
     "main/runtimeModuleLoader",
@@ -142,6 +145,36 @@ it("rejects cancellation without creating either artifact and recovers on the ne
     ok: true,
     changed: true,
   });
+});
+it("preserves earlier edits outside a cold stroke and writes the exact one-channel PNG", async () => {
+  const stroke = task("reopen");
+  const original = PNG.sync.read(await readFile(originalPath));
+  const previous = PNG.sync.read(await readFile(originalPath));
+  previous.data[0] = 37;
+  previous.data[4] = 38;
+  stroke.currentPath = join(root, "prior-result.png");
+  await writeFile(stroke.currentPath, PNG.sync.write(previous));
+  expect(await run(stroke)).toMatchObject({ ok: true, changed: true });
+  const result = PNG.sync.read(await readFile(stroke.outputPath));
+  const mask = Buffer.alloc(64 * 64);
+  for (let p = 0; p < mask.length; p++) {
+    const offset = p * 4;
+    mask[p] =
+      Math.abs(original.data[offset] - result.data[offset]) > 2 ? 255 : 0;
+  }
+  expect(mask[0]).toBe(255);
+  expect(mask[1]).toBe(0);
+  expect(mask[32 * 64 + 48]).toBe(255);
+  const expected = PNG.sync.write(
+    Object.assign(new PNG(), { width: 64, height: 64, data: mask }),
+    {
+      inputColorType: 0,
+      inputHasAlpha: false,
+      colorType: 0,
+      deflateLevel: 3,
+    },
+  );
+  expect(await readFile(stroke.maskPath)).toEqual(expected);
 });
 it("rejects dimension mismatch and a failed artifact write without poisoning the cache", async () => {
   expect(await run({ ...task("wrong-size"), width: 128 })).toMatchObject({

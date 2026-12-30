@@ -43,6 +43,72 @@ describe("opaque blind lettering inspection", () => {
     expect(asset).toEqual(before);
   });
 
+  it("keeps the exact two opaque PNGs for every color and opacity when the scratch pixels are reused", () => {
+    const size = { width: 256, height: 256 };
+    const ink = new PNG(size);
+    const white = new PNG(size);
+    const black = new PNG(size);
+    for (let opacity = 0; opacity < 256; opacity++) {
+      for (let color = 0; color < 256; color++) {
+        const at = (opacity * 256 + color) * 4;
+        ink.data.set([color, 255 - color, color ^ opacity, opacity], at);
+        for (let channel = at; channel < at + 3; channel++) {
+          const dark = Math.round((ink.data[channel] * opacity) / 255);
+          black.data[channel] = dark;
+          white.data[channel] = dark + 255 - opacity;
+        }
+        white.data[at + 3] = 255;
+        black.data[at + 3] = 255;
+      }
+    }
+    const url = (png: PNG) =>
+      `data:image/png;base64,${PNG.sync.write(png).toString("base64")}`;
+    const label = "colored";
+    const expected = [white, black].map((png) => ({
+      label,
+      dataUrl: url(png),
+    }));
+    for (const [stage, gamma] of [
+      ["readback-a", 0],
+      ["glyph-shape-a", 0.45455],
+    ] as const) {
+      ink.gamma = gamma;
+      const dataUrl = url(ink);
+      const asset = { label, dataUrl };
+      const result = prepareTypesettingInspection(stage, "Inspect", [asset]);
+      expect(result.images).toEqual(expected);
+      expect(asset).toEqual({ label, dataUrl });
+    }
+  });
+
+  it("rejects a damaged second inspection image before sending a request", async () => {
+    const first = fixture();
+    const bytes = Buffer.from(first.dataUrl.split(",")[1], "base64");
+    bytes[bytes.length - 13] ^= 1;
+    const runEphemeralTurn = vi.fn();
+    const evidence = vi.fn();
+    await expect(
+      askAstraJson({
+        client: { runEphemeralTurn },
+        stage: "glyph-shape-page-0",
+        prompt: "Inspect",
+        images: [
+          first,
+          {
+            label: "damaged",
+            dataUrl: `data:image/png;base64,${bytes.toString("base64")}`,
+          },
+        ],
+        cwd: "unused",
+        signal: new AbortController().signal,
+        evidence,
+        onRetry: vi.fn(),
+      }),
+    ).rejects.toThrow(/CRC/);
+    expect(runEphemeralTurn).not.toHaveBeenCalled();
+    expect(evidence).not.toHaveBeenCalled();
+  });
+
   it("leaves source, layout, review and erasure requests untouched", () => {
     const images = [{ label: "source", dataUrl: "unmodified-other-format" }];
     for (const stage of [

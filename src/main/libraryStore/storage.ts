@@ -136,12 +136,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function readJsonFile<T>(path: string, fallback?: T): Promise<T> {
+export async function readJsonFile<T>(
+  path: string,
+  fallback?: T,
+  project?: (source: Buffer) => Buffer | undefined,
+): Promise<T> {
+  let source: Buffer;
   try {
-    // Decode once. Chunked text reads otherwise leave JSON.parse flattening
-    // multi-megabyte strings alongside the chunks for each open chapter.
-    const raw = (await readFile(path)).toString("utf8");
-    return JSON.parse(raw) as T;
+    source = await readFile(path);
   } catch (error) {
     if (
       fallback !== undefined &&
@@ -152,6 +154,19 @@ export async function readJsonFile<T>(path: string, fallback?: T): Promise<T> {
     }
     throw error;
   }
+  // Decode once. Chunked text reads otherwise leave JSON.parse flattening
+  // multi-megabyte strings alongside the chunks for each open chapter.
+  const selected = project?.(source);
+  if (selected) {
+    try {
+      return JSON.parse(selected.toString("utf8")) as T;
+    } catch (error) {
+      // error-policy-allow: A rejected projection must reparse the complete
+      // file. Only the original bytes can authorize a parse failure.
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
+  return JSON.parse(source.toString("utf8")) as T;
 }
 
 function isErrnoException(error: unknown): error is NodeJS.ErrnoException {

@@ -317,6 +317,7 @@ function createRuntimeAssetsCacheStep(root, outputDir, options = {}) {
     reuseFileDigests: options.reuseFileDigests,
     getInputFiles: () => [
       join(root, "scripts", "prepare-runtime.cjs"),
+      join(root, "scripts", "runtime-asset-publication.cjs"),
       ...(options.runtimeModulesOnly ? [] : rasterCoreInputs(root)),
       join(root, "scripts", "dev-build-cache.cjs"),
       join(root, "scripts", "dev-file-digests.cjs"),

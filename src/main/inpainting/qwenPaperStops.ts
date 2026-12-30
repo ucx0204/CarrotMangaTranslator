@@ -1,18 +1,15 @@
+import { finishCopiedDialogueStrokes } from "./copiedDialogueStrokes";
+import { trailingDialoguePause } from "./dialoguePause";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
-import {
-  pointInRect,
-  rectsTouchOrOverlap,
-  resolveBlockSourceBboxInPixels as sourceBox,
-  type PixelRect,
-} from "./maskGeometry";
-import { paperColor } from "./flatDialoguePaper";
-import { readWindowMaskPixel } from "./koharuTypographyMask";
+import type { PixelRect } from "./maskGeometry";
+import { levelWhitePaper } from "./dialogueWhitePaper";
 import { maskComponents } from "./rasterMasks";
 import { usesTypographyInpainting } from "../../shared/inpaintingSettingsTypes";
 import type { SoundEdit } from "./ideogramSoundScope";
 import { findDialogueMarks } from "./dialoguePaperMarks";
 import { finishDialogueContour } from "./dialogueContour";
 import { finishCrossedBalloon } from "./crossedBalloonPaper";
+import { finishSharedTips, selectedPaper } from "./sharedBalloonTips";
 
 type PaperStop = {
   bounds: PixelRect;
@@ -266,23 +263,6 @@ function surrounded(b: PixelRect, width: number, height: number) {
   return b.x >= 1 && b.y >= 1 && b.x + b.w < width && b.y + b.h < height;
 }
 
-function selectedPaper(
-  options: PaperEdit["options"],
-  block: PaperEdit["page"]["blocks"][number],
-  ids: readonly string[],
-) {
-  const owner = options.sourceEraseConstraintsByBlock?.[block.id];
-  if (!owner || !ids.includes(block.id)) return;
-  if (
-    block.textRole === "ordinary" &&
-    block.bubbleLayout?.origin === "detected" &&
-    block.sourceText.trim() &&
-    !block.imageGenerationBlocked &&
-    options.bubbleLayoutConstraintBlockIds?.includes(block.id)
-  )
-    return owner;
-}
-
 function segmentationFor({ page, options, working }: PaperEdit) {
   const segmentation = options.typographySegmentation;
   if (
@@ -295,90 +275,32 @@ function segmentationFor({ page, options, working }: PaperEdit) {
     return segmentation;
 }
 
-type Reading = Parameters<typeof findDialogueMarks>[0];
-
-function flatWhite(f: Reading, i: number) {
-  const p = i * 4,
-    b = f.result[p],
-    g = f.result[p + 1],
-    r = f.result[p + 2];
-  const low = Math.min(b, g, r);
-  return f.result[p + 3] === 255 && low >= 245 && Math.max(b, g, r) - low <= 2;
-}
-
-// A crop can look like white paper while retaining a grey copy of the
-// printing after blending. Require untouched white substrate, real erased
-// strokes and a uniformly blank *entire* changed reading. Never expand the
-// erase mask, flatten neighbouring artwork or brighten off-white stock.
-function paperFringe(f: Reading, word: PixelRect) {
-  const targets: number[] = [];
-  let plain = 0,
-    light = 0,
-    area = 0,
-    ink = 0,
-    ghost = 0;
-  for (let y = word.y; y < word.y + word.h; y++)
-    for (let x = word.x; x < word.x + word.w; x++) {
-      if (!readWindowMaskPixel(f.owner, x, y)) continue;
-      const i = y * f.page.width + x,
-        p = i * 4;
-      const before = f.original[p + 1];
-      area++;
-      plain += Number(f.original.readUInt32LE(p) === 0xffffffff);
-      light += Number(before >= 225);
-      if (!f.changed[i] || f.protectedMask?.[i]) continue;
-      if (!flatWhite(f, i)) return;
-      ink += Number(before < 140);
-      if (f.result.readUInt32LE(p) === 0xffffffff) continue;
-      targets.push(i);
-      ghost += Number(before < 140);
-    }
-  if (
-    plain >= Math.max(0.4 * area, 0.54 * light) &&
-    ink >= 72 &&
-    ghost >= Math.max(10, ink * 0.02)
-  )
-    return targets;
-}
-
-function levelWhitePaper(f: Reading) {
-  const { page, block } = f;
-  const word = sourceBox(block, page);
-  if (word.w * word.h > 180000) return;
-  const targets = paperFringe(f, word);
-  if (!targets || targets.length < 18) return;
-  const color = paperColor({
-    original: f.original,
-    stride: page.width,
-    word,
-    bounds: word,
-    maxChroma: 8,
-  });
-  if (!color?.every((v) => v === 255)) return;
-  const peers = page.blocks
-    .filter((b) => b.id !== block.id)
-    .map((b) => sourceBox(b, page))
-    .filter((b) => rectsTouchOrOverlap(word, b));
-  for (const i of targets) {
-    const pt = { x: i % page.width, y: Math.floor(i / page.width) };
-    if (!peers.some((b) => pointInRect(pt, b)))
-      f.result.writeUInt32LE(0xffffffff, i * 4);
-  }
-}
-
 // Run after both the model and measured patches. A surviving mark is only
 // actionable when ink belonging to the same dialogue was actually erased.
 export function finishDialogueMarks(
   edit: PaperEdit,
   result: Buffer,
-  context: { pageMask: Uint8Array; validationBlockIds: readonly string[] },
+  context: Parameters<typeof finishSharedTips>[2],
 ) {
+  finishSharedTips(edit, result, context);
   const { page, options, working } = edit;
   const segmentation = segmentationFor(edit);
   if (!segmentation) return;
   for (const block of page.blocks) {
     const owner = selectedPaper(options, block, context.validationBlockIds);
-    if (!owner) continue;
+    if (!owner) {
+      const input = {
+        edit,
+        result,
+        block,
+        validationBlockIds: context.validationBlockIds,
+        validationWindowMasks: context.validationWindowMasks,
+      };
+      finishCopiedDialogueStrokes(input, context.pageMask);
+      for (const mark of trailingDialoguePause(input))
+        restoreMark(mark, result, context.pageMask, page.width);
+      continue;
+    }
     const field = {
       page,
       block,
@@ -387,6 +309,8 @@ export function finishDialogueMarks(
       result,
       original: working.bitmap,
       changed: context.pageMask,
+      measured: context.measuredPaper?.find((m) => m.blockId === block.id)
+        ?.patch,
       protectedMask: options.protectedMask,
       active: context.validationBlockIds,
       owners: options.sourceEraseConstraintsByBlock,

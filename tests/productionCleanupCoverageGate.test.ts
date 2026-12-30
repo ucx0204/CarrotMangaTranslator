@@ -608,7 +608,8 @@ describe("production cleanup coverage floor gate", () => {
     // The font catalog, model download utilities and Koharu runner use their original measurements.
     // Registered font coverage, font matching contracts and Gemma memory estimates.
     // App maintenance, image protocol, page image cache and drag handling.
-    expect(scope.existing).toHaveLength(918);
+    // Recover the original mask, typography polarity and queue gates from the signed-off baseline.
+    expect(scope.existing).toHaveLength(932);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -666,7 +667,10 @@ describe("production cleanup coverage floor gate", () => {
     // Region lettering, review frames and shared generator options.
     // Reviewed ink, colour title detection and title lettering.
     // Selected-block lettering, background sounds, dialogue repair and layout reuse.
-    expect(scope.added).toHaveLength(2108);
+    // Automatic dialogue masks, caption layout, raster PNG filtering, sound restoration and dot screens.
+    // Dialogue marks and edges, sound contours, pixel decisions and native binding.
+    // Includes contour recovery, verified OCR, title credits and layout measurement.
+    expect(scope.added).toHaveLength(2209);
     expect(scope.deleted).toHaveLength(12);
   });
 });

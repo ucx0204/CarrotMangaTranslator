@@ -22,13 +22,14 @@ import {
 } from "./ideogramLetteringTitleRules";
 import { emphasizedRow } from "./ideogramLetteringTitleEmphasis";
 import { soundCaption } from "./ideogramLetteringSoundCaption";
+import { titleCredits } from "./ideogramLetteringTitleCredits";
 import { badgeTitle } from "./ideogramLetteringTitleBadges";
 import type { PNG } from "pngjs";
 import { strokeCenter, mapPrintedRows } from "./ideogramLetteringTitleEvidence";
 import type { RGB } from "./ideogramLetteringPixels";
 import type { BBox } from "../../shared/textTypes";
 import type { SoundComposition } from "./ideogramLetteringSoundLayout";
-import { columnSamples } from "./ideogramLetteringTitlePanels";
+import { columnSamples, panelCells } from "./ideogramLetteringTitlePanels";
 import {
   measureColumnInk,
   printColumnInk,
@@ -198,26 +199,6 @@ function anchored(src: PNG, n: number, samples: Samples) {
 }
 
 type Group = NonNullable<ReturnType<typeof titleGroups>>[number];
-function panelCells(lane: Lane, group: Group): ColumnCell[] {
-  const pitch = lane.h / group.length;
-  const side = Math.min(lane.w * 1.18, pitch * 0.9);
-  return group.map((_, i) => {
-    const cx = lane.x + lane.w / 2,
-      cy = lane.y + pitch * (i + 0.5);
-    const panel = { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
-    const d = side * 0.78;
-    return {
-      x: cx - d / 2,
-      y: cy - d / 2,
-      w: d,
-      h: d,
-      panel,
-      ink: [255, 255, 255],
-      glow: 0,
-    };
-  });
-}
-
 type Item = {
   scale: number;
   before: number;
@@ -366,24 +347,35 @@ export function titleColumns(
 function composeColumns(
   src: PNG,
   input: ReturnType<typeof titleReference> & { compareRows: boolean },
-  text: string,
+  translation: string,
   target: { width: number; height: number },
   n: number,
   vertical: boolean,
-  original: string,
+  source: string,
 ): SoundComposition | undefined {
   const { reference, clean } = input;
   const plan = linePlan(src, clean, vertical, n, target);
-  const { lanes, samples, measured, aspect } = plan;
+  const { samples, measured, aspect } = plan;
+  const plate = measured && input.local;
+  const local = vertical ? undefined : input.local;
+  const flat = measured ? local : undefined;
+  const copy = titleCredits(
+    src,
+    local,
+    source,
+    translation,
+    plan.lanes,
+    !!measured,
+  );
+  const { lanes, original, text, fontFamily } = copy;
   if (reserveTitleBreaks(text, lanes, !!measured, input)) return;
   const groups = titleGroups(text, original, lanes, !!measured);
   if (!groups) return;
-  const plate = measured ? input.local : undefined;
-  const flat = vertical ? undefined : plate;
+  const frame = { lanes, samples };
   const cells =
-    ruledTitleCells(src, flat, target, plan, original, text, groups) ??
-    lanes.flatMap((lane, i) => {
-      if (lane.panels) return panelCells(lane, groups[i]);
+    ruledTitleCells(src, flat, target, frame, original, text, groups) ??
+    lanes.flatMap<ColumnCell>((lane, i) => {
+      if (lane.panels) return panelCells(lane, groups[i].length);
       if (measured && !vertical && !lane.reverse) {
         const parts = emphasizedRow(
           { ...lane, slope: lane.slope ?? 0 },
@@ -397,16 +389,22 @@ function composeColumns(
       else if (flat) applyTitleGradient(src, flat, lane, samples, row);
       return row;
     });
+  cells.push(...copy.cells);
   if (reference) matchTitleStyle(cells, reference);
   if (plate) preservePaperEdge(cells, samples, plate);
-  if (measured) mapPrintedRows(cells, src, target);
+  if (measured || copy.cells.length) mapPrintedRows(cells, src, target);
+  mapPrintedRows(
+    copy.cells.flatMap((c) => (c.panel ? [c.panel] : [])),
+    src,
+    target,
+  );
   const arrangement = vertical
     ? "columns, top to bottom, right to left"
     : "rows, left to right, top to bottom";
   return {
     cells,
     arrangement,
-    fontFamily: "nanum-myeongjo",
+    fontFamily,
     keepText: true,
     title: true,
     display: (layer, model) => {

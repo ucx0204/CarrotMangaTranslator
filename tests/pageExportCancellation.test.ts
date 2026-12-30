@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { existsSync } from "node:fs";
+import { webcrypto } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { clipboardBlock } from "./fixtures/blockClipboard";
+import { PageExportDocumentDataSchema } from "../src/shared/pageExportContracts";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,6 +39,8 @@ class ExportWindow {
   loadedPath = "";
   loads = 0;
   canReplacePage = false;
+  canVerifyLayer = false;
+  payload = "";
   rejectUpdate = false;
   updates: string[] = [];
   backgroundCalls = 0;
@@ -48,11 +53,19 @@ class ExportWindow {
     ),
     getURL: vi.fn(() => pathToFileURL(this.loadedPath).href),
     executeJavaScript: vi.fn((script: string): Promise<unknown> => {
-      if (script.startsWith("window.replaceExportPage(")) {
+      if (script.includes("window.replaceExportPage(")) {
         const accepted = runInNewContext(script, {
+          document: {
+            getElementById: (id: string) =>
+              id === "page-export-data" ? { textContent: this.payload } : null,
+          },
+          crypto: webcrypto,
+          TextEncoder,
+          btoa,
           window: {
             replaceExportPage: (payload: string) => {
               this.updates.push(payload);
+              this.payload = payload;
               return !this.rejectUpdate;
             },
           },
@@ -62,6 +75,7 @@ class ExportWindow {
       return reply("render-readiness", {
         ...size,
         canReplacePage: this.canReplacePage,
+        canVerifyLayer: this.canVerifyLayer,
       });
     }),
     debugger: {
@@ -74,7 +88,7 @@ class ExportWindow {
           return reply(`background-${this.backgroundCalls}`, {});
         }
         return reply(method, {
-          data: PNG.sync.write(new PNG(size)).toString("base64"),
+          data: PNG.sync.write(new PNG({ ...size })).toString("base64"),
         });
       }),
     },
@@ -85,6 +99,11 @@ class ExportWindow {
   loadFile(path: string): Promise<void> {
     this.loads++;
     this.loadedPath = path;
+    if (this.canVerifyLayer) {
+      this.payload = readFileSync(path, "utf8")
+        .split('id="page-export-data" type="application/json">')[1]
+        .split("</script>")[0];
+    }
     return reply("page-load", undefined);
   }
 }
@@ -116,7 +135,11 @@ afterEach(async () => {
   await rm(rootDir, { recursive: true, force: true });
 });
 
-async function makeSession(sourceSize = size, fontPath?: string) {
+async function makeSession(
+  sourceSize = size,
+  fontPath?: string,
+  imageUrl?: () => string,
+) {
   const { createPageExportRenderSession } =
     await import("../src/main/pageExport");
   const { createPageExportHtmlSource } =
@@ -129,7 +152,7 @@ async function makeSession(sourceSize = size, fontPath?: string) {
     },
     resolveImageUrl: () => {
       if (stalled === "image-decode") throw new Error("use image decoder");
-      return "data:image/png;base64,";
+      return imageUrl?.() ?? "data:image/png;base64,";
     },
     decodeFallback: (_path, signal) => {
       probeSignal = signal;
@@ -201,6 +224,146 @@ it("reuses a ready renderer only under the same page directory and document URL"
   });
   expect(win.loads).toBe(3);
   expect(win.updates).toHaveLength(1);
+});
+
+function largePage() {
+  const block = clipboardBlock();
+  if (!block.generatedLettering) throw new Error("Missing lettering");
+  const png = new PNG({ width: 512, height: 512 });
+  png.data.fill(137);
+  const art = PNG.sync.write(png, { deflateLevel: 0 });
+  block.generatedLettering.dataUrl =
+    "data:image/png;base64," + art.toString("base64");
+  return {
+    ...makePage(),
+    blocks: [block, clipboardBlock('"), alert(1), "//</script>\u2028&')],
+  };
+}
+
+it("reuses identical large artwork for one layer at a time and rejects altered bytes", async () => {
+  let source = "data:image/png;base64,";
+  const session = await makeSession(size, undefined, () => source);
+  const win = windows[0];
+  win.canReplacePage = win.canVerifyLayer = true;
+  const page = largePage();
+  const capture = session.renderTransparentPage;
+  if (!capture) throw new Error("Missing layer renderer");
+  const render = (index: number) =>
+    capture(page, {
+      format: "png",
+      resolutionMode: "original",
+      visibleBlockIds: [page.blocks[index].id],
+    });
+  await render(0);
+  const first = PageExportDocumentDataSchema.parse(JSON.parse(win.payload));
+  expect(win.payload.length).toBeGreaterThan(1024 * 1024);
+  await render(1);
+  expect(win.loads).toBe(1);
+  const updated = PageExportDocumentDataSchema.parse(JSON.parse(win.payload));
+  expect(updated).toEqual({ ...first, visibleBlockIds: [page.blocks[1].id] });
+  expect(
+    win.webContents.executeJavaScript.mock.calls.every(
+      ([script]) => script.length < 8192,
+    ),
+  ).toBe(true);
+  source += "AA==";
+  await render(0);
+  page.blocks[1].translatedText = "편집한 대사";
+  await render(1);
+  expect(win.loads).toBe(3);
+  win.payload = win.payload.replace("편집한 대사", "바뀌어 버린 대사");
+  await expect(render(0)).rejects.toThrow("rejected");
+  expect(win.updates).toHaveLength(1);
+  await render(0);
+  expect(win.loads).toBe(4);
+});
+
+it("keeps large captures on disk without verification support or outside a single bounded layer", async () => {
+  const session = await makeSession();
+  const win = windows[0];
+  win.canReplacePage = true;
+  const page = largePage();
+  const capture = session.renderTransparentPage;
+  if (!capture) throw new Error("Missing layer renderer");
+  const layer = {
+    format: "png" as const,
+    visibleBlockIds: [page.blocks[0].id],
+  };
+  await capture(page, layer);
+  await capture(page, layer);
+  win.canVerifyLayer = true;
+  await session.renderPage(page);
+  await capture(page, { format: "png" });
+  const huge = {
+    ...page,
+    blocks: [
+      page.blocks[0],
+      { ...page.blocks[0], id: "b" },
+      { ...page.blocks[0], id: "c" },
+    ],
+  };
+  await capture(huge, layer);
+  expect(win.payload.length).toBeGreaterThan(4 * 1024 * 1024);
+  await capture(huge, layer);
+  expect(win.loads).toBe(6);
+  expect(win.updates).toHaveLength(0);
+});
+
+it("observes renderer completion and errors immediately and releases every observer", async () => {
+  const session = await makeSession();
+  const win = windows[0];
+  await session.renderPage(makePage());
+  const script = win.webContents.executeJavaScript.mock.calls.find(([code]) =>
+    code.includes("dataset.ready"),
+  )?.[0];
+  if (!script) throw new Error("Missing readiness script");
+  for (const result of ["ready", "error", "timeout"]) {
+    const dataset: Record<string, string> = {
+      outputWidth: "61",
+      outputHeight: "83",
+    };
+    const disconnect = vi.fn(),
+      observe = vi.fn();
+    let notify: (() => void) | undefined;
+    const body = { dataset };
+    const pending = runInNewContext(script, {
+      document: { body },
+      crypto: webcrypto,
+      Date,
+      setTimeout,
+      clearTimeout,
+      MutationObserver: class {
+        constructor(callback: () => void) {
+          notify = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    }) as Promise<unknown>;
+    expect(observe).toHaveBeenCalledWith(body, {
+      attributes: true,
+      attributeFilter: ["data-ready", "data-error"],
+    });
+    if (result === "timeout") {
+      const rejected = expect(pending).rejects.toThrow("render timeout");
+      await vi.runAllTimersAsync();
+      await rejected;
+    } else {
+      dataset.ready = "1";
+      if (result === "error") dataset.error = "missing font";
+      notify?.();
+      if (result === "error")
+        await expect(pending).rejects.toThrow("missing font");
+      else
+        await expect(pending).resolves.toMatchObject({
+          width: 61,
+          height: 83,
+          canVerifyLayer: true,
+        });
+    }
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  }
 });
 
 it("reloads changed or missing font files and runtime assets", async () => {

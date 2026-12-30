@@ -1,3 +1,4 @@
+import { readRgbaPng, writeWhiteRgbaPng } from "../runtimeSupport/rasterPng";
 import { reviewedImageSample } from "./ideogramLetteringFrame";
 import type { CodexPageReading } from "../../shared/codexTypesettingTypes";
 import {
@@ -5,7 +6,6 @@ import {
   letteringBatchCrops,
 } from "./ideogramLetteringRaster";
 import type { IdeogramLetteringCandidate } from "../../shared/ideogramLettering";
-import { PNG } from "pngjs";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { DetectBackgroundSound } from "../application/backgroundSoundEvidence";
 import { describeLetteringText } from "../../shared/letteringTextStructure";
@@ -269,14 +269,9 @@ export async function createLetteringTemplateRenderer(
       if (path !== guidePath) throw new Error("Unexpected lettering source");
       return size;
     },
-    resolveImageUrl: () => {
-      // pngjs mutates its options. Keep the strict page-source dimensions untouched.
-      const blank = new PNG({ ...size });
-      blank.data.fill(255);
-      return (
-        "data:image/png;base64," + PNG.sync.write(blank).toString("base64")
-      );
-    },
+    resolveImageUrl: () =>
+      "data:image/png;base64," +
+      writeWhiteRgbaPng(size.width, size.height).toString("base64"),
     decodeFallback: async () => null,
   });
   const cancel = () => renderer.cancel?.();
@@ -321,7 +316,7 @@ export async function createLetteringTemplateRenderer(
         )
       )
         throw new Error("가이드가 글자 영역을 넘습니다.");
-      return { text, template: PNG.sync.read(png) };
+      return { text, template: readRgbaPng(png) };
     },
     close() {
       signal.removeEventListener("abort", cancel);

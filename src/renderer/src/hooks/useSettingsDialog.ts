@@ -2,7 +2,7 @@ import type { CodexTypesettingPreferences } from "../../../shared/codexTypesetti
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeUiLocale } from "../../../shared/uiLocales";
-import { appI18n } from "../appI18n";
+import { appI18n, setAppLocale } from "../appI18n";
 import type { AppSettings } from "../../../shared/settingsTypes";
 import type { ExportPreferences } from "../../../shared/exportPreferences";
 import { settingsGateway as mangaGateway } from "../api/settingsGateway";
@@ -315,7 +315,7 @@ function useSubmitSettingsAction({
       try {
         const saved = await mangaGateway.saveSettings(nextSettings);
         setSettings(saved);
-        await applySettingsLocale(saved);
+        await setAppLocale(normalizeUiLocale(saved.ui?.locale));
         pushStatus(appI18n.t("settings.saved", { ns: "renderer" }));
         toast.success(appI18n.t("settings.savedToast", { ns: "renderer" }));
       } catch (error) {
@@ -370,11 +370,4 @@ function useResetSettingsAction({
       setSettingsBusy(false);
     }
   }, [pushStatus, setSettingsBusy, t]);
-}
-
-async function applySettingsLocale(settings: AppSettings): Promise<void> {
-  const locale = normalizeUiLocale(settings.ui?.locale);
-  if (appI18n.language !== locale) {
-    await appI18n.changeLanguage(locale);
-  }
 }

@@ -64,6 +64,34 @@ The merged report is checked against the same inventory again. Coverage threshol
 are deferred only in shard subprocesses; the merge enforces the unchanged global,
 per-file and production-cleanup coverage floors.
 
+### Cancellation of a superseded Check
+
+When a newer push or manual Check replaces an older run on the same branch,
+the older Windows and Apple Silicon merge jobs can stop. GitHub
+[re-evaluates job conditions during cancellation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation).
+An unconditional `always()` could keep a cancelled run waiting for an Apple
+Silicon runner. Both gates use `!cancelled() || github.event_name == 'pull_request'`.
+This [status condition](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#always)
+still runs the gate after a build or test failure. The first step requires
+both results to equal `success` before checkout, setup and coverage merging.
+
+Pull requests keep their explicit verdict even during cancellation because
+[a skipped required job can report success](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions).
+The job names, runner platforms, four shards per OS, coverage thresholds and
+diagnostic upload steps are unchanged. A cancelled Check cannot supply release
+evidence. `tests/checkPipelineOptimization.test.ts` verifies the policy and
+`tests/releaseCheckEvidence.test.ts` covers evidence selection.
+
+Windows briefly denied 6 of 64 directory renames in an isolated reproduction.
+All six succeeded on the next attempt after 15ms and every file matched. When
+publishing already verified shard reports, Windows `EPERM` can trigger two
+more attempts after 15ms and 30ms. Each attempt requires the destination path
+to be absent, including symbolic links. A persistent lock or any other
+filesystem error stops publication. The workflow and the checks themselves
+are never retried by this code.
+
+### Local and distributed checks
+
 `npm run check` and `npm run check:cold` still run all 27 gates locally. CI uses
 three explicit parts; passing one part is not a complete Check:
 

@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { PNG } from "pngjs";
 import type { MangaPage } from "../../shared/libraryTypes";
+import { tryReadMaskPng, tryWriteMaskPng } from "../runtimeSupport/rasterPng";
 import { tryBitmapDifference } from "../runtimeSupport/nativeRaster";
 import { loadPageImage, resolveInpaintMaskPath } from "./imageIO";
 import type { ImageDecodeFallback } from "./inpaintingTypes";
@@ -106,8 +107,8 @@ export async function deriveLegacyInpaintMask({
     );
   }
   const mask = buildMaskFromBitmapDifference(
-    Buffer.from(original.toBitmap()),
-    Buffer.from(inpainted.toBitmap()),
+    original.toBitmap(),
+    inpainted.toBitmap(),
     size.width,
     size.height,
   );
@@ -128,7 +129,10 @@ export async function loadMaskArtifact(
   expectedWidth: number,
   expectedHeight: number,
 ): Promise<Uint8Array> {
-  const decoded = PNG.sync.read(await readFile(filePath), {
+  const bytes = await readFile(filePath);
+  const binary = tryReadMaskPng(bytes, expectedWidth, expectedHeight);
+  if (binary) return binary;
+  const decoded = PNG.sync.read(bytes, {
     skipRescale: true,
   });
   if (decoded.width !== expectedWidth || decoded.height !== expectedHeight) {
@@ -209,8 +213,8 @@ async function loadCurrentPageMask(
     }
     return {
       mask: buildMaskFromBitmapDifference(
-        Buffer.from(original.toBitmap()),
-        Buffer.from(inpainted.toBitmap()),
+        original.toBitmap(),
+        inpainted.toBitmap(),
         width,
         height,
       ),
@@ -247,6 +251,8 @@ export function encodeInpaintMaskPng(
   deflateLevel = 9,
 ) {
   assertMaskSize(mask, width, height);
+  const binary = tryWriteMaskPng(mask, width, height, deflateLevel);
+  if (binary) return binary;
   const grayscale = Buffer.alloc(mask.length);
   for (let index = 0; index < mask.length; index += 1) {
     grayscale[index] = mask[index] ? 255 : 0;

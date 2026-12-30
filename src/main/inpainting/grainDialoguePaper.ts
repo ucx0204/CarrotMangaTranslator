@@ -65,9 +65,9 @@ function exclusive(o: Options, b: Block) {
     o.typographySegmentation?.contextualText?.has(b.id)
   )
     return false;
-  return independentGroup(o, b);
+  return independentPaperGroup(o, b);
 }
-function independentGroup(o: Options, b: Block) {
+export function independentPaperGroup(o: Options, b: Block) {
   const groups = o.sharedInpaintGroupIdsByBlock;
   const mine = groups?.[b.id];
   if (!groups || !mine?.length) return true;

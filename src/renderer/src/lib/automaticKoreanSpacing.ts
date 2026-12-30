@@ -1,121 +1,30 @@
-import { DEFAULT_BLOCK_FORMAT_DEFAULTS } from "../../../shared/blockFormat";
-import { resolveFontWeight } from "../../../shared/blockFontWeight";
+import { DEFAULT_BLOCK_FORMAT_DEFAULTS as DEFAULT } from "../../../shared/blockFormat";
 import { MIN_READABLE_FONT_SIZE_PX } from "../../../shared/readableTextBox";
-import { resolveBlockFontFamily } from "./fonts";
-import {
-  getTextMeasureContext,
-  resolveHorizontalTextContentWidth,
-} from "./blockTextMeasurement";
-import { resolveBubbleWrappedText } from "./bubbleBlockTextLayout";
-import {
-  canReflowKoreanParagraph,
-  koreanBreaks,
-  resolveHorizontalParagraph,
-  type HorizontalParagraph,
-} from "./bubbleFontSizeFitting";
+import { measureBalancedHorizontalText } from "./blockTextMeasurement";
+import { koreanBreaks } from "./bubbleFontSizeFitting";
+import { fitExpressiveEnding } from "./koreanExpressiveEnding";
+import { centerKoreanRows, fitKoreanWordRows } from "./koreanWordFit";
 import { measureRenderedHangulInk } from "./renderedGlyphEvidence";
-import { resolveUsableSourceFacePx } from "./sourceFontSizeMatching";
-import type { BlockTextLine } from "./textLineTypes";
-
-export type FittedSpacing = { lineHeight: number; fontWidthScale: number };
-type Paragraph = HorizontalParagraph & {
-  fitInnerWidth: number;
-  pageSize: { width: number; height: number };
-};
-type Baseline = {
-  fontSizePx: number;
-  lines: BlockTextLine[] | null;
-  overflow: boolean;
-};
-type Ink = NonNullable<ReturnType<typeof measureRenderedHangulInk>>;
-
-const DEFAULT = DEFAULT_BLOCK_FORMAT_DEFAULTS;
-const MIN_WIDTH_SCALE = 0.86;
-const SLENDER_WIDTH_SCALE = 0.92;
-const MIN_PITCH = 0.84;
-
-function canFitSpacing(input: Paragraph) {
-  const { block } = input;
-  return (
-    block.fontSizeIntent === "source-match" &&
-    block.renderDirection === "horizontal" &&
-    Boolean(block.sourceFontFacePx) &&
-    block.lineHeight === DEFAULT.lineHeight &&
-    (block.fontWidthScale ?? 1) === DEFAULT.fontWidthScale &&
-    !block.letterSpacing &&
-    block.textAlign === "center" &&
-    canReflowKoreanParagraph(input, Boolean(block.bubbleLayout))
-  );
-}
-
-// The highest stroke and the lowest stroke can be on different syllables.
-// Measure the full string, including punctuation, before closing a line gap.
-function minimumPitch(input: Paragraph, size: number) {
-  const { block, fontCatalog, text } = input;
-  const context = getTextMeasureContext();
-  const family = resolveBlockFontFamily(block.fontFamily, fontCatalog);
-  context.font = `${block.italic ? "italic " : ""}${resolveFontWeight(block)} ${size}px ${family}`;
-  const metrics = context.measureText(text);
-  const height =
-    metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-  if (!(height > 0)) return null;
-  const pitch =
-    Math.ceil(((height + Math.max(2, size * 0.12)) / size) * 100) / 100;
-  return pitch <= DEFAULT.lineHeight ? Math.max(MIN_PITCH, pitch) : null;
-}
-
-function preservesWords(
-  before: ReturnType<typeof koreanBreaks>,
-  after: ReturnType<typeof koreanBreaks>,
-) {
-  return (
-    after.punctuation <= before.punctuation &&
-    after.edges <= before.edges &&
-    after.single <= before.single &&
-    after.bare <= before.bare &&
-    after.broken <= before.broken &&
-    after.splits.length <= before.splits.length
-  );
-}
-
-function measureCandidate(
-  input: Paragraph,
-  size: number,
-  spacing: FittedSpacing,
-  before: ReturnType<typeof koreanBreaks>,
-  existingRectangle = false,
-) {
-  const { text, fitInnerWidth, fitInnerHeight, fontCatalog } = input;
-  const block = { ...input.block, ...spacing };
-  const shape = block.bubbleLayout
-    ? resolveBubbleWrappedText(
-        block,
-        text,
-        size,
-        fitInnerWidth,
-        fitInnerHeight,
-        fontCatalog,
-        block.bubbleLayout.regions.length === 1,
-      )
-    : null;
-  // Never give up a contour to enlarge text. Only retain a rectangle when
-  // repairing an existing overflow that was already rendered without slots.
-  if (block.bubbleLayout && !shape && !existingRectangle) return null;
-  const result = resolveHorizontalParagraph(
-    { ...input, block },
-    size,
-    resolveHorizontalTextContentWidth(block, fitInnerWidth),
-    shape ? (px) => (px === size ? shape : null) : null,
-  );
-  if (
-    result.overflow ||
-    result.fontSizePx !== size ||
-    !preservesWords(before, koreanBreaks(text, result.lines))
-  )
-    return null;
-  return { ...result, fittedSpacing: spacing };
-}
-
+import {
+  measureColumnFit,
+  measureRejoinedEnding,
+  measureWordBounds,
+  relaxedTextWidth,
+  MIN_PITCH,
+  SLENDER_WIDTH_SCALE,
+  canFitSpacing,
+  canMeasureReading,
+  inkContext,
+  minimumPitch,
+  measureCandidate,
+  minimumWidth,
+  improvesInk,
+  undersizedInk,
+  type Baseline,
+  type FittedSpacing,
+  type Paragraph,
+  type Ink,
+} from "./koreanSpacingMeasurement";
 function fitAtSize(
   input: Paragraph,
   size: number,
@@ -138,16 +47,7 @@ function fitAtSize(
   );
   if (!tight) return null;
   // Recover the widest face that keeps these exact breaks and contour slots.
-  const room = Math.min(
-    ...tight.lines.map(
-      (line) =>
-        (line.slot?.availableWidth ?? tight.textContentWidth) / line.width,
-    ),
-  );
-  const width = Math.max(
-    fontWidthScale,
-    Math.min(1, Math.floor(100 * fontWidthScale * room) / 100),
-  );
+  const width = relaxedTextWidth(tight);
   const pitch = input.block.bubbleLayout
     ? DEFAULT.lineHeight
     : Math.min(
@@ -172,13 +72,6 @@ function fitAtSize(
         before,
       ) ?? tight)
     : tight;
-}
-
-function minimumWidth(ink: Ink) {
-  // Broad syllables have more horizontal room to spare than tall strokes.
-  const proportional =
-    Math.ceil((88 * ink.medianHeight) / ink.medianWidth) / 100;
-  return Math.max(MIN_WIDTH_SCALE, Math.min(SLENDER_WIDTH_SCALE, proportional));
 }
 
 function recoverOverflow(
@@ -211,38 +104,7 @@ function recoverOverflow(
   return null;
 }
 
-function improvesInk(before: Ink, after: Ink | null, scale: number) {
-  return Boolean(
-    after &&
-    after.medianHeight > before.medianHeight &&
-    after.medianWidth * scale >= before.medianWidth - 0.5 &&
-    (scale >= SLENDER_WIDTH_SCALE ||
-      after.medianWidth * scale >= after.medianHeight * MIN_WIDTH_SCALE),
-  );
-}
-
-function undersizedInk(input: Paragraph, original: number) {
-  const { block, text, fontCatalog } = input;
-  const source = resolveUsableSourceFacePx(
-    block,
-    input.pageSize,
-    input.sourceFontFaceFallbackPx,
-  );
-  if (!source) return null;
-  const ink = measureRenderedHangulInk(block, text, original, fontCatalog);
-  return ink &&
-    ink.sampleCount >= 2 &&
-    ink.medianHeight < source * input.scale * 0.9
-    ? ink
-    : null;
-}
-
-/** Only reclaim spacing for markedly undersized ordinary automatic lettering. */
-export function resolveAutomaticKoreanSpacing(
-  input: Paragraph,
-  baseline: Baseline,
-  cap: number,
-) {
+function enlargeSmallInk(input: Paragraph, baseline: Baseline, cap: number) {
   const { block, text, fontCatalog } = input;
   const { fontSizePx: original, lines } = baseline;
   if (!lines?.length || original >= cap * 0.95 || !canFitSpacing(input))
@@ -264,4 +126,294 @@ export function resolveAutomaticKoreanSpacing(
       return result;
   }
   return null;
+}
+
+// Measure actual side bearings, including the ending marks. Wide handwriting
+// often has space to spare, but a face with touching strokes must not tighten.
+function availableTracking(input: Paragraph, size: number) {
+  const context = inkContext(input, size);
+  let room = 0.04 * size,
+    trailing = Infinity;
+  const minimum = Math.max(1.5, size * 0.055);
+  for (const c of input.text) {
+    if (c === " ") {
+      trailing = Infinity;
+      continue;
+    }
+    const bounds = context.measureText(c);
+    room = Math.min(room, trailing - bounds.actualBoundingBoxLeft - minimum);
+    if (!(room >= 0.01 * size)) return;
+    trailing = bounds.width - bounds.actualBoundingBoxRight;
+  }
+  return -Math.floor((100 * room) / size) / 100;
+}
+
+function shareEnding(
+  input: Paragraph,
+  baseline: Baseline,
+  before: ReturnType<typeof koreanBreaks>,
+  spacing?: FittedSpacing,
+) {
+  if (
+    !baseline.lines ||
+    !before.endingMarks ||
+    // An ellipsis may intentionally sit on a pause line. Preserve the
+    // speaker's whole word unless the mark is an expressive ending.
+    !/[가-힣]{3,}[!?！？~〜～]+$/u.test(input.text)
+  )
+    return;
+  const lines = measureBalancedHorizontalText(
+    { ...input.block, ...spacing },
+    input.text,
+    baseline.fontSizePx,
+    baseline.textContentWidth,
+    input.fontCatalog,
+    baseline.lines,
+  );
+  if (!lines) return;
+  const after = koreanBreaks(input.text, lines);
+  if (
+    after.punctuation ||
+    after.edges > before.edges ||
+    after.bare > before.bare ||
+    after.single > before.single + 1 ||
+    after.broken > before.broken + 1
+  )
+    return;
+  // Do not turn a common Korean particle into a standalone fragment.
+  const added = after.splits.filter((i) => !before.splits.includes(i));
+  const tail = added.length === 1 ? input.text.slice(added[0]) : "";
+  if (!/^(?![이가은는을를도와과만의로에])[가-힣][!?！？~〜～]+$/u.test(tail))
+    return;
+  return { ...baseline, lines, fittedSpacing: spacing };
+}
+
+function endingSpacing(
+  input: Paragraph,
+  size: number,
+  allowBroadFit: boolean,
+  spacing?: FittedSpacing,
+) {
+  const { lineHeight, fontWidthScale: width } = spacing ?? {
+    lineHeight: input.block.lineHeight,
+    fontWidthScale: 1,
+  };
+  const tracking = availableTracking(input, size);
+  const candidates: FittedSpacing[] = [];
+  if (tracking)
+    candidates.push({
+      lineHeight,
+      fontWidthScale: width,
+      letterSpacing: tracking,
+    });
+  const pitch = input.block.bubbleLayout ? minimumPitch(input, size) : null;
+  // Only broad, clearly legible syllables can spare extra width to keep an
+  // ending mark with its word. The face ratio leaves at least 12px of ink
+  // at a 14px height. A preceding size recovery already spent the available
+  // width on larger text. Keep its verified fit instead of narrowing twice.
+  const ink = spacing
+    ? null
+    : measureRenderedHangulInk(
+        input.block,
+        input.text,
+        size,
+        input.fontCatalog,
+      );
+  const minimum =
+    ink && ink.medianHeight >= 14
+      ? minimumWidth(ink, allowBroadFit)
+      : SLENDER_WIDTH_SCALE;
+  for (
+    let percent = Math.floor(width * 100);
+    percent >= Math.ceil(100 * minimum);
+    percent -= 2
+  ) {
+    if (percent < width * 100)
+      candidates.push({ lineHeight, fontWidthScale: percent / 100 });
+    if (pitch && pitch < lineHeight)
+      candidates.push({
+        lineHeight: pitch,
+        fontWidthScale: percent / 100,
+        ...(tracking ? { letterSpacing: tracking } : {}),
+      });
+  }
+  return candidates;
+}
+
+function attachStrandedMarks(
+  input: Paragraph,
+  baseline: Baseline,
+  spacing?: FittedSpacing,
+) {
+  const { lines, fontSizePx: size } = baseline;
+  if (
+    !lines ||
+    lines.length < 2 ||
+    baseline.overflow ||
+    !lines.some((l) => l.runs.every((r) => !/[가-힣]/u.test(r.text)))
+  )
+    return;
+  if (
+    !canFitSpacing(input) ||
+    !(Number(input.block.sourceFontSizeConfidence) >= 0.5)
+  )
+    return;
+  const before = koreanBreaks(input.text, lines);
+  const candidates = endingSpacing(
+    input,
+    size,
+    before.endingMarks && automaticReading(input, baseline),
+    spacing,
+  );
+  for (const candidate of candidates) {
+    const result = measureCandidate(input, size, candidate, before);
+    if (
+      result &&
+      result.lines.length <= lines.length &&
+      koreanBreaks(input.text, result.lines).punctuation < before.punctuation
+    )
+      return result;
+  }
+  return shareEnding(input, baseline, before, spacing);
+}
+
+function automaticReading(input: Paragraph, base: Baseline) {
+  return Boolean(
+    base.lines && base.lines.length >= 2 && canMeasureReading(input, base),
+  );
+}
+
+function singleColumn(input: Paragraph, base: Baseline) {
+  const b = input.block;
+  return (
+    !b.bubbleLayout &&
+    b.renderBbox &&
+    b.sourceDirection === "vertical" &&
+    b.workflowOrigin?.sizeApplied &&
+    !b.italic &&
+    b.outlineWidthPx === undefined &&
+    (b.outlineWidthScale ?? 1) === 1 &&
+    !b.outerOutlineWidthPx &&
+    base.lines?.every(
+      (l) => l.runs.length === 1 && /^[가-힣]$/u.test(l.runs[0].text.trim()),
+    )
+  );
+}
+
+function recoverColumn(input: Paragraph, base: Baseline, cap: number) {
+  if (!base.lines || !singleColumn(input, base)) return;
+  const glyphs = input.text.replaceAll(" ", "");
+  if (
+    glyphs.length < 3 ||
+    glyphs.length > 6 ||
+    glyphs.length !== base.lines.length
+  )
+    return;
+  const ink = undersizedInk(input, base.fontSizePx);
+  if (!ink) return;
+  const before = koreanBreaks(input.text, base.lines);
+  const upper = Math.floor(
+    Math.min(
+      cap,
+      base.fontSizePx + 16,
+      (input.fitInnerHeight - 1) / (0.65 * glyphs.length),
+    ),
+  );
+  let best,
+    gain = ink.medianHeight;
+  for (let size = upper; size > base.fontSizePx; size--) {
+    // Hinting can give the next smaller nominal size a taller ink face.
+    if (best && size < best.fontSizePx - 1) break;
+    const fit = measureColumnFit(input, size, glyphs, before, ink);
+    if (fit && fit.gain > gain) {
+      gain = fit.gain;
+      best = fit.result;
+    }
+  }
+  return best;
+}
+
+// Offer the loaded font a little horizontal room to keep a Korean word
+// together. Accept only a strict subset of existing word-internal cuts.
+function recoverWords(
+  input: Paragraph,
+  base: Baseline,
+  spacing?: FittedSpacing,
+) {
+  const { text } = input;
+  const { lines, fontSizePx: size } = base;
+  if (!lines || !text.includes(" ")) return;
+  const before = koreanBreaks(text, lines);
+  if (!before.splits.length || before.punctuation || before.edges) return;
+  const limits = measureWordBounds(input, size, spacing);
+  if (!limits) return;
+  const { width, pitch, current, leading } = limits;
+  const limit = lines.length;
+  function fit(fontWidthScale: number, lineHeight: number) {
+    const next = measureCandidate(
+      input,
+      size,
+      { lineHeight, fontWidthScale },
+      before,
+    );
+    if (!next || next.lines.length > limit) return;
+    const after = koreanBreaks(text, next.lines);
+    if (
+      after.splits.length < before.splits.length &&
+      after.splits.every((i) => before.splits.includes(i))
+    )
+      return next;
+  }
+  const compact = fit(width, pitch);
+  if (!compact) return;
+  const widest = relaxedTextWidth(compact, current);
+  if (widest > width || leading > pitch) {
+    const relaxed = fit(widest, leading);
+    if (relaxed && relaxed.lines.length <= compact.lines.length) return relaxed;
+  }
+  return compact;
+}
+
+function reuniteEnding(
+  input: Paragraph,
+  base: Baseline,
+  spacing?: FittedSpacing,
+) {
+  // Check the Korean text apart from its terminal cluster. A paired
+  // horizontal line ── is a symbol, unlike paired punctuation such as ——.
+  if (!base.lines || base.lines.length < 2 || input.text.length > 128) return;
+  const tail = /[.!?…⋯‥。！？~〜～—―─]{2,}$/u.exec(input.text);
+  if (
+    !tail ||
+    !automaticReading({ ...input, text: input.text.slice(0, tail.index) }, base)
+  )
+    return;
+  const wrapped = { ...base, lines: base.lines };
+  const expressive = !spacing && fitExpressiveEnding(input, wrapped, tail[0]);
+  if (expressive) return expressive;
+  return measureRejoinedEnding(input, wrapped, tail[0], spacing);
+}
+
+/** Keep source height and caller-selected geometry even when an orphan
+ * punctuation row can be reclaimed from the font's own spacing. */
+export function resolveAutomaticKoreanSpacing(
+  input: Paragraph,
+  baseline: Baseline,
+  cap: number,
+) {
+  const larger = enlargeSmallInk(input, baseline, cap);
+  const base = larger ?? baseline;
+  const spacing = larger?.fittedSpacing;
+  const marks =
+    attachStrandedMarks(input, base, spacing) ??
+    reuniteEnding(input, base, spacing);
+  if (marks) return marks;
+  if (!automaticReading(input, base)) return larger;
+  const fit =
+    recoverColumn(input, base, cap) ??
+    recoverWords(input, base, spacing) ??
+    larger ??
+    fitKoreanWordRows(input, base) ??
+    null;
+  return centerKoreanRows(input, fit ?? base) ?? fit;
 }

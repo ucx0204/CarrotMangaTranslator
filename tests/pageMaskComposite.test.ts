@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { compositeGeneratedPageWithWindowMasks } from "../src/main/inpainting/pageMaskComposite";
+import {
+  compositeGeneratedPageWithWindowMasks,
+  distanceToMask,
+} from "../src/main/inpainting/pageMaskComposite";
 
 describe("generated page typography composite", () => {
   it("never feathers an empty or excluded core back into a nearby allowed pixel", () => {
@@ -114,3 +117,18 @@ function readValue(
 ): number {
   return bitmap[(y * width + x) * 4] ?? -1;
 }
+it("keeps chamfer distances including clipped corners and a completely empty mask", () => {
+  const data = Uint8Array.of(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+  const d = Math.SQRT2;
+  expect(distanceToMask(data, 4, 4)).toEqual(
+    Float32Array.of(0, 1, 2, 3, 1, d, d + 1, 2, 2, d + 1, d, 1, 3, 2, 1, 0),
+  );
+  expect(distanceToMask(new Uint8Array(5), 1, 5)).toEqual(
+    new Float32Array(5).fill(7),
+  );
+  const row = Uint8Array.of(0, 0, 255, 0, 0);
+  for (const w of [1, 5])
+    expect(distanceToMask(row, w, 5 / w)).toEqual(
+      Float32Array.of(2, 1, 0, 1, 2),
+    );
+});

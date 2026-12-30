@@ -1,3 +1,7 @@
+import { isStandaloneEllipsis } from "./qwenBalloonEllipsis";
+import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
+import { rimWindow } from "../bubbleLayout/balloonRim";
+import { neutralCrop } from "./neutralBitmap";
 import { maskBoundsInRect } from "./imageRaster";
 import { mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
@@ -33,6 +37,7 @@ function open(r: PixelRect, w: number, h: number) {
 function isolatedInk(
   { instance, gray, bounds: { w, h } }: Cell,
   paper: number,
+  printedPause: boolean,
 ) {
   const polarity = paper < 128 ? -1 : 1;
   const marks = gray.map((v) => Number((paper - v) * polarity > 78));
@@ -54,7 +59,25 @@ function isolatedInk(
   const span = maskBoundsInRect(strokes, w, { x: 0, y: 0, w, h });
   if (!span || span.h < 0.53 * h || span.w < 0.39 * w) return;
   const other = marks.map((v, i) => Number(v && !strokes[i]));
+  if (printedPause) dropPrintDust(other, gray, strokes, w);
   return { strokes, reserve: dilateBinaryMaskDisk(other, w, h, 1) };
+}
+
+// A single faint pixel between two confirmed stems can mask the
+// antialiasing around it. A neighbouring mark or a dark pixel stays protected.
+function dropPrintDust(
+  other: Uint8Array,
+  gray: Uint8Array,
+  ink: Uint8Array,
+  w: number,
+) {
+  for (let i = w + 4; i < other.length - w - 4; i++) {
+    if (!other[i] || gray[i] < 140 || i % w < 4 || i % w >= w - 4) continue;
+    if (!ink[i - 3] && !ink[i - 4]) continue;
+    if (!ink[i + 3] && !ink[i + 4]) continue;
+    const neighbors = [-w - 1, -w, 1 - w, -1, 1, w - 1, w, w + 1];
+    if (!neighbors.some((dx) => other[i + dx])) other[i] = 0;
+  }
 }
 
 // A light outline on black paper often encloses black letters. Only include
@@ -101,12 +124,155 @@ function repairMask(
   if (ring >= 65 && near >= 0.6 * ring) return edit;
 }
 
-export function measureWorkflowSideInk(cell: Cell) {
+// The OCR pair has already identified a terminal pause. Check all three
+// dots against the native instance and their pitch along the printed axis.
+// A tilted baseline can leave two of the dots only half inside the mask.
+function tiltedPause(parts: Part[]) {
+  const [a, , c] = parts;
+  const centerX = ({ rect: r }: Part) => r.x + r.w / 2;
+  const centerY = ({ rect: r }: Part) => r.y + r.h / 2;
+  const dx = centerX(c) - centerX(a),
+    dy = centerY(c) - centerY(a),
+    len = Math.hypot(dx, dy);
+  if (dy < 6 || Math.abs(dx) > 0.42 * dy) return false;
+  return isStandaloneEllipsis(
+    parts.map((p) => {
+      const x = centerX(p) - centerX(a),
+        y = centerY(p) - centerY(a);
+      return {
+        ...p,
+        rect: {
+          ...p.rect,
+          x: (x * dy - y * dx) / len - p.rect.w / 2,
+          y: (x * dx + y * dy) / len - p.rect.h / 2,
+        },
+      };
+    }),
+  );
+}
+
+function withPrintedPause(cell: Cell, prefix: string | undefined) {
+  if (!prefix || !/\.\.\.$/u.test(prefix.normalize("NFKC"))) return cell;
+  const {
+    gray,
+    bounds: { w, h },
+    instance,
+  } = cell;
+  const parts = maskComponents(
+    gray.map((v) => Number(v < 145)),
+    w,
+    h,
+    4,
+  )
+    .filter((p) => {
+      const r = p.rect;
+      return (
+        r.y >= h * 0.62 &&
+        r.y + r.h <= h - 3 &&
+        r.x >= 3 &&
+        r.x + r.w <= w - 3 &&
+        Math.max(r.w, r.h) <= 0.2 * w &&
+        supported(p, instance, w) >= 0.16 * p.area
+      );
+    })
+    .sort((a, b) => a.rect.y - b.rect.y);
+  if (
+    parts.length !== 3 ||
+    !tiltedPause(parts) ||
+    !parts.some((p) => supported(p, instance, w) >= 0.6 * p.area)
+  )
+    return cell;
+  const complete = instance.slice();
+  for (const p of parts) mergeMaskIntoPage(complete, w, p.rect, p.data);
+  return { ...cell, instance: complete };
+}
+
+export function measureWorkflowSideInk(cell: Cell, prefix?: string) {
   const paper = field(cell);
   if (paper === undefined) return;
-  const marks = isolatedInk(cell, paper);
+  const measured = paper >= 249 ? withPrintedPause(cell, prefix) : cell;
+  const marks = isolatedInk(measured, paper, measured !== cell);
   if (!marks) return;
   const { strokes, reserve } = marks;
   const edit = repairMask(cell, strokes, reserve, paper);
   if (edit) return { strokes, edit, paper };
+}
+// A weak detector query has no reliable instance mask, in particular on
+// sparse runners. Only complete, separate glyph-sized pieces on white paper
+// may seed a reading. Reject the arc and anything joining the crop boundary.
+function rimInstance(gray: Uint8Array, w: number, h: number) {
+  const scale = w - 6;
+  const parts = maskComponents(
+    gray.map((n) => Number(n < 177)),
+    w,
+    h,
+    1,
+  ).filter(
+    ({ area, rect: r }) =>
+      r.x >= 3 &&
+      r.x + r.w <= w - 3 &&
+      r.y >= 3 &&
+      r.y + r.h <= h - 3 &&
+      r.w >= 0.28 * scale &&
+      r.w <= 0.96 * scale &&
+      r.h >= 0.16 * scale &&
+      r.h <= 1.25 * scale &&
+      area > 0.023 * scale * scale,
+  );
+  if (parts.length < 2 || parts.length > 8) return;
+  const instance = new Uint8Array(w * h);
+  for (const part of parts)
+    mergeMaskIntoPage(instance, w, part.rect, part.data);
+  return instance;
+}
+
+function whiteRim(
+  c: Cell,
+  marks: NonNullable<ReturnType<typeof measureWorkflowSideInk>>,
+) {
+  if (marks.paper < 235) return false;
+  let count = 0,
+    white = 0;
+  for (let i = 0; i < c.gray.length; i++) {
+    if (!marks.edit[i] || marks.strokes[i]) continue;
+    count++;
+    if (c.gray[i] >= 249) white++;
+  }
+  // The background outside a balloon can be black. Only the *inside*
+  // of the narrow halo is allowed to establish the replacement colour.
+  return count >= 65 && white >= 0.55 * count;
+}
+
+function insidePage({ x, y, w, h }: PixelRect, width: number, height: number) {
+  return (
+    [x, y, w, h].every(Number.isSafeInteger) &&
+    x >= 3 &&
+    y >= 3 &&
+    x + w + 3 <= width &&
+    y + h + 3 <= height &&
+    w >= 12 &&
+    h >= w &&
+    w * h <= 32768
+  );
+}
+
+export function measureRimReading(
+  bitmap: Uint8Array,
+  width: number,
+  height: number,
+  rim: RimReading,
+) {
+  const side = rimWindow(rim.box);
+  if (bitmap.length !== width * height * 4 || !insidePage(side, width, height))
+    return;
+  const { x, y, w, h } = side;
+  const bounds = { x: x - 3, y: y - 3, w: w + 6, h: h + 6 };
+  const gray = neutralCrop({ bitmap, width }, bounds);
+  if (!gray) return;
+  const instance = rimInstance(gray, bounds.w, bounds.h);
+  if (!instance) return;
+  const cell = { instance, bounds, gray };
+  const marks = measureWorkflowSideInk(cell);
+  if (marks && whiteRim(cell, marks))
+    return { gray, side, bounds, ...marks, paper: 255 };
 }

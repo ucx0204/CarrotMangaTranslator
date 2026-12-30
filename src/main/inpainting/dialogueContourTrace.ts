@@ -1,9 +1,26 @@
 import { expandRect, pointInRect, type PixelRect } from "./maskGeometry";
 import { median } from "./qwenSoundRim";
+import type { MangaPage } from "../../shared/libraryTypes";
+import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
+import type { InpaintingWindowMask } from "./inpaintingEngine";
+
+export type ContourField = {
+  page: MangaPage;
+  owner: InpaintingWindowMask;
+  block: MangaPage["blocks"][number];
+  segmentation: KoharuTypographySegmentation;
+  original: Buffer;
+  result: Buffer;
+  changed: Uint8Array;
+  protectedMask?: Uint8Array;
+  /** An independently verified reading outside the main dialogue box. */
+  readingBounds?: PixelRect;
+};
 
 type Point = { x: number; y: number };
 type Run = { center: number; ink: number; dark: number };
 export type Endpoint = Point & {
+  turned?: true;
   dx: number;
   dy: number;
   noise: number;
@@ -99,12 +116,35 @@ function tangent(
   };
 }
 
+// A sharp tip on a hand-drawn balloon may expose only a few pixels
+// of its last arm. Require the connected outer arm to be just as clear.
+function turnedTip(
+  chain: Run[],
+  step: number,
+  horizontal: boolean,
+  point: Point,
+) {
+  if (chain.length < 14) return;
+  const head = tangent(chain.slice(0, 7), step, horizontal, point);
+  const tail = tangent(chain.slice(7), step, horizontal, point);
+  if (!head || !tail || Math.max(head.noise, tail.noise) > 0.11) return;
+  const dot = head.dx * tail.dx + head.dy * tail.dy;
+  if (
+    dot < 0.23 ||
+    dot > 0.82 ||
+    Math.abs(head.width - tail.width) > 0.28 * head.width
+  )
+    return;
+  return { ...head, length: chain.length, turned: true as const };
+}
+
 function scan(
   image: Buffer,
   stride: number,
   frame: PixelRect,
   near: PixelRect,
   horizontal: boolean,
+  tips: boolean | "local",
 ) {
   const { x, y, w, h } = frame;
   const lines = horizontal ? w : h,
@@ -118,7 +158,14 @@ function scan(
   function consider(t: number, run: Run, point: Point) {
     for (const direction of [1, -1]) {
       const chain = follow(rows, t, run, direction);
-      const end = chain && tangent(chain, direction, horizontal, point);
+      const end =
+        chain &&
+        (tangent(chain, direction, horizontal, point) ??
+          (tips === "local"
+            ? tangent(chain.slice(0, 10), direction, horizontal, point)
+            : tips
+              ? turnedTip(chain, direction, horizontal, point)
+              : undefined));
       if (end) ends.push(end);
     }
   }
@@ -140,13 +187,16 @@ export function contourEnds(
   size: { width: number; height: number },
   word: PixelRect,
   em: number,
+  // Fine pen lines can bend before the end of the full fitting window.
+  // Keep the full fit whenever possible and still require a continuous run.
+  tips: boolean | "local" = false,
 ) {
   const { width, height } = size;
   const frame = expandRect(word, width, height, Math.ceil(em * 1.8)),
     near = expandRect(word, width, height, Math.ceil(em * 0.8));
   const ends = [
-    ...scan(result, width, frame, near, false),
-    ...scan(result, width, frame, near, true),
+    ...scan(result, width, frame, near, false, tips),
+    ...scan(result, width, frame, near, true, tips),
   ].sort((a, b) => b.length - a.length || a.noise - b.noise);
   return ends.filter(
     (a, i) =>
@@ -177,6 +227,17 @@ export function contourArc(p: Endpoint, q: Endpoint, dist: number) {
   )
     return;
   const scale = (dist * 2) / 3 / (1 + bisector);
+  return sampleContour(p, q, dist, scale);
+}
+
+// Continuous pen arcs and visible balloon cusps share the same subpixel
+// stroke sampler. Only the latter can have a turn sharper than a right angle.
+export function sampleContour(
+  p: Endpoint,
+  q: Endpoint,
+  dist: number,
+  scale: number,
+) {
   const points: ContourSample[] = [];
   const steps = Math.ceil(dist);
   for (let i = 0; i <= steps; i++) {
@@ -191,5 +252,54 @@ export function contourArc(p: Endpoint, q: Endpoint, dist: number) {
       width: p.width * r + q.width * t,
     });
   }
-  return { p, q, points, dx, dy };
+  return { p, q, points, dx: (q.x - p.x) / dist, dy: (q.y - p.y) / dist };
+}
+
+type PixelPaint = (index: number, shade: number) => void;
+type Bounds = { width: number; height: number };
+
+// Trace in the original pixel grid. Each caller still enforces its own
+// protected areas, colour checks and compositing rules.
+function rasterSpan(
+  { width, height }: Bounds,
+  p: ContourSample,
+  q: ContourSample,
+  dark: number,
+  visit: PixelPaint,
+) {
+  const dx = q.x - p.x,
+    dy = q.y - p.y;
+  const radius = (p.width * 0.5 * 255) / (255 - dark);
+  const l = dx * dx + dy * dy;
+  if (l === 0) return;
+  const left = Math.max(1, Math.floor(p.x - radius - 1)),
+    right = Math.min(width - 2, p.x + radius + 1);
+  const top = Math.max(1, Math.floor(p.y - radius - 1)),
+    bottom = Math.min(height - 2, p.y + radius + 1);
+  for (let y = top; y <= bottom; y++)
+    for (let x = left; x <= right; x++) {
+      const t = Math.min(1, Math.max(0, ((x - p.x) * dx + (y - p.y) * dy) / l));
+      const v = Math.hypot(p.x + t * dx - x, p.y + t * dy - y);
+      const opacity = Math.min(1, radius + 0.5 - v);
+      if (opacity <= 0) continue;
+      visit(y * width + x, Math.round(255 - (255 - dark) * opacity));
+    }
+}
+
+export function rasterContour(
+  bounds: Bounds,
+  arc: ReturnType<typeof sampleContour>,
+  visit: PixelPaint,
+) {
+  const { p, q, points } = arc;
+  for (let i = 0; i < points.length - 1; i++) {
+    const t = i / (points.length - 1);
+    rasterSpan(
+      bounds,
+      points[i],
+      points[i + 1],
+      Math.min(35, p.shade * (1 - t) + q.shade * t),
+      visit,
+    );
+  }
 }

@@ -5,6 +5,7 @@ const VERTICAL_IDEOGRAPHIC_SPACE_EM = 1;
 const VERTICAL_DASH_SYMBOLS = new Set(["—", "―"]);
 const VERTICAL_WAVE_SYMBOLS = new Set(["〜", "～", "∼"]);
 const VERTICAL_UPRIGHT_SYMBOLS = new Set(["♡", "♥", "♪", "♬"]);
+const VERTICAL_BRACKETS = new Set(["(", ")", "[", "]", "{", "}"]);
 const VERTICAL_COMBINED_PUNCTUATION = new Set(["!!", "!?", "?!", "??"]);
 const VERTICAL_ELLIPSIS_PRESENTATION = "︙";
 const VERTICAL_WAVE_PRESENTATION = "︴";
@@ -69,7 +70,17 @@ export function tokenizeVerticalTextSpacing(
 
   const graphemes = segmentNaturalTextGraphemes(text);
   for (let index = 0; index < graphemes.length; index += 1) {
-    const character = graphemes[index];
+    let character = graphemes[index];
+    // Keep the original three dots editable while measuring and drawing
+    // the ellipsis as one vertical cell, just like the Unicode character.
+    if (
+      character === "." &&
+      graphemes[index + 1] === "." &&
+      graphemes[index + 2] === "."
+    ) {
+      character = "...";
+      index += 2;
+    }
     const combinedPunctuation = `${character}${graphemes[index + 1] ?? ""}`;
     if (VERTICAL_COMBINED_PUNCTUATION.has(combinedPunctuation)) {
       flushPlain();
@@ -130,7 +141,7 @@ function createVerticalPresentationToken(
       kind: "ideographic",
     };
   }
-  if (character === "…" || character === "⋯") {
+  if (character === "…" || character === "⋯" || character === "...") {
     return createSymbolToken(
       character,
       VERTICAL_ELLIPSIS_PRESENTATION,
@@ -148,6 +159,9 @@ function createVerticalPresentationToken(
   }
   if (VERTICAL_UPRIGHT_SYMBOLS.has(character)) {
     return createSymbolToken(character, character, "upright");
+  }
+  if (VERTICAL_BRACKETS.has(character)) {
+    return createSymbolToken(character, character, "rotate");
   }
   return null;
 }

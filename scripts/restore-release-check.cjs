@@ -4,16 +4,17 @@
 // to be from this commit and fails integrity checks must stop the release.
 const { execFileSync, spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
+const fs = require("node:fs");
 const {
   appendFileSync,
-  existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempDisposableSync,
-  renameSync,
   writeFileSync,
-} = require("node:fs");
+} = fs;
 const { join } = require("node:path");
 const { buffer } = require("node:stream/consumers");
+const { setTimeout: wait } = require("node:timers/promises");
 const { fromBufferPromise } = require("yauzl");
 
 const checkPath = ".github/workflows/check.yml";
@@ -350,10 +351,37 @@ async function collect(s, read, dir) {
   return run.id;
 }
 
+/** @param {string} target */
+function requireEmptyDestination(target) {
+  if (lstatSync(target, { throwIfNoEntry: false }))
+    throw new Error("Expected a clean release workspace");
+}
+
+// Windows can briefly lock the verified directory after its files close.
+// Retry only this rename and never replace an existing evidence directory.
+/** @param {string} dir @param {string} target */
+async function publishReports(dir, target) {
+  for (let attempt = 0; ; attempt++) {
+    requireEmptyDestination(target);
+    try {
+      fs.renameSync(dir, target);
+      return;
+    } catch (error) {
+      if (
+        process.platform !== "win32" ||
+        attempt >= 2 ||
+        /** @type {NodeJS.ErrnoException} */ (error)?.code !== "EPERM"
+      )
+        throw error;
+      await wait(15 * (attempt + 1));
+    }
+  }
+}
+
 /** @param {Source} source @param {ReadApi} read @param {string} work */
 async function restoreReleaseCheck(source, read, work) {
   const target = join(work, "check-shards");
-  if (existsSync(target)) throw new Error("Expected a clean release workspace");
+  requireEmptyDestination(target);
   mkdirSync(work, { recursive: true });
   const stage = mkdtempDisposableSync(join(work, "release-check-"));
   try {
@@ -361,7 +389,7 @@ async function restoreReleaseCheck(source, read, work) {
     mkdirSync(join(dir, "blobs"), { recursive: true });
     mkdirSync(join(dir, "receipts"));
     const id = await collect(source, read, dir);
-    renameSync(dir, target);
+    await publishReports(dir, target);
     return id;
   } catch (error) {
     if (!(error instanceof MissingEvidence)) throw error;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, it, vi } from "vitest";
-import { retentionFixture } from "./mcpRetention.fixture";
+import { repositoryStorageFixture } from "./mcpRetentionStorage.fixture";
 import {
   compositeFingerprint,
   applyCompositeImport,
@@ -16,7 +16,7 @@ import {
 } from "./mcpCompositeRepository.fixture";
 
 async function setup() {
-  const f = await retentionFixture();
+  const f = await repositoryStorageFixture();
   const { McpCompositeRepository } =
     await import("../src/main/mcp/mcpCompositeRepository");
   const repository = new McpCompositeRepository(f.storage);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LinkedWorkspaceStore } from "../src/main/linkedWorkspace/linkedWorkspaceStore";
@@ -54,6 +54,62 @@ describe("LinkedWorkspaceStore", () => {
     expect((await store.readQueue()).items).toEqual([item]);
     await expect(store.removeRecord(replacement.id)).resolves.toBe(true);
     expect((await store.readQueue()).items).toEqual([]);
+  });
+
+  it("validates the current disk state, including a broken entry being replaced", async () => {
+    const root = await makeTempDir();
+    const store = new LinkedWorkspaceStore(root);
+    const file = join(root, "linked-workspaces.json");
+    const selected = makeRecord(CONNECTION_ID, "selected");
+    const unrelated = {
+      ...makeRecord("55555555-5555-4555-8555-555555555555", "elsewhere"),
+      chapterId: "66666666-6666-4666-8666-666666666666",
+    };
+    await store.replaceRecord(selected);
+    const damaged = JSON.stringify({
+      schemaVersion: 1,
+      records: [{ ...selected, rootPath: "" }, unrelated],
+    });
+    await writeFile(file, damaged);
+    await expect(store.replaceRecord(selected)).rejects.toThrow();
+    expect(await readFile(file, "utf8")).toBe(damaged);
+
+    const restored = JSON.stringify({
+      schemaVersion: 1,
+      records: [selected, unrelated],
+    });
+    await writeFile(file, restored);
+    await expect(
+      store.replaceRecord({ ...selected, rootPath: "" }),
+    ).rejects.toThrow();
+    expect(await readFile(file, "utf8")).toBe(restored);
+    const updated = { ...selected, enabled: false };
+    await store.replaceRecord(updated);
+    expect((await store.readRegistry()).records).toEqual([unrelated, updated]);
+  });
+
+  it("allows a replacement at capacity but refuses an extra connection without publishing it", async () => {
+    const root = await makeTempDir();
+    const store = new LinkedWorkspaceStore(root);
+    const file = join(root, "linked-workspaces.json");
+    const records = Array.from({ length: 2000 }, (_, i) => {
+      const suffix = String(i).padStart(12, "0");
+      return {
+        ...makeRecord(`11111111-1111-4111-8111-${suffix}`, `root-${i}`),
+        chapterId: `33333333-3333-4333-8333-${suffix}`,
+      };
+    });
+    await writeFile(file, JSON.stringify({ schemaVersion: 1, records }));
+    const updated = { ...records[0], enabled: false };
+    await store.replaceRecord(updated);
+    const saved = await readFile(file, "utf8");
+    const data = JSON.parse(saved) as { records: LinkedWorkspaceRecordV1[] };
+    expect(data.records).toHaveLength(2000);
+    expect(data.records.at(-1)).toEqual(updated);
+    await expect(
+      store.replaceRecord(makeRecord(CONNECTION_ID, "overflow")),
+    ).rejects.toThrow();
+    expect(await readFile(file, "utf8")).toBe(saved);
   });
 
   it("rejects corrupted registry and queue JSON", async () => {

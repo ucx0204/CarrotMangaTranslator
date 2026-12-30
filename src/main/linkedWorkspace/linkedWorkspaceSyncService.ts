@@ -253,15 +253,17 @@ export class LinkedWorkspaceSyncService {
         for (const id of ids) await this.disconnect(id);
       },
     });
-    const library = await this.dependencies.listLibrary();
-    const chapterOwners = new Map(
-      library.works.flatMap((work) =>
-        work.chapters.map((chapter) => [chapter.id, work.id] as const),
-      ),
-    );
-    for (const record of this.records.values()) {
-      if (chapterOwners.get(record.chapterId) !== record.workId)
-        await this.disconnect(record.id);
+    if (this.records.size) {
+      const library = await this.dependencies.listLibrary();
+      const chapterOwners = new Map(
+        library.works.flatMap((work) =>
+          work.chapters.map((chapter) => [chapter.id, work.id] as const),
+        ),
+      );
+      for (const record of this.records.values()) {
+        if (chapterOwners.get(record.chapterId) !== record.workId)
+          await this.disconnect(record.id);
+      }
     }
     await this.cleanupInterruptedWrites();
     await this.options.startupCache?.load();
@@ -1277,17 +1279,45 @@ export class LinkedWorkspaceSyncService {
     if (!record) throw new Error("연결 정보가 사라졌습니다.");
     await this.assertSourceUnchanged(record, item.pageId);
     this.assertGeneration(generation);
-    const chapter = await this.dependencies.openChapter(
-      item.chapterId,
-      record.workId,
-    );
-    const page = chapter.pages.find(
-      (candidate) => candidate.id === item.pageId,
-    );
-    if (!page) throw new Error("동기화할 페이지를 찾지 못했습니다.");
-    if (await this.refreshChangedItem(page, item)) return null;
-    this.assertGeneration(generation);
-    if (await this.persistLegacyMaskIfNeeded(chapter, page, generation)) {
+    // Most pages need no extra work between validation and retention. Capture
+    // them under the read lock without reopening every page of the chapter.
+    const currentPage = async () => {
+      const chapter = await this.dependencies.openChapter(
+        item.chapterId,
+        record.workId,
+      );
+      this.assertGeneration(generation);
+      const page = chapter.pages.find(
+        (candidate) => candidate.id === item.pageId,
+      );
+      if (!page) throw new Error("동기화할 페이지를 찾지 못했습니다.");
+      if (
+        createPageVisualRevision(page) !== item.visualRevision ||
+        createPageRevision(page) !== item.mirrorRevision
+      )
+        return null;
+      return { chapter, page };
+    };
+    const initial = await withLibraryRead(async () => {
+      const current = await currentPage();
+      if (!current) return null;
+      const { page } = current;
+      const needsMask = Boolean(
+        page.inpaintedImagePath && !page.inpaintMaskPath,
+      );
+      if (needsMask || page.outputBaseName) return { ...current, needsMask };
+      return this.captureItem(record, item, page);
+    });
+    if (!initial) return this.refreshChangedItem(item);
+    if (!("chapter" in initial)) return initial;
+
+    // Mask migration can write to the library. Custom output names need
+    // filesystem checks. Re-open after either operation before leasing files.
+    const { chapter, page, needsMask } = initial;
+    if (
+      needsMask &&
+      (await this.persistLegacyMaskIfNeeded(chapter, page, generation))
+    ) {
       await this.queuePages(chapter.id, [page.id], {
         immediate: true,
         priority: item.priority,
@@ -1297,6 +1327,18 @@ export class LinkedWorkspaceSyncService {
 
     if (page.outputBaseName)
       await validateLinkedPageOutputNames(this.records.values(), chapter);
+    const latest = await withLibraryRead(async () => {
+      const current = await currentPage();
+      return current ? this.captureItem(record, item, current.page) : null;
+    });
+    return latest ?? this.refreshChangedItem(item);
+  }
+
+  private captureItem(
+    record: LinkedWorkspaceRecordV1,
+    item: LinkedSyncQueueItemV1,
+    page: MangaPage,
+  ): PreparedLinkedSyncItem {
     const needsRender =
       item.mirrorOnly !== true &&
       record.publishedRevisions[page.id] !== item.visualRevision;
@@ -1311,41 +1353,31 @@ export class LinkedWorkspaceSyncService {
     if (result && !resultRelativePath) {
       throw new Error("페이지의 결과 상대 경로가 없습니다.");
     }
-    return withLibraryRead(async () => {
-      const latest = await this.dependencies.openChapter(
-        item.chapterId,
-        record.workId,
-      );
-      const captured = latest.pages.find(
-        (candidate) => candidate.id === item.pageId,
-      );
-      if (!captured) throw new Error("동기화할 페이지를 찾지 못했습니다.");
-      if (await this.refreshChangedItem(captured, item)) return null;
-      const pageSnapshot = structuredClone(captured);
-      return {
-        item,
-        page: pageSnapshot,
-        release: retainLibrarySnapshot(
-          [],
-          [
-            pageSnapshot.imagePath,
-            pageSnapshot.inpaintedImagePath,
-            pageSnapshot.inpaintMaskPath,
-          ].filter((path): path is string => Boolean(path)),
-        ),
-        recordId: record.id,
-        rootPath: record.rootPath,
-        output:
-          result && resultRelativePath
-            ? {
-                ...result,
-                path: resolvePathInside(record.rootPath, resultRelativePath),
-                jpegQuality: record.output.jpegQuality,
-                webpQuality: record.output.webpQuality,
-              }
-            : null,
-      };
-    });
+    const pageSnapshot = structuredClone(page);
+    return {
+      item,
+      page: pageSnapshot,
+      recordId: record.id,
+      rootPath: record.rootPath,
+      output:
+        result && resultRelativePath
+          ? {
+              ...result,
+              path: resolvePathInside(record.rootPath, resultRelativePath),
+              jpegQuality: record.output.jpegQuality,
+              webpQuality: record.output.webpQuality,
+            }
+          : null,
+      // Resolve potentially invalid output paths before acquiring an artifact lease.
+      release: retainLibrarySnapshot(
+        [],
+        [
+          pageSnapshot.imagePath,
+          pageSnapshot.inpaintedImagePath,
+          pageSnapshot.inpaintMaskPath,
+        ].filter((path): path is string => Boolean(path)),
+      ),
+    };
   }
 
   private async renderPreparedItem(
@@ -1375,20 +1407,12 @@ export class LinkedWorkspaceSyncService {
     return { ...prepared, content };
   }
 
-  private async refreshChangedItem(
-    page: MangaPage,
-    item: LinkedSyncQueueItemV1,
-  ): Promise<boolean> {
-    if (
-      createPageVisualRevision(page) === item.visualRevision &&
-      createPageRevision(page) === item.mirrorRevision
-    )
-      return false;
+  private async refreshChangedItem(item: LinkedSyncQueueItemV1): Promise<null> {
     if (this.isCurrentQueueItem(item))
       await this.queuePages(item.chapterId, [item.pageId], {
         priority: item.priority,
       });
-    return true;
+    return null;
   }
 
   private async commitRenderedItem(
@@ -1597,7 +1621,6 @@ export class LinkedWorkspaceSyncService {
     page: MangaPage,
     generation: number,
   ): Promise<boolean> {
-    if (!page.inpaintedImagePath || page.inpaintMaskPath) return false;
     const derived = await deriveLegacyInpaintMask({
       page,
       decodeFallback: this.options.decodeImage,

@@ -1,3 +1,4 @@
+import { missedSoundPaper } from "./missedSoundPaper";
 import type { TranslationBlock } from "../../shared/textTypes";
 import { measureSoundBackground } from "./ideogramSoundBackground";
 import { measureBurstPaper } from "./ideogramBurstPaper";
@@ -377,14 +378,34 @@ export function revealSoundPaper(
   }
 }
 
+function measuredSelection(
+  o: PaperSelection,
+  b: TranslationBlock,
+  bounds: PixelRect,
+  free: boolean,
+) {
+  if (free)
+    return {
+      patch: whitePaper(o, bounds) ?? measureBurstPaper(o, bounds),
+      reserve: undefined,
+    };
+  return (
+    missedSoundPaper(o, b, bounds, detectedSound) ?? {
+      patch: undefined,
+      reserve: undefined,
+    }
+  );
+}
+
 export function measureIdeogramSoundPaper(
   o: PaperSelection,
   b: TranslationBlock,
 ): LayeredSoundPaper | undefined {
-  if (!selectedForIdeogram(o, b.id) || !unconstrainedSound(o, b)) return;
+  if (!selectedForIdeogram(o, b.id)) return;
+  const free = unconstrainedSound(o, b);
   const bounds = bboxToPixelRect(b.bbox, o.page, "center");
-  const paper = whitePaper(o, bounds) ?? measureBurstPaper(o, bounds);
-  const patch = paper ?? measureSoundBackground(o, bounds);
+  const { patch: paper, reserve } = measuredSelection(o, b, bounds, free);
+  const patch = paper ?? (free ? measureSoundBackground(o, bounds) : undefined);
   if (!patch) return;
   const plan = {
     modelMask: patch,
@@ -395,7 +416,7 @@ export function measureIdeogramSoundPaper(
   protectUnselectedFluxPlan(plan, {
     ...o,
     blockId: b.id,
-    soundPeer: paper ? undefined : (id, rect) => reservePeer(o, id, rect),
+    soundPeer: paper ? reserve : (id, rect) => reservePeer(o, id, rect),
   });
   const data = plan.compositeMask.data;
   if (

@@ -892,6 +892,44 @@ describe("Korean forms of address within a dialogue", () => {
     expect(oversized.translationRule).toBeUndefined();
   });
 
+  it.each([
+    [["갑니다.", "뭡니까?"], "합니다체"],
+    [["오십시오."], "합니다체"],
+    [["알겠어요.", "가시죠."], "해요체"],
+    [["알겠어요.", "갑니다."], "존댓말"],
+    [["왔어.", "갈게."], "반말"],
+    [["갈게.", "갑니다."], ""],
+  ] as const)("uses only the shared register in %j", (targets, expected) => {
+    const f = scene(["由奈、出ますか？", "ヒロ、出ますか？"], ["료", "료"]);
+    f.page.blocks = targets.map((translatedText, i) =>
+      makeBlock(false, {
+        id: String(i),
+        speakerId: "료",
+        sourceText: "ユナ、出ます",
+        translatedText,
+      }),
+    );
+    const [same, other] = f.slots();
+    expect(other.translationRule).toBeUndefined();
+    if (!expected) return expect(same.translationRule).toBeUndefined();
+    expect(same.translationRule).toContain(expected);
+    expect(same.translationRule).not.toContain("반드시");
+    if (expected === "존댓말")
+      expect(same.translationRule).not.toMatch(/합니다체|해요체/u);
+  });
+
+  it("does not pin a formal style to a speaker without an identified listener", () => {
+    const f = scene(["また来ますか？"], ["료"]);
+    Object.assign(f.page.blocks[0], {
+      speakerId: "료",
+      sourceText: "また来ます",
+      translatedText: "다시 옵니다.",
+    });
+    const rule = f.slots()[0].translationRule;
+    expect(rule).toContain("존댓말");
+    expect(rule).not.toMatch(/합니다체|해요체|반드시/u);
+  });
+
   it("does not select one form from a nonfamilial title or quoted correction", () => {
     const f = scene(
       ["오래된 표지", "彼の…兄さんは？", "お兄さん達は？", "姉ちゃんっ！"],
@@ -940,4 +978,265 @@ describe("Korean forms of address within a dialogue", () => {
     f.options.ocrHints = [{ id: 1, ocrText: jp[0] }];
     expect(f.slots([jp[0]])[0].ifSameSpeakers).toContain('"형"');
   });
+});
+
+describe("selective dialogue examples for the current Japanese line", () => {
+  const title = "ミレイ嬢";
+  const reading = "미레이 영애";
+  function chain(source = "それではミレイ嬢の番だ", earlier = title) {
+    const f = example(earlier, reading);
+    const blocks = ["その後", "さて", "話を続けて", "わかった"].map(
+      (sourceText, i) =>
+        makeBlock(false, {
+          id: "r" + i,
+          sourceText,
+          translatedText: ["그 후", "그럼", "계속 말해", "알았어"][i],
+        }),
+    );
+    const previous = {
+      ...f.page,
+      id: "near",
+      blocks,
+      blockOrder: blocks.map((b) => b.id),
+    };
+    f.options.pageIndex = 2;
+    f.options.dialogue.pages = [f.page, previous];
+    f.options.ocrHints = [{ id: 1, ocrText: source }];
+    f.options.dialogue.fixedBlocks = [makeBlock(false, { sourceText: source })];
+    const targets = () => f.build().dialogue?.turns.map((t) => t.target);
+    return { ...f, blocks, previous, targets };
+  }
+
+  it("recovers just the missing name example and keeps the three newest replies and fixed slot", () => {
+    const source = "それではﾐﾚｲ嬢の番だ";
+    const f = chain(source);
+    const saved = structuredClone(f.options);
+    const context = f.build();
+    expect(f.targets()).toEqual([reading, "그럼", "계속 말해", "알았어"]);
+    expect(context.dialogue?.turns.map((t) => t.page)).toEqual([1, 2, 2, 2]);
+    expect(context.dialogue?.styleHints).toEqual([]);
+    const prompt = fixedPrompt(context, [source]);
+    expect(prompt).toContain('"ミレイ嬢" → "미레이 영애"');
+    expect(JSON.parse(prompt.split("fixedBlocks=")[1])).toEqual([
+      expect.objectContaining({ jp: source }),
+    ]);
+    expect(f.options).toEqual(saved);
+    f.options.dialogue.pages = [f.page, null];
+    expect(f.build().dialogue).toBeUndefined();
+  });
+
+  it.each([
+    ["ミレイさん", title],
+    ["大ミレイ嬢のご家族", "アミレイ嬢"],
+    ["ミレイ殿", "ミレイ殿下"],
+    ["ミレイ様子", "ミレイ様"],
+    ["オレ様", "オレ様"],
+    ["ニイ君", "ニイ君"],
+    ["姉さんも" + title, title],
+    ["お兄ちゃんと" + title, title],
+    [title, "姉さんが" + title],
+    [title, "ミレイちゃんと田中さん"],
+  ])("does not infer identities or mix titles for %s / %s", (source, prior) => {
+    expect(chain(source, prior).targets()).not.toContain(reading);
+  });
+
+  it("preserves selected evidence, reviewed translations, assigned voices and omissions", () => {
+    for (const i of [0, 1]) {
+      const f = chain();
+      f.blocks[i].sourceText = title;
+      f.blocks[i].translatedText = "미레이 양";
+      expect(f.targets()).toContain("미레이 양");
+      expect(f.targets()).not.toContain(reading);
+    }
+    const f = chain();
+    const baseline = ["그 후", "그럼", "계속 말해", "알았어"];
+    f.blocks[0].sourceText = "ユリさんも？";
+    expect(f.targets()).toContain(reading);
+    f.blocks[0].sourceText = "お兄さんは？";
+    expect(f.targets()).toEqual(baseline);
+    f.blocks[0].sourceText = "その後";
+    f.blocks[0].reviewStatus = "reviewed";
+    expect(f.targets()).toEqual(baseline);
+    f.blocks[0].reviewStatus = "draft";
+    f.baseStyleGuide.characters = [person("민지", "")];
+    f.blocks[0].speakerId = "민지";
+    expect(f.targets()).toEqual(baseline);
+    f.blocks[0].speakerId = undefined;
+    f.page.blocks[0].speakerId = "민지";
+    expect(f.targets()).toEqual(baseline);
+    f.page.blocks[0].speakerId = undefined;
+    f.options.dialogue.omissionTerms = [title];
+    expect(f.targets()).toEqual(baseline);
+    f.options.dialogue.omissionTerms = [];
+    f.options.dialogue.sourceLanguage = "zh";
+    expect(f.targets()).toEqual(baseline);
+  });
+
+  it("keeps explicit names and aliases authoritative, including legacy guides", () => {
+    const f = chain();
+    const char = person("미레이", "");
+    f.baseStyleGuide.characters = [{ ...char, sourceNames: ["ミレイ"] }];
+    expect(f.targets()).not.toContain(reading);
+    f.baseStyleGuide.characters = [{ ...char, aliases: [title] }];
+    expect(f.targets()).not.toContain(reading);
+    f.baseStyleGuide.characters = [
+      { ...char, enabled: false },
+      { ...char, id: "ai", origin: "ai" },
+    ];
+    f.baseStyleGuide.glossary = [
+      {
+        id: "g",
+        source: "ミレイ",
+        target: "미레",
+        category: "character",
+        enabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    expect(f.targets()).not.toContain(reading);
+    const term = f.baseStyleGuide.glossary[0];
+    term.source = "別名";
+    term.aliases = ["ﾐﾚｲ嬢"];
+    expect(f.targets()).not.toContain(reading);
+    term.enabled = false;
+    f.baseStyleGuide.rules.prompt = "ミレイ는 미레로 쓴다.";
+    expect(f.targets()).not.toContain(reading);
+    delete f.baseStyleGuide.rules.prompt;
+    f.baseStyleGuide.glossary.push({
+      ...term,
+      id: "imported",
+      enabled: true,
+      origin: "ai",
+    });
+    expect(f.targets()).toContain(reading);
+  });
+
+  it("does not add a turn at the expense of the 240-character budget", () => {
+    const f = chain();
+    for (const b of f.blocks.slice(1))
+      b.translatedText = "가".repeat(66) + b.id;
+    f.page.blocks[0].translatedText = reading + "에 대해 ".repeat(14);
+    expect(f.targets()?.length).toBe(4);
+    expect(f.targets()?.[0]).toBe("그 후");
+  });
+
+  it.each(["sound", "sign_ui_title", "narration", "needs_review"] as const)(
+    "excludes %s from current examples",
+    (kind) => {
+      const f = chain();
+      const block = f.options.dialogue.fixedBlocks?.[0];
+      if (!block) throw Error("Missing fixed line");
+      if (kind === "sound") block.textRole = kind;
+      else if (kind === "needs_review") block.reviewStatus = kind;
+      else block.fontRole = kind;
+      expect(f.targets()).not.toContain(reading);
+    },
+  );
+});
+
+describe("anonymous register suggestions", () => {
+  function follow(
+    source: string,
+    previous = "聞こえた",
+    translation = "알겠어요.",
+  ) {
+    const f = example(previous, translation);
+    f.options.ocrHints = [{ id: 1, ocrText: source }];
+    f.options.dialogue.fixedBlocks = [makeBlock(false, { sourceText: source })];
+    return f;
+  }
+  it.each([
+    "燃えろ",
+    "ギィイイイ！",
+    "助けに来たぞ",
+    "この状況で眠れるわけないだろー！？",
+    "こうして試験は終わった",
+    "関所エルマン橋",
+    "おおおおおッ",
+  ])("avoids forcing a carried-over polite ending for %s", (source) => {
+    const ctx = follow(source).build();
+    expect(ctx.dialogue?.styleHints).toEqual([]);
+    expect(ctx.dialogue?.turns).toHaveLength(1);
+    expect(fixedPrompt(ctx, [source])).not.toContain("ifSameSpeakers");
+  });
+  it.each([
+    ["また来てもいい？", "昨日はありがとう", "감사했습니다.", "존댓말"],
+    ["また来ますか？", "出ました", "나왔습니다.", "존댓말"],
+    ["そこから見えるね", "分かった", "정했어.", "반말"],
+    ["迎えに来たぞ", "来るよ", "갈게.", "반말"],
+  ])(
+    "keeps a conditional reference to adjacent speech in %s",
+    (source, previous, target, expected) => {
+      const f = follow(source, previous, target);
+      const prompt = fixedPrompt(f.build(), [source]);
+      expect(prompt).toContain("ifSameSpeakers");
+      expect(prompt).toContain(expected);
+      expect(prompt).not.toContain("반드시 ‘-요?’");
+    },
+  );
+  it("does not inherit a more distant ending, even from reviewed or named lines", () => {
+    const f = follow("今行っていい？");
+    const add = makeBlock(false, {
+      id: "next",
+      sourceText: "それは",
+      translatedText: "그건...",
+    });
+    f.page.blocks.push(add);
+    expect(f.build().dialogue?.styleHints).toEqual([]);
+    add.sourceText = "由奈、ありがとう";
+    add.translatedText = "유나, 고마워요.";
+    f.baseStyleGuide.characters = [
+      { ...person("유나", ""), sourceNames: ["由奈"] },
+    ];
+    expect(f.build().dialogue?.styleHints).toEqual([]);
+    add.speakerId = "유나";
+    add.sourceText = "ありがとう";
+    expect(f.build().dialogue?.styleHints).toEqual([]);
+    f.page.blocks = Array.from({ length: 4 }, (_, i) =>
+      makeBlock(false, {
+        id: String(i),
+        sourceText: "昔" + i,
+        translatedText: "감사해요.",
+        reviewStatus: "reviewed",
+      }),
+    ).concat(add);
+    expect(f.build().dialogue?.turns).toHaveLength(4);
+    expect(f.build().dialogue?.styleHints).toEqual([]);
+  });
+  it("skips ambiguous duplicate slots even when OCR deduplicates their source", () => {
+    const f = follow("今行っていい？");
+    f.options.dialogue.fixedBlocks = [makeBlock(false), makeBlock(false)];
+    expect(f.build().dialogue?.styleHints).toEqual([]);
+  });
+
+  it.each([
+    "갑니다.",
+    "됩니다!",
+    "봅니까?",
+    "뭡니까？",
+    "겁니까?",
+    "됩니까…?",
+    "괜찮습니까?",
+    "오셨습니까?".normalize("NFD"),
+  ])("recognizes formal endings with the final consonant in %s", (target) => {
+    const f = follow("明日も行きますか？", "行きます", target);
+    expect(f.build().dialogue?.styleHints[0]?.text).toContain("존댓말");
+    expect(f.page.blocks[0].translatedText).toBe(target);
+  });
+
+  it.each([
+    "보니까...",
+    "그러니까!",
+    "거기 있으니까",
+    "그게 아니니까",
+    "다시 보니깐",
+  ])(
+    "does not mistake the connective in %s for a formal question",
+    (target) => {
+      expect(
+        follow("それでもいい？", "それで", target).build().dialogue?.styleHints,
+      ).toEqual([]);
+    },
+  );
 });

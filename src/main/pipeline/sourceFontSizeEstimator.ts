@@ -1,9 +1,23 @@
 import type { MangaPage } from "../../shared/libraryTypes";
+import type { BBox } from "../../shared/textTypes";
 import { stripRichTextMarkup } from "../../shared/richTextMarkup";
 import { loadFontMatchingPageRaster } from "../fontMatchingPageImage";
-import { measureSourceFontFaceForText } from "./sourceFontSizeTextEvidence";
+import {
+  readingCells,
+  measureDottedColumnFace,
+  measureStackedKana,
+  measureSingleSourceGlyph,
+  type StackedKanaMask,
+  measureSourceFontFaceForText,
+} from "./sourceFontSizeTextEvidence";
+import { measureKanaBody } from "./sourceFontSizeMajorPitch";
+import {
+  measureParallelReading,
+  measureSeparatePause,
+  measureVerticalCells,
+} from "./sourceFontSizeColumnCells";
 import type { SourceFontSizeEstimate } from "./sourceFontSizeGeometryTypes";
-import { buildCrossProfile, clamp, median } from "./sourceFontSizeMath";
+import { clamp, median } from "./sourceFontSizeMath";
 import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
 import {
   buildSourceFontCoreMask,
@@ -25,16 +39,21 @@ type SourceFontLine = NonNullable<
 type SourceFontSizeItemMeasurement = Readonly<{
   estimate?: SourceFontSizeEstimate;
   hypothesis?: SourceFontSizeHypothesisCandidate;
+  pair?: StackedKanaMask;
+  vertical?: SourceFontCoreMask;
 }>;
 
 export async function estimatePageSourceFontSizes({
   enabled,
+  matchKoreanReading,
   items,
   page,
   signal,
   loadRaster = loadFontMatchingPageRaster,
 }: {
   enabled: boolean;
+  /** Only for Korean typesetting. Keep raw measurements for font ranking. */
+  matchKoreanReading?: boolean;
   items: readonly OverlayItem[];
   page: MangaPage;
   signal?: AbortSignal;
@@ -56,10 +75,15 @@ export async function estimatePageSourceFontSizes({
     const measurements: SourceFontSizeItemMeasurement[] = [];
     for (const item of items) {
       throwIfAborted(signal);
-      measurements.push(measureSourceFontSizeItem(raster, item, signal));
+      measurements.push(
+        measureSourceFontSizeItem(raster, item, signal, matchKoreanReading),
+      );
       await yieldToEventLoop();
     }
-    return refinePageMeasurements(measurements);
+    return refinePageMeasurements(
+      measurements,
+      matchKoreanReading ? items : undefined,
+    );
   } catch (error) {
     if (signal?.aborted) throw error;
     logPipelineWarning("Source font-size matching failed closed for page", {
@@ -82,6 +106,7 @@ function measureSourceFontSizeItem(
   raster: FontMatchingRasterPage,
   item: OverlayItem,
   signal?: AbortSignal,
+  matchKoreanReading?: boolean,
 ): SourceFontSizeItemMeasurement {
   if (!isEligibleSourceSizeItem(item)) return {};
   const direction = item.direction;
@@ -109,24 +134,11 @@ function measureSourceFontSizeItem(
   if (lineMeasurement) return lineMeasurement;
   const core = buildSourceFontCoreMask(raster, item.bbox, signal);
   if (!core) return {};
-  const measured = measureSourceFontFaceForText(
-    core,
-    direction,
-    sourceText,
-    true,
+  return (
+    measureTextBody(core, direction, sourceText, true) ?? {
+      estimate: measureSeparatePause(item, core, matchKoreanReading),
+    }
   );
-  const { estimate } = measured;
-  return estimate
-    ? {
-        estimate,
-        hypothesis: createSourceFontSizeHypothesisCandidate({
-          baseline: estimate,
-          core,
-          direction,
-          glyphCount: measured.glyphCount,
-        }),
-      }
-    : {};
 }
 
 function measureFromOcrLineGeometry(
@@ -203,32 +215,51 @@ function measureSourceFontLine(
   direction: "horizontal" | "vertical",
   signal?: AbortSignal,
 ): SourceFontSizeItemMeasurement | undefined {
-  const glyphCount = visibleGlyphCount(stripRichTextMarkup(line.sourceText));
+  const text = stripRichTextMarkup(line.sourceText);
+  const glyphCount = visibleGlyphCount(text);
   if (glyphCount < 2 || glyphCount > 160) return undefined;
   const core = buildSourceFontCoreMask(raster, line.bbox, signal);
   if (!core) return undefined;
-  const measured = measureSourceFontFaceForText(
+  return measureTextBody(core, direction, text, false);
+}
+
+function measureTextBody(
+  core: SourceFontCoreMask,
+  direction: "vertical" | "horizontal",
+  text: string,
+  geometryConsensus: boolean,
+) {
+  const { estimate, glyphCount } = measureSourceFontFaceForText(
     core,
     direction,
-    stripRichTextMarkup(line.sourceText),
-    false,
+    text,
+    geometryConsensus,
   );
-  const { estimate } = measured;
-  return estimate
-    ? {
-        estimate,
-        hypothesis: createSourceFontSizeHypothesisCandidate({
-          baseline: estimate,
-          core,
-          direction,
-          glyphCount: measured.glyphCount,
-        }),
-      }
-    : undefined;
+  if (!estimate) return;
+  const hypothesis = createSourceFontSizeHypothesisCandidate({
+    baseline: estimate,
+    core,
+    direction,
+    glyphCount,
+  });
+  // The hypothesis already holds this mask. Keep its exact OCR provenance.
+  if (
+    direction === "horizontal" &&
+    (glyphCount === 2 || (glyphCount === 4 && text.endsWith("...")))
+  )
+    return {
+      estimate,
+      hypothesis,
+      pair: { core, fromLine: !geometryConsensus },
+    };
+  const vertical =
+    direction === "vertical" && !geometryConsensus ? core : undefined;
+  return { estimate, hypothesis, vertical };
 }
 
 function refinePageMeasurements(
   measurements: readonly SourceFontSizeItemMeasurement[],
+  readings?: readonly OverlayItem[],
 ): readonly (SourceFontSizeEstimate | undefined)[] {
   const candidateSlots = measurements.flatMap((measurement, index) =>
     measurement.hypothesis
@@ -241,9 +272,87 @@ function refinePageMeasurements(
   const refinedByIndex = new Map(
     candidateSlots.map((slot, index) => [slot.index, refined[index]]),
   );
-  return measurements.map(
-    (measurement, index) => refinedByIndex.get(index) ?? measurement.estimate,
+  return measurements.map((measurement, index) => {
+    const estimate = refinedByIndex.get(index) ?? measurement.estimate;
+    const { hypothesis, pair, vertical } = measurement;
+    if (!readings || !estimate || !hypothesis) return estimate;
+    return (
+      koreanReading(readings[index], hypothesis, estimate, pair, vertical) ??
+      estimate
+    );
+  });
+}
+
+// A narrow vertical kana stem can dominate horizontal projection. Require
+// the component body and every column's writing-axis measurement to agree.
+// The full pitch is a ceiling, so touching glyphs cannot vote for a double.
+function measuredKanaFace(
+  candidate: SourceFontSizeHypothesisCandidate,
+  estimate: SourceFontSizeEstimate,
+  cells: number,
+) {
+  const lines = candidate.formulaLineCount;
+  const { component, majorPitch: pitch } = candidate.trialAt(lines) ?? {};
+  if (
+    !component ||
+    !pitch ||
+    component.lineCount !== lines ||
+    pitch.bandFaces.length !== lines ||
+    component.primaryMassShare < 0.75
+  )
+    return;
+  const confidence = Math.min(
+    estimate.confidence,
+    component.confidence,
+    pitch.confidence,
   );
+  const largest = Math.max(component.primaryFace, ...pitch.bandFaces);
+  const face = measureKanaBody(pitch, component, estimate.facePx);
+  const cell = Math.min(
+    candidate.bboxCross / lines,
+    (candidate.bboxMajor * lines) / cells,
+  );
+  if (
+    confidence < 0.65 ||
+    largest > 0.95 * cell ||
+    !face ||
+    face > estimate.facePx * 1.65
+  )
+    return;
+  return {
+    ...estimate,
+    facePx: Math.min(face, estimate.facePx * 1.5),
+    confidence,
+  };
+}
+
+// Keep role-specific sizing, peer corrections and literal user lines intact.
+function koreanReading(
+  item: OverlayItem,
+  candidate: SourceFontSizeHypothesisCandidate,
+  estimate: SourceFontSizeEstimate,
+  pair?: StackedKanaMask,
+  vertical?: SourceFontCoreMask,
+) {
+  const text = item.sourceText ?? item.jp;
+  const translation = item.translatedText ?? item.ko;
+  if (
+    item.fontRole ||
+    candidate.baseline.facePx !== estimate.facePx ||
+    candidate.glyphCount !== text.length ||
+    !/[가-힣]/u.test(translation) ||
+    /[<>\r\n]/u.test(translation)
+  )
+    return;
+  if (candidate.direction === "horizontal")
+    return measureStackedKana(pair, item, estimate);
+  if (candidate.formulaLineCount > 2)
+    return measureParallelReading(item, candidate, vertical);
+  const cells = readingCells(text, translation, candidate.formulaLineCount);
+  const matched = cells
+    ? measuredKanaFace(candidate, estimate, cells)
+    : measureDottedColumnFace(candidate, text, translation);
+  return matched ?? measureVerticalCells(item, candidate, vertical);
 }
 
 function combineOcrLineEstimates(
@@ -273,38 +382,7 @@ function visibleGlyphCount(value: string): number {
   ).length;
 }
 
-function measureSingleSourceGlyph(
-  core: SourceFontCoreMask,
-  direction: "horizontal" | "vertical",
-): SourceFontSizeEstimate | undefined {
-  if (
-    core.componentCount > 12 ||
-    core.foregroundRatio < 0.015 ||
-    core.foregroundRatio > 0.47
-  )
-    return undefined;
-  const profile = buildCrossProfile(core, direction);
-  const mass = profile.reduce((sum, value) => sum + value, 0);
-  let cumulative = 0;
-  let first = -1;
-  let last = -1;
-  for (const [index, value] of profile.entries()) {
-    cumulative += value;
-    if (first < 0 && cumulative >= mass * 0.02) first = index;
-    if (cumulative <= mass * 0.98 || last < 0) last = index;
-  }
-  const facePx = last - first + 1;
-  return facePx >= 6
-    ? { facePx, confidence: 0.65, method: "raster-core-v1" }
-    : undefined;
-}
-
-function isFiniteBbox(value: {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}): boolean {
+function isFiniteBbox(value: BBox): boolean {
   return (
     [value.x, value.y, value.w, value.h].every(Number.isFinite) &&
     value.w > 0 &&

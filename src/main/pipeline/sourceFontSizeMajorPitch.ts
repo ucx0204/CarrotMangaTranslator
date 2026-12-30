@@ -9,6 +9,7 @@ import {
   relativeDispersion,
 } from "./sourceFontSizeMath";
 import type { SourceFontCoreMask } from "./sourceFontSizeRaster";
+import type { ComponentAffinityMeasurement } from "./sourceFontSizeComponentAffinity";
 import { selectLineBands } from "./sourceFontSizeProjectionBands";
 
 const MINIMUM_BAND_MASS_SHARE = 0.08;
@@ -21,6 +22,36 @@ export type MajorPitchMeasurement = Readonly<{
   face: number;
   lineCount: number;
 }>;
+
+// Keep the smaller body when both axes agree. If that vote fails, and
+// two upright kana columns have nearly the same ink height, the
+// shorter of them can corroborate a narrow component. Keep the geometric
+// mean below the writing-axis measure. One short last column or a wide
+// disagreement with the connected ink is not evidence for a larger face.
+export function measureKanaBody(
+  pitch: MajorPitchMeasurement,
+  component: ComponentAffinityMeasurement,
+  baseline: number,
+) {
+  const width = component.primaryFace;
+  const lower = Math.min(...pitch.bandFaces);
+  const upper = Math.max(...pitch.bandFaces);
+  const smallest = Math.min(width, lower);
+  const minimum = baseline * 1.15;
+  if (smallest >= minimum && Math.max(width, upper) <= smallest * 1.25)
+    return smallest;
+  if (
+    pitch.bandFaces.length !== 2 ||
+    component.primaryMassShare < 0.9 ||
+    width < upper * 0.75 ||
+    width < baseline * 1.1 ||
+    width > lower ||
+    upper > lower * 1.08
+  )
+    return;
+  const face = Math.sqrt(width * lower);
+  return face >= minimum ? face : undefined;
+}
 
 /**
  * Estimate visible glyph face from repeated spacing on the writing axis.

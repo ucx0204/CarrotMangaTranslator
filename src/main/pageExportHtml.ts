@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,8 +33,11 @@ export type PageExportHtmlSource = {
   ) => string;
 };
 
+export type PageExportUpdate =
+  string | { digest: string; prefixLength: number; selection: string };
+
 export type PageExportHtmlOptions = {
-  collectDocument?: (identity: string, payload: string) => void;
+  collectDocument?: (identity: string, payload: PageExportUpdate) => void;
   resolutionMode?: PageExportResolutionMode;
   sourceSize?: PageExportRasterSize;
   transparentBackground?: boolean;
@@ -128,12 +132,7 @@ function buildPageExportHtmlWith(
       : {}),
   };
   const payload = safeScriptJson(data);
-  // Larger page records stay on the file path to avoid a second large IPC copy.
-  if (
-    options.collectDocument &&
-    payload.length <= 1024 * 1024 &&
-    revisions.every(Boolean)
-  ) {
+  if (options.collectDocument && revisions.every(Boolean)) {
     const identity = JSON.stringify([
       dirname(page.imagePath),
       assets,
@@ -141,7 +140,13 @@ function buildPageExportHtmlWith(
       customFontFaces,
       revisions,
     ]);
-    options.collectDocument(identity, payload);
+    const update = reusablePageUpdate(data, payload);
+    if (update !== undefined) {
+      options.collectDocument(
+        typeof update === "string" ? identity : identity + update.digest,
+        update,
+      );
+    }
   }
   return `<!doctype html>
 <html>
@@ -158,6 +163,34 @@ function buildPageExportHtmlWith(
 <script src="${escapeHtml(assets.runtimeHref)}" defer></script>
 </body>
 </html>`;
+}
+
+function reusablePageUpdate(
+  data: PageExportDocumentData,
+  payload: string,
+): PageExportUpdate | undefined {
+  if (payload.length <= 1024 * 1024) return payload;
+  // A PSD can repeat several MiB of generated art for each text layer.
+  // Bound the renderer's UTF-8 scratch space and keep larger records on
+  // the original full-document path.
+  if (
+    !data.transparentBackground ||
+    data.visibleBlockIds?.length !== 1 ||
+    payload.length > 4 * 1024 * 1024
+  )
+    return;
+  // Only a single visibility field at the end of the document may change.
+  const selection = safeScriptJson(data.visibleBlockIds) + "}";
+  if (
+    selection.length > 2048 ||
+    !payload.endsWith(',"visibleBlockIds":' + selection)
+  )
+    return;
+  const prefixLength = payload.length - selection.length;
+  const digest = createHash("sha256")
+    .update(payload.slice(0, prefixLength))
+    .digest("base64");
+  return { digest, prefixLength, selection };
 }
 
 function fileRevision(href: string, appAsset = false) {

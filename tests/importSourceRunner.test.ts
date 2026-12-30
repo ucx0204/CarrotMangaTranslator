@@ -1,8 +1,15 @@
 import { existsSync } from "node:fs";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   prepareArchiveFolderImportPreview,
   prepareArchiveImportPreview,
@@ -22,6 +29,40 @@ afterEach(async () => {
 });
 
 describe("native import source runner", () => {
+  it("resolves the same native target as the Apple Silicon release before an old host build", async () => {
+    const root = await mkdtemp(join(tmpdir(), "import-runner-lookup-"));
+    tempDirs.push(root);
+    const tool = "mgt-import-source-runner";
+    const exe = process.platform === "win32" ? tool + ".exe" : tool;
+    const build = join(root, "tools", tool, "target");
+    const native = join(build, "aarch64-apple-darwin", "release", exe);
+    const plain = join(build, "release", exe);
+    for (const f of [native, plain]) {
+      await mkdir(dirname(f), { recursive: true });
+      await writeFile(f, "path lookup only");
+    }
+    const host = {
+      ...process,
+      platform: "darwin",
+      arch: "arm64",
+      cwd: () => root,
+      resourcesPath: undefined,
+      env: { ...process.env, MGT_IMPORT_SOURCE_RUNNER: "" },
+    };
+    try {
+      vi.stubGlobal("process", host);
+      expect(resolveImportSourceRunner()).toBe(native);
+      vi.stubGlobal("process", { ...host, arch: "x64" });
+      expect(resolveImportSourceRunner()).toBe(plain);
+      vi.stubGlobal("process", {
+        ...host,
+        env: { ...host.env, MGT_IMPORT_SOURCE_RUNNER: plain },
+      });
+      expect(resolveImportSourceRunner()).toBe(plain);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it.runIf(Boolean(runnerPath))(
     "renders a real PDF and removes staged pages on cleanup",
     async () => {

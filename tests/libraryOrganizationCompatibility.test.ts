@@ -52,6 +52,57 @@ it("preserves native title normalization, unique chapter names and partial reord
   }
 });
 
+it("reserves from one verified set of sibling titles and detects a new conflict before publication", async () => {
+  const f = await importDuplicateFixture();
+  try {
+    const { withLibraryMutation } = await import("../src/main/library/lock");
+    const { getChapterFilePath } =
+      await import("../src/main/libraryStore/libraryPaths");
+    const {
+      prepareLibraryOrganizationUnlocked,
+      commitLibraryOrganizationUnlocked,
+    } = await import("../src/main/libraryStore/libraryOrganization");
+    const first = await f.create(await f.command(await f.prepare()));
+    const append = await f.command(await f.prepare());
+    append.target = await f.target(first.workId);
+    const second = await f.create(append);
+    const target = await f.library.openChapter(first.chapterIds[0]);
+    const sibling = await f.library.openChapter(second.chapterIds[0]);
+    const siblingFile = getChapterFilePath(first.workId, sibling.id);
+    const captured = JSON.parse(await readFile(siblingFile, "utf8"));
+    await withLibraryMutation(async () => {
+      const change = await prepareLibraryOrganizationUnlocked({
+        kind: "rename-chapter",
+        workId: first.workId,
+        chapterId: target.id,
+        title: "  " + sibling.title + "  ",
+      });
+      expect(change.before.siblingTitles).toEqual([sibling.title]);
+      expect(change.after.siblingTitles).toEqual(change.before.siblingTitles);
+      const reserved = sibling.title + " (1)";
+      expect(change.after.chapter?.title).toBe(reserved);
+      await expect(
+        commitLibraryOrganizationUnlocked(change, {
+          guard: () => {},
+          stage: async () => {
+            // Simulate another writer changing only the sibling after the first verification.
+            await writeFile(
+              siblingFile,
+              JSON.stringify({ ...captured, title: reserved }),
+            );
+          },
+        }),
+      ).rejects.toThrow("Library organization changed before publication.");
+      expect(JSON.parse(await readFile(siblingFile, "utf8")).title).toBe(
+        reserved,
+      );
+    });
+    expect(await f.library.openChapter(target.id)).toEqual(target);
+  } finally {
+    await f.close();
+  }
+});
+
 it.each(["work", "chapter"] as const)(
   "allows a native %s rename to keep result folders, without changing the legacy default",
   async (kind) => {

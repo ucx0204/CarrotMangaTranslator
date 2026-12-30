@@ -1,8 +1,8 @@
+import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { NativeImage } from "electron";
-import { PNG } from "pngjs";
 import { resolveCodexImageSize } from "../pipeline/codexImageSize";
 import type { Raster } from "../pipeline/codexTypesettingPixelSampling";
 import type { PixelRect } from "./maskGeometry";
@@ -23,7 +23,7 @@ export function prepareCodexRepairFrames(
     Math.abs(Math.log(generated.width / generated.height / (width / height))) >
     0.025;
   const resize = (image: typeof decoded) =>
-    PNG.sync.read(image.resize({ width, height, quality: "best" }).toPNG());
+    readNativeImagePng(image.resize({ width, height, quality: "best" }));
   function* crops() {
     if (!aspectMismatch) return;
     const scale = Math.min(generated.width / width, generated.height / height);

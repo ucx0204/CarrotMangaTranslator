@@ -73,10 +73,7 @@ function freeStanding(o: Input, b: Block) {
     o.typographySegmentation?.contextualText?.has(b.id)
   );
 }
-export function matchesSingleSelection(o: Input, b: Block) {
-  return selectedSource(o, b, false);
-}
-function selectedSource(o: Input, b: Block, ideogram: boolean) {
+export function matchesSingleSelection(o: Input, b: Block, ideogram = false) {
   if (o.blockIds && (o.blockIds.length !== 1 || o.blockIds[0] !== b.id))
     return false;
   if (o.blockId && o.blockId !== b.id) return false;
@@ -165,7 +162,7 @@ function brushScore(
   ideogram: boolean,
 ) {
   if (o.page.soundEffectReview)
-    return selectedSource(o, b, ideogram)
+    return matchesSingleSelection(o, b, ideogram)
       ? reviewScore(o.page, b, ideogram)
       : undefined;
   if (
@@ -181,6 +178,12 @@ function brushScore(
   return d.score;
 }
 
+export function singleSoundDetection(s: KoharuTypographySegmentation, r: Rect) {
+  const marks = s.detections.filter(
+    (d) => (d.label === "text" || d.label === "onomatopoeia") && overlaps(d, r),
+  );
+  if (marks.length === 1 && marks[0].label === "onomatopoeia") return marks[0];
+}
 export function selectedBrushInstance(
   o: Input,
   b: Block,
@@ -202,12 +205,9 @@ export function selectedBrushInstance(
     )
   )
     return;
-  const marks = s.detections.filter(
-    (d) => (d.label === "text" || d.label === "onomatopoeia") && overlaps(d, r),
-  );
-  if (marks.length !== 1 || marks[0].label !== "onomatopoeia") return;
-  const d = marks[0],
-    score = brushScore(o, b, d, engine === "ideogram");
+  const d = singleSoundDetection(s, r);
+  if (!d) return;
+  const score = brushScore(o, b, d, engine === "ideogram");
   if (score && score <= 1 && matches(d, score, r))
     return nativeKoharuTextInstance(d, page, "onomatopoeia");
 }

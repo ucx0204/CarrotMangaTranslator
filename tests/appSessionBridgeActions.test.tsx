@@ -4,6 +4,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 import { useAppSessionBridgeActions } from "../src/renderer/src/app/session/useAppSessionBridgeActions";
+import { useRefreshLibraryAction } from "../src/renderer/src/hooks/useRefreshLibraryAction";
+import { useAppSessionLifecycleEffects } from "../src/renderer/src/app/session/useAppSessionLifecycleEffects";
 
 afterEach(() => {
   window.mangaApi = createTestMangaGatewayStub();
@@ -11,6 +13,55 @@ afterEach(() => {
 });
 
 describe("app session bridge actions", () => {
+  it("reports a failed first library read and publishes only the later successful list", async () => {
+    const error = new Error("invalid library entry");
+    const retry = { workOrder: [], works: [] };
+    const getLibrary = vi.fn(async () => retry).mockRejectedValueOnce(error);
+    window.mangaApi = createTestMangaGatewayStub({ getLibrary });
+    const pushStatus = vi.fn();
+    const setLibrary = vi.fn();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { result } = renderHook(() => {
+        const refreshLibrary = useRefreshLibraryAction({
+          pushStatus,
+          setLibrary,
+        });
+        useAppSessionLifecycleEffects({
+          currentChapter: null,
+          jobState: {
+            id: "idle",
+            kind: "gemma-analysis",
+            status: "idle",
+            progressText: "",
+          },
+          onJobStart: vi.fn(),
+          onPageChange: vi.fn(),
+          openErrorReport: vi.fn(),
+          refreshLibrary,
+          resetChapterScopedUi: vi.fn(),
+          selectedPageId: null,
+          setRegionSelection: vi.fn(),
+          translationFlowActive: false,
+        });
+        return refreshLibrary;
+      });
+      await waitFor(() =>
+        expect(pushStatus).toHaveBeenCalledWith(
+          "보관함 목록을 불러오지 못했습니다.",
+        ),
+      );
+      expect(logged).toHaveBeenCalledWith(error);
+      expect(setLibrary).not.toHaveBeenCalled();
+      await act(async () => result.current());
+      expect(getLibrary).toHaveBeenCalledTimes(2);
+      expect(setLibrary).toHaveBeenCalledOnce();
+      expect(setLibrary).toHaveBeenCalledWith(retry);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it.each([false, true])(
     "opens the model folder and surfaces failures: %s",
     async (fails) => {

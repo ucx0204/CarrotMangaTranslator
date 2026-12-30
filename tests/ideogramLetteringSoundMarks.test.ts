@@ -133,3 +133,148 @@ it("registers an already visible vowel tip at the edge without expanding the sou
   stroke(p, 278, 106, 70, 7);
   expect(measure()).toBeUndefined();
 });
+
+function hollowStroke(
+  src: PNG,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  thickness = 3,
+) {
+  stroke(src, x, y, w, thickness);
+  stroke(src, x, y + h - thickness, w, thickness);
+  stroke(src, x, y, thickness, h);
+  stroke(src, x + w - thickness, y, thickness, h);
+}
+it("fills only the measured interior, across dots, between the two Hangul syllables", () => {
+  const p = page(),
+    clean = page();
+  const left = { ...a, w: 90 },
+    slot = { ...a, x: 120, w: 111, h: 14, stretch: true },
+    right = { ...b, x: 248, w: 80 };
+  const cells = [left, slot, right];
+  // A screened dash with one dot. The dot is gone on the positive ink sheet.
+  hollowStroke(p, 103, 63, 144, 20);
+  stroke(p, 168, 71, 3, 3);
+  const result = soundMarks(p, clean, "ドーン", "두ー둥", p, cells);
+  assert(result);
+  expect(result.index).toBe(1);
+  expect(result.layout).toEqual(cells);
+  expect(result.to).toEqual({ x: 120, y: 66, w: 111, h: 14 });
+  expect(result.sheet.data.filter((v, i) => i % 4 === 3 && v)).toHaveLength(
+    138 * 14,
+  );
+  expect(result.sheet.data.every((v, i) => i % 4 === 3 || v === 0)).toBe(true);
+  expect(soundMarks(p, p, "ドーン", "두ー둥", p, cells)).toBeUndefined();
+  expect(soundMarks(p, clean, "ドン", "두ー둥", p, cells)).toBeUndefined();
+  const close = [left, { ...slot, stretch: false }, { ...right, x: 160 }];
+  expect(soundMarks(p, clean, "ドーン", "두—둥", p, close)).toBeUndefined();
+  const open = [left, { ...slot, stretch: false }, right];
+  const m = soundMarks(p, clean, "ドーン", "두―둥", p, open);
+  assert(m);
+  expect(m.to.x).toBeGreaterThan(left.x + left.w);
+  expect(m.to.x + m.to.w).toBeLessThan(right.x);
+  hollowStroke(p, 105, 91, 144, 19);
+  expect(soundMarks(p, clean, "ドーン", "두ー둥", p, cells)).toBeUndefined();
+});
+it("keeps the long hollow stroke below the text and protects parallel panel lines", () => {
+  const p = page(152, 361),
+    clean = page(152, 361);
+  const layout = [
+    { x: 10, y: 21, w: 126, h: 67 },
+    { x: 10, y: 95, w: 126, h: 62 },
+    b,
+  ];
+  const read = () => soundMarks(p, clean, "ジー", "빤히ー", p, layout, true);
+  hollowStroke(p, 56, 169, 20, 175);
+  const mark = read();
+  assert(mark);
+  expect(mark.index).toBe(2);
+  expect(mark.layout).toHaveLength(2);
+  expect(mark.to).toMatchObject({ x: 59, w: 14, h: 169, y: 172 });
+  const last = mark.layout[1];
+  expect(last.y + last.h).toBeLessThan(mark.to.y);
+  hollowStroke(clean, 56, 169, 20, 175);
+  expect(read()).toBeUndefined();
+  const other = page(152, 361);
+  hollowStroke(other, 3, 169, 16, 175);
+  expect(
+    soundMarks(other, page(152, 361), "ジー", "빤히ー", other, layout, true),
+  ).toBeUndefined();
+});
+it("uses a diagonal brush ending at the cut only with cleared letters and a dense erased taper", () => {
+  const p = page(),
+    clean = page();
+  const cells = [{ ...a, w: 76 }, { ...b, x: 110, w: 75 }, b];
+  const read = (bg = clean) => soundMarks(p, bg, "ばぁー", "콰아ー", p, cells);
+  for (let x = 248; x < 351; x++)
+    stroke(p, x, 80 - Math.floor((x - 248) * 0.37), 1, 11);
+  expect(read()).toBeUndefined();
+  stroke(p, 25, 32, 13, 80);
+  stroke(p, 120, 28, 14, 91);
+  const m = read();
+  assert(m);
+  expect(m.layout).toHaveLength(2);
+  expect(m.to.h).toBeGreaterThan(40);
+  expect(m.to.x + m.to.w).toBeLessThan(p.width);
+  stroke(p, 351, 42, 1, 11);
+  expect(read()).toBeUndefined();
+  for (let j = 40; j < 55; j++)
+    p.data.fill(255, 4 * (j * p.width + 351), 4 * ((j + 1) * p.width));
+  for (let x = 248; x < 351; x++)
+    stroke(clean, x, 80 - Math.floor((x - 248) * 0.37), 1, 11);
+  expect(read()).toBeUndefined();
+});
+it("leaves clipped rules, pale artwork and impossible letter clearances alone", () => {
+  const p = page(),
+    bg = page();
+  stroke(p, 189, 1, 141, 9);
+  expect(tryDash(p)).toBeUndefined();
+  const near = page();
+  hollowStroke(near, 167, 52, 170, 20);
+  const blocked = [{ ...a, w: 282 }, b];
+  expect(
+    soundMarks(near, bg, "ジー", "짠ー", near, blocked, true),
+  ).toBeUndefined();
+  expect(
+    soundMarks(
+      near,
+      bg,
+      "ジー",
+      "짠ー",
+      { width: 252, height: 154 },
+      [a, b],
+      true,
+    ),
+  ).toBeUndefined();
+  const slashes = page(),
+    cells = [{ ...a, w: 77 }, { ...b, x: 110, w: 72 }, b];
+  for (let x = 248; x < 351; x++) {
+    const y = 80 - Math.floor((x - 248) * 0.36);
+    stroke(slashes, x, y, 1, x > 274 && x < 279 ? 13 : 3);
+    stroke(slashes, x, y + 11, 1, 2);
+  }
+  stroke(slashes, 40, 20, 16, 83);
+  stroke(slashes, 115, 36, 14, 71);
+  expect(soundMarks(slashes, bg, "ガアー", "우와ー", p, cells)).toBeUndefined();
+});
+it("discards a diagonal across the whole row and a thin frame with a broad side branch", () => {
+  const p = page(),
+    cells = [a, b];
+  for (let x = 189; x <= 325; x++) {
+    const y = 37 + Math.floor((x - 189) * 0.484);
+    const cap = x < 192 || x > 322;
+    stroke(p, x, y, 1, cap ? 18 : 3);
+    stroke(p, x, y + 16, 1, 3);
+  }
+  expect(soundMarks(p, page(), "ジー", "쭉ー", p, cells, true)).toBeUndefined();
+  const q = page();
+  hollowStroke(q, 172, 82, 148, 16);
+  stroke(q, 252, 39, 3, 46);
+  stroke(q, 262, 39, 3, 46);
+  stroke(q, 252, 39, 13, 3);
+  for (let y = 82; y < 85; y++)
+    q.data.fill(255, 4 * (y * q.width + 255), 4 * (y * q.width + 262));
+  expect(soundMarks(q, page(), "ジー", "쭉ー", q, cells, true)).toBeUndefined();
+});

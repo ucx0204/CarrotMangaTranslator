@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hashStableValue } from "../src/shared/blockFingerprint";
 import type { MangaPage } from "../src/shared/libraryTypes";
 import {
   createPageRevision,
@@ -7,6 +8,48 @@ import {
 } from "../src/shared/pageRevision";
 
 describe("page job revisions", () => {
+  it("retains the saved revision tokens from the sorted JSON serializer", () => {
+    const z = [
+      "ㅂ",
+      '가각\t\n"🙂\\\u0001\ud800',
+      { key: null, "𐀀": 8, 가: 4, 'a"한': "☀️" },
+    ];
+    const a = [12, -0, Number.NaN, Infinity, false, true];
+    expect(hashStableValue({ b: undefined, z, a })).toBe("94a7938fe0575447");
+    expect(hashStableValue({ a, z })).toBe("94a7938fe0575447");
+    const page = {
+      blocks: [
+        {
+          generatedLettering: {
+            dataUrl: "data:image/png;base64," + "YWJj".repeat(65536),
+          },
+          translatedText: "쾅!",
+        },
+      ],
+    };
+    expect(hashStableValue(page)).toBe("528b7bef6816bce7");
+    page.blocks[0].translatedText = "쾅쾅!";
+    expect(hashStableValue(page)).not.toBe("528b7bef6816bce7");
+  });
+
+  it("preserves comma gaps and legacy handling of non-JSON fields", () => {
+    const sparse: unknown[] = [];
+    sparse[1] = null;
+    sparse[3] = undefined;
+    sparse[4] = "끝";
+    expect(hashStableValue(sparse)).toBe("5842d973b28b343e");
+    const fn = () => 0;
+    const unsupported = Symbol("skip");
+    expect(hashStableValue([undefined, fn, unsupported, null])).toBe(
+      "160b87f7029faaae",
+    );
+    expect(hashStableValue({ skip: undefined, fn, unsupported })).toBe(
+      "fe31c955018fa205",
+    );
+    expect(() => hashStableValue(undefined)).toThrow(TypeError);
+    expect(() => hashStableValue({ unsupported: 1n })).toThrow(TypeError);
+  });
+
   it("allows only newly materialized derived masks for region jobs", () => {
     const page = { ...makePage(), inpaintedImagePath: "background.png" };
     const revision = createPageRevision(page);

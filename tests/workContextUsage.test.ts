@@ -155,6 +155,90 @@ describe("work context usage", () => {
     expect(repository.getChapterStoryMemory).toHaveBeenCalledTimes(2);
   });
 
+  it("checks the library and guide but skips episode files with no terms or people", async () => {
+    const repository = makeRepository();
+    const guide = await repository.getWorkStyleGuide("work-1");
+    guide.glossary = [];
+    guide.characters = [];
+    vi.mocked(repository.getWorkStyleGuide).mockClear();
+
+    await expect(buildWorkContextUsage("work-1", repository)).resolves.toEqual({
+      workId: "work-1",
+      glossary: [],
+      characters: [],
+    });
+    expect(repository.getWorkStyleGuide).toHaveBeenCalledWith("work-1");
+    expect(repository.listLibrary).toHaveBeenCalledTimes(1);
+    expect(repository.openChapter).not.toHaveBeenCalled();
+    expect(repository.getChapterStoryMemory).not.toHaveBeenCalled();
+    vi.mocked(repository.listLibrary).mockRejectedValueOnce(
+      new Error("invalid library"),
+    );
+    await expect(buildWorkContextUsage("work-1", repository)).rejects.toThrow(
+      "invalid library",
+    );
+  });
+
+  it("keeps the latest chapter and page by library order when the first episode finishes last", async () => {
+    const repository = makeRepository();
+    const work = (await repository.listLibrary()).works[0];
+    work.chapterOrder.push("chapter-2");
+    work.chapters.push({ ...work.chapters[0], id: "chapter-2", title: "2화" });
+    const original = await repository.openChapter("chapter-1");
+    const memory = await repository.getChapterStoryMemory("chapter-1");
+    const completed: string[] = [];
+    repository.openChapter = async (id) => {
+      if (id === "chapter-1")
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      completed.push(id);
+      return { ...original, id, title: id === "chapter-1" ? "1화" : "2화" };
+    };
+    repository.getChapterStoryMemory = async (chapterId) => ({
+      ...memory,
+      chapterId,
+    });
+    const usage = await buildWorkContextUsage("work-1", repository);
+
+    expect(completed).toEqual(["chapter-2", "chapter-1"]);
+    const lastSeen = {
+      chapterId: "chapter-2",
+      chapterTitle: "2화",
+      chapterIndex: 1,
+      pageId: "page-2",
+      pageName: "002.png",
+      pageIndex: 1,
+    };
+    expect(usage.glossary).toEqual([
+      { id: "hero", pageCount: 4, mentionCount: 6, lastSeen },
+    ]);
+    expect(usage.characters).toEqual([
+      { id: "aria", pageCount: 4, mentionCount: 2, lastSeen },
+    ]);
+  });
+
+  it("keeps memory-only terms and speakers independent of written mentions", async () => {
+    const repository = makeRepository();
+    const guide = await repository.getWorkStyleGuide("work-1");
+    delete guide.glossary[0].aliases;
+    const chapter = await repository.openChapter("chapter-1");
+    chapter.pages[0].blocks[0].sourceText = "  ";
+    chapter.pages[1].blocks[0].sourceText = "ゆうしゃ";
+    const memory = await repository.getChapterStoryMemory("chapter-1");
+    memory.pages[0].glossaryEntryIds = ["hero"];
+    memory.pages[0].characterIds = [];
+    const result = await buildWorkContextUsage("work-1", repository);
+    expect(result.glossary[0]).toMatchObject({
+      pageCount: 1,
+      mentionCount: 0,
+      lastSeen: { pageId: "page-2" },
+    });
+    expect(result.characters[0]).toMatchObject({
+      pageCount: 1,
+      mentionCount: 0,
+      lastSeen: { pageId: "page-1" },
+    });
+  });
+
   it("propagates repository failures instead of fabricating empty usage", async () => {
     const repository = makeRepository();
     repository.openChapter = vi.fn(async () => {

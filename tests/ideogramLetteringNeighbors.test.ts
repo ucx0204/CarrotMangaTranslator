@@ -1,5 +1,8 @@
 import { PNG } from "pngjs";
-import { expect, it, vi } from "vitest";
+import { assert, expect, it, vi } from "vitest";
+import { speechEdge } from "../src/main/pipeline/ideogramLetteringSpeechEdge";
+import { planSoundComposition } from "../src/main/pipeline/ideogramLetteringSoundPlan";
+import type { LetteringWork } from "../src/main/pipeline/ideogramLetteringTemplate";
 import { usesReviewedSoundFrame } from "../src/main/pipeline/ideogramLetteringFrame";
 import { placeLetteringAroundNeighbors } from "../src/main/pipeline/ideogramLetteringNeighbors";
 import { prepareIdeogramLetteringPreview } from "../src/main/pipeline/ideogramLettering";
@@ -588,4 +591,116 @@ it("requires one unambiguous review for the same effective region and block", ()
     expect(scenario.position(layer)).toBeUndefined();
     expect(layer.data.equals(single().data)).toBe(true);
   }
+});
+
+function crossingSpeech(vertical = false) {
+  const orient = ([x, y, w, h]: Box): Box =>
+    vertical ? [y, x, h, w] : [x, y, w, h];
+  const [x, y, w, h] = orient([0, 0, 288, 180]);
+  const block = sound({
+    bbox: { x, y, w, h },
+    textColor: "#111111",
+    outlineColor: "#ffffff",
+    renderBbox: undefined,
+    translatedText: "하하하",
+    sourceText: "ハハハ",
+  });
+  const other = peer(orient([175, 128, 86, 140]), { sourceText: "なんだ" });
+  const { page } = setup(block, other);
+  const src = paper(),
+    clean = paper();
+  for (const p of [src, clean]) {
+    rectangle(p, orient([156, 145, 120, 4]));
+    rectangle(p, orient([156, 145, 4, 82]));
+    rectangle(p, orient([17, 76, 253, 3]));
+  }
+  for (const x of [37, 110, 187]) {
+    for (let j = 0; j < 50; j++) {
+      rectangle(src, orient([x + Math.floor(j * 0.34), 83 + j, 10, 1]));
+      rectangle(src, orient([x + 45 - Math.floor(j * 0.16), 88 + j, 8, 1]));
+    }
+  }
+  rectangle(src, orient([186, 182, 21, 33]));
+  const work: LetteringWork = {
+    page,
+    block,
+    item: {
+      blockId: block.id,
+      sourceText: block.sourceText,
+      translatedText: block.translatedText,
+    },
+    dimensions: { width: 288, height: 288, target: { width: w, height: h } },
+    reviewed: true,
+  };
+  return { work, other, orient, src, clean };
+}
+
+it.each([
+  [true, true],
+  [false, true],
+  [true, false],
+  [false, false],
+] as const)(
+  "fits whole syllables beside a separate speech balloon, vertical=%s, already erased=%s",
+  (vertical, erased) => {
+    const { work, orient, src, clean } = crossingSpeech(vertical);
+    if (!erased) rectangle(clean, orient([186, 182, 21, 33]));
+    const original = Buffer.from(src.data),
+      before = Buffer.from(clean.data);
+    const text = work.block.translatedText;
+    const guard = speechEdge(work, src, clean, text);
+    assert(guard);
+    const [dx, dy] = orient([189, 194, 1, 1]);
+    expect(guard.background.data[4 * (dx + 288 * dy)]).toBe(17);
+    const style = planSoundComposition(work, src, text, false, src, clean);
+    assert(style?.hand);
+    expect(style.cells).toHaveLength(3);
+    const tail = style.cells[2];
+    expect(vertical ? tail.x + tail.w : tail.y + tail.h).toBeLessThan(145);
+    expect(src.data.equals(original)).toBe(true);
+    expect(clean.data.equals(before)).toBe(true);
+    const cells = [
+      [30, 44, 59, 108],
+      [108, 41, 64, 93],
+      [192, 76, 88, 108],
+    ].map((values) => {
+      const [x, y, w, h] = orient(values as Box);
+      return { x, y, w, h };
+    });
+    const alternate = cells.map((c) => ({ ...c }));
+    guard.place({ ...style, cells, alternate });
+    expect(cells).toEqual(alternate);
+    const last = cells[2];
+    expect(vertical ? last.x + last.w : last.y + last.h).toBeLessThan(146);
+    expect(vertical ? last.w : last.h).toBeGreaterThan(77);
+    const tight = cells.map((c) => ({ ...c, w: 270, h: 270 }));
+    const saved = structuredClone(tight);
+    guard.place({ ...style, cells: tight, alternate: undefined });
+    expect(tight).toEqual(saved);
+  },
+);
+
+it("ignores an unverified, shared or duplicate speech area", () => {
+  const { work, src, clean, other } = crossingSpeech();
+  const detect = () => speechEdge(work, src, clean, "톡");
+  expect(speechEdge(work, src, undefined, "톡")).toBeUndefined();
+  expect(speechEdge(work, src, clean, "톡!")).toBeUndefined();
+  expect(
+    speechEdge(work, src, new PNG({ width: 288, height: 50 }), "톡"),
+  ).toBeUndefined();
+  expect(
+    speechEdge(work, src, new PNG({ width: 51, height: 288 }), "톡"),
+  ).toBeUndefined();
+  expect(speechEdge(work, src, src, "톡")).toBeUndefined();
+  expect(speechEdge(work, src, paper(), "톡")).toBeUndefined();
+  other.bbox = { x: 50, y: 10, w: 60, h: 60 };
+  expect(detect()).toBeUndefined();
+  other.bbox = { ...work.block.bbox };
+  expect(detect()).toBeUndefined();
+  other.bbox = { x: 120, y: 320, w: 60, h: 60 };
+  expect(detect()).toBeUndefined();
+  other.sourceText = "";
+  expect(detect()).toBeUndefined();
+  other.textRole = "sound";
+  expect(detect()).toBeUndefined();
 });

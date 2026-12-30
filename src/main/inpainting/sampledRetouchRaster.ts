@@ -105,6 +105,7 @@ export function updateRetouchDifferenceMask(
   image: Uint8Array,
   mask: Uint8Array,
   positions?: Int32Array,
+  changedValue: 1 | 255 = 1,
 ): void {
   const count = positions?.length ?? mask.length;
   for (let i = 0; i < count; i++) {
@@ -126,7 +127,7 @@ export function updateRetouchDifferenceMask(
           Math.round((image[o + 2] * b) / 255),
       ) > 2 ||
       Math.abs(original[o + 3] - image[o + 3]) > 2
-        ? 1
+        ? changedValue
         : 0;
   }
 }

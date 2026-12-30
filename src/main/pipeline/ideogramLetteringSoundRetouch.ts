@@ -1,3 +1,4 @@
+import { writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { directionError } from "./ideogramLetteringSoundNib";
 import { PNG } from "pngjs";
 import type { IdeogramEdit } from "../application/ideogramEdit";
@@ -5,7 +6,25 @@ import { alignSoundPrint } from "./ideogramLetteringSoundCoverage";
 import { strokeDrawing } from "./ideogramLetteringSoundContour";
 import type { SoundComposition } from "./ideogramLetteringSoundLayout";
 
-export function letteringOnPaper(image: PNG) {
+function visibleTitleGuide(image: PNG, template: PNG) {
+  // On white paper a bright title without a keyline can lose its entire
+  // silhouette. Keep the displayed ink and registration unchanged. Only the
+  // model sees the corresponding dark guide.
+  const p = image.data,
+    a = template.data;
+  if (image.width !== template.width || image.height !== template.height)
+    return;
+  let visible = 0,
+    solid = 0;
+  for (let i = 0; i < p.length; i += 4) {
+    if (a[i + 3] >= 128) solid++;
+    if (Math.min(p[i], p[i + 1], p[i + 2]) < 178) visible++;
+  }
+  if (visible >= solid * 0.2) return;
+  for (let i = 0; i < p.length; i += 4) p.fill(255 - a[i + 3], i, i + 3);
+}
+
+export function letteringOnPaper(image: PNG, template?: PNG) {
   const { width, height, data } = image;
   const output = new PNG({ width, height });
   output.data.fill(255);
@@ -13,6 +32,7 @@ export function letteringOnPaper(image: PNG) {
     for (let j = 0; j < 3; j++)
       output.data[i + j] =
         255 - Math.round(((255 - data[i + j]) * data[i + 3]) / 255);
+  if (template) visibleTitleGuide(output, template);
   return output;
 }
 
@@ -40,7 +60,7 @@ function swatch(src: PNG) {
     );
     PNG.bitblt(src, mix, a, b, width, height, x, y);
   }
-  return PNG.sync.write(mix);
+  return writeRgbaPng(mix);
 }
 export function letteringEdits(
   engine: { edit(job: IdeogramEdit): Promise<Buffer> },
@@ -50,8 +70,8 @@ export function letteringEdits(
 ) {
   const { guide } = prepared,
     { width, height } = guide;
-  const letters = PNG.sync.write(guide),
-    source = PNG.sync.write(prepared.source);
+  const letters = writeRgbaPng(guide),
+    source = writeRgbaPng(prepared.source);
   const original = [letters, source];
   return async (
     seed: number,
@@ -64,7 +84,7 @@ export function letteringEdits(
       !sketch && reference === "source"
         ? original
         : [
-            sketch ? PNG.sync.write(sketch) : letters,
+            sketch ? writeRgbaPng(sketch) : letters,
             reference === "letters"
               ? letters
               : reference === "swatch"

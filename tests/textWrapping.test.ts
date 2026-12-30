@@ -14,11 +14,39 @@ import type { TranslationBlock } from "../src/shared/textTypes";
 import {
   DEFAULT_TEXT_WORD_BREAK,
   resolveBlockTextWordBreak,
+  separateDialoguePause,
+  resolveCssTextWordBreak,
   resolveTextWordBreak,
   TEXT_WORD_BREAK_VALUES,
 } from "../src/shared/textWrapping";
 
 describe("text wrapping settings", () => {
+  it("only recognizes a complete paired ellipsis on the matching side of a single Korean word", () => {
+    expect(separateDialoguePause("...うそだよ", "......거짓말")).toEqual({
+      leading: true,
+      count: 4,
+      offset: 6,
+    });
+    expect(separateDialoguePause("そうだね……", "그렇네……")).toEqual({
+      leading: false,
+      count: 4,
+      offset: 3,
+    });
+    for (const [source, text] of [
+      ["...そう", "그렇네......"],
+      ["そう...", "네..."],
+      ["そう...", "그렇......네"],
+      ["そう...", "그렇 네......"],
+      ["そう...", "그렇\n네......"],
+      ["そう...", "무척긴단어하나만있는응답......"],
+      ["そう...そう", "그렇네......"],
+      ["そう", "그렇네......"],
+      ["う".repeat(17) + "...", "그렇네요......"],
+    ])
+      expect(separateDialoguePause(source, text)).toBeUndefined();
+    expect(resolveCssTextWordBreak("keep-all-overflow")).toBe("keep-all");
+    expect(resolveCssTextWordBreak("normal")).toBe("normal");
+  });
   it("resolves every supported value and falls back to the app default", () => {
     expect(TEXT_WORD_BREAK_VALUES).toEqual([
       "normal",

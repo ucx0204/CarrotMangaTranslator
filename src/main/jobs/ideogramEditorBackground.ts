@@ -1,3 +1,5 @@
+import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
+import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { PNG } from "pngjs";
@@ -25,7 +27,7 @@ async function currentRaster(page: MangaPage, decode?: ImageDecodeFallback) {
     page.inpaintedImagePath ?? page.imagePath,
     decode,
   );
-  return PNG.sync.read(image.toPNG());
+  return readNativeImagePng(image);
 }
 
 function checkSize(page: MangaPage, image: PNG) {
@@ -57,7 +59,7 @@ function cropChanges(
     }
   }
   if (changed)
-    return { rect, dataUrl: header + PNG.sync.write(crop).toString("base64") };
+    return { rect, dataUrl: header + writeRgbaPng(crop).toString("base64") };
 }
 
 /** A retry may preserve only some candidates. Each frame keeps all original
@@ -73,7 +75,7 @@ export async function previewErasedLettering(
   const [before, after, mask] = await Promise.all([
     currentRaster(page, decode),
     readFile(background.inpaintedImagePath, { signal }).then((data) =>
-      PNG.sync.read(data),
+      readRgbaPng(data),
     ),
     loadMaskArtifact(background.inpaintMaskPath, page.width, page.height),
   ]);
@@ -120,9 +122,7 @@ function stamp(
   mask: Uint8Array | undefined,
   { rect, dataUrl }: Erased,
 ) {
-  const crop = PNG.sync.read(
-    Buffer.from(dataUrl.slice(header.length), "base64"),
-  );
+  const crop = readRgbaPng(Buffer.from(dataUrl.slice(header.length), "base64"));
   if (
     crop.width !== rect.w ||
     crop.height !== rect.h ||
@@ -177,7 +177,7 @@ export async function stageErasedLettering(
   if (!patches.length) return;
   const image = await compose(page, patches, decode);
   signal.throwIfAborted();
-  await writeFile(path, PNG.sync.write(image), { flag: "wx", signal });
+  await writeFile(path, writeRgbaPng(image), { flag: "wx", signal });
   return { inpaintedImagePath: path };
 }
 
@@ -195,7 +195,7 @@ export async function saveErasedLettering(
   const suffix = "lettering";
   const path = resolveInpaintedImagePath(page.imagePath, suffix);
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, PNG.sync.write(image), { flag: "wx" });
+  await writeFile(path, writeRgbaPng(image), { flag: "wx" });
   try {
     const saved = await persistActualInpaintMask({
       page,

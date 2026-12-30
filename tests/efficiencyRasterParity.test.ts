@@ -2,6 +2,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
+import * as rasterPng from "../src/main/runtimeSupport/rasterPng";
 import { expect, it, vi } from "vitest";
 import {
   readingEditProtection,
@@ -145,11 +146,16 @@ it.each([
   },
 );
 
-function sampleMask(channel: number) {
-  const image = new PNG({ width: 32, height: 16 });
+function sampleMask(
+  channel: number,
+  { width, height, tagged } = { width: 32, height: 16, tagged: false },
+) {
+  const image = new PNG({ width, height });
+  if (tagged) image.gamma = 1;
   image.data.fill(255);
   // One nearly-white color channel or alpha at the corner of a crop.
-  image.data[channel === 3 ? (32 * 7 + 15) * 4 + 3 : channel] = 254;
+  const last = width * (height / 2 - 1) + width / 2 - 1;
+  image.data[channel === 3 ? last * 4 + 3 : channel] = 254;
   const bytes = PNG.sync.write(image);
   return { bytes, url: "data:image/png;base64," + bytes.toString("base64") };
 }
@@ -184,10 +190,25 @@ function expectLetteringCrop(
   );
 }
 
-it("shares the correct mask only within an original/clean lettering batch", async () => {
+it.each([
+  { width: 32, height: 16, tagged: false },
+  { width: 128, height: 128, tagged: false },
+  { width: 32, height: 16, tagged: true },
+])(
+  "shares the correct mask only within an original/clean lettering batch ($width×$height, tagged=$tagged)",
+  checkBatchMasks,
+);
+
+async function checkBatchMasks(size: {
+  width: number;
+  height: number;
+  tagged: boolean;
+}) {
   const root = await mkdtemp(join(tmpdir(), "lettering-crops-"));
   try {
-    const [a, b, common] = [0, 3, 2].map(sampleMask);
+    const [a, b, common] = [0, 3, 2].map((channel) =>
+      sampleMask(channel, size),
+    );
     const regions = [
       letterRegion("a", 0),
       letterRegion("b", 0),
@@ -195,8 +216,8 @@ it("shares the correct mask only within an original/clean lettering batch", asyn
     ];
     const page = {
       ...makePage(),
-      width: 32,
-      height: 16,
+      width: size.width,
+      height: size.height,
       imagePath: join(root, "page.png"),
       inpaintedImagePath: join(root, "clean.png"),
       blocks: regions.map((r) => ({
@@ -234,17 +255,26 @@ it("shares the correct mask only within an original/clean lettering batch", asyn
       ...reading,
       editProtection: { strokes: [], maskDataUrl: common.url },
     };
-    const read = vi.spyOn(PNG.sync, "read");
+    // Count at the common decode boundary. Small rasters use portable
+    // filters, larger ones may use Rust, and tagged PNGs go through pngjs.
+    const read = vi.spyOn(rasterPng, "readRgbaPng");
+    const fallback = vi.spyOn(PNG.sync, "read");
     const batches = await Promise.all(
       [reading, legacy].map((entry) =>
         letteringBatchCrops(page, page.blocks, entry),
       ),
     );
-    for (const { bytes } of [a, b, common])
+    for (const { bytes } of [a, b, common]) {
       expect(
         read.mock.calls.filter(([data]) => data.equals(bytes)),
       ).toHaveLength(1);
+      if (size.tagged)
+        expect(
+          fallback.mock.calls.filter(([data]) => data.equals(bytes)),
+        ).toHaveLength(1);
+    }
     read.mockRestore();
+    fallback.mockRestore();
     for (const [n, batch] of batches.entries()) {
       for (const [i, crop] of batch.entries()) {
         const region = regions[i];
@@ -263,7 +293,7 @@ it("shares the correct mask only within an original/clean lettering batch", asyn
     vi.restoreAllMocks();
     await rm(root, { recursive: true, force: true });
   }
-});
+}
 
 it("never reuses exclusions after a crop moves, a mask changes, or the caller paints on its copy", () => {
   const entry = { regionId: "a", maskDataUrl: sampleMask(0).url };

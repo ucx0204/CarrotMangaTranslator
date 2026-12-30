@@ -1,3 +1,4 @@
+import { recoverCaptionHighlight } from "./captionHighlight";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { ComicPageDetection } from "../bubbleLayout/contracts";
@@ -6,13 +7,20 @@ import {
   hasNativeKoharuInk,
   readWindowMaskPixel,
 } from "./koharuTypographyMask";
-import type { PixelRect } from "./maskGeometry";
+import {
+  resolveBlockSourceBboxInPixels as sourceBox,
+  rectsTouchOrOverlap,
+  pointInRect,
+  expandRect,
+  type PixelRect,
+} from "./maskGeometry";
 import type { SoundWindows } from "./ideogramSideCaption";
 import {
   automaticDialogueSelection,
   originalQwenPage,
   type PaperSelection,
 } from "./qwenAutomaticDialogue";
+import { restorePatternLines } from "./dialoguePatternLines";
 import { preserveCaptionBorder } from "./qwenCaptionBorder";
 
 export type CaptionEdit = Pick<
@@ -28,6 +36,7 @@ export type CaptionEdit = Pick<
   | "typographySegmentation"
 > & {
   signal?: AbortSignal;
+  protectedMask?: Uint8Array;
   maskContext: SoundWindows & {
     measuredPaper?: readonly { blockId: string; patch: InpaintingWindowMask }[];
     supplementalPaper?: readonly InpaintingWindowMask[];
@@ -40,6 +49,18 @@ type Region = {
   overlaps: (r: PixelRect) => boolean;
   inWord: (x: number, y: number) => boolean;
 };
+
+/** Bind a model window to exactly one OCR region before reading its margin. */
+function locate(page: MangaPage, area: PixelRect): Region | undefined {
+  const overlaps = (r: PixelRect) => rectsTouchOrOverlap(area, r);
+  const blocks = page.blocks.filter((b) => overlaps(sourceBox(b, page)));
+  if (blocks.length !== 1) return;
+  const block = blocks[0],
+    word = sourceBox(block, page);
+  const frame = expandRect(area, page.width, page.height, 10);
+  const inWord = (x: number, y: number) => pointInRect({ x, y }, word);
+  return { block, word, frame, overlaps, inWord };
+}
 
 function alignedText(
   edit: CaptionEdit,
@@ -169,7 +190,6 @@ export function finishQwenCaptions(
   edit: CaptionEdit,
   page: MangaPage,
   source: Buffer,
-  locate: (bounds: PixelRect) => Region | undefined,
 ) {
   if (!automaticDialogueSelection(page, edit)) return;
   const m = edit.maskContext;
@@ -186,7 +206,7 @@ export function finishQwenCaptions(
       continue;
     edit.signal?.throwIfAborted();
     const composite = m.inpaintCompositeMasks[index];
-    const match = candidate(edit, index, locate(composite.bounds));
+    const match = candidate(edit, index, locate(page, composite.bounds));
     if (!match) continue;
     if (!checked) {
       if (!eligiblePage(page)) return;
@@ -213,4 +233,158 @@ export function finishQwenCaptions(
       inWord,
     });
   }
+}
+
+// An unboxed caption can own a wider composite than the printed ink.
+// Read only one registered lettering window from a fresh workflow.
+function originalPrint(page: MangaPage, edit: CaptionEdit) {
+  return (
+    !page.inpaintedImagePath &&
+    !page.inpaintMaskPath &&
+    !edit.protectedMask?.some(Boolean) &&
+    automaticDialogueSelection(page, edit)
+  );
+}
+
+function locatePrintWindow(
+  edit: CaptionEdit,
+  page: MangaPage,
+  area: PixelRect,
+  i: number,
+) {
+  const region = locate(page, area);
+  if (region && independentCaption(edit, region) && isolated(edit, i, region))
+    return region;
+}
+function recoverHighlight(
+  edit: CaptionEdit,
+  page: MangaPage,
+  source: Buffer,
+  i: number,
+) {
+  const c = edit.maskContext,
+    limit = c.inpaintWindowConstraints[i];
+  if (!limit || c.inpaintSpeechBubbleWindows[i]) return;
+  const region = locatePrintWindow(edit, page, limit.bounds, i);
+  if (!region) return;
+  const { block, word } = region;
+  if (
+    !c.inpaintWindowGroupIds[i].includes("qwen-caption-outline:" + block.id) ||
+    !block.sourceFontFacePx ||
+    !eligiblePage(page)
+  )
+    return;
+  const seg = edit.typographySegmentation;
+  if (
+    !seg?.detections.some(
+      (d) => d.label === "text" && alignedText(edit, word, d),
+    )
+  )
+    return;
+  recoverCaptionHighlight({
+    source,
+    result: edit.bitmap,
+    width: edit.width,
+    changed: c.pageMask,
+    em: block.sourceFontFacePx,
+    model: c.inpaintWindowMasks[i],
+    composite: c.inpaintCompositeMasks[i],
+    limit,
+  });
+}
+export function finishPrintLines(
+  edit: CaptionEdit,
+  page: MangaPage,
+  source: Buffer,
+) {
+  if (!originalPrint(page, edit)) return;
+  const c = edit.maskContext;
+  for (const [i, groups] of c.inpaintWindowGroupIds.entries()) {
+    if (groups.length === 2 && groups.includes("qwen-illustrated-caption")) {
+      edit.signal?.throwIfAborted();
+      recoverHighlight(edit, page, source, i);
+      continue;
+    }
+    if (groups.length !== 1 || groups[0] !== "qwen-printed-art") continue;
+    edit.signal?.throwIfAborted();
+    const edge = solidPrint(c, i);
+    if (!edge) continue;
+    const region = locatePrintWindow(edit, page, edge.bounds, i);
+    if (!region) continue;
+    if (!eligiblePage(page)) return;
+    drawPrintLines(edit, source, region, c.inpaintWindowMasks[i], edge);
+  }
+}
+function drawPrintLines(
+  edit: CaptionEdit,
+  source: Buffer,
+  { block, word }: Region,
+  selected: InpaintingWindowMask,
+  boundary: InpaintingWindowMask,
+) {
+  const em = block.sourceFontFacePx,
+    seg = edit.typographySegmentation;
+  if (!em || em < 14 || em > 72 || !seg || seg.contextualText?.has(block.id))
+    return;
+  const {
+    bitmap: result,
+    width,
+    height,
+    maskContext: { pageMask: changed },
+  } = edit;
+  const text = seg.detections.find(
+    (d) => d.label === "text" && alignedText(edit, word, d),
+  );
+  if (!text || !marginLoss(edit, source, boundary, selected)) return;
+  restorePatternLines({
+    em,
+    width,
+    height,
+    source,
+    result,
+    selected,
+    boundary,
+    changed,
+    clear: ({ x, y, w, h }) =>
+      !seg.detections.some((d) => {
+        if (d === text || d.label === "panel") return false;
+        const [l, t, r, b] = d.box;
+        return l < x + w && t < y + h && r > x && b > y;
+      }),
+  });
+}
+function solidPrint(c: CaptionEdit["maskContext"], i: number) {
+  const edge = c.inpaintWindowConstraints[i];
+  if (
+    edge === c.inpaintCompositeMasks[i] &&
+    !c.inpaintSpeechBubbleWindows[i] &&
+    !c.inpaintCompositeFeatherPx[i]
+  )
+    return edge;
+}
+// Most of these windows are plain paper. Avoid allocating a search frame
+// unless the actual model has lost dark ink outside the letter stencil.
+function marginLoss(
+  edit: CaptionEdit,
+  source: Buffer,
+  boundary: InpaintingWindowMask,
+  selected: InpaintingWindowMask,
+) {
+  const { bounds: r, data } = boundary;
+  if (data.length > 120000) return false;
+  let lost = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (!data[i]) continue;
+    const x = r.x + (i % r.w),
+      y = r.y + Math.floor(i / r.w),
+      at = y * edit.width + x;
+    if (
+      !edit.maskContext.pageMask[at] ||
+      source[4 * at + 1] >= 150 ||
+      edit.bitmap[4 * at + 1] < 185
+    )
+      continue;
+    if (!readWindowMaskPixel(selected, x, y) && ++lost >= 44) return true;
+  }
+  return false;
 }

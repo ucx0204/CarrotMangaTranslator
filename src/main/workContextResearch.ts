@@ -8,7 +8,7 @@ import type {
   ResearchWorkContextRequest,
   WorkContextResearchProposal,
 } from "../shared/workContextResearchTypes";
-import type { ChapterSnapshot } from "../shared/libraryTypes";
+import type { WorkTextChapter } from "./workContextAiTypes";
 import { resolveLanguagePair } from "../shared/translationLanguages";
 import { getAppPaths } from "./appPaths";
 import { CodexAppServerClient } from "./codexAppServerClient";
@@ -20,6 +20,7 @@ import { runCodexWebResearchWithFallback } from "./codexWebResearchFallback";
 import { getAppSettings } from "./settingsStore";
 import { getChapterStoryMemory, listLibrary, openChapter } from "./library";
 import {
+  projectWorkTextChapter,
   selectWorkTextForAnalysis,
   type WorkTextSelection,
 } from "./workContextAnalysisPrompt";
@@ -136,7 +137,7 @@ async function loadResearchContext(
   signal?: AbortSignal,
 ): Promise<LoadedResearchContext> {
   const [current, library] = await Promise.all([
-    openChapter(request.chapterId),
+    openChapter(request.chapterId).then(projectWorkTextChapter),
     listLibrary(),
   ]);
   signal?.throwIfAborted();
@@ -153,14 +154,16 @@ async function loadResearchContext(
     async (summary) => {
       signal?.throwIfAborted();
       const [chapter, memory] = await Promise.all([
-        summary.id === current.id ? current : openChapter(summary.id),
+        summary.id === current.id
+          ? current
+          : openChapter(summary.id).then(projectWorkTextChapter),
         getChapterStoryMemory(summary.id),
       ]);
       signal?.throwIfAborted();
       return { chapter, memory };
     },
   );
-  const chapters: ChapterSnapshot[] = loadedChapters.map(
+  const chapters: WorkTextChapter[] = loadedChapters.map(
     ({ chapter }) => chapter,
   );
   const { contextTokens, outputTokens } = resolveResearchLimits(

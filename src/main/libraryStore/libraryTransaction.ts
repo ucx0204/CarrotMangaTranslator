@@ -47,12 +47,17 @@ import {
 export const TRANSACTION_OWNER_MARKER = ".mgt-transaction-owner.json";
 const transactionContext = new AsyncLocalStorage<boolean>();
 
+// Optional exact encoding of an already validated snapshot. Run at the same
+// point as the default encoder, after checking the destination and before I/O.
+type JsonEncoder<T> = (snapshot: T) => Buffer | undefined;
+
 export type LibraryTransaction = {
   beforePublish(operation: () => Promise<void>): void;
-  stageJsonReplacement(
+  stageJsonReplacement<T>(
     targetPath: string,
-    payload: unknown,
+    payload: T,
     observeStaged?: (sha256: string) => void,
+    encode?: JsonEncoder<T>,
   ): Promise<void>;
   /** Native-only exact bytes; same replace-file journal, hashes and recovery as JSON. */
   stageBytesReplacement(targetPath: string, bytes: Uint8Array): Promise<void>;
@@ -256,11 +261,11 @@ function createTransactionApi(state: TransactionState): LibraryTransaction {
       assertStagingOpen(state);
       state.beforePublish.push(operation);
     },
-    stageJsonReplacement: (targetPath, payload, observeStaged) =>
+    stageJsonReplacement: (targetPath, payload, observeStaged, encode) =>
       stageFileReplacement(
         state,
         targetPath,
-        () => serializeTransactionJson(payload),
+        () => serializeTransactionJson(payload, encode),
         observeStaged,
       ),
     stageBytesReplacement: (targetPath, bytes) =>
@@ -340,7 +345,7 @@ async function stageFileReplacement(
       backupSha256,
     };
   }
-  await appendJournalStep(state, step);
+  await appendJournalStep(state, step, Boolean(observeStaged));
   // Expose the existing journal-bound digest after durable staging; commit still verifies it.
   observeStaged?.(stagedSha256);
 }
@@ -459,13 +464,17 @@ async function stageRetirePath(
 async function appendJournalStep(
   state: TransactionState,
   step: LibraryTransactionStep,
+  persistReceipt = true,
 ): Promise<void> {
   const next: LibraryTransactionJournal = {
     ...state.journal,
     steps: [...state.journal.steps, step],
   };
-  validateLibraryTransactionJournalPaths(next);
-  await writeJournal(state.root, next);
+  // Recovery discards unsealed staging without touching library targets. Internal
+  // replacements therefore need a receipt only at seal or before exposing a digest.
+  // The staged bytes and backups are already durable. Validate every step now.
+  if (persistReceipt) await writeJournal(state.root, next);
+  else serializeJournal(next);
   state.journal = next;
 }
 
@@ -658,17 +667,23 @@ export async function rollbackLibraryTransactionDirectory({
 }): Promise<void> {
   validateLibraryTransactionJournalPaths(journal);
   for (const step of [...journal.steps].reverse()) {
+    // On restart a previously valid ancestor may have become a link. Keep the
+    // receipt and stop recovery before following it into another directory.
+    const target = resolveLibraryRelativePath(libraryRoot, step.target);
+    await assertPathWithinRootWithoutSymlinks(libraryRoot, target, {
+      allowMissingTarget: true,
+    });
     if (step.kind === "replace-file") {
-      await rollbackReplaceFileStep(libraryRoot, transactionRoot, step);
+      await rollbackReplaceFileStep(target, transactionRoot, step);
     } else if (step.kind === "publish-directory") {
       await rollbackPublishDirectoryStep(
-        libraryRoot,
+        target,
         transactionRoot,
         journal.id,
         step,
       );
     } else {
-      await rollbackRetirePathStep(libraryRoot, transactionRoot, step);
+      await rollbackRetirePathStep(target, transactionRoot, step);
     }
   }
   if (removeAfterSuccess) {
@@ -678,11 +693,10 @@ export async function rollbackLibraryTransactionDirectory({
 
 // eslint-disable-next-line complexity -- hash/state conflict handling follows the explicit idempotent rollback matrix
 async function rollbackReplaceFileStep(
-  libraryRoot: string,
+  target: string,
   transactionRoot: string,
   step: ReplaceFileStep,
 ): Promise<void> {
-  const target = resolveLibraryRelativePath(libraryRoot, step.target);
   const current = await pathState(target);
   if (current === "symlink" || current === "directory" || current === "other") {
     throw new Error(
@@ -711,6 +725,9 @@ async function rollbackReplaceFileStep(
     step.backup,
     "backups",
   );
+  await assertPathWithinRootWithoutSymlinks(transactionRoot, backup, {
+    allowMissingTarget: true,
+  });
   if ((await pathState(backup)) !== "file") {
     throw new Error(`rollback backup을 찾지 못했습니다: ${backup}`);
   }
@@ -733,17 +750,19 @@ async function rollbackReplaceFileStep(
 }
 
 async function rollbackPublishDirectoryStep(
-  libraryRoot: string,
+  target: string,
   transactionRoot: string,
   transactionId: string,
   step: PublishDirectoryStep,
 ): Promise<void> {
-  const target = resolveLibraryRelativePath(libraryRoot, step.target);
   const staged = resolveTransactionRelativePath(
     transactionRoot,
     step.staged,
     "staged",
   );
+  await assertPathWithinRootWithoutSymlinks(transactionRoot, staged, {
+    allowMissingTarget: true,
+  });
   const stagedState = await pathState(staged);
   const targetState = await pathState(target);
   if (stagedState === "directory" && targetState === "missing") {
@@ -760,16 +779,18 @@ async function rollbackPublishDirectoryStep(
 }
 
 async function rollbackRetirePathStep(
-  libraryRoot: string,
+  target: string,
   transactionRoot: string,
   step: RetirePathStep,
 ): Promise<void> {
-  const target = resolveLibraryRelativePath(libraryRoot, step.target);
   const trash = resolveTransactionRelativePath(
     transactionRoot,
     step.trash,
     "trash",
   );
+  await assertPathWithinRootWithoutSymlinks(transactionRoot, trash, {
+    allowMissingTarget: true,
+  });
   const targetState = await pathState(target);
   const trashState = await pathState(trash);
   const expected = step.pathType;
@@ -802,7 +823,12 @@ async function cleanupCommittedTransaction(
     }
     const target = resolveLibraryRelativePath(state.libraryRoot, step.target);
     try {
-      await removePublishedOwnerMarker(state.journal.id, step, target);
+      await removePublishedOwnerMarker(
+        state.libraryRoot,
+        state.journal.id,
+        step,
+        target,
+      );
       await maybeInjectCrash("owner-marker-cleanup");
     } catch (error) {
       logLibraryWarning("Published transaction owner marker cleanup failed", {
@@ -839,21 +865,25 @@ export async function cleanupCommittedTransactionDirectory({
       continue;
     }
     const target = resolveLibraryRelativePath(libraryRoot, step.target);
-    await removePublishedOwnerMarker(journal.id, step, target);
+    await removePublishedOwnerMarker(libraryRoot, journal.id, step, target);
   }
   await removeTree(transactionRoot);
 }
 
 async function removePublishedOwnerMarker(
+  libraryRoot: string,
   transactionId: string,
   step: PublishDirectoryStep,
   target: string,
 ): Promise<void> {
+  const markerPath = publishedOwnerMarkerPath(step, target);
+  await assertPathWithinRootWithoutSymlinks(libraryRoot, markerPath, {
+    allowMissingTarget: true,
+  });
   const targetState = await pathState(target);
   if (targetState !== "directory") {
     throw new Error(`committed publish target을 찾지 못했습니다: ${target}`);
   }
-  const markerPath = publishedOwnerMarkerPath(step, target);
   const markerState = await pathState(markerPath);
   if (markerState === "missing") {
     return;
@@ -861,7 +891,7 @@ async function removePublishedOwnerMarker(
   if (markerState !== "file") {
     throw new Error(`owner marker가 regular file이 아닙니다: ${markerPath}`);
   }
-  await assertOwnerMarkerAtPublishedTarget(transactionId, step, target);
+  await assertOwnerMarker(markerPath, transactionId, step.target);
   await durableRemoveFile(markerPath);
 }
 
@@ -891,11 +921,9 @@ async function assertOwnerMarkerAtPublishedTarget(
   step: PublishDirectoryStep,
   target: string,
 ): Promise<void> {
-  await assertOwnerMarker(
-    publishedOwnerMarkerPath(step, target),
-    transactionId,
-    step.target,
-  );
+  const markerPath = publishedOwnerMarkerPath(step, target);
+  await assertPathWithinRootWithoutSymlinks(target, markerPath);
+  await assertOwnerMarker(markerPath, transactionId, step.target);
 }
 
 function publishedOwnerMarkerPath(
@@ -933,13 +961,20 @@ async function writeJournal(
   transactionRoot: string,
   journal: LibraryTransactionJournal,
 ): Promise<void> {
+  await writeDurableFile(
+    join(transactionRoot, "journal.json"),
+    Buffer.from(serializeJournal(journal), "utf8"),
+  );
+}
+
+function serializeJournal(journal: LibraryTransactionJournal): string {
   const checked = LibraryTransactionJournalSchema.parse(journal);
   validateLibraryTransactionJournalPaths(checked);
-  const bytes = Buffer.from(`${JSON.stringify(checked, null, 2)}\n`, "utf8");
-  if (bytes.byteLength > MAX_LIBRARY_TRANSACTION_JOURNAL_BYTES) {
+  const text = `${JSON.stringify(checked, null, 2)}\n`;
+  if (Buffer.byteLength(text, "utf8") > MAX_LIBRARY_TRANSACTION_JOURNAL_BYTES) {
     throw new Error("transaction journal이 허용 크기를 초과했습니다.");
   }
-  await writeDurableFile(join(transactionRoot, "journal.json"), bytes);
+  return text;
 }
 
 export async function readAndValidateTransactionJournal(
@@ -983,18 +1018,31 @@ export function isLibraryTransactionDirectoryName(value: string): boolean {
   );
 }
 
-function serializeTransactionJson(payload: unknown): Buffer {
+function serializeTransactionJson<T>(
+  payload: T,
+  encode?: JsonEncoder<T>,
+): Buffer {
   let serialized: string;
   try {
+    const encoded = encode?.(payload);
+    if (encoded) return encoded;
     const value = JSON.stringify(payload, null, 2);
     if (value === undefined) {
       throw new Error("JSON payload is undefined.");
     }
-    serialized = `${value}\n`;
+    serialized = value;
   } catch (error) {
     throw new Error("transaction JSON payload를 직렬화하지 못했습니다.", {
       cause: error,
     });
   }
-  return Buffer.from(serialized, "utf8");
+  // Appending LF to a large mixed-language JSON string can flatten a second
+  // full UTF-16 copy. Append the same byte directly to the final UTF-8 buffer.
+  const length = Buffer.byteLength(serialized, "utf8");
+  const bytes = Buffer.allocUnsafe(length + 1);
+  if (bytes.write(serialized, 0, length, "utf8") !== length) {
+    throw new Error("transaction JSON payload를 UTF-8로 변환하지 못했습니다.");
+  }
+  bytes[length] = 0x0a;
+  return bytes;
 }

@@ -121,6 +121,7 @@ export function AppSessionView({
             <ChatPanel
               enabled={Boolean(rightRailProps.chatOpen)}
               context={rightRailProps.chatContext}
+              getContextForSend={rightRailProps.getChatContextForSend}
               onPage={rightRailProps.onChatPage}
               headerSlot={headerSlot}
             />

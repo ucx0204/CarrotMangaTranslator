@@ -44,7 +44,9 @@ export const generatedLettering = z
     dataUrl: z
       .string()
       .max(8_000_000)
-      .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/),
+      // V8 scans the ASCII word class quickly on large embedded PNGs.
+      // Exclude "_" explicitly to retain the standard Base64 alphabet.
+      .regex(/^data:image\/png;base64,(?=[^_]*$)[\w+/]+={0,2}$/),
     translatedText: z.string().max(20000),
     sourceText: z.string().max(20000),
   })

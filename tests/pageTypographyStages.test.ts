@@ -4,6 +4,39 @@ import * as pageImage from "../src/main/fontMatchingPageImage";
 import { runPageTypographyStages } from "../src/main/pipeline/pageTypographyStages";
 
 describe("page typography stages", () => {
+  it("does not expose pixels from a decode cancelled before delivery", async () => {
+    const ctrl = new AbortController(),
+      observeRaster = vi.fn();
+    await expect(
+      runPageTypographyStages(
+        {
+          page: { id: "this-page" },
+          jobId: "cancel",
+          items: [{}],
+          observeRaster,
+          pageOptions: {
+            abortSignal: ctrl.signal,
+            autoFontMatching: true,
+            aiFontSizeMatching: false,
+          },
+        } as never,
+        {
+          loadRaster: async () => {
+            ctrl.abort(new Error("page cancelled"));
+            return { width: 1, height: 1, bgra: new Uint8Array(4) };
+          },
+          runFontMatching: async (options) => {
+            if (!options.loadRaster) throw new Error("no reader");
+            await options.loadRaster(options.page);
+            return { pixelInferenceByBlockId: new Map() };
+          },
+          estimateSourceFontSizes: vi.fn(async () => []),
+          logInfo: vi.fn(),
+        },
+      ),
+    ).rejects.toThrow("page cancelled");
+    expect(observeRaster).not.toHaveBeenCalled();
+  });
   it("rejects a foreign page or an already cancelled consumer before starting a shared decode", async () => {
     const decode = vi.fn();
     const cancelled = new AbortController();
@@ -134,10 +167,12 @@ describe("page typography stages", () => {
         return [];
       },
     );
+    const observeRaster = vi.fn();
     const options = {
       page,
       jobId: "job",
       items: [{}],
+      observeRaster,
       pageOptions: { autoFontMatching: true, aiFontSizeMatching: true },
     } as never;
     const dependencies = {
@@ -149,6 +184,7 @@ describe("page typography stages", () => {
     await runPageTypographyStages(options, dependencies);
     expect(decode).toHaveBeenCalledTimes(1);
     expect(sizePixels).toBe(pixels);
+    expect(observeRaster).toHaveBeenCalledExactlyOnceWith(pixels);
     await runPageTypographyStages(options, dependencies);
     expect(decode).toHaveBeenCalledTimes(2); // no cross-job/path cache
   });
@@ -255,7 +291,7 @@ describe("page typography stages", () => {
     );
 
     expect(estimateSourceFontSizes).toHaveBeenCalledWith(
-      expect.objectContaining({ enabled: true }),
+      expect.objectContaining({ enabled: true, matchKoreanReading: true }),
     );
   });
 

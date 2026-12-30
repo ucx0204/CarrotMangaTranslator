@@ -32,6 +32,7 @@ import type { PageExportTileStitcher } from "./pageExportTileStitch";
 import {
   buildPageExportHtml,
   type PageExportHtmlSource,
+  type PageExportUpdate,
 } from "./pageExportHtml";
 import {
   throwIfAborted,
@@ -458,7 +459,7 @@ async function renderPageInSession(
         tMain("export.errors.imageDimensionsChanged", { name: page.name }),
       );
     }
-    if (html.identity && renderedOutputSize.canReplacePage === true) {
+    if (html.identity && canUpdatePage(html.payload, renderedOutputSize)) {
       windowState.document = { identity: html.identity, pixels };
     }
     if (!capture) return Buffer.alloc(0);
@@ -499,13 +500,14 @@ async function loadExportDocument(
   // after one safe raster of source pixels, independently of output scale.
   if (
     previous &&
+    html.payload !== undefined &&
     previous.identity === html.identity &&
     previous.pixels + pixels <= SAFE_PAGE_EXPORT_RASTER_LIMITS.maxPixels &&
     windowState.win.webContents.getURL() === url
   ) {
     const updated = await withTimeout(
       windowState.win.webContents.executeJavaScript(
-        `window.replaceExportPage(${JSON.stringify(html.payload)})`,
+        replacePageScript(html.payload),
       ),
       deadline,
       "PNG export page update timeout",
@@ -527,6 +529,31 @@ async function loadExportDocument(
   return pixels;
 }
 
+function canUpdatePage(
+  payload: PageExportUpdate | undefined,
+  rendered: Awaited<ReturnType<typeof waitForExportRenderReady>>,
+) {
+  return (
+    rendered.canReplacePage === true &&
+    (typeof payload === "string" || rendered.canVerifyLayer === true)
+  );
+}
+
+function replacePageScript(update: PageExportUpdate) {
+  if (typeof update === "string")
+    return `window.replaceExportPage(${JSON.stringify(update)})`;
+  // Confirm the exact page bytes still in the renderer before changing
+  // visibility. The full update parser and readiness checks run each time.
+  return `(async () => {
+    const previous = document.getElementById("page-export-data").textContent;
+    const prefix = previous.slice(0, ${JSON.stringify(update.prefixLength)});
+    const bytes = new TextEncoder().encode(prefix);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== ${JSON.stringify(update.digest)}) return false;
+    return window.replaceExportPage(prefix + ${JSON.stringify(update.selection)});
+  })()`;
+}
+
 function buildRenderSessionHtml({
   image,
   options,
@@ -545,9 +572,9 @@ function buildRenderSessionHtml({
   visibleBlockIds?: string[];
 }) {
   let identity: string | undefined;
-  let payload: string | undefined;
+  let payload: PageExportUpdate | undefined;
   const htmlOptions = {
-    collectDocument(key: string, json: string) {
+    collectDocument(key: string, json: PageExportUpdate) {
       identity = key;
       payload = json;
     },
@@ -692,7 +719,9 @@ async function waitForExportRenderReady(
   win: BrowserWindow,
   resolutionMode: NonNullable<PageExportCaptureOptions["resolutionMode"]>,
   signal: AbortSignal,
-): Promise<PageExportRasterSize & { canReplacePage?: boolean }> {
+): Promise<
+  PageExportRasterSize & { canReplacePage?: boolean; canVerifyLayer?: boolean }
+> {
   const timeoutMs =
     resolutionMode === "original"
       ? ORIGINAL_RENDER_READY_TIMEOUT_MS
@@ -701,26 +730,47 @@ async function waitForExportRenderReady(
     win.webContents.executeJavaScript(`
     new Promise((resolve, reject) => {
       const startedAt = Date.now();
+      let observer;
+      let deadline;
+      const finish = () => {
+        if (observer) {
+          observer.disconnect();
+          clearTimeout(deadline);
+        }
+      };
       const tick = () => {
         const body = document.body;
         const renderError = body && body.dataset.error;
         if (renderError) {
+          finish();
           reject(new Error("PNG export render failed: " + renderError));
           return;
         }
         if (body && body.dataset.ready === "1") {
+          finish();
           resolve({
             canReplacePage: typeof globalThis.replaceExportPage === "function",
+            canVerifyLayer: typeof globalThis.crypto?.subtle?.digest === "function",
             width: Number(body.dataset.outputWidth),
             height: Number(body.dataset.outputHeight),
           });
           return;
         }
         if (Date.now() - startedAt > ${timeoutMs}) {
+          finish();
           reject(new Error("PNG export render timeout"));
           return;
         }
-        setTimeout(tick, 40);
+        if (!body || typeof MutationObserver !== "function") {
+          setTimeout(tick, 40);
+        } else if (!observer) {
+          observer = new MutationObserver(tick);
+          observer.observe(body, {attributes: true, attributeFilter: ["data-ready", "data-error"]});
+          deadline = setTimeout(() => {
+            finish();
+            reject(new Error("PNG export render timeout"));
+          }, ${timeoutMs});
+        }
       };
       tick();
     })

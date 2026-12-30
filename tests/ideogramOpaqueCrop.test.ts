@@ -6,6 +6,7 @@ import {
   readdir,
   rmdir,
   unlink,
+  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +26,30 @@ import { prepareIdeogramFrame } from "../src/main/inpainting/ideogramFrame";
 vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
 }));
+
+it("uses the native blue channel with the original 127/128 mask threshold", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "native-stencil-"));
+  const path = join(dir, "mask.png");
+  const colors = Buffer.alloc(6 * 4, 255);
+  const tones = [0, 127, 128, 1, 255, 126];
+  tones.forEach((value, index) => {
+    colors[4 * index] = value;
+    colors[4 * index + 2] = 255 - value;
+  });
+  try {
+    await writeFile(
+      path,
+      nativeImage.createFromBitmap(colors, { width: 3, height: 2 }).toPNG(),
+    );
+    const result = await readNativeCropInputs(path, path);
+    expect([...result.stencil]).toEqual([0, 0, 255, 0, 255, 0]);
+    expect(result.inkBounds).toEqual({ x: 1, y: 0, w: 2, h: 2 });
+    expect(result.original).toEqual(colors);
+  } finally {
+    if (existsSync(path)) await unlink(path);
+    await rmdir(dir);
+  }
+});
 
 function opaqueCrop() {
   const width = 64,

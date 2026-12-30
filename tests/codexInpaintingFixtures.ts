@@ -1,3 +1,6 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { CodexAppServerClient } from "../src/main/codexAppServerClient";
 import { makeBlock } from "./unifiedInpaintingUiFixtures";
 import { expect } from "vitest";
 import { PNG } from "pngjs";
@@ -48,6 +51,26 @@ export class Raster {
     }
     return new Raster(data, rect.width, rect.height);
   }
+}
+
+export async function expectRepairInputs(
+  directory: string,
+  request: Parameters<CodexAppServerClient["runEphemeralTurn"]>[0],
+) {
+  const images = request.input.filter((item) => item.type === "image");
+  const evidence = await readdir(directory);
+  for (const [prefix, input] of [
+    ["permission-", images[1]],
+    ["source-", images[2]],
+  ] as const) {
+    const matches = evidence.filter(
+      (name) => name.startsWith(prefix) && name.endsWith(".png"),
+    );
+    expect(matches).toHaveLength(1);
+    const bytes = await readFile(join(directory, matches[0]));
+    expect(input.url).toBe(`data:image/png;base64,${bytes.toString("base64")}`);
+  }
+  expect(images[0].url).not.toBe(images[2].url);
 }
 
 export function reportedRepairImages(factor: number) {

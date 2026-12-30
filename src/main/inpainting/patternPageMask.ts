@@ -1,3 +1,6 @@
+import { completeCaptionReading } from "./supplementaryCaptionReading";
+import { completeTitlePigment } from "./ideogramTitlePigment";
+import { recoverScreenedSound } from "./ideogramScreenedPeer";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { createAbortError } from "../abortSignal";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
@@ -52,9 +55,7 @@ import {
 
 export type { PatternMaskContext } from "./patternMaskContext";
 
-export type PatternPageMaskMode = "glyph" | "flux-region" | "codex-region";
-
-export function buildPatternPageMask(options: {
+type Options = {
   blockId?: string;
   blockIds?: readonly string[];
   workflowDialogueRunId?: string;
@@ -66,7 +67,7 @@ export function buildPatternPageMask(options: {
   collectSourceGlyphEvidence?: boolean;
   width: number;
   height: number;
-  mode?: PatternPageMaskMode;
+  mode?: "glyph" | "flux-region" | "codex-region";
   conditionOnTypography?: boolean;
   hasProtectedMask?: boolean;
   measureIdeogramOutline?: boolean;
@@ -84,7 +85,12 @@ export function buildPatternPageMask(options: {
     Record<string, InpaintingWindowMask>
   >;
   signal?: AbortSignal;
-}): PatternMaskContext {
+};
+export function buildPatternPageMask(o: Options) {
+  const initial = buildMask(o);
+  return recoverScreenedSound(o, initial, buildMask) ?? initial;
+}
+function buildMask(options: Options) {
   const context = createEmptyPatternMaskContext(options.width, options.height);
   const eligible = resolveEligiblePatternBlocks(
     options.page,
@@ -92,10 +98,8 @@ export function buildPatternPageMask(options: {
     options.excludedBlockIds,
     options.blockIds,
   );
-  const margins = new DialoguePrintMargins(
-    eligible,
-    options.conditionOnTypography,
-  );
+  const { conditionOnTypography } = options;
+  const margins = new DialoguePrintMargins(eligible, conditionOnTypography);
   const working = {
     ...options,
     selectedDialogue: margins.selected,
@@ -110,12 +114,13 @@ export function buildPatternPageMask(options: {
   if (options.mode === "flux-region" || options.mode === "codex-region") {
     prepareGroupedRegionWindows(context, options);
     margins.apply(working, context);
+    completeTitlePigment(options, context);
   }
   finalizeMeasuredPaper(context, options.width);
   return context;
 }
 
-type PatternMaskOptions = Parameters<typeof buildPatternPageMask>[0] & {
+type PatternMaskOptions = Options & {
   margins: DialoguePrintMargins;
   selectedDialogue?: ReadonlySet<string>;
   unpairedTitleBands: Map<number, QwenRuledTitleBand>;
@@ -206,6 +211,7 @@ function resolvePageSelection(o: PatternMaskOptions, input: Selection) {
     input.displayBounds = bounds;
   const brush = separateBrush(o, input) ? o : undefined;
   const plan = resolvePrintSelection(input, measure, brush, o);
+  completeCaptionReading(o, block, plan);
   const pen =
     bounds && completeIdeogramBrush(o, block, bounds, plan, penGeometry);
   return { plan, pen };
@@ -319,7 +325,7 @@ function resolveFluxRegionMask({
   bubbleMask,
   shared,
 }: {
-  options: Parameters<typeof buildPatternPageMask>[0];
+  options: Options;
   block: MangaPage["blocks"][number];
   supportRect: PixelRect;
   bubbleMask: InpaintingWindowMask | null;
@@ -356,10 +362,7 @@ function resolveFluxRegionMask({
   };
 }
 
-type DetectionInput = Pick<
-  PatternMaskOptions,
-  "page" | "bitmap" | "width" | "height"
-> & {
+type DetectionInput = Pick<Options, "page" | "bitmap" | "width" | "height"> & {
   block: MangaPage["blocks"][number];
   sourceRect: PixelRect;
 };
@@ -403,15 +406,13 @@ type PatternMaskDetectionResult = {
 };
 
 function createFilledWindowMask(bounds: PixelRect): InpaintingWindowMask {
-  const data = new Uint8Array(bounds.w * bounds.h).fill(1);
-  return { bounds, data };
+  return { bounds, data: new Uint8Array(bounds.w * bounds.h).fill(1) };
 }
 
 function mergeLegacyFluxRegionMask(
   supportRect: PixelRect,
-  detectedMask: InpaintingWindowMask | undefined,
+  detectedMask: InpaintingWindowMask,
 ): InpaintingWindowMask {
-  if (!detectedMask) return createFilledWindowMask(supportRect);
   const bounds = unionRects(supportRect, detectedMask.bounds);
   const data = new Uint8Array(bounds.w * bounds.h);
   for (const mask of [createFilledWindowMask(supportRect), detectedMask]) {

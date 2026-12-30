@@ -126,6 +126,14 @@ describe("panel reading order", () => {
     expect(regions).toEqual(original);
   });
 
+  it("permits an inset beside a full bleed panel only at the edge", () => {
+    const regions = manifest([first, second]);
+    const order = (top: number) =>
+      panelReadingOrder(regions, [panel(left), panel([510, top, 1000, 700])]);
+    expect(order(72)).toEqual([2, 1]);
+    expect(order(120)).toBeUndefined();
+  });
+
   it("reads a vertical stack facing a single panel without mixing its rows", () => {
     const regions = manifest([first, second, third]);
     expect(

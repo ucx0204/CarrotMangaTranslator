@@ -5,8 +5,16 @@
 // need JSON escapes: ordinary Unicode punctuation (including curly quotes) is
 // available directly. Keeping this grammar to printable, unescaped content
 // prevents both decoded line breaks and JSON-like escape workarounds.
-const SINGLE_LINE_JSON_STRING_PATTERN = String.raw`^[^"\\\u0000-\u001F]+$`;
+const UNSAFE_JSON_TEXT = String.raw`"\\\u0000-\u001F`;
+const KANA = String.raw`\u3005\u3006\u3041-\u309F\u30A1-\u30FA\u30FC-\u30FF\u31F0-\u31FF`;
+const HAN = String.raw`\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF`;
+const HALFWIDTH_KANA = String.raw`\uFF66-\uFF9F`;
+const {
+  resolvePromptLanguageProfile,
+} = require("../simple-page-language-profile.cjs");
 const { FONT_MATCHING_SEMANTIC_ROLES } = require("../font-matching-intent.cjs");
+
+/** @typedef {{sourceLanguage?: unknown; targetLanguage?: unknown; modelProvider?: unknown}} TranslationLanguages */
 
 /**
  * The common fixed-block path deliberately exposes no geometry or grouping
@@ -16,7 +24,7 @@ const { FONT_MATCHING_SEMANTIC_ROLES } = require("../font-matching-intent.cjs");
  * target-language translation.
  *
  * @param {string[]} blockIds
- * @param {{collectPageContext?: unknown;autoFontMatching?:unknown}} [options]
+ * @param {TranslationLanguages & {collectPageContext?: unknown;autoFontMatching?:unknown}} [options]
  */
 function buildFixedBlockTranslationResponseFormat(blockIds, options = {}) {
   const properties = {
@@ -67,7 +75,7 @@ function buildFixedBlockTranslationResponseFormat(blockIds, options = {}) {
                 visualClusterId: stringSchema(),
               }
             : {}),
-          ko: singleLineNonEmptyStringSchema(),
+          ko: singleLineNonEmptyStringSchema(options),
         },
       },
     },
@@ -176,8 +184,25 @@ function nonEmptyStringSchema() {
   return { type: "string", minLength: 1 };
 }
 
-function singleLineNonEmptyStringSchema() {
-  return { type: "string", pattern: SINGLE_LINE_JSON_STRING_PATTERN };
+// Keep the local decoder from copying source glyphs that fixed-block-quality
+// would reject on every retry. Only constrain the visible translation, since
+// the glossary and character aliases must still carry original spellings.
+// llama.cpp expects explicit ranges here, not Unicode property escapes.
+/** @param {TranslationLanguages} options */
+function singleLineNonEmptyStringSchema(options) {
+  let excluded = UNSAFE_JSON_TEXT;
+  if (options.modelProvider === "gemma") {
+    const { sourceBaseCode, targetBaseCode } =
+      resolvePromptLanguageProfile(options);
+    if (targetBaseCode === "ko") {
+      if (sourceBaseCode === "ja" || sourceBaseCode === "auto") {
+        excluded += KANA + HAN + HALFWIDTH_KANA;
+      } else if (sourceBaseCode === "zh") {
+        excluded += HAN;
+      }
+    }
+  }
+  return { type: "string", pattern: `^[^${excluded}]+$` };
 }
 
 /** @param {number} maxItems */
