@@ -1,3 +1,4 @@
+import { savedEvidence } from "../runtimeSupport/nativeSoundPaper";
 import type { SavedSoundFrame } from "./screenedSoundCells";
 import { visitMaskComponents } from "./rasterMasks";
 
@@ -135,6 +136,8 @@ export function erasedPrintedField(snapshot: SavedSoundFrame) {
     snapshot.after.length !== w * h * 4
   )
     return false;
+  const detected = savedEvidence("savedPrinted", snapshot);
+  if (detected !== undefined) return detected === 1;
   const proof = measure(snapshot);
   return (
     proof.cleared >= 0.02 * w * h &&

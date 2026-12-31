@@ -1,3 +1,4 @@
+import { tryPriorGraph } from "../runtimeSupport/nativeModelFrame";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
@@ -74,8 +75,21 @@ export function declareQwenCropShape(model: Buffer) {
   return model.subarray(0, end + 4);
 }
 
+// For this one verified export, only the operator prefix is replaced.
+// Avoid copying the remaining 204 MB of trained tensors or touching the file.
+const priorHeaderDigest =
+  "7e2f6c06b48946e1ed1a7a42c640a7604ddb46af33063d6eb8c9b1262b6e24a4";
+const nodeEnd = 3_489_071;
 const digest = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
+function compactPrior(model: Buffer) {
+  const prefix = tryPriorGraph(model.length, model.subarray(0, nodeEnd));
+  if (!prefix || digest(prefix) !== priorHeaderDigest) return model;
+  const result = model.subarray(nodeEnd - prefix.length);
+  result.set(prefix);
+  return result;
+}
+
 async function verifiedSingleCrop(path: string) {
   const original = await readFile(path);
   if (
@@ -88,14 +102,22 @@ async function verifiedSingleCrop(path: string) {
 }
 
 export async function openQwenFloatSession(
-  factory: typeof InferenceSession,
+  factory: Pick<typeof InferenceSession, "create">,
   path: string,
   options: InferenceSession.SessionOptions,
   singleCrop: boolean,
 ) {
-  if (singleCrop && basename(path) === qwenSubstrateAsset.file) {
-    const model = await verifiedSingleCrop(path);
-    if (model) return factory.create(model, options);
+  const model =
+    singleCrop && basename(path) === qwenSubstrateAsset.file
+      ? await verifiedSingleCrop(path)
+      : undefined;
+  if (!model) return factory.create(path, options);
+  const prepared = compactPrior(model);
+  try {
+    return await factory.create(prepared, options);
+  } catch (error) {
+    if (prepared === model) throw error;
+    // A provider may not support the compact graph. Retry the installed export.
+    return factory.create(path, options);
   }
-  return factory.create(path, options);
 }

@@ -3,7 +3,7 @@ import { deepStrictEqual } from "node:assert/strict";
 import * as binding from "../src/main/runtimeSupport/nativeRasterBinding";
 type Runtime = NonNullable<ReturnType<typeof binding.acquireRaster>>;
 export function useRuntime(methods: Partial<Runtime>) {
-  vi.spyOn(binding, "acquireRaster").mockReturnValue(methods as Runtime);
+  return vi.spyOn(binding, "acquireRaster").mockReturnValue(methods as Runtime);
 }
 
 type Kernel = keyof Runtime;

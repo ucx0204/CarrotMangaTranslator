@@ -1,3 +1,4 @@
+import { tryTitleIslands } from "../runtimeSupport/nativeLetterIslands";
 import type { InkFrame } from "./ideogramLetteringEdges";
 import { letteringDistances } from "./ideogramLetteringEffects";
 import { visitLetteringCounters } from "./ideogramLetteringStroke";
@@ -38,6 +39,8 @@ function island(q: Uint32Array, size: number, w: number) {
 
 // The outer edge of the selection is never part of a transferable character.
 export function titleIslands(mask: Uint8Array, w: number, min: number) {
+  const native = tryTitleIslands(mask, w, min);
+  if (native) return native;
   const marks = new Uint8Array(mask.length),
     parts: TitleIsland[] = [];
   for (let i = 0; i < mask.length; i++) marks[i] = mask[i] >= 128 ? 0 : 1;

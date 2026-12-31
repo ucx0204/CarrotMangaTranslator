@@ -1,4 +1,5 @@
 import type { SourceTextDirection } from "../../shared/textTypes";
+import { trySourceMajorPitch } from "../runtimeSupport/nativeReadingLayoutFont";
 import {
   buildCrossProfile,
   clamp,
@@ -66,6 +67,14 @@ export function measureMajorAxisPitch(
   expectedLines: number,
 ): MajorPitchMeasurement | null {
   if (glyphCount < 2 || expectedLines < 1) return null;
+  const native = trySourceMajorPitch(
+    core,
+    direction,
+    glyphCount,
+    expectedLines,
+  );
+  if (native)
+    return summarizePitch(native.bandFaces, native.masses, glyphCount);
   const crossProfile = buildCrossProfile(core, direction);
   const bands = selectLineBands(crossProfile, expectedLines);
   if (bands.length === 0) return null;
@@ -85,6 +94,14 @@ export function measureMajorAxisPitch(
     const face = measureGlyphRunFace(positions, glyphsInLongestLine);
     return Number.isFinite(face) && face >= 4 ? [face] : [];
   });
+  return summarizePitch(bandFaces, masses, glyphCount);
+}
+
+function summarizePitch(
+  bandFaces: number[],
+  masses: number[],
+  glyphCount: number,
+): MajorPitchMeasurement | null {
   if (bandFaces.length === 0) return null;
   // Short final columns legitimately have a smaller occupied span. The upper
   // median represents a full column without letting one contaminated band win.
@@ -105,7 +122,7 @@ export function measureMajorAxisPitch(
     0.5,
     0.9,
   );
-  return { bandFaces, confidence, face, lineCount: bands.length };
+  return { bandFaces, confidence, face, lineCount: masses.length };
 }
 
 function measureGlyphRunFace(

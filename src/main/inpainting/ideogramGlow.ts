@@ -1,3 +1,5 @@
+import { UnverifiedQwenCropError } from "./fluxCropIO";
+import { matchIdeogramWhiteHalo } from "./ideogramWhiteHalo";
 import { expandWindowMaskToPage } from "./inpaintingWindowMask";
 import { unionWindowMasks } from "./koharuTypographyMask";
 import type { Ink } from "./ideogramInk";
@@ -225,4 +227,25 @@ export function retainedIdeogramGlow(crop: Candidate, pixels: Buffer) {
     }
   }
   return matches >= 3 && retained >= 0.5 * total;
+}
+
+export function finishGlow(
+  base: Candidate,
+  reference: Candidate,
+  decoded: Buffer,
+  pixels: Buffer,
+  edgeTone: boolean,
+  signal: AbortSignal,
+  glow: boolean,
+) {
+  if (edgeTone && glow)
+    pixels = matchIdeogramWhiteHalo(base, decoded, pixels, signal);
+  if (reference === base) return pixels;
+  if (retainedIdeogramGlow(base, pixels))
+    throw new UnverifiedQwenCropError(
+      "주변 그림과 일치하는 원문 제거 결과를 얻지 못했습니다.",
+    );
+  return edgeTone
+    ? pixels
+    : matchIdeogramWhiteHalo(base, decoded, pixels, signal, "dark");
 }

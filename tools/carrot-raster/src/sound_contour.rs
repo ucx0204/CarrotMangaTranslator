@@ -1,8 +1,12 @@
 //! Contour integrity and legibility at both generation and page resolution.
+pub(crate) mod rows;
+mod width;
 use crate::{
     flow::Size, ink_distances, letter_grid::walk_marks, ownership::length, rgba::quantile,
     stroke::ink_pixels,
 };
+use rows::{at_scale, observed};
+pub(crate) use width::binary_bins;
 
 pub(crate) fn depth(src: &[u8], w: usize, inside: bool) -> Option<Vec<u16>> {
     let mut d = vec![0; src.len()];
@@ -13,6 +17,8 @@ pub fn width_bins(w: usize, mask: &[u8], bins: &mut [u32]) -> Option<usize> {
     if bins.len() != 768 || mask.len() > 16 << 20 {
         return None;
     }
+    // Fractional alpha is still a seed in the continuous distance map.
+    // Callers that have a binary mask use binary_bins directly.
     let d = depth(mask, w, true)?;
     bins.fill(0);
     for (&v, x) in mask.iter().zip(d) {
@@ -27,12 +33,8 @@ pub fn widths(w: usize, mask: &[u8], out: &mut [f64]) -> Option<usize> {
     if out.len() != 3 || mask.len() > 4_000_000 {
         return None;
     }
-    let binary: Vec<_> = mask
-        .iter()
-        .map(|&v| if v >= 128 { 255 } else { 0 })
-        .collect();
     let mut bins = [0; 768];
-    width_bins(w, &binary, &mut bins)?;
+    binary_bins(w, mask, &mut bins)?;
     let broad = quantile(&bins, 0.93) as f64 / 6.;
     let variation = 1. - (quantile(&bins, 0.42) as f64 / 6.) / broad.max(1.);
     out.copy_from_slice(&[broad, f64::from(bins.iter().sum::<u32>()), variation]);
@@ -228,48 +230,17 @@ struct Counts {
     gaps: u32,
 }
 
-fn observed(mask: &[u8], w: usize, pen: f64) -> Option<Counts> {
-    let min = (pen * pen * 0.089).clamp(5., 54.).ceil() as usize;
-    let count = |inside| {
-        let mut total = 0;
-        walk_marks(mask, w, inside, min, |_, _| total += 1)?;
-        Some(total)
-    };
-    Some(Counts {
-        parts: count(true)?,
-        gaps: count(false)?,
-    })
-}
-
-fn at_scale(mask: &[u8], size: Size, pen: f64, scale: f64) -> Option<Counts> {
-    let w = (size.w as f64 * scale).ceil() as usize;
-    let h = (size.h as f64 * scale).ceil() as usize;
-    let mut area = vec![0f32; w * h];
-    let xs: Vec<_> = (0..size.w)
-        .map(|x| (((x as f64 + 0.5) * scale) as usize).min(w - 1))
-        .collect();
-    for (y, row) in mask.chunks_exact(size.w).enumerate() {
-        let base = ((y as f64 + 0.5) * scale) as usize * w;
-        for (&x, &v) in xs.iter().zip(row) {
-            let d = &mut area[base + x];
-            *d = (f64::from(*d) + f64::from(v) * scale * scale) as f32;
-        }
-    }
-    let small: Vec<_> = area.into_iter().map(|v| v.round() as u8).collect();
-    observed(&small, w, pen * scale)
-}
-
 pub fn counts(w: usize, mask: &[u8], args: &[f64], out: &mut [u32]) -> Option<usize> {
     let size = Size::from_plane(mask.len(), w)?;
     let &[pen, scale] = args else { return None };
     if out.len() != 4 || !scale.is_finite() || !pen.is_finite() {
         return None;
     }
-    let full = observed(mask, w, pen)?;
+    let full = observed(mask, w, pen);
     let small = if scale > 0.82 {
         full
     } else {
-        at_scale(mask, size, pen, scale.max(0.22))?
+        at_scale(mask, size, pen, scale.max(0.22))
     };
     out.copy_from_slice(&[full.parts, full.gaps, small.parts, small.gaps]);
     Some(1)
@@ -354,9 +325,9 @@ pub fn press(w: usize, guide: &[u8], args: &[f64], ink: &mut [u8]) -> Option<usi
         if scale < 0.82 {
             let k = scale.clamp(0.2, 0.82);
             if reference.is_none() {
-                reference = Some(at_scale(guide, size, pen, k)?);
+                reference = Some(at_scale(guide, size, pen, k));
             }
-            if Some(at_scale(&next, size, pen, k)?) != reference {
+            if Some(at_scale(&next, size, pen, k)) != reference {
                 continue;
             }
         }

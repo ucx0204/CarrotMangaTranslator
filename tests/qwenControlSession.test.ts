@@ -1,3 +1,6 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { expect, it, vi } from "vitest";
 import { QwenControlSession } from "../src/main/inpainting/qwenControlSession";
 import type { QwenGpuStatus } from "../src/main/inpainting/qwenGpuBudget";
@@ -243,3 +246,145 @@ it.each(["request", "owner", "preemption", "telemetry"] as const)(
     }
   },
 );
+
+const ipcEcho = `process.on("message", request=>{
+  if(request.type==="shutdown")return process.disconnect();
+  const {id,frame,config}=request;
+  if(config==="disconnect")return process.disconnect();
+  if(config==="broken")return process.send({id,ok:"true"});
+  if(config==="pending")return;
+  console.log(JSON.stringify({id,ok:false,error:"stdout is diagnostic only"}));
+  process.send({id,ok:true,pixels:frame?.references[0]});
+});`;
+
+it("keeps binary frame replies off stdout and closes an invalid IPC channel before retry", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qwen-frame-"));
+  const nativeScript = join(dir, "echo.cjs");
+  const wait = vi.fn(async () => {});
+  const platformGpu = {
+    wait,
+    monitor: async (_pid: number, closed: Promise<unknown>) => {
+      await closed;
+      return "ready" as const;
+    },
+  };
+  const options = {
+    executable: process.execPath,
+    env: process.env,
+    nativeScript,
+    platformGpu,
+  };
+  const session = new QwenControlSession({ ...options, frameTransfers: true });
+  const pixels = Buffer.alloc(3 * 640 * 640, 129);
+  const frame = {
+    context: {},
+    transport: "rgb24" as const,
+    generation: { width: 640, height: 640 },
+    references: [pixels],
+  };
+  const signal = new AbortController().signal;
+  const echo = async () => {
+    const reply = await session.runFrame(frame, signal);
+    expect(reply.status).toBe("ready");
+    expect(Buffer.isBuffer(reply.pixels) && reply.pixels.equals(pixels)).toBe(
+      true,
+    );
+  };
+  try {
+    await writeFile(nativeScript, ipcEcho);
+    await expect(
+      new QwenControlSession(options).runFrame(frame, signal),
+    ).rejects.toThrow(/준비/);
+    await echo();
+    expect(await session.run(["png"], signal)).toBe("ready");
+    expect(wait).toHaveBeenCalledOnce();
+    await expect(session.run(["disconnect"], signal)).rejects.toThrow();
+    await echo();
+    await expect(session.run(["broken"], signal)).rejects.toThrow(/형식/);
+    await echo();
+    const controller = new AbortController();
+    const pending = session.run(["pending"], controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await echo();
+    expect(wait).toHaveBeenCalledTimes(4);
+  } finally {
+    await session.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// Consume a complete body before looking for the next header. A line break
+// or a JSON fragment inside a binary plane must stay part of that plane.
+const pipedEcho = `
+let buffer=Buffer.alloc(0);
+process.stdin.on("data",chunk=>{
+ buffer=Buffer.concat([buffer,chunk]);
+ for(;;){
+   const end=buffer.indexOf(10);
+   if(end<0)return;
+   const {id,config,type,control}=JSON.parse(buffer.subarray(0,end));
+   if(type==="shutdown")return process.exit(0);
+   const n=control?control.width*control.height:0;
+   const stop=end+1+n*5;
+   if(stop>buffer.length)return;
+   const pixels=buffer.subarray(end+1,end+1+n*3);
+   buffer=buffer.subarray(stop);
+   const line=JSON.stringify({id,ok:!!(control||config),rgbBytes:n?n*3:undefined})+"\\r\\n";
+   process.stdout.write(Buffer.concat([Buffer.from(line),pixels.subarray(0,17)]));
+   if(n)process.stdout.write(pixels.subarray(17));
+ }
+});
+`;
+
+it("keeps a warm Qwen worker across interleaved PNG and split RGB replies", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qwen-pipes-"));
+  const script = join(dir, "planes.cjs");
+  const wait = vi.fn(async () => {});
+  const launch = {
+    executable: process.execPath,
+    env: process.env,
+    platformGpu: {
+      wait,
+      monitor: async (_pid: number, exit: Promise<unknown>) => {
+        await exit;
+        return "ready" as const;
+      },
+    },
+  };
+  const session = new QwenControlSession(launch);
+  const signal = new AbortController().signal,
+    size = { width: 640, height: 640 },
+    n = size.width * size.height;
+  const control = {
+    args: [script],
+    header: { ...size, source: 3, prior: 1, settings: {} },
+    planes: {
+      input: [
+        Buffer.alloc(n * 3, Buffer.from([10, 0, 255, 123, 13, 10, 241])),
+        Buffer.alloc(n, 255),
+        Buffer.alloc(n),
+      ],
+      outputBytes: n * 3,
+    },
+  };
+  try {
+    await writeFile(script, pipedEcho);
+    const first = await session.runControl(control, signal);
+    expect(first.pixels?.equals(control.planes.input[0])).toBe(true);
+    const second = session.run([script, "legacy.json"], signal);
+    const third = session.runControl(control, signal);
+    expect(await second).toBe("ready");
+    expect((await third).pixels?.equals(control.planes.input[0])).toBe(true);
+    expect(wait).toHaveBeenCalledOnce();
+    await expect(
+      new QwenControlSession({ ...launch, nativeScript: script }).runControl(
+        control,
+        signal,
+      ),
+    ).rejects.toThrow("준비");
+  } finally {
+    await session.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

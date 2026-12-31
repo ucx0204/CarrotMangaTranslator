@@ -1,4 +1,5 @@
 import type { InpaintingWindowMask } from "./inpaintingEngine";
+import { tryBalloonEllipsis } from "../runtimeSupport/nativePaperRepair";
 import type { PixelRect } from "./maskGeometry";
 import { type InkPart, measureBalloonStrokes } from "./qwenBalloonStrokes";
 type Strokes = {
@@ -20,6 +21,15 @@ export function registerBalloonEllipsis(
 ) {
   const { w, h } = selection;
   if (w * h > 600_000 || Math.max(w, h) < 25) return;
+  const native = tryBalloonEllipsis(
+    bitmap,
+    pageWidth,
+    instance,
+    selection,
+    balloon,
+    fringe,
+  );
+  if (native !== undefined) return native ?? undefined;
   const tone = Uint8Array.from({ length: w * h }, (_, i) => {
     const p =
       4 *
@@ -43,21 +53,26 @@ export function registerBalloonEllipsis(
     h,
     expand(owned, 3),
   );
+  const data = registeredDots(strokes, w, h);
+  if (data)
+    return { bounds: selection, data: fringe ? expand(data, fringe) : data };
+}
+
+function registeredDots(strokes: Strokes, w: number, h: number) {
   if (
     strokes.ends.size < 2 ||
     !strokes.letters.length ||
     strokes.dots.length > 180
   )
     return;
-  const data = new Uint8Array(owned.length);
+  const data = new Uint8Array(w * h);
   for (const first of strokes.ends) {
     for (const vertical of [true, false]) {
       const run = confirmedRun(first, vertical, strokes);
       for (const part of run) writePart(part, data, w);
     }
   }
-  if (data.some(Boolean))
-    return { bounds: selection, data: fringe ? expand(data, fringe) : data };
+  if (data.some(Boolean)) return data;
 }
 function classifyStrokes(
   parts: InkPart[],

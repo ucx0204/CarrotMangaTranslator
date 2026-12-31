@@ -248,8 +248,8 @@ it("leaves palette, transparency, interlace, 16-bit and color metadata with pngj
   expect(native).not.toHaveBeenCalled();
 });
 
-it.each([2, 6] as const)(
-  "restores each RGB or RGBA filter exactly without a native library (color type %i)",
+it.each([0, 2, 6] as const)(
+  "restores each grayscale, RGB or RGBA filter exactly without a native library (color type %i)",
   (colorType) => {
     const native = vi
       .spyOn(raster, "unfilterColorScanlines")
@@ -276,7 +276,7 @@ it.each([2, 6] as const)(
         expect(bytes.equals(saved)).toBe(true);
       }
     }
-    expect(native).toHaveBeenCalledTimes(30);
+    expect(native).toHaveBeenCalledTimes(colorType === 0 ? 0 : 30);
   },
 );
 

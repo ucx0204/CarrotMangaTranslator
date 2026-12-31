@@ -1,5 +1,6 @@
 import type { BubbleMaskOwnership } from "./bubbleMaskTypes";
 import { tryOwnershipField } from "../runtimeSupport/nativeOwnership";
+import { tryReadingOwnerField } from "../runtimeSupport/nativeReadingLayoutOwners";
 import type { BBox } from "../../shared/textTypes";
 import { restoreStripMask, type KoharuInstanceMask } from "./contracts";
 import { distanceFromMaskBoundary } from "./bubbleDistanceTransform";
@@ -19,6 +20,7 @@ const PATH_NEIGHBORS = [
 export function createBubbleMaskOwnershipResolver(
   imageWidth: number,
   imageHeight: number,
+  storage: "full" | "occupied" = "full",
 ) {
   const cache = new WeakMap<
     KoharuInstanceMask,
@@ -37,7 +39,10 @@ export function createBubbleMaskOwnershipResolver(
     const fields = cache.get(mask) ?? new Map();
     cache.set(mask, fields);
     if (!fields.has(key))
-      fields.set(key, buildField(mask, boxes, imageWidth, imageHeight));
+      fields.set(
+        key,
+        buildField(mask, boxes, imageWidth, imageHeight, storage),
+      );
     const field = fields.get(key);
     return field ? { ...field, ownerIndex: boxes.indexOf(owner) } : undefined;
   };
@@ -49,10 +54,12 @@ export function isMaskOwnedPoint(
   pageY: number,
   gapPx: number,
 ): boolean | null {
-  const x = Math.floor(pageX * field.scaleX);
-  const y = Math.floor((pageY - field.originY) * field.scaleY);
-  if (x < 0 || y < 0 || x >= field.width || y >= field.height) return null;
-  const index = y * field.width + x;
+  const { width, height } = field.window ?? field;
+  const x = Math.floor(pageX * field.scaleX) - (field.window?.x ?? 0);
+  const y =
+    Math.floor((pageY - field.originY) * field.scaleY) - (field.window?.y ?? 0);
+  if (x < 0 || y < 0 || x >= width || y >= height) return null;
+  const index = y * width + x;
   const own = field.distances[field.ownerIndex][index];
   if (!Number.isFinite(own)) return null;
   const gutter =
@@ -74,13 +81,19 @@ function buildField(
   owners: readonly BBox[],
   imageWidth: number,
   imageHeight: number,
+  storage: "full" | "occupied",
 ): Omit<BubbleMaskOwnership, "ownerIndex"> | null {
   const originY = mask.strip?.y ?? 0;
   const extent = mask.strip?.height ?? imageHeight;
-  if (mask.width * (mask.strip?.rows ?? mask.height) > 1_000_000) return null;
-  mask = restoreStripMask(mask);
+  const rows = mask.strip?.rows ?? mask.height;
+  if (mask.width * rows > 1_000_000) return null;
   const scaleX = mask.width / imageWidth;
-  const scaleY = mask.height / extent;
+  const scaleY = rows / extent;
+  if (storage === "occupied") {
+    const compact = tryReadingOwnerField(mask, owners, scaleX, scaleY, originY);
+    if (compact !== undefined) return compact;
+  }
+  mask = restoreStripMask(mask);
   const native = tryOwnershipField(mask, owners, scaleX, scaleY, originY);
   if (native !== undefined) return native;
   return portableOwnership(mask, owners, scaleX, scaleY, originY);

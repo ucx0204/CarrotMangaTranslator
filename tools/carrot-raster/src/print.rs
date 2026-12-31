@@ -223,7 +223,9 @@ fn otsu(grid: &[f32]) -> Option<f64> {
     let mut histogram = [0usize; 256];
     let mut sum = 0;
     for &v in grid {
-        let index = v.round().clamp(0., 255.) as usize;
+        // All luma values are in [0,255]. Promote before adding the half
+        // step so the float just below a threshold cannot cross it.
+        let index = (f64::from(v) + 0.5) as usize;
         histogram[index] += 1;
         sum += index;
     }

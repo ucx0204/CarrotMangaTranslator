@@ -280,9 +280,99 @@ pub fn dilate_square(mask: &[u8], width: usize, radius: usize, out: &mut [u8]) -
     true
 }
 
+/// Squared Euclidean distance to the closest selected pixel, capped at
+/// radius². The truncated field can be kept at two bytes per pixel, and
+/// comparisons at integer thresholds never require rounded square roots.
+/// Used by the print inspector, where chamfer distance is not equivalent.
+pub(crate) fn distance_field(mask: &[u8], width: usize, radius: u8) -> Option<Vec<u16>> {
+    crate::ocr::shape(mask.len(), width)?;
+    if radius == 0 {
+        return None;
+    }
+    let cap = u16::from(radius);
+    let limit = cap * cap;
+    let mut field = Vec::new();
+    field.try_reserve_exact(mask.len()).ok()?;
+    let mut gaps = vec![cap; width];
+    for row in mask.chunks_exact(width) {
+        for (&bit, run) in row.iter().zip(&mut gaps) {
+            *run = if bit != 0 { 0 } else { (*run + 1).min(cap) };
+            field.push(*run);
+        }
+    }
+    gaps.fill(cap);
+    let mut sites = vec![Column::default(); width];
+    let mut segments = Vec::with_capacity(width);
+    for row in field.rchunks_exact_mut(width) {
+        let mut found = false;
+        for ((&above, below), col) in row.iter().zip(&mut gaps).zip(&mut sites) {
+            *below = if above == 0 { 0 } else { (*below + 1).min(cap) };
+            let d = above.min(*below);
+            col.square = i32::from(d * d);
+            found |= d < cap;
+        }
+        if !found {
+            row.fill(limit);
+            continue;
+        }
+        envelope(&sites, i32::from(limit), &mut segments);
+        // Every active site owns a single contiguous slice of this row.
+        // Clip at each end before squaring so a 65k-wide page stays safe.
+        row.fill(limit);
+        for (i, site) in segments.iter().enumerate() {
+            let x = site.column as usize;
+            let start = (site.start as usize).max(x.saturating_sub(radius as usize));
+            let end = segments
+                .get(i + 1)
+                .map_or(width, |s| s.start as usize)
+                .min(width)
+                .min(x + radius as usize);
+            if start >= end {
+                continue;
+            }
+            let vertical = sites[x].square;
+            for (offset, dest) in row[start..end].iter_mut().enumerate() {
+                let d = (offset + start) as i32 - site.column;
+                *dest = (d * d + vertical).min(i32::from(limit)) as u16;
+            }
+        }
+    }
+    Some(field)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capped_square_distance_agrees_with_nearest_seed() {
+        for (w, h) in [(1_usize, 1_usize), (1, 35), (13, 23), (69, 4), (65535, 1)] {
+            let mut mask = vec![0; w * h];
+            let seeds = [w / 2, w * h / 2, w * h - 1];
+            for radius in [7_u8, 21, 255] {
+                let r = usize::from(radius);
+                assert!(
+                    distance_field(&mask, w, radius)
+                        .unwrap()
+                        .iter()
+                        .all(|&d| usize::from(d) == r * r)
+                );
+                for &i in &seeds {
+                    mask[i] = 1;
+                }
+                let field = distance_field(&mask, w, radius).unwrap();
+                for (i, &d) in field.iter().enumerate() {
+                    let expected = seeds
+                        .iter()
+                        .map(|&j| (i % w).abs_diff(j % w).pow(2) + (i / w).abs_diff(j / w).pow(2))
+                        .min()
+                        .unwrap();
+                    assert_eq!(usize::from(d), expected.min(r * r));
+                }
+                mask.fill(0);
+            }
+        }
+    }
     #[test]
     fn feather_distance_matches_brute_force_on_nonzero_page_origin() {
         let (width, height) = (33, 24);

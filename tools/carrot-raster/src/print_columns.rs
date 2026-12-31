@@ -16,7 +16,7 @@ impl Component {
     }
 }
 
-fn pause(parts: &[Component]) -> bool {
+pub(crate) fn pause(parts: &[Component]) -> bool {
     let n = parts.len();
     if !(3..=12).contains(&n) || !n.is_multiple_of(3) {
         return false;

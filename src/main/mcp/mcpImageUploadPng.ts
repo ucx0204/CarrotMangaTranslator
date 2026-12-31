@@ -1,8 +1,10 @@
-import { PNG } from "pngjs";
+import { readRgbaPng } from "../runtimeSupport/rasterPng";
+import { rasterStage } from "../runtimeSupport/nativeRaster";
+import type { PNG } from "pngjs";
 import type { McpImageUploadBegin } from "../../shared/mcpImageUploads";
 import { McpEditError } from "../application/mcpEditPolicy";
 
-/** Bound dimensions before inflation; pngjs remains the decoder/CRC authority. */
+/** Validate the declared container before inflation. Each decoder verifies chunk CRCs. */
 export function decodeMcpUploadPng(
   bytes: Buffer,
   declared: Pick<McpImageUploadBegin, "width" | "height" | "purpose">,
@@ -10,7 +12,7 @@ export function decodeMcpUploadPng(
   validateContainer(bytes, declared);
   let png: ReturnType<typeof PNG.sync.read>;
   try {
-    png = PNG.sync.read(bytes);
+    png = readRgbaPng(bytes);
   } catch (cause) {
     throw new McpEditError(
       "invalid_edit",
@@ -27,6 +29,22 @@ export function decodeMcpUploadPng(
   return { png, ...measurePixels(png.data, declared.purpose) };
 }
 function measurePixels(data: Buffer, purpose: McpImageUploadBegin["purpose"]) {
+  if (purpose === "mask") {
+    const count = rasterStage("binarySelection")?.(data.length / 4, data);
+    if (count === 0) throw invalidMask();
+    if (count !== undefined)
+      return { hasTransparency: false, selectedPixels: count - 1 };
+  } else {
+    const status = rasterStage("frameOpaque")?.(data.length / 4, data);
+    if (status !== undefined)
+      return { hasTransparency: status === 0, selectedPixels: null };
+  }
+  return measurePortable(data, purpose);
+}
+function measurePortable(
+  data: Buffer,
+  purpose: McpImageUploadBegin["purpose"],
+) {
   let hasTransparency = false,
     selectedPixels = 0;
   for (let i = 0; i < data.length; i += 4) {
@@ -37,10 +55,7 @@ function measurePixels(data: Buffer, purpose: McpImageUploadBegin["purpose"]) {
     if (a !== 255) hasTransparency = true;
     if (purpose !== "mask") continue;
     if (a !== 255 || r !== g || r !== b || (r !== 0 && r !== 255))
-      throw new McpEditError(
-        "invalid_edit",
-        "Masks must be opaque binary PNG: white selects, black preserves. No thresholding, alpha inference or rescaling is performed.",
-      );
+      throw invalidMask();
     if (r === 255) selectedPixels++;
   }
   return {
@@ -117,4 +132,11 @@ function validateEnd(
   byteLength: number,
 ) {
   if (length || !hasImageData || offset !== byteLength) throw invalidPng();
+}
+
+function invalidMask() {
+  return new McpEditError(
+    "invalid_edit",
+    "Masks must be opaque binary PNG: white selects, black preserves. No thresholding, alpha inference or rescaling is performed.",
+  );
 }

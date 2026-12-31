@@ -1,4 +1,5 @@
 import type { SourceTextDirection } from "../../shared/textTypes";
+import { trySourceComponentAffinity } from "../runtimeSupport/nativeReadingLayoutFont";
 import {
   buildCrossProfile,
   clamp,
@@ -49,16 +50,43 @@ export type ComponentAffinityMeasurement = Readonly<{
   secondaryFace?: number;
 }>;
 
+const trials = Symbol("component affinity by line count");
+type MeasuredCrop = SourceFontCoreMask & {
+  [trials]?: Map<number, ComponentAffinityMeasurement | null>;
+};
+
+/** Only the estimator's private, immutable crop can reuse the observation
+ * across punctuation, body and peer trials. No cache follows a caller's
+ * writable mask or retains ink after this page. */
+export function forAffinityTrials(core: SourceFontCoreMask): MeasuredCrop {
+  return { ...core, [trials]: new Map() };
+}
+
+export function measureComponentAffinity(
+  core: MeasuredCrop,
+  direction: SourceTextDirection,
+  expectedLines: number,
+): ComponentAffinityMeasurement | null {
+  const key = direction === "vertical" ? expectedLines : -expectedLines;
+  const cached = core[trials]?.get(key);
+  if (cached !== undefined) return cached;
+  const result = measureInkAffinity(core, direction, expectedLines);
+  core[trials]?.set(key, result);
+  return result;
+}
+
 /**
  * Independently measure a repeated glyph scale from connected-component
  * affinity. Projection bands supply only line ownership; component scale,
  * spacing and overlap decide which pixels belong to the body or ruby mode.
  */
-export function measureComponentAffinity(
+function measureInkAffinity(
   core: SourceFontCoreMask,
   direction: SourceTextDirection,
   expectedLines: number,
 ): ComponentAffinityMeasurement | null {
+  const native = trySourceComponentAffinity(core, direction, expectedLines);
+  if (native !== undefined) return native && summarizeAffinity(native);
   const components = collectComponents(core);
   if (components.length === 0) return null;
   const profile = buildCrossProfile(core, direction);
@@ -109,21 +137,38 @@ export function measureComponentAffinity(
       )
       .map((cluster) => cluster.face),
   );
+  return summarizeAffinity({
+    componentCount: components.length,
+    lineCount: primaryClusters.length,
+    dispersion,
+    primaryFace,
+    primaryMassShare,
+    secondaryFace:
+      secondaryFaces.length > 0 ? median(secondaryFaces) : undefined,
+  });
+}
+
+function summarizeAffinity({
+  componentCount,
+  lineCount,
+  dispersion,
+  primaryFace,
+  primaryMassShare,
+  secondaryFace,
+}: Omit<ComponentAffinityMeasurement, "confidence"> & { dispersion: number }) {
   const confidence = clamp(
     0.5 +
-      Math.min(0.16, primaryClusters.length * 0.05) +
-      Math.min(0.12, Math.log1p(components.length) * 0.035) +
+      Math.min(0.16, lineCount * 0.05) +
+      Math.min(0.12, Math.log1p(componentCount) * 0.035) +
       Math.min(0.1, primaryMassShare * 0.12) -
       dispersion * 0.28,
     0.45,
     0.94,
   );
-  const secondaryFace =
-    secondaryFaces.length > 0 ? median(secondaryFaces) : undefined;
   return {
-    componentCount: components.length,
+    componentCount,
     confidence,
-    lineCount: primaryClusters.length,
+    lineCount,
     primaryFace,
     primaryMassShare,
     ...(secondaryFace === undefined ? {} : { secondaryFace }),

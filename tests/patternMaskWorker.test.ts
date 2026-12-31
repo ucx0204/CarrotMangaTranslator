@@ -45,7 +45,9 @@ async function setupBatch() {
   const result = buildPatternPageMask(input());
   class MaskWorker extends EventEmitter {
     fail = false;
-    requests: ReturnType<typeof batchRequest>[] = [];
+    requests: Array<
+      ReturnType<typeof batchRequest> & { sourceEvidenceBitmap?: Uint8Array }
+    > = [];
     constructor() {
       super();
       workers.push(this);
@@ -78,12 +80,25 @@ it("retires raster scratch space on long continuous chapters even without an idl
   } = await setupBatch();
   const original = batchRequest();
   await group(async () => {
-    for (let i = 0; i < 7; i++) await run(original);
-    expect(workers.map((w) => w.requests.length)).toEqual([6, 1]);
+    for (let i = 0; i < 49; i++) await run(original);
+    expect(workers.map((w) => w.requests.length)).toEqual([48, 1]);
     expect(workers[0].terminate).toHaveBeenCalledOnce();
     expect(workers[1].terminate).not.toHaveBeenCalled();
   });
   expect(workers[1].terminate).toHaveBeenCalledOnce();
+});
+
+it("retires sooner on large strips than on small pages", async () => {
+  const {
+    workers,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: batch,
+  } = await setupBatch();
+  const page = { ...batchRequest(), width: 2048, height: 16384 };
+  await batch(async () => {
+    for (let i = 0; i < 7; i++) await run(page);
+    expect(workers.map((w) => w.requests.length)).toEqual([6, 1]);
+  });
 });
 
 it("reuses only the current batch's worker and sends compact independent mask views", async () => {
@@ -104,6 +119,9 @@ it("reuses only the current batch's worker and sends compact independent mask vi
   expect(workers[0].terminate).toHaveBeenCalledOnce();
   const request = workers[0].requests[0];
   expect(request.page.dataUrl).toBe("");
+  expect(request.bitmap.buffer.byteLength).toBe(original.bitmap.byteLength);
+  expect(request.bitmap.buffer).not.toBe(original.bitmap.buffer);
+  expect(original.bitmap.byteLength).toBe(16384);
   expect(
     request.typographySegmentation.detections[0].mask?.logits.buffer.byteLength,
   ).toBe(256);
@@ -118,6 +136,27 @@ it("reuses only the current batch's worker and sends compact independent mask vi
   await group(() => run(original));
   expect(workers).toHaveLength(2);
   expect(workers[1].terminate).toHaveBeenCalledOnce();
+});
+
+it("transfers distinct evidence without losing aliasing when the page itself is evidence", async () => {
+  const {
+    workers,
+    preparePatternPageMask: run,
+    withPatternMaskBatch: batch,
+  } = await setupBatch();
+  const original = batchRequest();
+  const separate = Buffer.from(original.bitmap);
+  separate[0] ^= 0xff;
+  await batch(async () => {
+    await run({ ...original, sourceEvidenceBitmap: original.bitmap });
+    await run({ ...original, sourceEvidenceBitmap: separate });
+  });
+  const [shared, copied] = workers[0].requests;
+  expect(shared.sourceEvidenceBitmap).toBe(shared.bitmap);
+  expect(copied.sourceEvidenceBitmap).not.toBe(copied.bitmap);
+  expect(copied.sourceEvidenceBitmap?.[0]).toBe(separate[0]);
+  expect(copied.bitmap[0]).toBe(original.bitmap[0]);
+  expect(separate.length).toBeGreaterThan(0);
 });
 
 it("leaves full detector planes with the caller for a second pass, even on pages without segmentation", async () => {

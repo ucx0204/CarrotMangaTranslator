@@ -1,3 +1,4 @@
+import { rasterStage } from "../runtimeSupport/nativeRaster";
 import type { PixelRect } from "./maskGeometry";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { FluxWindowProcessArgs } from "./fluxEngineRunnerTypes";
@@ -25,14 +26,30 @@ export function qwenCompositeOwnership(
     // Include the measured glow during decoding. The compositor still
     // fades from the core and never crosses the reserved neighboring ink.
     if (constraint.slantedHalo) return allowed;
-    for (let i = 0; i < mask.length; i++) {
-      if (!allowed[i]) mask[i] = 0;
-    }
-    // The reviewed title owns less than the conditioning mask. Score only
-    // the pixels that this same hard constraint permits the compositor to write.
-    if (framedTitle(args)) return mask;
+    const wider = exceedsStencil(crop, mask, allowed);
+    if (wider || framedTitle(args)) return mask;
+    return;
   }
-  if (mask.some((on, i) => !!on && !crop.localMask[i])) return mask;
+  if (exceedsStencil(crop, mask)) return mask;
+}
+function exceedsStencil(
+  crop: FluxCropInput,
+  mask: Uint8Array,
+  allowed?: Uint8Array,
+) {
+  const {
+    localMask,
+    paddedBounds: { w },
+  } = crop;
+  if (mask.length >= 1024) {
+    const result = allowed
+      ? rasterStage("restrictOwner")?.(w, localMask, allowed, mask)
+      : rasterStage("widerOwner")?.(w, localMask, mask);
+    if (result !== undefined) return result === 1;
+  }
+  if (allowed)
+    for (let i = 0; i < mask.length; i++) if (!allowed[i]) mask[i] = 0;
+  return mask.some((on, i) => !!on && !localMask[i]);
 }
 
 function framedTitle(args: FluxWindowProcessArgs) {

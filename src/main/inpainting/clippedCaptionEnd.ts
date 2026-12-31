@@ -1,4 +1,5 @@
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
+import { tryCaptionEnd } from "../runtimeSupport/nativePaperColumns";
 import type { PixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
 import { distanceToMask } from "./pageMaskComposite";
@@ -153,7 +154,19 @@ export function clippedCaptionEnd(
   em: number,
   edge: number,
 ) {
-  if (!p.constraint || !monochrome(o, f)) return;
+  if (!p.constraint) return;
+  const native = tryCaptionEnd(
+    o.bitmap,
+    o.width,
+    f,
+    p.modelMask,
+    p.constraint,
+    p.compositeMask,
+    em,
+    edge,
+  );
+  if (native !== undefined) return native ?? undefined;
+  if (!monochrome(o, f)) return;
   const { w, h } = f;
   const gray = nativeLuminance(o.bitmap, o.width, f);
   const s = {

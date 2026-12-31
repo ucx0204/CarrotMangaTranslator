@@ -1,7 +1,4 @@
-import { nativeImage } from "electron";
 import { restoreHiddenPixels } from "./imageRedactionPixels";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import { clamp } from "../shared/geometry";
 import type { InpaintingRetouchGeometry } from "../shared/inpaintingTypes";
 import type { MangaPage } from "../shared/libraryTypes";
@@ -52,7 +49,7 @@ import {
   rgbToHex,
   sanitizePoints,
 } from "./inpainting/rasterMasks";
-import { loadPageImage, resolveInpaintedImagePath } from "./inpainting/imageIO";
+import { loadPageImage, writeInpaintedPage } from "./inpainting/imageIO";
 import type { ImageDecodeFallback } from "./inpainting/inpaintingTypes";
 import { persistRetouchDifferenceMask } from "./inpainting/inpaintMaskArtifact";
 
@@ -197,19 +194,13 @@ export async function applyInpaintingRetouch(
   if (!changed) return page;
   restoreHiddenPixels(beforeBitmap, bitmap, options.protectedMask);
 
-  const outputImage = nativeImage.createFromBitmap(bitmap, {
-    width: size.width,
-    height: size.height,
-  });
-  if (outputImage.isEmpty()) {
-    throw new Error(
-      tMain("inpainting.errors.retouchCreate", { page: page.name }),
-    );
-  }
-
-  const outputPath = resolveInpaintedImagePath(page.imagePath, "retouch");
-  await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, outputImage.toPNG());
+  const { path: outputPath } = await writeInpaintedPage(
+    page.imagePath,
+    "retouch",
+    bitmap,
+    size,
+    () => tMain("inpainting.errors.retouchCreate", { page: page.name }),
+  );
   let persistedMask: Awaited<ReturnType<typeof persistRetouchDifferenceMask>>;
   try {
     persistedMask = await persistRetouchDifferenceMask({

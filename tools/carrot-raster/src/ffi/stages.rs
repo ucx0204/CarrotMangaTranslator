@@ -47,6 +47,11 @@ macro_rules! stage {
     };
 }
 
+mod letter_art;
+mod page;
+mod paper_repair;
+mod reading_layout;
+
 stage!(carrot_claim_window, crate::composite::claim_window,
     [rows:u32 / row_len, request:u32 / fields, mask:u8 / pixels], [owners:u16 / slots]);
 stage!(carrot_owned_window, crate::composite::owned_window,

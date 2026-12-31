@@ -1,5 +1,9 @@
 import type { TranslationBlock } from "../../shared/textTypes";
 import {
+  tryRimLetters,
+  tryRimStock,
+} from "../runtimeSupport/nativePaperRepair";
+import {
   translatedQwenPage,
   type PaperSelection,
 } from "./qwenAutomaticDialogue";
@@ -59,6 +63,8 @@ function readable(word: Rect, frame: Rect, em: number) {
 
 function neutralPaper(o: PaperSelection, frame: Rect, word: Rect, owner: Mask) {
   const { bitmap: original, width: stride } = o;
+  const native = tryRimStock(original, stride, frame, word, owner);
+  if (native !== undefined) return native;
   const color = paperColor({
     original,
     stride,
@@ -374,6 +380,8 @@ function shortRim(
 }
 
 function measureInk(s: Field, white: number) {
+  const native = tryRimLetters(s, white);
+  if (native !== undefined) return native;
   const rim = s.tone.map((v) => Number(v < 140));
   const grid = measurePaperInk(s.frame, rim, 1);
   if (grid.parts.length > 320) return;

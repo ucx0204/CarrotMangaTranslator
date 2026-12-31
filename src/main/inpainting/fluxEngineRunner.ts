@@ -3,10 +3,6 @@ import { join } from "node:path";
 import { safeCleanup } from "../safeCleanup";
 import { throwIfAborted } from "./fluxAssets/errors";
 import {
-  FLUX_INPAINT_STEPS,
-  FLUX_RUNNER_MASK_PADDING_PX,
-} from "./fluxEngineConstants";
-import {
   readFluxWindowCandidates,
   resolveFluxCropPaths,
   matchIllustratedCrop,
@@ -15,16 +11,14 @@ import {
 } from "./fluxCropIO";
 import { cropBitmapFromPage, readGeneratedBitmap } from "./imageRaster";
 import { isWindowMaskFullyOwnedByEarlierWindow } from "./inpaintingWindowMask";
-import {
-  prepareFluxComposite,
-  qwenCompositeOwnership,
-} from "./fluxCompositeConstraint";
+import { prepareFluxComposite } from "./fluxCompositeConstraint";
 import {
   areWhitePrintCropsRestored,
   overlappingPrintOrder,
   reconcileOverlappingPrint,
 } from "./qwenOverlappingPrint";
 import {
+  prepareCropRequest,
   prepareFluxWindowGroups,
   resolveFluxInpaintOptions,
   prepareFluxWindowMasks,
@@ -33,6 +27,7 @@ import {
 import {
   isMaskedRegionEffectivelyUnchanged,
   measureMaskedRegionChange,
+  recordCompositeChanges,
   type MaskedRegionChangeStats,
 } from "./fluxChangeStats";
 import { logInpaintingRuntimeWarn } from "./inpaintingRuntimeLogger";
@@ -126,23 +121,9 @@ export async function runFluxInpaint(
       diagnosticModel,
     );
     if (runOptions.recordCompositeChanges)
-      recordCompositeChanges(mask, sourceBitmap, bitmap);
+      recordCompositeChanges(mask, sourceBitmap, bitmap, width);
   } finally {
     await cleanupFluxRunDir(runDir);
-  }
-}
-
-// Qwen can condition on a narrow ink stroke while owning its printed outline.
-// Only the final, constrained composites reach bitmap. Wait for every crop so
-// neither these edits nor intermediate context pixels can seed a later crop.
-function recordCompositeChanges(
-  mask: Uint8Array,
-  source: Buffer,
-  bitmap: Buffer,
-) {
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i] && source.readUInt32LE(4 * i) !== bitmap.readUInt32LE(4 * i))
-      mask[i] = 1;
   }
 }
 
@@ -208,15 +189,7 @@ async function generateFluxCrop(
   crop: FluxCropInput,
   tileIndex: number,
 ) {
-  const {
-    contextBitmap,
-    index,
-    cropStrategy,
-    options,
-    runDir,
-    runOptions,
-    width,
-  } = args;
+  const { contextBitmap, index, runDir, runOptions, width } = args;
   throwIfAborted(runOptions.signal);
   const paths = resolveFluxCropPaths(runDir, index, tileIndex);
   const cropBitmap = cropBitmapFromPage(
@@ -225,37 +198,22 @@ async function generateFluxCrop(
     crop.paddedBounds,
   );
   let worker = args.prepareOpaqueCrop
-    ? await args.prepareOpaqueCrop(crop, cropBitmap)
+    ? await args.prepareOpaqueCrop(crop, cropBitmap, index)
     : undefined;
+  const prepared = !!worker;
   if (!worker) {
     await writeFluxCropInputs(paths, crop, cropBitmap);
     worker = args.getWorker();
   }
-  const ideogramPrint = runOptions.windowMasks?.[index]?.ideogramPrint;
   const result = await worker.inpaint(
-    {
-      input: paths.inputPath,
-      mask: paths.maskPath,
-      compositeOwnership: qwenCompositeOwnership(args, crop),
-      output: paths.outputPath,
-      steps: runOptions.steps ?? FLUX_INPAINT_STEPS.normal,
-      strength: 1,
-      maxPixels: ["native", "native-tiled"].includes(cropStrategy)
-        ? Math.min(
-            options.maxPixels,
-            crop.workerMaxPixels ??
-              crop.processSize.width * crop.processSize.height,
-          )
-        : options.maxPixels,
-      maskPadding: FLUX_RUNNER_MASK_PADDING_PX,
-      speechBubble: runOptions.speechBubbleWindows?.[index],
-      ...(ideogramPrint ? { ideogramPrint } : {}),
-      ...(runOptions.illustratedTitleWindows?.[index]
-        ? { illustratedTitle: runOptions.illustratedTitleWindows[index] }
-        : {}),
-    },
+    prepareCropRequest(args, crop, paths, prepared),
     runOptions.signal,
   );
+  if (typeof result === "object") {
+    if (!prepared || result.bitmap.length !== cropBitmap.length)
+      throw new Error("원문 제거 결과 크기가 원본과 일치하지 않습니다.");
+    return { output: result.bitmap, nativePaper: result.nativePaper };
+  }
   return { output: paths.outputPath, nativePaper: result === "native-paper" };
 }
 
@@ -266,12 +224,15 @@ async function generateSharedCrop(
   const { output, nativePaper } = await generateFluxCrop(args, crop, 0);
   const bounds = crop.paddedBounds;
   return {
-    bitmap: await readGeneratedBitmap(
-      output,
-      bounds.w,
-      bounds.h,
-      crop.processSize,
-    ),
+    bitmap:
+      typeof output === "string"
+        ? await readGeneratedBitmap(
+            output,
+            bounds.w,
+            bounds.h,
+            crop.processSize,
+          )
+        : output,
     bounds,
     nativePaper,
   };

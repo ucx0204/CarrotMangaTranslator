@@ -1,5 +1,5 @@
 import type { PixelRect } from "../../shared/region";
-import { nativeBitmapView } from "./nativeRaster";
+import { isRasterRect, nativeBitmapView } from "./nativeRaster";
 import { acquireRaster } from "./nativeRasterBinding";
 import { isBytePlane, isRasterSize } from "./nativeWindows";
 
@@ -342,4 +342,25 @@ export function tryOutlineGuard(
     patch.copy(result, index, 4 * y * local.w, 4 * (y + 1) * local.w);
   }
   return result;
+}
+
+function rects(lines: PixelRect[]) {
+  const out = new Uint32Array(lines.length * 4);
+  for (const [i, b] of lines.entries()) out.set([b.x, b.y, b.w, b.h], i * 4);
+  return out;
+}
+
+export function tryJacketSurvivors(
+  width: number,
+  original: PixelRect[],
+  edited: PixelRect[],
+  stencil: Uint8Array,
+  residual: Uint8Array,
+) {
+  const inspect = acquireRaster()?.jacketSurvivors;
+  if (!inspect || !original.every(isRasterRect) || !edited.every(isRasterRect))
+    return false;
+  return (
+    inspect(width, rects(original), rects(edited), stencil, residual) === 1
+  );
 }

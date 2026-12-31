@@ -209,6 +209,59 @@ impl InstanceGrid {
     }
 }
 
+// Upsampling repeats each horizontally interpolated detector row in
+// several adjacent output rows. The two source indices either coincide
+// at an edge or differ by exactly one, so two alternating slots suffice.
+struct InstanceRows {
+    tags: [usize; 2],
+    values: Vec<f64>,
+}
+
+impl InstanceRows {
+    fn new(width: usize) -> Option<Self> {
+        let mut values = Vec::new();
+        values.try_reserve_exact(2 * width).ok()?;
+        values.resize(2 * width, 0.);
+        Some(Self {
+            tags: [usize::MAX; 2],
+            values,
+        })
+    }
+
+    fn paint(
+        &mut self,
+        logits: &[f32],
+        stride: usize,
+        row: Interpolation,
+        columns: &[Interpolation],
+        target: &mut [u8],
+    ) -> bool {
+        let w = columns.len();
+        let offset = |i: usize| (i % 2) * w;
+        for i in [row.before, row.after] {
+            if self.tags[i % 2] == i {
+                continue;
+            }
+            self.tags[i % 2] = i;
+            let source = &logits[i * stride..][..stride];
+            for (v, &col) in self.values[offset(i)..][..w].iter_mut().zip(columns) {
+                *v = col.sample(source);
+            }
+        }
+        let above = &self.values[offset(row.before)..][..w];
+        let below = &self.values[offset(row.after)..][..w];
+        let t = row.fraction;
+        let mut found = false;
+        for ((dst, &x), &y) in target.iter_mut().zip(above).zip(below) {
+            let hit = x * (1. - t) + y * t > 0.;
+            found |= hit;
+            // Reprojection adds pixels to a possibly occupied output.
+            *dst = if hit { 1 } else { *dst };
+        }
+        found
+    }
+}
+
 /// Bilinear threshold on the detector grid at native pixel centres. The
 /// selected source rectangle clips the mask even when the instance spans
 /// multiple balloons. An empty match is a successful, unchanged output.
@@ -233,14 +286,23 @@ pub fn rasterize_instance(
     let mut columns = Vec::new();
     columns.try_reserve_exact(region.w).ok()?;
     columns.extend((region.x..region.x + region.w).map(|x| grid.column(x)));
+    let mut cache = if region.w >= 16 && region.h >= 8 && grid.strip_height >= grid.rows {
+        InstanceRows::new(region.w)
+    } else {
+        None
+    };
     let mut found = false;
     for y in region.rows() {
         let Some(row) = grid.row(y, height) else {
             continue;
         };
+        let target = &mut output[bounds.row(y, region)];
+        if let Some(rows) = &mut cache {
+            found |= rows.paint(logits, grid.columns, row, &columns, target);
+            continue;
+        }
         let above = &logits[row.before * grid.columns..];
         let below = &logits[row.after * grid.columns..];
-        let target = &mut output[bounds.row(y, region)];
         for (dst, &col) in target.iter_mut().zip(&columns) {
             let value = col.sample(above) * (1. - row.fraction) + col.sample(below) * row.fraction;
             if value > 0. {
@@ -255,6 +317,62 @@ pub fn rasterize_instance(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_interpolation_preserves_values_and_guards_on_clipped_strips() {
+        let bounds = Rect {
+            x: 8,
+            y: 0,
+            w: 91,
+            h: 151,
+        };
+        let clip = Rect {
+            x: 11,
+            y: 9,
+            w: 87,
+            h: 140,
+        };
+        for (columns, rows, first, kept) in [(1, 1, 0, 1), (37, 61, 9, 40), (77, 103, 0, 103)] {
+            let grid = InstanceGrid {
+                page_width: 102,
+                page_height: 151,
+                columns,
+                rows,
+                first,
+                strip_y: 11,
+                strip_height: 131,
+            };
+            let logits: Vec<_> = (0..columns * kept)
+                .map(|i| match i % 73 {
+                    17 => f32::NAN,
+                    12 => f32::INFINITY,
+                    _ => (i % 13) as f32 - 6.,
+                })
+                .collect();
+            let mut expected = vec![5; bounds.w * bounds.h];
+            let mut actual = expected.clone();
+            let mut any = false;
+            for y in clip.rows() {
+                if let Some(v) = grid.row(y, kept) {
+                    for x in clip.x..clip.x + clip.w {
+                        let u = grid.column(x);
+                        let a = u.sample(&logits[v.before * columns..]);
+                        let b = u.sample(&logits[v.after * columns..]);
+                        if a * (1. - v.fraction) + b * v.fraction > 0. {
+                            any = true;
+                            expected[y * bounds.w + x - bounds.x] = 1;
+                        }
+                    }
+                }
+            }
+            assert_eq!(
+                rasterize_instance(&logits, grid, bounds, clip, &mut actual),
+                Some(any)
+            );
+            assert_eq!(actual, expected);
+        }
+    }
+
     #[test]
     fn projection_adds_inside_the_intersection_only() {
         let source = Rect {

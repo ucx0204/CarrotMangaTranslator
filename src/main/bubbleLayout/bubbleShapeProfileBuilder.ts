@@ -1,3 +1,4 @@
+import { tryBubbleBands } from "../runtimeSupport/nativeBalloon";
 import type {
   BubbleLayout,
   BubbleShapeRegion,
@@ -275,10 +276,14 @@ function buildRegionProfile(
   const blockLength = direction === "horizontal" ? region.height : region.width;
   const bandSize = Math.max(1, Math.ceil(blockLength / 96));
   const spans: BubbleShapeSpan[] = [];
+  const pairs = tryBubbleBands(region, direction === "horizontal", bandSize);
+  let offset = 0;
   for (let start = 0; start < blockLength; start += bandSize) {
     const end = Math.min(blockLength, start + bandSize);
-    const interval = intersectBandInterval(region, direction, start, end);
-    if (!interval) continue;
+    const interval = pairs
+      ? { start: pairs[offset++], end: pairs[offset++] }
+      : intersectBandInterval(region, direction, start, end);
+    if (!interval || interval.end <= interval.start) continue;
     spans.push(
       normalizeSpan(region, renderBounds, direction, start, end, interval),
     );
@@ -366,43 +371,26 @@ function normalizeSpan(
   blockEnd: number,
   inline: { start: number; end: number },
 ): BubbleShapeSpan {
-  if (direction === "horizontal") {
-    return {
-      blockStart: ratio(
-        region.bounds.y + blockStart - renderBounds.y,
-        renderBounds.h,
-      ),
-      blockEnd: ratio(
-        region.bounds.y + blockEnd - renderBounds.y,
-        renderBounds.h,
-      ),
-      inlineStart: ratio(
-        region.bounds.x + inline.start - renderBounds.x,
-        renderBounds.w,
-      ),
-      inlineEnd: ratio(
-        region.bounds.x + inline.end - renderBounds.x,
-        renderBounds.w,
-      ),
-    };
-  }
+  const horizontal = direction === "horizontal";
+  const blockAxis = horizontal ? "y" : "x";
+  const inlineAxis = horizontal ? "x" : "y";
+  const blockExtent = horizontal ? renderBounds.h : renderBounds.w;
+  const inlineExtent = horizontal ? renderBounds.w : renderBounds.h;
+  const block = (value: number) =>
+    ratio(
+      region.bounds[blockAxis] + value - renderBounds[blockAxis],
+      blockExtent,
+    );
+  const across = (value: number) =>
+    ratio(
+      region.bounds[inlineAxis] + value - renderBounds[inlineAxis],
+      inlineExtent,
+    );
   return {
-    blockStart: ratio(
-      region.bounds.x + blockStart - renderBounds.x,
-      renderBounds.w,
-    ),
-    blockEnd: ratio(
-      region.bounds.x + blockEnd - renderBounds.x,
-      renderBounds.w,
-    ),
-    inlineStart: ratio(
-      region.bounds.y + inline.start - renderBounds.y,
-      renderBounds.h,
-    ),
-    inlineEnd: ratio(
-      region.bounds.y + inline.end - renderBounds.y,
-      renderBounds.h,
-    ),
+    blockStart: block(blockStart),
+    blockEnd: block(blockEnd),
+    inlineStart: across(inline.start),
+    inlineEnd: across(inline.end),
   };
 }
 

@@ -9,7 +9,7 @@ import { loadRuntimeModuleFromDirectory } from "../runtimeModuleLoader";
 type NativeRaster = NativeRasterBase &
   NativeRasterExtended &
   NativeRasterKernels &
-  Partial<ReturnType<typeof bindRasterStages>>;
+  ReturnType<typeof bindRasterStages>;
 type NativeFfi = typeof import("koffi", {
   with: { "resolution-mode": "import" },
 });
@@ -193,10 +193,12 @@ function connectNativeRaster(): NativeRaster | null {
   const lib = ffi.load(file);
   try {
     const abi = lib.func("uint32_t carrot_raster_abi(void)")();
-    if (![7, 8, 9, 10].includes(abi))
+    if (![7, 8, 9, 10, 11].includes(abi))
       throw new Error("Unsupported Carrot raster ABI");
     return {
-      ...(abi >= 10 ? bindRasterStages(lib, disableRaster, isPrivateView) : {}),
+      ...(abi >= 10
+        ? bindRasterStages(lib, abi, disableRaster, isPrivateView)
+        : {}),
       ...(abi >= 9 ? { ...extendedRaster(lib), ...analysisRaster(lib) } : {}),
       // ABI 7 has the same pixel kernels, but no chapter indexer.
       chapterBlocks:

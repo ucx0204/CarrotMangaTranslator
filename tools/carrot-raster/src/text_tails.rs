@@ -1,7 +1,8 @@
 //! Remove disconnected weak tails only when detector support and area gain
 //! agree. Keep data-dependent decisions and thresholds in page coordinates.
 use crate::{
-    Rect, RegionMask, detection_mask,
+    Rect, RegionMask,
+    ocr::measured_mask,
     ocr::{Projection, shape},
 };
 
@@ -271,15 +272,10 @@ impl Measured<'_> {
 impl Measured<'_> {
     fn publish(&self, limits: Limits, gain: f64, out: &mut [f64]) -> Option<usize> {
         let box_ = self.bounds;
-        let mut sums = [0.; 2];
+        let sums = self.projection.moments();
         let mut count = 0;
-        for (axis, value) in sums.iter_mut().enumerate() {
+        for axis in 0..2 {
             let counts = self.axis(axis);
-            *value = counts
-                .iter()
-                .enumerate()
-                .map(|(i, &n)| (i * n) as f64)
-                .sum();
             for c in candidates(counts, limits) {
                 let full = self.projection.bounds(0.)?;
                 let support = self.probe.support(self.mask, full, axis, c);
@@ -364,7 +360,8 @@ pub fn text_mask(
     {
         return None;
     }
-    let Some(RegionMask { bounds, .. }) = detection_mask(logits, w, tail, gain, mask)? else {
+    let Some((RegionMask { bounds, .. }, measured)) = measured_mask(logits, w, tail, gain, mask)?
+    else {
         return Some(0);
     };
     // Independent quantiles of two diagonal samples can intersect at
@@ -375,7 +372,7 @@ pub fn text_mask(
         page: [pw, ph],
         detector: [l, t, r, b],
     };
-    let projection = probe.stats(mask, bounds);
+    let projection = measured.unwrap_or_else(|| probe.stats(mask, bounds));
     let mut measured = Measured {
         probe,
         mask,
@@ -397,6 +394,43 @@ pub fn text_mask(
         gain,
         out,
     )
+}
+
+/// After a peer claims a horizontal tail, recompute vertical candidates
+/// on the retained pixels. The quantile and detector trim already ran
+/// before ownership was considered and must not run a second time.
+pub(crate) fn retained_tails(
+    width: usize,
+    mask: &mut [u8],
+    page: [f64; 2],
+    detector: [f64; 4],
+    [gap, area, gain]: [f64; 3],
+    out: &mut [f64],
+) -> Option<usize> {
+    let height = shape(mask.len(), width)?;
+    let probe = Probe {
+        width,
+        height,
+        page,
+        detector,
+    };
+    let projection = probe.stats(
+        mask,
+        Rect {
+            x: 0,
+            y: 0,
+            w: width,
+            h: height,
+        },
+    );
+    let bounds = projection.bounds(0.)?;
+    Measured {
+        probe,
+        mask,
+        projection,
+        bounds,
+    }
+    .publish(Limits { gap, area }, gain, out)
 }
 
 pub fn peer_overlap(

@@ -1,4 +1,9 @@
 import { PNG } from "pngjs";
+import {
+  tryColumnShadow,
+  tryModelPen,
+  tryTitleCell,
+} from "../runtimeSupport/nativeTitlePrint";
 import type { BBox } from "../../shared/textTypes";
 import type { RGB } from "./ideogramLetteringPixels";
 import { letteringDistances } from "./ideogramLetteringEffects";
@@ -80,6 +85,8 @@ export function measureColumnInk(
 }
 
 function modelPen(model: PNG, cell: ColumnCell, alpha: PNG) {
+  const native = tryModelPen(model, cell, alpha);
+  if (native) return native;
   const { data, width: w, height: h } = model;
   const light = cell.ink[1] > 138;
   let total = 0,
@@ -202,6 +209,7 @@ function printShadow(layer: PNG, cell: ColumnCell, ink: PNG, shade: number) {
     1,
     Math.round(cell.glow * Math.min(cell.w, cell.h) * (0.65 + 0.22 * shade)),
   );
+  if (tryColumnShadow(layer, cell, ink, r)) return;
   const left = Math.floor(cell.x),
     top = Math.floor(cell.y);
   const pad = r * 3 + 2,
@@ -223,6 +231,7 @@ function printCell(
   gain: number,
   shade: number,
 ) {
+  if (tryTitleCell(layer, cell, mask, gain, shade)) return;
   const { ink, panel } = cell,
     { width: w, height: h, data } = layer;
   const b = panel ?? cell;

@@ -1,4 +1,5 @@
 import type { TranslationBlock } from "../../shared/textTypes";
+import { tryHatchedDialogue } from "../runtimeSupport/nativePaperRepair";
 import type { FluxPlan } from "./qwenSelectedPlan";
 import {
   translatedQwenPage,
@@ -199,6 +200,8 @@ function gap(s: Field, i: number) {
   return end(r.w) + end(-r.w) <= 5 * radius;
 }
 function blend(s: Field, angle: number, energy: Float32Array) {
+  const native = tryHatchedDialogue(s, angle, energy);
+  if (native !== undefined) return native ?? undefined;
   const { gray, distance, radius, bounds, allowed } = s;
   const { w: width, h: height } = bounds;
   const bridges = gray.map((_, i) => Number(gap(s, i)));

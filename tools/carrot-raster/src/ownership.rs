@@ -1,8 +1,7 @@
 //! Page-space ownership for multiple OCR prompts sharing a balloon.
 //! A shortest-path field stays on the detector grid, before any font-
 //! specific inset. Unreachable areas use the original geometric comparison.
-use crate::boundary_distances;
-use std::{cmp::Ordering, collections::BinaryHeap, f64::consts::SQRT_2};
+use crate::{boundary_distances, reading_layout::owner_paths::Frontier};
 
 #[derive(Clone, Copy)]
 struct BoxF {
@@ -34,6 +33,7 @@ impl BoxF {
 struct Scale {
     width: usize,
     height: usize,
+    offset: [usize; 2],
     x: f64,
     y: f64,
     origin: f64,
@@ -45,19 +45,18 @@ impl Scale {
         let [x, y] = bounds.middle();
         let cx = x * self.x;
         let cy = y * self.y;
-        let start_x = (bounds.x * self.x).floor() as usize;
-        let start_y = (bounds.y * self.y).floor() as usize;
-        let end_x = self
-            .width
-            .min(((bounds.x + bounds.w) * self.x).ceil() as usize);
-        let end_y = self
-            .height
-            .min(((bounds.y + bounds.h) * self.y).ceil() as usize);
+        // Round the original page coordinate first, then rebase only
+        // the storage index. This also preserves equal-distance seeds.
+        let [left, top] = self.offset;
+        let start_x = left.max((bounds.x * self.x).floor() as usize);
+        let start_y = top.max((bounds.y * self.y).floor() as usize);
+        let end_x = (left + self.width).min(((bounds.x + bounds.w) * self.x).ceil() as usize);
+        let end_y = (top + self.height).min(((bounds.y + bounds.h) * self.y).ceil() as usize);
         let mut found = None;
         let mut best = f64::INFINITY;
         for y in start_y..end_y {
             for x in start_x..end_x {
-                let i = y * self.width + x;
+                let i = (y - top) * self.width + (x - left);
                 if mask[i] == 0 {
                     continue;
                 }
@@ -70,79 +69,16 @@ impl Scale {
         }
         found
     }
+    fn column(self, x: f64) -> Option<usize> {
+        let col = (x * self.x).floor() - self.offset[0] as f64;
+        (col >= 0. && col < self.width as f64).then_some(col as usize)
+    }
+    fn row(self, y: f64) -> Option<usize> {
+        let row = ((y - self.origin) * self.y).floor() - self.offset[1] as f64;
+        (row >= 0. && row < self.height as f64).then_some(row as usize)
+    }
     fn at(self, x: f64, y: f64) -> Option<usize> {
-        let col = (x * self.x).floor();
-        let row = ((y - self.origin) * self.y).floor();
-        if col < 0. || row < 0. || col >= self.width as f64 || row >= self.height as f64 {
-            return None;
-        }
-        Some(row as usize * self.width + col as usize)
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct Entry {
-    distance: f64,
-    index: usize,
-}
-
-// Only finite path lengths enter the frontier. Reverse ordering makes
-// BinaryHeap a minimum queue. Indices make equal-cost visits deterministic.
-impl Eq for Entry {}
-impl PartialOrd for Entry {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl Ord for Entry {
-    fn cmp(&self, other: &Self) -> Ordering {
-        other
-            .distance
-            .total_cmp(&self.distance)
-            .then_with(|| other.index.cmp(&self.index))
-    }
-}
-
-fn paths(
-    mask: &[u8],
-    w: usize,
-    costs: &[f32],
-    seed: usize,
-    distances: &mut [f64],
-    queue: &mut BinaryHeap<Entry>,
-) {
-    distances.fill(f64::INFINITY);
-    distances[seed] = 0.;
-    queue.clear();
-    queue.push(Entry {
-        index: seed,
-        distance: 0.,
-    });
-    let h = mask.len() / w;
-    while let Some(Entry { index, distance }) = queue.pop() {
-        if distance > distances[index] {
-            continue;
-        }
-        let x = index % w;
-        let y = index / w;
-        for v in y.saturating_sub(1)..=(y + 1).min(h - 1) {
-            for u in x.saturating_sub(1)..=(x + 1).min(w - 1) {
-                let j = v * w + u;
-                if mask[j] == 0 || j == index {
-                    continue;
-                }
-                let d = if x == u || y == v { 1. } else { SQRT_2 };
-                let cost = distance + d * (f64::from(costs[index]) + f64::from(costs[j])) / 2.;
-                if cost >= distances[j] {
-                    continue;
-                }
-                distances[j] = cost;
-                queue.push(Entry {
-                    index: j,
-                    distance: cost,
-                });
-            }
-        }
+        Some(self.row(y)? * self.width + self.column(x)?)
     }
 }
 
@@ -161,6 +97,22 @@ pub fn ownership_field(
     distances: &mut [f64],
 ) -> Option<bool> {
     let n = logits.len();
+    if n == 0 || n > 1_000_000 {
+        return None;
+    }
+    let mask: Vec<_> = logits.iter().map(|&v| u8::from(v > 0.)).collect();
+    ownership_values(&mask, width, [0, 0], plan, costs, distances)
+}
+
+pub(crate) fn ownership_values(
+    mask: &[u8],
+    width: usize,
+    offset: [usize; 2],
+    plan: &[f64],
+    costs: &mut [f32],
+    distances: &mut [f64],
+) -> Option<bool> {
+    let n = mask.len();
     let (&[x, y, origin], boxes) = plan.split_at_checked(3)? else {
         return None;
     };
@@ -169,6 +121,8 @@ pub fn ownership_field(
         || n > 1_000_000
         || width == 0
         || !n.is_multiple_of(width)
+        || offset[0].checked_add(width)? > 1_000_000
+        || offset[1].checked_add(n / width)? > 1_000_000
         || costs.len() != n
         || !valid_scale(x, y, origin)
         || !extra.is_empty()
@@ -180,14 +134,14 @@ pub fn ownership_field(
     let scale = Scale {
         width,
         height: n / width,
+        offset,
         x,
         y,
         origin,
     };
-    let mask: Vec<_> = logits.iter().map(|&v| u8::from(v > 0.)).collect();
     let mut seeds = Vec::with_capacity(boxes.len());
     for &rect in boxes {
-        let Some(i) = scale.seed(BoxF::read(rect)?, &mask) else {
+        let Some(i) = scale.seed(BoxF::read(rect)?, mask) else {
             return Some(false);
         };
         if seeds.contains(&i) {
@@ -195,7 +149,7 @@ pub fn ownership_field(
         }
         seeds.push(i);
     }
-    if !boundary_distances(&mask, width, costs) {
+    if !boundary_distances(mask, width, costs) {
         return None;
     }
     let clearance = seeds
@@ -206,9 +160,9 @@ pub fn ownership_field(
     for c in costs.iter_mut() {
         *c = (1. + (clearance / (f64::from(*c) + clearance * 0.2)).powi(2)) as f32;
     }
-    let mut queue = BinaryHeap::new();
+    let mut frontier = Frontier::new();
     for (&seed, plane) in seeds.iter().zip(distances.chunks_exact_mut(n)) {
-        paths(&mask, width, costs, seed, plane, &mut queue);
+        frontier.solve(mask, width, costs, seed, plane);
         if seeds.iter().any(|&i| !plane[i].is_finite()) {
             return Some(false);
         }
@@ -250,6 +204,7 @@ impl<'a> Ownership<'a> {
             scale: Scale {
                 width,
                 height,
+                offset: [0, 0],
                 x,
                 y,
                 origin,
@@ -261,6 +216,9 @@ impl<'a> Ownership<'a> {
     }
     fn owns(&self, x: f64, y: f64, gap: f64) -> Option<bool> {
         let index = self.scale.at(x, y)?;
+        self.owns_cell(index, gap)
+    }
+    fn owns_cell(&self, index: usize, gap: f64) -> Option<bool> {
         let n = self.costs.len();
         let own = self.fields[self.owner * n + index];
         if !own.is_finite() {
@@ -349,6 +307,14 @@ pub struct Partition<'a> {
 /// At a mask edge use the ellipse policy supplied by the same host. The
 /// destination is scratch and must be discarded on None.
 pub fn partition_mask(partition: Partition<'_>, out: &mut [u8]) -> Option<usize> {
+    partition_window(partition, [0, 0], out)
+}
+
+pub(crate) fn partition_window(
+    partition: Partition<'_>,
+    offset: [usize; 2],
+    out: &mut [u8],
+) -> Option<usize> {
     let Partition {
         source,
         width,
@@ -383,7 +349,9 @@ pub fn partition_mask(partition: Partition<'_>, out: &mut [u8]) -> Option<usize>
     }
     let (descriptor, boxes) = tail.split_at_checked(6)?;
     let field = if !costs.is_empty() || !fields.is_empty() {
-        Some(Ownership::new(descriptor, costs, fields)?)
+        let mut field = Ownership::new(descriptor, costs, fields)?;
+        field.scale.offset = offset;
+        Some(field)
     } else if descriptor[0] == 0. {
         None
     } else {
@@ -412,6 +380,12 @@ pub fn partition_mask(partition: Partition<'_>, out: &mut [u8]) -> Option<usize>
         .collect::<Option<_>>()?;
     let mut area = 0;
     out.fill(0);
+    if full == 1.
+        && width <= 65535
+        && let Some(ref field) = field
+    {
+        return field.project([x0, y0, gap], width, source, &competitors, out);
+    }
     for (y, row) in source.chunks_exact(width).enumerate() {
         let v = y0 + y as f64 + 0.5;
         'pixel: for (x, &on) in row.iter().enumerate() {
@@ -439,9 +413,113 @@ pub fn partition_mask(partition: Partition<'_>, out: &mut [u8]) -> Option<usize>
     Some(area)
 }
 
+impl Ownership<'_> {
+    // A detector cell usually covers several output pixels on each axis.
+    // Its decision can be reused, but unreachable cells still need the
+    // exact per-pixel ellipse test at the destination coordinates.
+    fn project(
+        &self,
+        [x0, y0, gap]: [f64; 3],
+        width: usize,
+        source: &[u8],
+        competitors: &[Pair],
+        out: &mut [u8],
+    ) -> Option<usize> {
+        let columns: Vec<_> = (0..width)
+            .map(|x| self.scale.column(x0 + x as f64 + 0.5))
+            .collect();
+        let mut decisions = vec![None; width];
+        let mut previous = None;
+        let mut area = 0;
+        for (y, (row, target)) in source
+            .chunks_exact(width)
+            .zip(out.chunks_exact_mut(width))
+            .enumerate()
+        {
+            let v = y0 + y as f64 + 0.5;
+            let next = self.scale.row(v);
+            if previous != next {
+                let mut column = None;
+                let mut vote = None;
+                for (decision, &x) in decisions.iter_mut().zip(&columns) {
+                    if x != column {
+                        column = x;
+                        vote = x
+                            .zip(next)
+                            .and_then(|(i, j)| self.owns_cell(j * self.scale.width + i, gap));
+                    }
+                    *decision = vote;
+                }
+                previous = next;
+            }
+            'pixel: for (x, ((dst, &bit), &vote)) in
+                target.iter_mut().zip(row).zip(&decisions).enumerate()
+            {
+                if bit == 0 || vote == Some(false) {
+                    continue;
+                }
+                if vote.is_none() {
+                    let u = x0 + x as f64 + 0.5;
+                    for pair in competitors {
+                        if !pair.keep(u, v)? {
+                            continue 'pixel;
+                        }
+                    }
+                }
+                *dst = 1;
+                area += 1;
+            }
+        }
+        Some(area)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projected_cell_votes_preserve_unreachable_and_fractional_edge_pixels() {
+        let costs: Vec<_> = (0..83 * 43).map(|i| 1. + (i % 7) as f32).collect();
+        let fields: Vec<_> = (0..3 * costs.len())
+            .map(|i| {
+                if i % 21 == 3 {
+                    f64::INFINITY
+                } else {
+                    (i % 87) as f64
+                }
+            })
+            .collect();
+        let source: Vec<_> = (0..379 * 292)
+            .map(|i| if i % 5 == 3 { 0 } else { 8 })
+            .collect();
+        let a = BoxF::read([170., 190., 10., 80.]).unwrap();
+        let b = BoxF::read([310., 240., 20., 50.]).unwrap();
+        let competitors = [Pair::new(a, b, [0.78, 0.55, 1.8, 1.5], 3.)];
+        let mut field =
+            Ownership::new(&[83., 43., 0.29, 0.23, 137.5, 2.], &costs, &fields).unwrap();
+        field.scale.offset = [12, 5];
+        let mut mask = vec![0; source.len()];
+        let (x0, y0, gap) = (12.75, 101.875, 3.);
+        let mut count = 0;
+        assert!(
+            field
+                .project([x0, y0, gap], 379, &source, &competitors, &mut mask)
+                .is_some()
+        );
+        for (i, &sample) in source.iter().enumerate() {
+            let x = x0 + (i % 379) as f64 + 0.5;
+            let y = y0 + (i / 379) as f64 + 0.5;
+            let kept = sample != 0
+                && field
+                    .owns(x, y, gap)
+                    .unwrap_or_else(|| competitors[0].keep(x, y).unwrap());
+            count += usize::from(kept);
+            assert_eq!(mask[i], u8::from(kept));
+        }
+        assert!(count > 0);
+    }
+
     #[test]
     fn connected_seeds_share_one_cost_grid() {
         let mut binary = vec![3.; 48 * 32];

@@ -1,4 +1,5 @@
 import { PNG } from "pngjs";
+import { trySpeechSpace } from "../runtimeSupport/nativeLetterArt";
 import type { BBox } from "../../shared/textTypes";
 import type { LetteringWork } from "./ideogramLetteringTemplate";
 import { sourceBox } from "./ideogramLetteringNeighbors";
@@ -121,20 +122,12 @@ type Space = {
   scale: number;
   offset: number;
 };
-function bounds(
-  body: TitleIsland,
-  f: BBox,
-  src: PNG,
-  vertical: boolean,
-): Space {
+function bounds(body: TitleIsland, f: BBox, src: PNG, vertical: boolean) {
   const { width: w, height: h } = src;
   const along = vertical ? h : w,
     across = vertical ? w : h;
-  const scale = along / (vertical ? f.h : f.w),
-    offset = vertical ? f.y : f.x;
   const low = new Float64Array(along).fill(across),
     high = new Float64Array(along);
-  const pad = Math.min(w, h) * 0.025;
   let start = along,
     end = 0;
   for (const i of body.indices) {
@@ -147,6 +140,18 @@ function bounds(
     start = Math.min(start, k);
     end = Math.max(end, k + 1);
   }
+  return { low, high, start, end };
+}
+
+function measuredSpace(
+  { low, high, start, end }: ReturnType<typeof bounds>,
+  f: BBox,
+  src: PNG,
+  vertical: boolean,
+): Space {
+  const scale = low.length / (vertical ? f.h : f.w),
+    offset = vertical ? f.y : f.x;
+  const pad = Math.min(src.width, src.height) * 0.025;
   return {
     low,
     high,
@@ -195,6 +200,28 @@ function fit(cells: SoundCell[], s: Space, vertical: boolean) {
   for (let j = 0; j < cells.length; j++) Object.assign(cells[j], placements[j]);
 }
 
+function speechReference(
+  src: PNG,
+  clean: PNG,
+  frame: BBox,
+  areas: BBox[],
+  vertical: boolean,
+) {
+  const native = trySpeechSpace(src, clean, frame, areas, vertical);
+  if (native !== undefined) return native;
+  const parts = separatedPaper(src, clean, frame, areas);
+  if (!parts) return;
+  const background = new PNG({ width: src.width, height: src.height });
+  clean.data.copy(background.data);
+  // Only the layout evidence changes. Preserve the erased page and
+  // the reference that the user picked for style matching.
+  for (const i of parts.speech.indices) {
+    const k = 4 * i;
+    for (let c = k; c < k + 4; c++) background.data[c] = src.data[c];
+  }
+  return { background, ...bounds(parts.body, frame, src, vertical) };
+}
+
 export function speechEdge(
   work: LetteringWork,
   src: PNG,
@@ -212,22 +239,14 @@ export function speechEdge(
   const frame = letteringReferenceFrame(src, target);
   const areas = nearbySpeech(work, frame);
   if (!areas.length) return;
-  const parts = separatedPaper(src, clean, frame, areas);
-  if (!parts) return;
-  const background = new PNG({ width: src.width, height: src.height });
-  clean.data.copy(background.data);
-  // Change only the evidence used for layout. Do not change the erased page
-  // or the reference that the user picked for style matching.
-  for (const i of parts.speech.indices) {
-    const k = 4 * i;
-    for (let c = k; c < k + 4; c++) background.data[c] = src.data[c];
-  }
   const vertical = target.height > target.width;
+  const reference = speechReference(src, clean, frame, areas, vertical);
+  if (!reference) return;
   return {
-    background,
+    background: reference.background,
     place(style: SoundComposition) {
       if (!style.hand || style.cells.length !== text.length) return;
-      const space = bounds(parts.body, frame, src, vertical);
+      const space = measuredSpace(reference, frame, src, vertical);
       fit(style.cells, space, vertical);
       if (style.alternate) fit(style.alternate, space, vertical);
     },

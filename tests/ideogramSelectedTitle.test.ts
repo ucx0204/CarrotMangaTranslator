@@ -1,4 +1,11 @@
-import { distanceToMask } from "../src/main/inpainting/pageMaskComposite";
+import {
+  source,
+  printedRow,
+  box,
+  at,
+  width,
+  height,
+} from "./ideogramStock.fixture";
 import { measureDisplayLayer } from "../src/main/inpainting/ideogramDisplayInk";
 import { measureSelectedTitle } from "../src/main/inpainting/ideogramSelectedTitle";
 import { selectedInkPlan } from "../src/main/inpainting/qwenSelectedPlan";
@@ -9,62 +16,6 @@ import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { readWindowMaskPixel } from "../src/main/inpainting/koharuTypographyMask";
 import { bboxToPixels, pixelsToBbox } from "../src/shared/geometry";
 
-type Color = [number, number, number];
-const box = { x: 132, y: 153, w: 606, h: 144 };
-const width = 1200,
-  height = 1200;
-const at = (x: number, y: number) => (y + box.y) * width + x + box.x;
-function source(mirror = false) {
-  const page = { ...makePage(), width, height };
-  const block = page.blocks[0];
-  block.textRole = "sound";
-  block.sourceText = "風雲";
-  block.bbox = pixelsToBbox(
-    { ...box, w: box.w + 0.25, h: box.h + 0.25 },
-    width,
-    height,
-  );
-  const dark: Color = [29, 25, 26],
-    spot: Color = mirror ? [17, 236, 165] : [29, 206, 232],
-    paper: Color = [242, 238, 233];
-  const bitmap = Buffer.alloc(width * height * 4, Buffer.from([...dark, 255]));
-  function rect(x: number, y: number, w: number, h: number, rgb: Color) {
-    for (let j = y; j < y + h; j++)
-      for (let i = x; i < x + w; i++)
-        bitmap.set(rgb, 4 * at(mirror ? box.w - 1 - i : i, j));
-  }
-  rect(16, 14, 244, 116, spot);
-  for (let x = 32; x < 200; x += 60) {
-    rect(x, 27, 41, 84, dark);
-    rect(x + 11, 110, 21, 35, dark);
-    rect(x + 9, 38, 19, 56, spot);
-  }
-  for (const x of [309, 385, 462, 585]) {
-    rect(x - 10, 18, 35, 108, [40, 72, 120]);
-    rect(x, 28, 15, 88, paper);
-  }
-  rect(294, -6, 45, 18, paper);
-  rect(364, 136, 152, 24, paper);
-  return {
-    rect,
-    dark,
-    spot,
-    request: {
-      page,
-      width,
-      height,
-      bitmap,
-      mode: "flux-region" as const,
-      conditionOnTypography: true,
-      measureIdeogramOutline: true,
-      typographySegmentation: {
-        imageWidth: width,
-        imageHeight: height,
-        detections: [],
-      },
-    },
-  };
-}
 describe("selected illuminated print", () => {
   it.each([false, true])(
     "leaves a short outer caption and a clipped banner untouched when mirrored %s",
@@ -314,63 +265,6 @@ it("keeps legacy search bounds and clips hard writes at pixel centres", () => {
     });
   }
 });
-function printedRow(variant = "") {
-  const page = { ...makePage(), width: 800, height: 1150 };
-  const box = { x: 118, y: 240, w: 366, h: 92 },
-    { x, y, w, h } = box;
-  const block = page.blocks[0];
-  block.textRole = "sound";
-  block.bbox = pixelsToBbox(box, page.width, page.height);
-  page.blocks.push({
-    ...block,
-    id: "lower",
-    bbox: pixelsToBbox({ ...box, y: 360 }, page.width, page.height),
-  });
-  const bitmap = Buffer.alloc(
-    page.width * page.height * 4,
-    Buffer.from([248, 215, 159, 255]),
-  );
-  const mask = new Uint8Array(w * h);
-  const rectangle = (u: number, v: number, rw: number, rh: number) => {
-    for (let row = v; row < v + rh; row++)
-      mask.fill(1, row * w + u, row * w + u + rw);
-  };
-  for (const u of [16, 88, 150, 233, 301]) {
-    rectangle(u, 31, 48, 12);
-    rectangle(u + 14, 23, 16, 55);
-    rectangle(u + 13, 64, 33, 9);
-  }
-  rectangle(166, 10, 20, 8);
-  if (variant === "badge") rectangle(210, 16, 12, 11);
-  if (variant === "bar") rectangle(0, 23, 346, 8);
-  const d = distanceToMask(mask, w, h);
-  for (let i = 0; i < mask.length; i++) {
-    const u = i % w,
-      v = Math.floor(i / w);
-    const p = ((y + v) * page.width + x + u) * 4;
-    if (mask[i])
-      bitmap.set(
-        variant === "mismatch" && u < 70 ? [74, 153, 124] : [74, 116, 162],
-        p,
-      );
-    else if (variant !== "no rim" && d[i] <= 5) bitmap.set([252, 253, 251], p);
-  }
-  return {
-    blockId: block.id,
-    page,
-    bitmap,
-    width: page.width,
-    height: page.height,
-    mode: "flux-region" as const,
-    conditionOnTypography: true,
-    measureIdeogramOutline: true,
-    typographySegmentation: {
-      imageWidth: page.width,
-      imageHeight: page.height,
-      detections: [],
-    },
-  };
-}
 it("recovers aligned accents and the white keyline without crossing a dark rule", () => {
   const o = printedRow();
   for (let y = 225; y < 335; y++)

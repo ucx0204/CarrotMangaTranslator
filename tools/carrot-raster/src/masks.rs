@@ -5,10 +5,16 @@ const DIAGONAL: f64 = std::f64::consts::SQRT_2;
 
 // The original stores a binary64 minimum in a Float32Array after *each*
 // pixel. Using 1.4142135f32 here changes the halo on long diagonals.
+/// Seeds and the finite far sentinel are the only inputs. As all operands
+/// stay finite and non-negative, ordered minima avoid per-pixel NaN handling.
 #[inline]
-fn distance(here: f32, side: f32, diagonal: f32) -> f32 {
-    here.min(side + 1.0)
-        .min((f64::from(diagonal) + DIAGONAL) as f32)
+pub(crate) fn nearer(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
+#[inline]
+fn distance(here: f32, side: f32, diag: f32) -> f32 {
+    nearer(nearer(here, side + 1.), (f64::from(diag) + DIAGONAL) as f32)
 }
 
 pub(crate) fn distances(mask: &[u8], width: usize) -> Option<Vec<f32>> {
@@ -21,11 +27,11 @@ pub(crate) fn distances(mask: &[u8], width: usize) -> Option<Vec<f32>> {
 fn first_row(row: &mut [f32], reverse: bool) {
     if reverse {
         for x in (0..row.len() - 1).rev() {
-            row[x] = row[x].min(row[x + 1] + 1.0);
+            row[x] = nearer(row[x], row[x + 1] + 1.0);
         }
     } else {
         for x in 1..row.len() {
-            row[x] = row[x].min(row[x - 1] + 1.0);
+            row[x] = nearer(row[x], row[x - 1] + 1.0);
         }
     }
 }
@@ -33,31 +39,25 @@ fn first_row(row: &mut [f32], reverse: bool) {
 fn sweep(row: &mut [f32], edge: &[f32], reverse: bool) {
     let end = row.len() - 1;
     if end == 0 {
-        row[0] = row[0].min(edge[0] + 1.0);
+        row[0] = nearer(row[0], edge[0] + 1.0);
     } else if reverse {
         let mut right = distance(row[end], edge[end], edge[end - 1]);
         row[end] = right;
         for (value, neighbors) in row[1..end].iter_mut().zip(edge.windows(3)).rev() {
-            right = distance(
-                *value,
-                right.min(neighbors[1]),
-                neighbors[0].min(neighbors[2]),
-            );
+            let projected = distance(*value, neighbors[1], nearer(neighbors[0], neighbors[2]));
+            right = nearer(projected, right + 1.);
             *value = right;
         }
-        row[0] = distance(row[0], right.min(edge[0]), edge[1]);
+        row[0] = distance(row[0], nearer(right, edge[0]), edge[1]);
     } else {
         let mut left = distance(row[0], edge[0], edge[1]);
         row[0] = left;
         for (value, neighbors) in row[1..end].iter_mut().zip(edge.windows(3)) {
-            left = distance(
-                *value,
-                left.min(neighbors[1]),
-                neighbors[0].min(neighbors[2]),
-            );
+            let projected = distance(*value, neighbors[1], nearer(neighbors[0], neighbors[2]));
+            left = nearer(projected, left + 1.);
             *value = left;
         }
-        row[end] = distance(row[end], left.min(edge[end]), edge[end - 1]);
+        row[end] = distance(row[end], nearer(left, edge[end]), edge[end - 1]);
     }
 }
 
@@ -129,11 +129,20 @@ pub fn dilate_disk(mask: &[u8], width: usize, radius: usize, out: &mut [u8]) -> 
     {
         return false;
     }
-    let height = mask.len() / width;
     let mut reach = [0; MAX_RADIUS + 1];
     for (dy, r) in reach[..=radius].iter_mut().enumerate() {
         *r = (radius * radius - dy * dy).isqrt();
     }
+    paint_reach(mask, width, &reach[..=radius], out);
+    true
+}
+
+// A disk is rounded in Euclidean distance. A print mask uses the eight
+// neighbours of the chamfer sweep instead. Only share the scanline painting,
+// retaining the separate definitions of each footprint.
+fn paint_reach(mask: &[u8], width: usize, reach: &[usize], out: &mut [u8]) {
+    let height = mask.len() / width;
+    let radius = reach.len() - 1;
     out.fill(0);
     for (y, row) in mask.chunks_exact(width).enumerate() {
         let mut x = 0;
@@ -153,12 +162,78 @@ pub fn dilate_disk(mask: &[u8], width: usize, radius: usize, out: &mut [u8]) -> 
             }
         }
     }
-    true
+}
+
+/// Threshold the chamfer distance without materializing four bytes per
+/// pixel. For short paths the minimum cost is |dx-dy| + min(dx,dy)*sqrt(2).
+/// If rounding after an individual step can affect inclusion, use the full
+/// existing transform. At most 65 costs of magnitude <= 92 give a worst
+/// accumulated float32 rounding error below 0.001. Pure axial paths are exact.
+pub(crate) fn expand_chamfer(mask: &[u8], width: usize, radius: f64) -> Option<Vec<u8>> {
+    let mut out = crate::components::plane(mask.len())?;
+    if width == 0 || !mask.len().is_multiple_of(width) || !radius.is_finite() || radius < 0. {
+        return None;
+    }
+    if radius < MAX_RADIUS as f64 + 1.
+        && radius < (width + mask.len() / width + 1) as f64
+        && let Some(reach) = chamfer_reach(radius)
+    {
+        paint_reach(mask, width, &reach, &mut out);
+        return Some(out);
+    }
+    for (v, d) in out.iter_mut().zip(distances(mask, width)?) {
+        *v = u8::from(f64::from(d) <= radius)
+    }
+    Some(out)
+}
+
+fn chamfer_reach(radius: f64) -> Option<Vec<usize>> {
+    let side = radius.floor() as usize;
+    let mut reach = Vec::with_capacity(side + 1);
+    let mut x = side;
+    for y in 0..=side {
+        // The horizontal distance decreases monotonically as the row moves
+        // away from the center. For each row check both sides of the cutoff.
+        loop {
+            let cost = x.abs_diff(y) as f64 + x.min(y) as f64 * DIAGONAL;
+            if y != 0 && x != 0 && (cost - radius).abs() < 0.001 {
+                return None;
+            }
+            if cost <= radius {
+                break;
+            }
+            x -= 1;
+        }
+        reach.push(x);
+    }
+    Some(reach)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn threshold_footprints_match_rounded_diagonal_steps() {
+        let w = 147;
+        for every in [1, 5, 43, 211, 40000] {
+            let mask: Vec<u8> = (0..w * 146)
+                .map(|i| u8::from((i * 31 + 7) % every == 0 || i == 73 * w + 72))
+                .collect();
+            let d = distances(&mask, w).unwrap();
+            for radius in [
+                0., 1., 1.41, DIAGONAL, 1.5, 2., 4., 5., 9., 11.9, 13.45, 17.65, 24.06, 38., 64.,
+                67.,
+            ] {
+                let got = expand_chamfer(&mask, w, radius).unwrap();
+                assert!(
+                    got.iter()
+                        .zip(&d)
+                        .all(|(&bit, &value)| bit == u8::from(f64::from(value) <= radius)),
+                    "radius {radius}, {every}"
+                );
+            }
+        }
+    }
 
     // Independent reference with clipped neighbors and per-pixel rounding.
     fn reference(mask: &[u8], w: usize) -> Vec<f32> {

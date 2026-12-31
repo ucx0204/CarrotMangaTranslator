@@ -1,4 +1,10 @@
-import { writeRgbaPng } from "../runtimeSupport/rasterPng";
+import {
+  opaqueRgb,
+  tryTensorSwatch,
+  readLetterPixels,
+} from "../runtimeSupport/nativeModelPng";
+import { trySoundProof } from "../runtimeSupport/nativeSoundPaper";
+import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { directionError } from "./ideogramLetteringSoundNib";
 import { PNG } from "pngjs";
 import type { IdeogramEdit } from "../application/ideogramEdit";
@@ -27,6 +33,7 @@ function visibleTitleGuide(image: PNG, template: PNG) {
 export function letteringOnPaper(image: PNG, template?: PNG) {
   const { width, height, data } = image;
   const output = new PNG({ width, height });
+  if (trySoundProof(image, output, template)) return output;
   output.data.fill(255);
   for (let i = 0; i < data.length; i += 4)
     for (let j = 0; j < 3; j++)
@@ -60,50 +67,103 @@ function swatch(src: PNG) {
     );
     PNG.bitblt(src, mix, a, b, width, height, x, y);
   }
-  return writeRgbaPng(mix);
+  return mix;
+}
+type SecondReference = "letters" | "swatch" | "source";
+
+// The primary reference and original style can be used again on a retry.
+// Keep one pair for this selection only. A translucent or differently sized
+// input must retain the original image validation and independent dimensions.
+function references(
+  guide: PNG,
+  source: PNG,
+  transport?: IdeogramEdit["transport"],
+) {
+  const { width, height } = guide;
+  const rgb = (image: PNG) =>
+    image.width === width && image.height === height
+      ? opaqueRgb(image.data, width, height)
+      : undefined;
+  const letters = transport && rgb(guide);
+  const stock = letters && rgb(source);
+  let png: Buffer[] | undefined;
+  return (
+    sketch: PNG | undefined,
+    reference: SecondReference,
+  ): Pick<IdeogramEdit, "refs" | "transport"> => {
+    if (stock && letters) {
+      const first = sketch ? rgb(sketch) : letters;
+      const second =
+        reference === "swatch"
+          ? tryTensorSwatch(stock, width)
+          : reference === "letters"
+            ? letters
+            : stock;
+      if (first && second) return { transport, refs: [first, second] };
+    }
+    png ??= [writeRgbaPng(guide), writeRgbaPng(source)];
+    const first = sketch ? writeRgbaPng(sketch) : png[0];
+    const second =
+      reference === "swatch"
+        ? writeRgbaPng(swatch(source))
+        : png[Number(reference === "source")];
+    return { refs: [first, second] };
+  };
+}
+function decodedLetters(
+  output: Buffer,
+  direct: boolean,
+  width: number,
+  height: number,
+): PNG {
+  if (direct) {
+    const image = new PNG({ width, height });
+    readLetterPixels(output, width, image.data);
+    return image;
+  }
+  const decoded = readRgbaPng(output);
+  if (decoded.width !== width || decoded.height !== height)
+    throw new Error("글자 생성 결과의 크기가 다릅니다.");
+  return decoded;
 }
 export function letteringEdits(
-  engine: { edit(job: IdeogramEdit): Promise<Buffer> },
+  engine: {
+    edit(job: IdeogramEdit): Promise<Buffer>;
+    transport?: IdeogramEdit["transport"];
+  },
   prepared: { guide: PNG; source: PNG; prompt: IdeogramEdit["prompt"] },
   reviewed: boolean,
   signal: AbortSignal,
 ) {
   const { guide } = prepared,
     { width, height } = guide;
-  const letters = writeRgbaPng(guide),
-    source = writeRgbaPng(prepared.source);
-  const original = [letters, source];
+  const prepare = references(guide, prepared.source, engine.transport);
+  const standard = prepare(undefined, "source");
   return async (
     seed: number,
     sketch?: PNG,
     prompt = prepared.prompt,
-    reference: "letters" | "swatch" | "source" = "source",
+    reference: SecondReference = "source",
   ) => {
     signal.throwIfAborted();
-    const refs =
-      !sketch && reference === "source"
-        ? original
-        : [
-            sketch ? writeRgbaPng(sketch) : letters,
-            reference === "letters"
-              ? letters
-              : reference === "swatch"
-                ? swatch(prepared.source)
-                : source,
-          ];
+    const images =
+      !sketch && reference === "source" ? standard : prepare(sketch, reference);
     const output = await engine.edit({
       width,
       height,
       prompt,
       seed,
       signal,
-      refs,
+      ...images,
       steps: 6,
     });
     signal.throwIfAborted();
-    const decoded = PNG.sync.read(output);
-    if (decoded.width !== width || decoded.height !== height)
-      throw new Error("글자 생성 결과의 크기가 다릅니다.");
+    const decoded = decodedLetters(
+      output,
+      images.transport === "rgb24",
+      width,
+      height,
+    );
     return reviewed || sketch ? alignSoundPrint(guide, decoded) : decoded;
   };
 }

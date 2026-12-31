@@ -816,6 +816,14 @@ it("keeps image polarity, channel order, component bounds and resampling taps", 
   expect(font.tryFontView(rgb, out, kernel, kernel, 3)).toBe(true);
   expect([...out]).toEqual([1, 2, 3]);
   expect(font.tryGlyphSupport(bgra, word, hint, glyphCount)?.[0]).toBe(42);
+  const cells = new Float32Array(glyphCount * 2);
+  const dst = cells.subarray(glyphCount);
+  expect(font.tryGlyphSupport(bgra, word, hint, glyphCount, dst)).toBe(dst);
+  expect(cells[0]).toBe(0);
+  expect(cells[glyphCount]).toBe(42);
+  expect(
+    font.tryGlyphSupport(bgra, word, hint, glyphCount, cells),
+  ).toBeUndefined();
   expect(
     font.tryExpressionCells(ink.labels, 64, [part], new Float32Array(4096)),
   ).toBe(true);
@@ -1091,4 +1099,25 @@ it("discards incomplete claims without returning partly owned windows", () => {
   expect(run()).toBeUndefined();
   expect(disabled).toHaveBeenCalledWith(error);
   expect(source[0].data.every((v) => v === 255)).toBe(true);
+});
+
+it("leaves mismatched detector grids to the coordinate-aware fallback", () => {
+  const src = {
+    maskWidth: 32,
+    maskHeight: 32,
+    mask: new Uint8Array(1024),
+    gridBox: [0, 0, 32, 32] as [number, number, number, number],
+  };
+  const thin = { ...src, maskWidth: 16, maskHeight: 64 };
+  const short = { ...src, mask: src.mask.subarray(1) };
+  expect(ocr.tryGridOverlap(src, thin)).toBeUndefined();
+  expect(ocr.tryChildCoverage(src, thin, src)).toBeUndefined();
+  expect(ocr.tryChildCoverage(src, src, short)).toBeUndefined();
+  useRuntime({ detectionMoments: () => undefined });
+  expect(
+    ocr.tryUntrimmedDetection(
+      { logits: new Float32Array(1024), width: 32, height: 32 },
+      { imageWidth: 200, imageHeight: 240 },
+    ),
+  ).toBeUndefined();
 });

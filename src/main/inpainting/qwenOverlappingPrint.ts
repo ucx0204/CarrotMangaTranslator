@@ -1,3 +1,4 @@
+import { tryRestoredPrint } from "../runtimeSupport/nativeContour";
 import type {
   FluxInpaintRunOptions,
   FluxWindowProcessArgs,
@@ -75,6 +76,15 @@ export function isRestoredWhitePrint(
   }: Pick<FluxPreparedCrop, "paddedBounds" | "localMask" | "validationMask">,
   originalSelection?: InpaintingWindowMask,
 ) {
+  const native = tryRestoredPrint(
+    width,
+    { sourceBitmap, bitmap, contextBitmap },
+    paddedBounds,
+    localMask,
+    validationMask,
+    originalSelection,
+  );
+  if (native !== undefined) return native;
   const originalMask =
     originalSelection && projectWindowMask(originalSelection, paddedBounds);
   let erased = 0;

@@ -1,8 +1,6 @@
-import {
-  displayToneBins,
-  displayTone,
-  type measureDisplayLayer,
-} from "./ideogramDisplayInk";
+import { trySelectedTitle } from "../runtimeSupport/nativeCaptions";
+import type { measureDisplayLayer } from "./ideogramDisplayInk";
+import { displayToneBins, displayTone } from "./ideogramDisplayPalette";
 import type { PixelRect } from "./maskGeometry";
 import type { FluxPlan } from "./qwenSelectedPlan";
 import { measureGlowingRow } from "./ideogramGlowingRow";
@@ -329,7 +327,7 @@ function clip(data: Uint8Array, b: PixelRect, owned: PixelRect) {
   }
   return { bounds: b, data };
 }
-function glowingTitle(input: Input, layer: Layer, owned: PixelRect) {
+function illuminatedInk(input: Input, layer: Layer) {
   if (layer.high.length < 60000) return;
   const tones = selectedColours(input, layer);
   if (tones.length !== 2) return;
@@ -347,12 +345,33 @@ function glowingTitle(input: Input, layer: Layer, owned: PixelRect) {
   if (inner < 0.78 || bandShare(d, 18, 24, paper) > inner - 0.28) return;
   const row = measureGlowingRow(layer, face, d);
   if (!row) return;
-  const owner = clip(row, layer.b, owned);
+  return { data: row, face };
+}
+function glowingTitle(input: Input, layer: Layer, owned: PixelRect) {
+  const native = trySelectedTitle(input.bitmap, input.width, layer, "glow");
+  const row = native === undefined ? illuminatedInk(input, layer) : native;
+  if (!row) return;
+  const { face } = row;
+  const owner = clip(row.data, layer.b, owned);
   // Keep the model centred on the detected type. The measured row also
   // owns pale accents and the glow omitted by the original detection.
   const modelCore = owner.data.map((v, i) => (v ? layer.selected[i] : 0));
   if (modelCore.some(Boolean)) return { ...owner, modelCore, face };
 }
+function titleInk(input: Input, layer: Layer, keyline: boolean) {
+  const native = trySelectedTitle(
+    input.bitmap,
+    input.width,
+    layer,
+    keyline ? "keyline" : "dark",
+  );
+  if (native !== undefined) return native?.data;
+  if (keyline) return keylineRow(input, layer);
+  const tones = selectedColours(input, layer);
+  if (tones.length === 1)
+    return darkTitle(layer, faceMask(input, layer, tones));
+}
+
 function isTitleSelection(input: Input, { b, high }: Layer) {
   return (
     input.block.bboxSpace === "normalized_1000" &&
@@ -378,12 +397,9 @@ export function measureSelectedTitle(
   if (plan.usesTypographySegmentation && white >= 0.16)
     return glowingTitle(input, layer, owned);
   let data: Uint8Array | undefined;
-  if (keyline && white >= 0.16) data = keylineRow(input, layer);
-  else if (!keyline && plan.modelMask === input.regionMask && white < 0.12) {
-    const tones = selectedColours(input, layer);
-    if (tones.length === 1)
-      data = darkTitle(layer, faceMask(input, layer, tones));
-  }
+  if (keyline && white >= 0.16) data = titleInk(input, layer, true);
+  else if (!keyline && plan.modelMask === input.regionMask && white < 0.12)
+    data = titleInk(input, layer, false);
   if (!data) return;
   const mask = clip(data, b, owned);
   if (mask.data.some(Boolean)) return mask;

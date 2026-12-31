@@ -233,6 +233,16 @@ export function tryTextDetection(
   if (count === 0) return null;
   const tails = unpackTails(stats, count);
   if (!tails) return;
+  return projectedDetection(mask, stats, width, height, page, tails);
+}
+function projectedDetection(
+  mask: Uint8Array,
+  stats: Float64Array,
+  width: number,
+  height: number,
+  page: PageSize,
+  tails?: TextTails,
+) {
   const area = stats[0];
   const centroid: [number, number] = [
     ((stats[5] / Math.max(1, area) + 0.5) / width) * page.imageWidth,
@@ -298,4 +308,67 @@ export function tryRetainMaskSide(
     1
   )
     return out;
+}
+
+export function tryUntrimmedDetection(
+  { logits, width, height }: KoharuInstanceMask,
+  page: PageSize,
+) {
+  const read = acquireRaster()?.detectionMoments;
+  const n = width * height;
+  if (
+    !read ||
+    !isRasterSize(width, height) ||
+    n !== logits.length ||
+    n < 1024 ||
+    n > 64 * 1024 * 1024
+  )
+    return;
+  const mask = new Uint8Array(n);
+  const stats = new Float64Array(7);
+  const result = read(width, logits, mask, stats);
+  if (result === 0) return null;
+  if (result === 1) return projectedDetection(mask, stats, width, height, page);
+}
+
+type Bounded = Pick<Subject, "maskWidth" | "maskHeight" | "mask"> & {
+  gridBox: ComicDetectionBox;
+};
+function aligned(a: Bounded, b: Bounded) {
+  return (
+    a.maskWidth === b.maskWidth &&
+    a.maskHeight === b.maskHeight &&
+    a.mask.length === b.mask.length
+  );
+}
+
+export function tryGridOverlap(a: Bounded, b: Bounded) {
+  if (!aligned(a, b)) return;
+  const l = Math.max(a.gridBox[0], b.gridBox[0]);
+  const t = Math.max(a.gridBox[1], b.gridBox[1]);
+  const width = Math.min(a.gridBox[2], b.gridBox[2]) - l;
+  const height = Math.min(a.gridBox[3], b.gridBox[3]) - t;
+  if (width <= 0 || height <= 0) return 0;
+  return acquireRaster()?.regionOverlap?.(
+    a.maskWidth,
+    a.mask,
+    b.mask,
+    Uint32Array.of(l, t, width, height),
+  );
+}
+export function tryChildCoverage(parent: Bounded, a: Bounded, b: Bounded) {
+  if (!aligned(parent, a) || !aligned(parent, b)) return;
+  const [x, y, r, bottom] = parent.gridBox;
+  const counts = new Uint32Array(3);
+  if (
+    acquireRaster()?.childCoverage?.(
+      parent.maskWidth,
+      parent.mask,
+      a.mask,
+      b.mask,
+      Uint32Array.of(x, y, r - x, bottom - y),
+      counts,
+    ) === 1
+  )
+    return counts;
 }

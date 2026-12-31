@@ -148,6 +148,20 @@ function smokePackagedRaster(modulePath) {
   verifyPackagedChapterIndex(modulePath);
   verifyPackagedRegions(dirname(modulePath));
   verifyPackagedPrint(dirname(modulePath));
+  verifyPackagedPageChannels(modulePath);
+}
+
+/** @param {string} modulePath */
+function verifyPackagedPageChannels(modulePath) {
+  const channels = require(modulePath).rasterStage("pageChannels");
+  const pixels = Buffer.alloc(128 * 128 * 4, 255);
+  const gray = channels?.(128, pixels);
+  pixels[pixels.length - 2] = 254;
+  const rgb = channels?.(128, pixels);
+  pixels[pixels.length - 1] = 254;
+  if (gray !== 1 || rgb !== 3 || channels?.(128, pixels) !== 0) {
+    throw new Error("Packaged native page channel detection failed");
+  }
 }
 
 /** @param {string} directory */

@@ -7,8 +7,13 @@ const { runNativeSession } =
   require("../src/main/runtime/qwen-native-session.cjs") as {
     runNativeSession(
       api: Record<string, unknown>,
-      lines: string[],
-      reply: (response: { id: string; ok: boolean; error?: string }) => void,
+      lines: unknown[],
+      reply: (response: {
+        id: string;
+        ok: boolean;
+        error?: string;
+        pixels?: Buffer;
+      }) => void,
     ): Promise<void>;
   };
 
@@ -94,4 +99,71 @@ it("reuses the native context and copies RGB and RGBA before freeing each result
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+it("receives direct frame messages, copies model results before release and rejects invalid tensor lengths", async () => {
+  const pixels = Buffer.from([11, 22, 33, 45, 56, 67]);
+  let stopped = 0;
+  const api = {
+    ctx_opt_create: () => ({}),
+    img_gen_opt_create: () => ({}),
+    opt_set_int: () => 0,
+    opt_free: () => {},
+    ctx_create: (_: unknown, out: object[]) => {
+      out[0] = {};
+      return 0;
+    },
+    ctx_free: () => {
+      stopped++;
+    },
+    tensor_create: (_: unknown, _r: unknown, size: number[], bytes: Buffer) => {
+      expect(size).toEqual([3, 2, 1]);
+      expect(bytes).toEqual(pixels);
+      return {};
+    },
+    tensor_free: vi.fn(),
+    opt_set_tensors: () => 0,
+    generate_image: (_: unknown, _opt: unknown, out: Buffer[]) => {
+      out[0] = Buffer.from(pixels);
+      return 0;
+    },
+    result_get_image: (b: Buffer) => b,
+    tensor_dim: (_: unknown, idx: number) => [3, 2, 1][idx],
+    tensor_data: (b: Buffer) => b,
+    tensor_byte_size: () => 6,
+    result_free: (b: Buffer) => b.fill(0),
+  };
+  const frame = {
+    transport: "rgb24",
+    context: {},
+    generation: { width: 2, height: 1 },
+    references: [pixels, pixels],
+  };
+  const data: Array<Buffer | undefined> = [];
+  const run = async (value: unknown) => {
+    let error;
+    await runNativeSession(
+      api,
+      [{ id: "a", frame }, { id: "b", frame: value }, { type: "shutdown" }],
+      (reply) => {
+        if (reply.ok) data.push(reply.pixels);
+        else error = reply.error;
+      },
+    );
+    return error;
+  };
+  expect(await run(frame)).toBeUndefined();
+  expect(data).toEqual([pixels, pixels]);
+  expect(
+    await run({ ...frame, references: [pixels, Buffer.alloc(5)] }),
+  ).toMatch(/dimensions/);
+  expect(await run({ ...frame, references: ["not a file"] })).toMatch(
+    /Unexpected/,
+  );
+  expect(await run({ ...frame, generation: { width: 0, height: 1 } })).toMatch(
+    /dimensions/,
+  );
+  expect(await run({ ...frame, transport: "png" })).toMatch(/format/);
+  expect(api.tensor_free).toHaveBeenCalledTimes(13);
+  expect(stopped).toBe(5);
 });

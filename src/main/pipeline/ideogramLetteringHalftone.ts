@@ -1,3 +1,9 @@
+import { rasterStage } from "../runtimeSupport/nativeRaster";
+import {
+  tryScreenSample,
+  tryScreenTilt,
+  tryPrintScreen,
+} from "../runtimeSupport/nativeScreenInk";
 import type { PNG } from "pngjs";
 import type {
   SoundCell,
@@ -21,6 +27,9 @@ import { byte } from "./ideogramLetteringColors";
 function sampleScreen({ width: w, height: h, data }: PNG, box: TitleIsland) {
   const a = new Float64Array(w + h),
     b = new Float64Array(w + h);
+  const native = tryScreenSample(w, data, box, a, b);
+  if (native === null) return;
+  if (native) return printWave(box, a, b, native.total, native.tones);
   const shades = new Float64Array(5),
     counts = new Uint32Array(5);
   const inside = screenFootprint(box, w);
@@ -49,9 +58,23 @@ function sampleScreen({ width: w, height: h, data }: PNG, box: TitleIsland) {
     counts.some((n) => n === 0)
   )
     return;
+  return printWave(
+    box,
+    a,
+    b,
+    total,
+    shades.map((v, i) => v / counts[i]),
+  );
+}
+function printWave(
+  box: TitleIsland,
+  a: Float64Array,
+  b: Float64Array,
+  total: number,
+  tones: Float64Array,
+) {
   const wave = screenFrequency(a, b, total * 1.5, 333);
   if (!wave) return;
-  const tones = shades.map((v, i) => v / counts[i]);
   return { box, wave, tones, pale: Math.min(...tones) > 128 };
 }
 
@@ -64,18 +87,27 @@ function dotValue(tones: Float64Array, pattern: number) {
   return tones[i] + (tones[Math.min(23, i + 1)] - tones[i]) * (x - i);
 }
 
-function measuredPrints(src: PNG) {
+function screenMask(src: PNG) {
   const { width: w, height: h, data } = src;
   const mask = new Uint8Array(w * h);
-  for (let i = 0; i < mask.length; i++) {
-    const k = i * 4;
-    if (
-      Math.abs(data[k] - data[k + 1]) + Math.abs(data[k + 1] - data[k + 2]) >
-      40
-    )
-      return;
-    if (data[k] < 132) mask[i] = 255;
-  }
+  const code = rasterStage("screenMask")?.(w, data, mask);
+  if (code === 0) return;
+  if (code !== 1)
+    for (let i = 0; i < mask.length; i++) {
+      const k = i * 4;
+      if (
+        Math.abs(data[k] - data[k + 1]) + Math.abs(data[k + 1] - data[k + 2]) >
+        40
+      )
+        return;
+      if (data[k] < 132) mask[i] = 255;
+    }
+  return mask;
+}
+function measuredPrints(src: PNG) {
+  const mask = screenMask(src);
+  if (!mask) return;
+  const { width: w, height: h } = src;
   const boxes = titleIslands(mask, w, Math.max(100, w * h * 0.004));
   const prints: Print[] = [];
   for (const box of boxes) {
@@ -109,6 +141,8 @@ function consistentPrints(src: PNG, prints: Print[], mask: Uint8Array) {
 // A rotated minimum-area rectangle measures each glyph independently.
 // The diagonal joining their centers is not the tilt of either glyph.
 function angleOf(box: TitleIsland, w: number) {
+  const native = tryScreenTilt(w, box);
+  if (native !== undefined) return native;
   let best = Infinity,
     angle = 0;
   for (let deg = -32; deg <= 32; deg += 2) {
@@ -271,17 +305,15 @@ function printEffect(
   model?: PNG,
 ) {
   const { data, width: w, height: h } = layer;
+  const pen = Math.min(w, h) * 0.0085;
+  const border = screenBorder(prints[0], pen, light, model);
+  if (tryPrintScreen(layer, prints, cells, border, pen)) return layer;
+  const { width, margin, texture, shiftX, shiftY } = border;
   const alpha = new Uint8Array(w * h);
   for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
   const outside = letteringDistances(alpha, w),
     inside = letteringDistances(alpha, w, undefined, true);
-  const pen = Math.min(w, h) * 0.0085;
-  const { width, margin, texture, shiftX, shiftY } = screenBorder(
-    prints[0],
-    pen,
-    light,
-    model,
-  );
+
   const vertical = h > w * 1.32;
   for (let i = 0; i < alpha.length; i++) {
     const x = i % w,

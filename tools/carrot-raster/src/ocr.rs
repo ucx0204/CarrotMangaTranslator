@@ -79,24 +79,21 @@ pub fn detection_mask(
     gain: f64,
     mask: &mut [u8],
 ) -> Option<Option<RegionMask>> {
-    let height = shape(mask.len(), width)?;
+    measured_mask(logits, width, tail, gain, mask).map(|result| result.map(|(region, _)| region))
+}
+
+pub(crate) fn measured_mask(
+    logits: &[f32],
+    width: usize,
+    tail: f64,
+    gain: f64,
+    mask: &mut [u8],
+) -> Option<Option<(RegionMask, Option<Projection>)>> {
     if mask.len() != logits.len() || !(0.0..=0.5).contains(&tail) || !gain.is_finite() || gain < 1.
     {
         return None;
     }
-    let mut stats = Projection::new(width, height);
-    for (y, (src, row)) in logits
-        .chunks_exact(width)
-        .zip(mask.chunks_exact_mut(width))
-        .enumerate()
-    {
-        for (x, (&logit, v)) in src.iter().zip(row).enumerate() {
-            *v = u8::from(logit > 0.);
-            if *v != 0 {
-                stats.add(x, y);
-            }
-        }
-    }
+    let stats = Projection::threshold(width, logits, mask)?;
     let Some(raw) = stats.bounds(0.) else {
         return Some(None);
     };
@@ -121,7 +118,10 @@ pub fn detection_mask(
             }
         }
     }
-    Some(Some(RegionMask { bounds, area }))
+    Some(Some((
+        RegionMask { bounds, area },
+        (bounds == raw).then_some(stats),
+    )))
 }
 
 /// Axis totals and first moments in integer grid coordinates. Only reduce

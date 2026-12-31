@@ -11,35 +11,7 @@ import {
   writeHatchedSound,
 } from "../src/main/inpainting/qwenHatchedSound";
 
-function printedPanel(mirror: boolean, rule = true) {
-  const width = 176,
-    height = 192;
-  const original = Buffer.alloc(width * height * 4, 255);
-  const stencil = new Uint8Array(width * height),
-    paper = stencil.slice();
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const i = y * width + (mirror ? width - 1 - x : x);
-      const wave = ((x + y) * Math.PI) / 5;
-      const level = Math.round(
-        220 + 24 * Math.cos(wave) + 7 * Math.sin(1.5 * wave),
-      );
-      const row = [23, 79, 138].find((top) => y >= top - 3 && y < top + 29);
-      const left = row === 79 ? 32 : 39;
-      const selected = row !== undefined && x >= left - 3 && x <= 66;
-      const ink =
-        row !== undefined && y >= row && y < row + 26 && x >= left && x <= 63;
-      const panel = rule && x >= 28 && x <= 30;
-      paper[i] = panel ? 5 : level;
-      original.fill(
-        panel || ink ? 5 : selected ? 254 : level,
-        4 * i,
-        4 * i + 3,
-      );
-      stencil[i] = selected ? 255 : 0;
-    }
-  return { original, stencil, width, height, paper };
-}
+import { printedPanel } from "./hatchPaperScene.fixture";
 
 it.each([false, true])(
   "continues real oblique ink on both sides of a ruled brush selection (mirrored %s)",

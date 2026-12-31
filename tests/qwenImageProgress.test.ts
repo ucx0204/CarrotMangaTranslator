@@ -253,10 +253,7 @@ it("rebinds a grouped workload for verifier download and for a child with no rep
     width: 960,
     height: 32,
   });
-  vi.spyOn(InferenceUtilityProcess.prototype, "run").mockResolvedValue({
-    dims: [1, 1, 1, 1],
-    data: new Float32Array(1),
-  });
+  vi.spyOn(InferenceUtilityProcess.prototype, "run").mockResolvedValue([]);
   f.run.mockImplementation(async () => {
     await verifier.lines(image, signal);
     f.launch().status?.("memory");

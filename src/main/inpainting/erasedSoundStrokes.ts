@@ -1,3 +1,4 @@
+import { savedEvidence } from "../runtimeSupport/nativeSoundPaper";
 import { erasedPrintedField } from "./erasedPrintedField";
 import { erasedScreenPrint, type SavedSoundFrame } from "./screenedSoundCells";
 import type { PixelRect } from "./maskGeometry";
@@ -114,6 +115,9 @@ export function erasedSoundStrokes(
 }
 
 function erasedDarkStrokes(snapshot: SavedSoundFrame) {
+  const status = savedEvidence("savedDarkStrokes", snapshot);
+  if (status !== undefined)
+    return status === 1 || (status === 2 && erasedScreenPrint(snapshot));
   const {
       box: { w, h },
       before,

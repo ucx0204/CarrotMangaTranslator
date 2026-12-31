@@ -66,6 +66,7 @@ pub fn sample_pattern(
     }
     histogram.fill(0);
     let mut index = 0;
+    let mut monochrome = true;
     for (y, (row, tones)) in input
         .chunks(pitch)
         .zip(grid.chunks_exact_mut(width))
@@ -79,6 +80,7 @@ pub fn sample_pattern(
             continue;
         }
         for p in pixels.iter().step_by(step) {
+            monochrome &= p[0] == p[1] && p[1] == p[2];
             samples[index] = luminance(p);
             index += 1;
             histogram[p[2] as usize] += 1;
@@ -86,7 +88,22 @@ pub fn sample_pattern(
             histogram[512 + p[0] as usize] += 1;
         }
     }
-    samples.sort_unstable_by(f64::total_cmp);
+    if monochrome && samples.len() >= 256 {
+        // The 8-bit bank already contains the exact sorted multiplicities.
+        // Re-evaluate luminance in f64 to retain the original threshold on
+        // levels whose weighted sum lands a fraction below the integer.
+        let mut at = 0;
+        for (v, &freq) in histogram[..256].iter().enumerate() {
+            if freq == 0 {
+                continue;
+            }
+            let end = at + freq as usize;
+            samples[at..end].fill(luminance(&[v as u8; 4]));
+            at = end;
+        }
+    } else {
+        samples.sort_unstable_by(f64::total_cmp);
+    }
     true
 }
 
@@ -99,6 +116,22 @@ pub(crate) fn crosses_edge(
     base: f64,
     threshold: f64,
 ) -> bool {
+    if x > 0 && x + 1 < width && y > 0 && y + 1 < height {
+        let start = (y - 1) * width + x - 1;
+        let mut index = start;
+        // Fixed-width rows let the optimizer remove the inner slice loop.
+        for _ in 0..3 {
+            let row = &grid[index..index + 3];
+            if (base - f64::from(row[0])).abs() >= threshold
+                || (base - f64::from(row[1])).abs() >= threshold
+                || (base - f64::from(row[2])).abs() >= threshold
+            {
+                return true;
+            }
+            index += width;
+        }
+        return false;
+    }
     let left = x.saturating_sub(1);
     let right = (x + 2).min(width);
     let range = y.saturating_sub(1) * width..(y + 2).min(height) * width;

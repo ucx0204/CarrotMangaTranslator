@@ -247,6 +247,7 @@ function createManualScheduler() {
 }
 
 type FakeClientOptions = FakeWorkerOptions & {
+  nodeIpc?: boolean;
   onStderr?: (text: string) => void;
   requestTimeoutMs?: number;
   shutdownGraceMs?: number;
@@ -268,6 +269,7 @@ function makeFakeClient(options: FakeClientOptions = {}) {
   const spawnWorker = vi.fn(() => worker.child);
   const client = new JsonLinesWorkerClient<{ type: string }>({
     executable: "fake-worker",
+    nodeIpc: options.nodeIpc,
     args: [],
     env: {},
     workerName: "Test 워커",
@@ -804,3 +806,91 @@ function readCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown }).code;
   return typeof code === "string" ? code : undefined;
 }
+
+describe("binary attachments after JSON headers", () => {
+  const ok = { input: [Buffer.from("x")], outputBytes: 8 };
+  const body = Buffer.from([10, 123, 255, 0, 13, 10, 239, 240]);
+  const request = { type: "frame" };
+  it("keeps binary delimiters out of JSON for multiple replies in the same chunk", async () => {
+    const { client, worker } = makeFakeClient();
+    try {
+      const first = client.startRequest(request, undefined, ok);
+      const plain = client.startRequest({ type: "ping" });
+      const last = client.startRequest(request, undefined, ok);
+      const header = (id: string, rgbBytes?: number) =>
+        Buffer.from(JSON.stringify({ id, ok: true, rgbBytes }) + "\n");
+      worker.child.stdout.emit(
+        "data",
+        Buffer.concat([
+          header(first.id, 8),
+          body,
+          header(plain.id),
+          header(last.id, 8),
+          body,
+        ]),
+      );
+      expect((await first.response).pixels).toEqual(body);
+      expect((await plain.response).pixels).toBeUndefined();
+      expect((await last.response).pixels).toEqual(body);
+    } finally {
+      worker.exit();
+      await client.dispose();
+    }
+  });
+  it.each(["short", "large", "abort", "absent", "timeout", "rejected"])(
+    "keeps incomplete frames under the existing watchdog (%s)",
+    async (cause) => {
+      const { client, worker, scheduler } = makeFakeClient();
+      const ctrl = new AbortController();
+      const { id, response } = client.startRequest(request, ctrl.signal, ok);
+      const rgbBytes =
+        cause === "absent" || cause === "rejected"
+          ? undefined
+          : cause === "large"
+            ? 9
+            : 8;
+      worker.child.stdout.emit(
+        "data",
+        Buffer.from(
+          JSON.stringify({ id, ok: cause !== "rejected", rgbBytes }) + "\n",
+        ),
+      );
+      if (cause === "rejected") {
+        expect(await response).toMatchObject({ ok: false });
+        worker.exit();
+      } else {
+        worker.child.stdout.emit("data", body.subarray(0, 4));
+        if (cause === "short") worker.child.stdout.emit("end");
+        if (cause === "abort") ctrl.abort();
+        if (cause === "timeout") scheduler.advanceBy(6000);
+        await expect(response).rejects.toThrow();
+        expect(client.isHealthy()).toBe(false);
+      }
+      await client.dispose();
+      expect(scheduler.pendingCount()).toBe(0);
+    },
+  );
+  it("bounds allocations and disallows image pipes on an IPC channel", async () => {
+    const { client, worker } = makeFakeClient();
+    for (const invalid of [
+      { input: [] },
+      { input: [Buffer.alloc(0)] },
+      { outputBytes: 0 },
+      { outputBytes: 4 * 1024 ** 2 },
+      { outputBytes: NaN },
+      { input: Array<Buffer>(4).fill(Buffer.alloc(1)) },
+    ]) {
+      expect(() =>
+        client.startRequest(request, undefined, { ...ok, ...invalid }),
+      ).toThrow(RangeError);
+    }
+    worker.exit();
+    await client.dispose();
+    const ipc = makeFakeClient({ nodeIpc: true });
+    expect(() => ipc.client.startRequest(request, undefined, ok)).toThrow(
+      "표준 입력",
+    );
+    ipc.worker.exit();
+    await ipc.client.dispose();
+  });
+});

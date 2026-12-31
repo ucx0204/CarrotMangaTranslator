@@ -3,13 +3,11 @@ import {
   usesRegionInpainting,
   usesTypographyInpainting,
 } from "../../shared/inpaintingSettingsTypes";
-import { nativeImage } from "electron";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { removeArtifactAfterFailure } from "../artifactCleanup";
 import { restoreHiddenPixels } from "../imageRedactionPixels";
-import { loadPageImage, resolveInpaintedImagePath } from "./imageIO";
+import { loadPageImage, writeInpaintedPage } from "./imageIO";
 import {
   resolveEligiblePatternBlocks,
   shouldUseOriginalPatternImage,
@@ -370,15 +368,13 @@ async function writePatternInpaintedImage(
   bitmap: Buffer,
   size: { width: number; height: number },
 ): Promise<PatternInpaintedOutput> {
-  const outputImage = nativeImage.createFromBitmap(bitmap, size);
-  if (outputImage.isEmpty())
-    throw new Error(`인페인팅 결과 이미지를 만들지 못했습니다: ${page.name}`);
-
-  const outputPath = resolveInpaintedImagePath(page.imagePath, "pattern");
-  const png = outputImage.toPNG();
-  await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, png, { flag: "wx" });
-  return { bytes: png, path: outputPath };
+  return writeInpaintedPage(
+    page.imagePath,
+    "pattern",
+    bitmap,
+    size,
+    () => `인페인팅 결과 이미지를 만들지 못했습니다: ${page.name}`,
+  );
 }
 
 async function tryReadFile(filePath: string): Promise<Buffer | null> {

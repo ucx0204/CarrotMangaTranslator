@@ -15,6 +15,11 @@ type Field = {
   denseReading?: string;
 };
 
+export function columnKind(reading?: string) {
+  if (!reading) return "shared";
+  return /(?:[…⋯︙]|\.{3})\s*$/u.test(reading) ? "ellipsis" : "dense";
+}
+
 // Accept the middle stop only when its two neighbours were labelled,
 // the original ends in an ellipsis and all three dots have the right pitch.
 export function terminalBridge(
@@ -22,7 +27,7 @@ export function terminalBridge(
   parts: InkPart[],
   hits: (p: InkPart) => number,
 ) {
-  if (!f.denseReading || !/(?:[…⋯︙]|\.{3})\s*$/u.test(f.denseReading)) return;
+  if (columnKind(f.denseReading) !== "ellipsis") return;
   const { word, bounds, em } = f;
   const dots = parts.filter(
     ({ rect: r }) =>

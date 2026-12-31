@@ -5,6 +5,9 @@ import type {
 } from "../bubbleLayout/contracts";
 import {
   tryDetectionMask,
+  tryUntrimmedDetection,
+  tryGridOverlap,
+  tryChildCoverage,
   tryTextDetection,
   tryTailOverlap,
   tryRetainMaskSide,
@@ -14,6 +17,7 @@ import {
   tryMaskUnion,
   tryLosslessCut,
 } from "../runtimeSupport/nativeOcrRegions";
+import { tryReadingRegions } from "../runtimeSupport/nativeReadingLayoutRegions";
 import {
   tryMaskBounds,
   trySquareDilation,
@@ -38,6 +42,8 @@ type MaskDetection = {
   pageHeight: number;
   maskArea: number;
   tails?: TextTails;
+  // Encloses all retained grid pixels, including masks cropped by quantiles.
+  gridBox: PixelBox;
   maskBox: PixelBox;
   centroid: [number, number];
 };
@@ -116,11 +122,71 @@ const FX_PANEL_MAX_ALIGNED_GAP = 96;
 const FX_PANEL_ALIGNED_GAP_SCALE = 1.6;
 const FX_PANEL_MIN_ALIGNED_OVERLAP = 0.5;
 
+// The page stage consumes the same thresholds as the individual trials,
+// in peer, dialogue, composite, sparse-proposal and effect order.
+const readingPolicy = [
+  TEXT_MASK_OUTLIER_MIN_AREA_GAIN,
+  TEXT_BORROWED_TAIL_MIN_GAP_RATIO,
+  TEXT_BORROWED_TAIL_MAX_AREA_RATIO,
+  TEXT_BORROWED_TAIL_MIN_OWNER_SCORE,
+  TEXT_BORROWED_TAIL_MIN_SUBJECT_SCORE,
+  TEXT_BORROWED_TAIL_MIN_OWNERSHIP,
+  TEXT_BORROWED_TAIL_MAX_BODY_OVERLAP,
+  TEXT_DETECTOR_OWNED_TAIL_MIN_SUBJECT_SCORE,
+  TEXT_DETECTOR_OWNED_TAIL_MAX_AREA_RATIO,
+  TEXT_DETECTOR_OWNED_TAIL_MIN_BODY_SUPPORT,
+  TEXT_DETECTOR_OWNED_TAIL_MIN_PEER_SUPPORT,
+  TEXT_DETECTOR_OWNED_TAIL_MAX_SUBJECT_SUPPORT,
+  TEXT_DETECTOR_OWNED_TAIL_MIN_BOX_GAP_GRID,
+  MIN_TEXT_CONTAINMENT,
+  MIN_DUPLICATE_TEXT_MASK_OVERLAP,
+  PROTRUDING_CHILD_MIN_MASK_OVERLAP,
+  MAX_NESTED_DUPLICATE_TEXT_AREA_RATIO,
+  TEXT_COMPOSITE_CHILD_MIN_SUBJECT_COVERAGE,
+  TEXT_COMPOSITE_CHILD_MIN_CHILD_COVERAGE,
+  TEXT_COMPOSITE_CHILD_MIN_CONTRIBUTION,
+  TEXT_COMPOSITE_CHILD_MAX_PEER_OVERLAP,
+  TEXT_COMPOSITE_CHILD_MIN_GAP_GRID,
+  TEXT_BROAD_SPARSE_MIN_PAGE_AREA,
+  TEXT_BROAD_SPARSE_MAX_DENSITY,
+  TEXT_BROAD_SPARSE_MAX_CONTAINER_MASK_SUPPORT,
+  TEXT_VERTICAL_STRIP_MIN_PAGE_HEIGHT,
+  TEXT_VERTICAL_STRIP_MIN_ASPECT_RATIO,
+  FX_MAX_GROUP_GAP,
+  FX_MIN_GROUP_GAP,
+  FX_GAP_SCALE,
+  FX_MIN_AXIS_OVERLAP,
+  FX_OVERSIZED_PROPOSAL_SCORE,
+  FX_TEXT_PRIORITY_BBOX_CONTAINMENT,
+  FX_TEXT_PRIORITY_MASK_CONTAINMENT,
+  FX_TEXT_PRIORITY_BBOX_IOU,
+  FX_BROAD_TEXT_MIN_CONTAINMENT,
+  FX_BROAD_TEXT_MAX_SCORE,
+  FX_PANEL_MIN_MASK_CONTAINMENT,
+  FX_PANEL_MIN_BBOX_CONTAINMENT,
+  FX_PANEL_MAX_ALIGNED_GAP,
+  FX_PANEL_ALIGNED_GAP_SCALE,
+  FX_PANEL_MIN_ALIGNED_OVERLAP,
+] as const;
+
 export function buildHayaiRegionManifest(
   result: ComicPageDetectionResult,
 ): HayaiRegionManifest {
   if (result.detections.some((detection) => detection.mask?.strip))
     return buildStripManifest(result, buildHayaiRegionManifest);
+  const page =
+    !TEXT_FRAGMENT_REJOIN_ENABLED &&
+    tryReadingRegions(result, textMaskPolicy, readingPolicy, detectionId);
+  if (page) {
+    return {
+      schemaVersion: HAYAI_REGION_SCHEMA,
+      width: result.imageWidth,
+      height: result.imageHeight,
+      dialogueRegions: finalizeRegions(page.dialogue, "dialogue"),
+      effectRegions: finalizeRegions(page.effects, "effect"),
+      diagnostics: page.diagnostics,
+    };
+  }
   const detections = prepareDetections(result);
   const rawText = trimBorrowedTextMaskTails(
     detections.filter(
@@ -276,17 +342,19 @@ function isolateDisjointChildCompositeMasks(
         ) {
           continue;
         }
-        let firstIntersection = 0;
-        let secondIntersection = 0;
-        let subjectCovered = 0;
-        for (let index = 0; index < subject.mask.length; index += 1) {
-          if (!subject.mask[index]) continue;
-          const inFirst = Boolean(first.mask[index]);
-          const inSecond = Boolean(second.mask[index]);
-          if (inFirst) firstIntersection += 1;
-          if (inSecond) secondIntersection += 1;
-          if (inFirst || inSecond) subjectCovered += 1;
-        }
+        const counts = tryChildCoverage(subject, first, second);
+        let firstIntersection = counts?.[0] ?? 0;
+        let secondIntersection = counts?.[1] ?? 0;
+        let subjectCovered = counts?.[2] ?? 0;
+        if (!counts)
+          for (let index = 0; index < subject.mask.length; index += 1) {
+            if (!subject.mask[index]) continue;
+            const inFirst = Boolean(first.mask[index]);
+            const inSecond = Boolean(second.mask[index]);
+            if (inFirst) firstIntersection += 1;
+            if (inSecond) secondIntersection += 1;
+            if (inFirst || inSecond) subjectCovered += 1;
+          }
         const subjectCoverage = subjectCovered / Math.max(1, subject.maskArea);
         if (
           subjectCoverage < TEXT_COMPOSITE_CHILD_MIN_SUBJECT_COVERAGE ||
@@ -333,6 +401,7 @@ function isolateDisjointChildCompositeMasks(
       tails: undefined,
       mask,
       maskArea: countMaskPixels(mask),
+      gridBox,
       maskBox: gridBoxToPageBox(
         gridBox,
         subject.maskWidth,
@@ -423,6 +492,17 @@ function prepareMask(
       )
     : detectorRefined;
 }
+function detectionId(detection: ComicPageDetection, index: number) {
+  const prefix =
+    detection.label === "text"
+      ? "T"
+      : detection.label === "onomatopoeia"
+        ? "F"
+        : detection.label === "bubble"
+          ? "B"
+          : "P";
+  return `${prefix}${String(index + 1).padStart(3, "0")}`;
+}
 function prepareDetections(result: ComicPageDetectionResult): MaskDetection[] {
   return result.detections.flatMap((detection, index) => {
     const source = detection.mask;
@@ -430,7 +510,7 @@ function prepareDetections(result: ComicPageDetectionResult): MaskDetection[] {
     const text = detection.label === "text";
     const measured = text
       ? tryTextDetection(source, detection.box, result, textMaskPolicy)
-      : undefined;
+      : tryUntrimmedDetection(source, result);
     const refined =
       measured === undefined
         ? prepareMask(source, text, detection, result)
@@ -438,24 +518,17 @@ function prepareDetections(result: ComicPageDetectionResult): MaskDetection[] {
     if (!refined) return [];
     const gridBox = refined.box;
     const area = refined.area;
-    const prefix =
-      detection.label === "text"
-        ? "T"
-        : detection.label === "onomatopoeia"
-          ? "F"
-          : detection.label === "bubble"
-            ? "B"
-            : "P";
     return [
       {
         detection,
-        detectionId: `${prefix}${String(index + 1).padStart(3, "0")}`,
+        detectionId: detectionId(detection, index),
         mask: refined.mask,
         maskWidth: source.width,
         maskHeight: source.height,
         pageWidth: result.imageWidth,
         pageHeight: result.imageHeight,
         maskArea: area,
+        gridBox,
         maskBox: gridBoxToPageBox(
           gridBox,
           source.width,
@@ -581,6 +654,7 @@ function trimBorrowedTextMaskTails(text: MaskDetection[]): MaskDetection[] {
         tails: undefined,
         mask,
         maskArea: countMaskPixels(mask),
+        gridBox,
         maskBox: gridBoxToPageBox(
           gridBox,
           current.maskWidth,
@@ -1603,12 +1677,8 @@ function createRegion(
     ) / Math.max(1, maskArea),
   ];
   const sourceMasks = members.map((member) => member.mask);
-  const protectedMask = dilateMask(
-    unionMasks(sourceMasks),
-    members[0].maskWidth,
-    members[0].maskHeight,
-    1,
-  );
+  const { maskWidth, maskHeight } = members[0];
+  let protectedMask: Uint8Array | undefined;
   return {
     kind,
     bbox: padBox(sourceColumnBox(members), width, height, padding),
@@ -1617,7 +1687,15 @@ function createRegion(
     ),
     sourceDetectionIds: members.map((member) => member.detectionId),
     sourceMasks,
-    protectedMask,
+    // Most regions never meet another candidate. Only overlapping boxes need a safety margin.
+    get protectedMask() {
+      return (protectedMask ??= dilateMask(
+        sourceMasks.length === 1 ? sourceMasks[0] : unionMasks(sourceMasks),
+        maskWidth,
+        maskHeight,
+        1,
+      ));
+    },
     centroid,
     maskArea,
     ownershipKeys: [...new Set(ownershipKeys)],
@@ -1861,7 +1939,10 @@ function mergeRegions(
 }
 
 function finalizeRegions(
-  regions: MutableRegion[],
+  regions: readonly Pick<
+    MutableRegion,
+    "bbox" | "detectorConfidence" | "sourceDetectionIds" | "recognitionBboxes"
+  >[],
   kind: "dialogue" | "effect",
 ): HayaiRegion[] {
   return [...regions]
@@ -1916,7 +1997,9 @@ function maskContainment(
 }
 
 function maskIntersection(first: MaskDetection, second: MaskDetection): number {
-  const native = tryMaskIntersection(first.mask, second.mask);
+  const native =
+    tryGridOverlap(first, second) ??
+    tryMaskIntersection(first.mask, second.mask);
   if (native !== undefined) return native;
   let count = 0;
   for (let index = 0; index < first.mask.length; index += 1) {

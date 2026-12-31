@@ -1,3 +1,4 @@
+import type { BackgroundGlyph } from "../application/backgroundSoundEvidence";
 import { isRasterRect } from "./nativeRaster";
 import type { PixelRect } from "../../shared/region";
 import { acquireRaster } from "./nativeRasterBinding";
@@ -236,4 +237,137 @@ export function tryPrintFinish(
       distances,
     ) === 1
   );
+}
+
+/** Both page channels are symmetric in the luminance and saturation tests.
+ * A zero is an ordinary rejection. Undefined keeps the legacy scan. */
+export function tryBrushSample(
+  width: number,
+  data: Uint8Array,
+  box: PixelRect,
+  gray: Uint8Array,
+) {
+  const { x, y, w, h } = box;
+  return acquireRaster()?.brushSample?.(
+    width,
+    data,
+    Uint32Array.of(x, y, w, h),
+    gray,
+  );
+}
+
+export function tryBrushRules(w: number, gray: Uint8Array, guard: Uint8Array) {
+  return acquireRaster()?.brushRules?.(w, gray, guard) === 1;
+}
+
+export function tryBrushStrokes({
+  gray,
+  w,
+  h,
+  min,
+  vertical,
+}: {
+  gray: Uint8Array;
+  w: number;
+  h: number;
+  min: number;
+  vertical: boolean;
+}) {
+  const scan = acquireRaster()?.brushStrokes;
+  if (!scan || gray.length !== w * h) return;
+  const out = new Float64Array(6 * 140);
+  const count = scan(w, gray, Uint32Array.of(min, Number(vertical)), out);
+  if (count === undefined || count < 0 || count > 140) return;
+  const strokes = [];
+  for (let i = 0; i < count * 6; i += 6)
+    strokes.push({
+      x: out[i],
+      y: out[i + 1],
+      length: out[i + 2],
+      width: out[i + 3],
+      slope: out[i + 4],
+      vertical,
+      scuffed: out[i + 5],
+    });
+  return strokes;
+}
+
+type BrushGrid = {
+  w: number;
+  h: number;
+  gray: Uint8Array;
+  protected: Uint8Array;
+};
+type Brush = { nib: number; all: Array<{ x: number; y: number }> };
+
+export function tryBrushLayers(
+  field: BrushGrid,
+  s: Brush,
+  cells: BackgroundGlyph[],
+) {
+  const apply = acquireRaster()?.brushLayers;
+  if (!apply || !cells.length) return;
+  const { gray, protected: guard, w } = field;
+  const plan = Float64Array.of(
+    s.nib,
+    s.all.length,
+    ...s.all.flatMap(({ x, y }) => [x, y]),
+    ...cells.flatMap(({ x, y, w, h }) => [x, y, w, h]),
+  );
+  const ink = new Uint8Array(gray.length),
+    open = new Uint8Array(gray.length),
+    stats = new Float64Array(cells.length * 2);
+  const status = apply(w, gray, guard, plan, ink, open, stats);
+  if (status === 0) return null;
+  if (status !== 1) return;
+  const glyphs = exposedGlyphs(cells, stats);
+  return glyphs.length >= 2 ? { ink, open, glyphs } : null;
+}
+
+function exposedGlyphs(cells: BackgroundGlyph[], stats: Float64Array) {
+  return cells.filter((g, i) => {
+    g.visible = stats[2 * i];
+    g.paper = stats[2 * i + 1];
+    return g.visible > 0.09;
+  });
+}
+
+type AxisStroke = {
+  x: number;
+  y: number;
+  width: number;
+  length: number;
+  slope: number;
+};
+export function tryBrushRow(
+  f: BrushGrid,
+  strokes: { nib: number; bars: AxisStroke[]; diagonal: AxisStroke[] },
+) {
+  const run = acquireRaster()?.brushLines;
+  if (!run) return;
+  const { bars, nib, diagonal } = strokes;
+  const params = Float64Array.of(
+    nib,
+    bars.length,
+    ...bars.flatMap(({ x, y, length, width, slope }) => [
+      x,
+      y,
+      length,
+      width,
+      slope,
+    ]),
+    ...diagonal.flatMap(({ x, y }) => [x, y]),
+  );
+  const ink = new Uint8Array(f.gray.length),
+    open = new Uint8Array(f.gray.length),
+    out = new Float64Array(1 + 22 * 8);
+  const count = run(f.w, f.gray, f.protected, params, ink, open, out);
+  if (count === 0) return null;
+  if (count === undefined || count < 4 || count > 22) return;
+  const cells = [];
+  for (let j = 1; j < 8 * count; j += 8) {
+    const [cx, cy, x, y, w, h, visible, paper] = out.subarray(j, j + 8);
+    cells.push({ cx, cy, part: { rect: { x, y, w, h } }, visible, paper });
+  }
+  return { ink, open, cells, pitch: out[0] };
 }

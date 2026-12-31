@@ -522,8 +522,8 @@
       "reason": "A detected sound that crosses an automatically estimated speech boundary needs a terminal kana check before clipping. Both detected and selected print paths call qwenTerminalKana directly. Coverage includes selected, shared and protected areas."
     },
     "src/main/pipeline/ideogramLetteringPixels.ts": {
-      "maxImportedBy": 29,
-      "reason": "ideogramLetteringColourTitle samples the final alpha for soft white edges without copying the source script. ideogramColourTitle.test.ts checks the background and ink layers. Pressure and fibre sampling use the existing raster coordinates and opacity. See ideogramLetteringProjection. Interior screen contrast uses the same histogram percentile as ink width. See ideogramLetteringHalftone."
+      "maxImportedBy": 30,
+      "reason": "ideogramLetteringColourTitle samples the final alpha for soft white edges without copying the source script. ideogramColourTitle.test.ts checks the background and ink layers. Pressure and fibre sampling use the existing raster coordinates and opacity. See ideogramLetteringProjection. Interior screen contrast uses the same histogram percentile as ink width. See ideogramLetteringHalftone. The small-layer contrast pass shares grow to preserve partial alpha. See nativeGlyphParity."
     },
     "src/main/pipeline/ideogramLetteringColors.ts": {
       "maxImportedBy": 29,
@@ -616,6 +616,14 @@
     "src/shared/pageWorkflowPolicy.ts": {
       "maxImportedBy": 28,
       "reason": "Printed ink verification rejects moved or replaced automatic blocks by checking the existing workflow region key. Job completion and renderer notifications share the same page and region counts. The workflow saves its actual erasure input using the same source and receipt policy as the image runner."
+    },
+    "src/main/runtimeSupport/nativeRaster.ts": {
+      "maxImportedBy": 45,
+      "reason": "ABI 11 mask, lettering, PSD and cache consumers share rasterStage and the same private-buffer, alias and ABI guards. Keep one optional native entry point instead of copying FFI validation into features. nativeRasterParity compares the production binding and portable output."
+    },
+    "src/main/runtimeSupport/rasterPng.ts": {
+      "maxImportedBy": 29,
+      "reason": "The text layer reader and registered editors use the same bounded PNG decoder and CRC checks. nativeRasterParity and pagePsdExport cover byte equality and invalid streams."
     }
   }
 }

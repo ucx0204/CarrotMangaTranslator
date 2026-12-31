@@ -13,7 +13,7 @@ fn average(a: u8, b: u8) -> u8 {
 
 // PNG Paeth predictor. Ties prefer the left pixel, then the pixel above.
 #[inline]
-fn paeth(a: u8, b: u8, c: u8) -> u8 {
+pub(crate) fn paeth(a: u8, b: u8, c: u8) -> u8 {
     let pa = b.abs_diff(c);
     let pb = a.abs_diff(c);
     let pc = (i16::from(a) + i16::from(b) - 2 * i16::from(c)).unsigned_abs();
@@ -123,24 +123,28 @@ pub fn filter_mask(mask: &[u8], width: usize, output: &mut [u8]) -> bool {
 // Use byte neighbors from the same channel. The first pixel has no left
 // neighbor. The first row has no previous scanline.
 #[inline]
-fn visit_rgba(row: &[u8], previous: &[u8], mut pixel: impl FnMut(usize, u8, u8, u8, u8)) {
+fn visit_color<const N: usize>(
+    row: &[u8],
+    previous: &[u8],
+    mut pixel: impl FnMut(usize, u8, u8, u8, u8),
+) {
     if previous.is_empty() {
         for (i, &value) in row.iter().enumerate() {
-            pixel(i, value, if i < 4 { 0 } else { row[i - 4] }, 0, 0);
+            pixel(i, value, if i < N { 0 } else { row[i - N] }, 0, 0);
         }
         return;
     }
-    for i in 0..4 {
+    for i in 0..N {
         pixel(i, row[i], 0, previous[i], 0);
     }
-    for i in 4..row.len() {
-        pixel(i, row[i], row[i - 4], previous[i], previous[i - 4]);
+    for i in N..row.len() {
+        pixel(i, row[i], row[i - N], previous[i], previous[i - N]);
     }
 }
 
-fn rgba_filter(row: &[u8], previous: &[u8]) -> u8 {
+fn color_filter<const N: usize>(row: &[u8], previous: &[u8]) -> u8 {
     let mut costs = [0u64; 5];
-    visit_rgba(row, previous, |_, value, left, up, diagonal| {
+    visit_color::<N>(row, previous, |_, value, left, up, diagonal| {
         costs[0] += u64::from(value);
         costs[1] += u64::from(value.abs_diff(left));
         costs[2] += u64::from(value.abs_diff(up));
@@ -150,32 +154,39 @@ fn rgba_filter(row: &[u8], previous: &[u8]) -> u8 {
     minimum_cost(costs)
 }
 
-fn encode_rgba<const KIND: u8>(row: &[u8], previous: &[u8], filtered: &mut [u8]) {
-    visit_rgba(row, previous, |i, value, left, up, diagonal| {
+fn encode_color<const N: usize, const KIND: u8>(row: &[u8], previous: &[u8], filtered: &mut [u8]) {
+    visit_color::<N>(row, previous, |i, value, left, up, diagonal| {
         filtered[i] = value.wrapping_sub(prediction(KIND, left, up, diagonal));
     });
 }
 
-/// Write PNG scanlines for straight 8-bit RGBA without premultiplication,
+/// Write PNG scanlines for straight 8-bit RGB or RGBA without premultiplication,
 /// quantization or zeroing color channels under transparent pixels.
-pub fn filter_rgba(rgba: &[u8], width: usize, output: &mut [u8]) -> bool {
-    let Some(stride) = width.checked_mul(4) else {
+fn filter_color<const N: usize>(rgba: &[u8], width: usize, output: &mut [u8]) -> bool {
+    let Some(stride) = width.checked_mul(N) else {
         return false;
     };
     filter_rows(rgba, stride, output, |row, previous, line| {
-        let kind = rgba_filter(row, previous);
+        let kind = color_filter::<N>(row, previous);
         line[0] = kind;
         let data = &mut line[1..];
         match kind {
-            1 => encode_rgba::<1>(row, previous, data),
-            2 => encode_rgba::<2>(row, previous, data),
-            3 => encode_rgba::<3>(row, previous, data),
-            4 => encode_rgba::<4>(row, previous, data),
+            1 => encode_color::<N, 1>(row, previous, data),
+            2 => encode_color::<N, 2>(row, previous, data),
+            3 => encode_color::<N, 3>(row, previous, data),
+            4 => encode_color::<N, 4>(row, previous, data),
             _ => data.copy_from_slice(row),
         }
     })
 }
 
+pub fn filter_rgba(rgba: &[u8], width: usize, output: &mut [u8]) -> bool {
+    filter_color::<4>(rgba, width, output)
+}
+
+pub fn rgb_scanlines(width: usize, rgb: &[u8], out: &mut [u8]) -> Option<usize> {
+    filter_color::<3>(rgb, width, out).then_some(1)
+}
 /// Decode all five grayscale predictors before reducing the samples to the
 /// app's 0 / 1 representation. Non-binary legacy grayscale is valid too.
 pub fn unfilter_mask(rows: &[u8], width: usize, out: &mut [u8]) -> bool {
@@ -209,7 +220,7 @@ pub fn unfilter_mask(rows: &[u8], width: usize, out: &mut [u8]) -> bool {
 // premultiplication. Predictions for RGB reference only the three source
 // channels, even when the output's preceding row already contains alpha.
 #[inline]
-fn unfilter_line<const CHANNELS: usize, const KIND: u8>(
+fn unfilter_line<const CHANNELS: usize, const DEST: usize, const KIND: u8>(
     source: &[u8],
     previous: &[u8],
     output: &mut [u8],
@@ -220,29 +231,64 @@ fn unfilter_line<const CHANNELS: usize, const KIND: u8>(
         .as_chunks::<CHANNELS>()
         .0
         .iter()
-        .zip(output.as_chunks_mut::<4>().0.iter_mut())
+        .zip(output.as_chunks_mut::<DEST>().0.iter_mut())
         .enumerate()
     {
-        for c in 0..CHANNELS {
-            let up = previous.get(4 * x + c).copied().unwrap_or(0);
+        for c in 0..CHANNELS.min(DEST) {
+            let up = previous.get(DEST * x + c).copied().unwrap_or(0);
             left[c] = sample[c].wrapping_add(prediction(KIND, left[c], up, diagonal[c]));
             pixel[c] = left[c];
             diagonal[c] = up;
         }
-        if CHANNELS == 3 {
+        if CHANNELS == 1 {
+            pixel[1] = pixel[0];
+            pixel[2] = pixel[0];
+        }
+        if DEST == 4 && CHANNELS != 4 {
             pixel[3] = 255;
         }
     }
 }
 
-fn unfilter_rows<const CHANNELS: usize>(rows: &[u8], width: usize, out: &mut [u8]) -> bool {
-    let Some(stride) = width.checked_mul(4) else {
+// The row lengths and the filter byte are validated once by the caller.
+pub(crate) fn restore<const CHANNELS: usize, const DEST: usize>(
+    kind: u8,
+    source: &[u8],
+    previous: &[u8],
+    row: &mut [u8],
+) {
+    match kind {
+        0 if CHANNELS == DEST => row.copy_from_slice(source),
+        1 => unfilter_line::<CHANNELS, DEST, 1>(source, previous, row),
+        // The Up predictor has no horizontal dependency. Work over
+        // contiguous samples so LLVM can vectorize the common PNG rows.
+        2 if CHANNELS == DEST && previous.len() == source.len() => {
+            for ((dst, &residual), &above) in row.iter_mut().zip(source).zip(previous) {
+                *dst = residual.wrapping_add(above);
+            }
+        }
+        2 if CHANNELS == DEST => row.copy_from_slice(source),
+        2 => unfilter_line::<CHANNELS, DEST, 2>(source, previous, row),
+        3 => unfilter_line::<CHANNELS, DEST, 3>(source, previous, row),
+        4 => unfilter_line::<CHANNELS, DEST, 4>(source, previous, row),
+        _ => unfilter_line::<CHANNELS, DEST, 0>(source, previous, row),
+    }
+}
+
+fn unfilter_rows<const CHANNELS: usize, const DEST: usize>(
+    rows: &[u8],
+    width: usize,
+    out: &mut [u8],
+) -> bool {
+    let Some(stride) = width.checked_mul(DEST) else {
         return false;
     };
     if stride == 0 || out.is_empty() || !out.len().is_multiple_of(stride) {
         return false;
     }
-    let scan = width * CHANNELS + 1;
+    let Some(scan) = width.checked_mul(CHANNELS).and_then(|n| n.checked_add(1)) else {
+        return false;
+    };
     if scan.checked_mul(out.len() / stride) != Some(rows.len())
         || rows.chunks_exact(scan).any(|line| line[0] > 4)
     {
@@ -253,24 +299,34 @@ fn unfilter_rows<const CHANNELS: usize>(rows: &[u8], width: usize, out: &mut [u8
         let row = &mut rest[..stride];
         let previous = &above[above.len().saturating_sub(stride)..];
         let source = &line[1..];
-        match line[0] {
-            0 if CHANNELS == 4 => row.copy_from_slice(source),
-            1 => unfilter_line::<CHANNELS, 1>(source, previous, row),
-            2 => unfilter_line::<CHANNELS, 2>(source, previous, row),
-            3 => unfilter_line::<CHANNELS, 3>(source, previous, row),
-            4 => unfilter_line::<CHANNELS, 4>(source, previous, row),
-            _ => unfilter_line::<CHANNELS, 0>(source, previous, row),
-        }
+        restore::<CHANNELS, DEST>(line[0], source, previous, row);
     }
     true
 }
 
+pub fn gray_rgba(width: usize, rows: &[u8], out: &mut [u8]) -> Option<usize> {
+    unfilter_rows::<1, 4>(rows, width, out).then_some(1)
+}
+
 pub fn unfilter_rgb(rows: &[u8], width: usize, out: &mut [u8]) -> bool {
-    unfilter_rows::<3>(rows, width, out)
+    unfilter_rows::<3, 4>(rows, width, out)
 }
 
 pub fn unfilter_rgba(rows: &[u8], width: usize, out: &mut [u8]) -> bool {
-    unfilter_rows::<4>(rows, width, out)
+    unfilter_rows::<4, 4>(rows, width, out)
+}
+
+// The model consumes three interleaved channels. An alpha predictor is
+// independent from the RGB predictors, so the alpha lane can be omitted
+// even for Paeth. Transparent RGB must not be premultiplied or replaced.
+pub fn tensor_rgb(width: usize, rows: &[u8], format: &[u8], out: &mut [u8]) -> Option<usize> {
+    let ok = match format {
+        [1] => unfilter_rows::<1, 3>(rows, width, out),
+        [3] => unfilter_rows::<3, 3>(rows, width, out),
+        [4] => unfilter_rows::<4, 3>(rows, width, out),
+        _ => return None,
+    };
+    ok.then_some(1)
 }
 
 #[cfg(test)]

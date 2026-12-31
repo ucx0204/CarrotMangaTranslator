@@ -1,58 +1,34 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fixture, box, width, height, at } from "./ideogramTitleRow.fixture";
+import { box, width, height } from "./ideogramTitleRow.fixture";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import * as initial from "../src/main/inpainting/patternFluxCompositePlan";
 import { selectedInkPlan } from "../src/main/inpainting/qwenSelectedPlan";
-import { distanceToMask } from "../src/main/inpainting/pageMaskComposite";
+import {
+  splitStock,
+  frame,
+  cyan,
+  purple,
+  dark,
+  white,
+  index,
+  pageAt,
+} from "./ideogramStock.fixture";
 import { measureDisplayLayer } from "../src/main/inpainting/ideogramDisplayInk";
 import { measureSplitTitle } from "../src/main/inpainting/ideogramSplitTitle";
 import { trimWindowMask } from "../src/main/inpainting/koharuTypographyMask";
 
-const frame = { x: 17, y: 31, w: 646, h: 93 };
-const cyan = [216, 144, 23, 255],
-  purple = [104, 19, 204, 255];
-const dark = [42, 46, 104, 255],
-  white = [192, 196, 200, 255];
-const index = (x: number, y: number) => y * frame.w + x;
-const pageAt = (x: number, y: number) => at(x + frame.x, y + frame.y);
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 function trial() {
-  const s = fixture();
-  const { a, b, page, review, options, bitmap, seg } = s;
-  a.bbox = box(frame.x, frame.y, frame.w, frame.h);
-  review.manualRegions[0].bbox = { ...a.bbox };
-  a.sourceText = "春の駅、帰り道";
-  page.blocks = [a, b];
-  seg.detections = [];
-  const face = new Uint8Array(frame.w * frame.h);
-  const code = (x: number, y: number) =>
-    (x - 12) % 78 < 24 && x >= 12 && x < 12 + 8 * 78 && y >= 12 && y < 82;
-  for (let k = 0; k < face.length; k++)
-    face[k] = Number(code(k % frame.w, Math.floor(k / frame.w)));
-  const d = distanceToMask(face, frame.w, frame.h);
-  const data = d.map((v) => Number(v <= 7));
-  const mask = { bounds: frame, data: Uint8Array.from(data) };
-  const paint = (x: number, y: number, c: number[]) =>
-    bitmap.set(c, 4 * pageAt(x, y));
-  for (let k = 0; k < face.length; k++) {
-    const x = k % frame.w,
-      y = Math.floor(k / frame.w);
-    paint(x, y, face[k] ? (x < 312 ? cyan : purple) : d[k] < 5 ? white : dark);
-  }
-  const clip = (x: number) => {
-    for (let j = 35; j < 47; j++)
-      mask.data.fill(0, index(x, j), index(x + 12, j));
-  };
-  clip(31);
-  clip(421);
+  const s = splitStock();
+  const { mask, options } = s;
   vi.spyOn(initial, "resolvePatternFluxCompositePlan").mockImplementation(() =>
     selectedInkPlan(mask),
   );
   const run = () => buildPatternPageMask(options);
-  return { ...s, mask, paint, run, face, d };
+  return { ...s, run };
 }
 it("recovers the missed ends of two distinct spot colours on one outlined row", () => {
   const s = trial();

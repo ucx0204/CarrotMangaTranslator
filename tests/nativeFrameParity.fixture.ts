@@ -1,8 +1,18 @@
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
+import { PNG } from "pngjs";
+import { letteringEdits } from "../src/main/pipeline/ideogramLetteringSoundRetouch";
+import type { IdeogramEdit } from "../src/main/application/ideogramEdit";
+import {
+  opaqueRgb,
+  readLetterPixels,
+  tryTensorSwatch,
+} from "../src/main/runtimeSupport/nativeModelPng";
 import { prepareOpaqueCropInputs } from "../src/main/inpainting/fluxCropIO";
 import { nativeImage } from "electron";
 import { expect, it } from "vitest";
 import {
   compare,
+  useRuntime,
   ink,
   raster,
   width,
@@ -11,7 +21,10 @@ import {
   n,
 } from "./nativeRasterCompare.fixture";
 import {
+  tryFrameTensor,
+  decodeFrameTensor,
   tryFrameSwap,
+  tryFramePad,
   tryFrameStencil,
   tryFrameMask,
   tryFrameOpacity,
@@ -24,7 +37,173 @@ import {
 import { suppressInventedFluxBalloon } from "../src/main/inpainting/fluxInventedBalloon";
 import { nativeImageFromMask } from "../src/main/inpainting/imageRaster";
 import { nativeBitmapFromPng } from "../src/main/runtimeSupport/nativeImagePng";
+function coloredGuide(w = 257, h = 259, seed = 23) {
+  const image = new PNG({ width: w, height: h });
+  for (let i = 0; i < image.data.length; i += 4)
+    image.data.set(
+      [(i * 7 + seed) % 256, (i >> 5) % 256, (i + seed) % 213, 255],
+      i,
+    );
+  return image;
+}
 export function verifyFrameStages() {
+  it("retains independent sketch alpha and rejects the wrong image shape on PNG fallback", async () => {
+    const guide = coloredGuide(57, 61),
+      source = coloredGuide(57, 61),
+      sketch = coloredGuide(57, 61);
+    sketch.data[3] = 108;
+    const ask = letteringEdits(
+      {
+        transport: "rgb24",
+        async edit(job) {
+          expect(job.transport).toBeUndefined();
+          expect(PNG.sync.read(job.refs[0]).data.equals(sketch.data)).toBe(
+            true,
+          );
+          return PNG.sync.write(coloredGuide(61, 57));
+        },
+      },
+      { guide, source, prompt: "반짝" },
+      false,
+      new AbortController().signal,
+    );
+    await expect(ask(5, sketch)).rejects.toThrow(/크기/);
+  });
+  it("preserves RGB order on letter retries and declines malformed tensors", () => {
+    const input = Buffer.from([30, 50, 70, 6, 5, 10]);
+    const result = compare(["tensorLetters"], () => {
+      const pixels = Buffer.alloc(8);
+      readLetterPixels(input, 2, pixels);
+      return pixels;
+    });
+    expect(result).toEqual(Buffer.from([30, 50, 70, 255, 6, 5, 10, 255]));
+    expect(() => readLetterPixels(input, 2, Buffer.alloc(7))).toThrow(/크기/);
+    expect(tryTensorSwatch(input, 2)).toBeUndefined();
+  });
+  it("reuses unencoded references across attempts with the same nine pen patches on uneven tile boundaries", async () => {
+    const guide = coloredGuide(),
+      source = coloredGuide(257, 259, 78),
+      sketch = coloredGuide(257, 259, 115);
+    const session = async (transport?: IdeogramEdit["transport"]) => {
+      const refs: Buffer[] = [];
+      const ask = letteringEdits(
+        {
+          transport,
+          async edit(job) {
+            expect(job.transport).toBe(transport);
+            for (const image of job.refs) {
+              if (!job.transport) refs.push(PNG.sync.read(image).data);
+              else {
+                const pixels = Buffer.alloc(guide.data.length);
+                readLetterPixels(image, job.width, pixels);
+                refs.push(pixels);
+              }
+            }
+            return job.refs[0];
+          },
+        },
+        { guide, source, prompt: "번쩍" },
+        false,
+        new AbortController().signal,
+      );
+      refs.push(
+        (await ask(4)).data,
+        (await ask(5, sketch, undefined, "swatch")).data,
+        (await ask(6, sketch, undefined, "letters")).data,
+      );
+      return refs;
+    };
+    const png = await session();
+    const direct = await session("rgb24");
+    expect(direct).toHaveLength(9);
+    expect(direct.every((pixels, i) => pixels.equals(png[i]))).toBe(true);
+    expect(direct[3].equals(source.data)).toBe(false);
+  });
+  it("keeps source dimensions and alpha when a second reference cannot use RGB", async () => {
+    const guide = coloredGuide(53, 61),
+      source = coloredGuide(53, 61);
+    source.data[3] = 50;
+    for (const image of [source, coloredGuide(52, 61)]) {
+      const ask = letteringEdits(
+        {
+          transport: "rgb24",
+          async edit(job) {
+            expect(job.transport).toBeUndefined();
+            const decoded = PNG.sync.read(job.refs[1]);
+            expect(decoded.width).toBe(image.width);
+            expect(decoded.data.equals(image.data)).toBe(true);
+            return job.refs[0];
+          },
+        },
+        { guide, source: image, prompt: "반짝" },
+        false,
+        new AbortController().signal,
+      );
+      expect((await ask(12)).data.equals(guide.data)).toBe(true);
+    }
+  });
+  it("feeds identical RGB to the model with and without padding, and reverses the crop at both scales", () => {
+    for (const [w, h] of [
+      [128, 128],
+      [256, 256],
+      [313, 497],
+    ]) {
+      const size = { width: w, height: h };
+      const original = Buffer.alloc(w * h * 4, 255);
+      const stencil = new Uint8Array(w * h);
+      for (let i = 0; i < stencil.length; i++) {
+        original[i * 4] = i % 233;
+        original[i * 4 + 1] = (i * 13) % 245;
+        original[i * 4 + 2] = (i * 7) % 207;
+        stencil[i] = Number(i % 17 < 5);
+      }
+      const input = {
+        ...size,
+        original,
+        source: nativeImage.createFromBitmap(original, size),
+        stencil,
+        inkBounds: null,
+      };
+      const restored = compare(["frameToTensor", "tensorToFrame"], () => {
+        const frame = prepareIdeogramFrame(input, 256 ** 2, true, "rgb24");
+        return frame.refs.map((bytes) => frame.decode(bytes));
+      });
+      expect(restored[0]).toHaveLength(original.length);
+      if (w <= 256) expect(restored[0].equals(original)).toBe(true);
+    }
+  });
+  it("does not strip alpha from a translucent output and keeps model RGB order when unpacking", () => {
+    const data = Buffer.from([3, 4, 5, 255, 110, 111, 112, 255]);
+    const original = Buffer.from(data);
+    const result = compare(["opaqueTensor"], () => {
+      const ok = opaqueRgb(data, 2, 1);
+      const transparent = Buffer.from(data);
+      transparent[7] = 217;
+      return [ok, opaqueRgb(transparent, 2, 1)];
+    });
+    expect(result).toEqual([Buffer.from([3, 4, 5, 110, 111, 112]), undefined]);
+    expect(opaqueRgb(data, 1, 1)).toBeUndefined();
+    expect(data).toEqual(original);
+  });
+  it("refuses clipped or translucent direct frames before touching the source", () => {
+    const frame = { width: 3, height: 1 },
+      crop = { x: 1, y: 0, width: 2, height: 1 };
+    const pixels = Buffer.from([99, 70, 21, 255, 81, 121, 42, 0]);
+    expect(tryFrameTensor(pixels, { frame, crop })).toBeUndefined();
+    for (const width of [-1, 1.5, 0, 3])
+      expect(
+        tryFrameTensor(pixels, { frame, crop: { ...crop, width } }),
+      ).toBeUndefined();
+    expect(() => decodeFrameTensor(Buffer.alloc(8), { frame, crop })).toThrow(
+      /크기/,
+    );
+    expect(() =>
+      decodeFrameTensor(Buffer.alloc(9), { frame, crop: { ...crop, y: -2 } }),
+    ).toThrow(/크기/);
+    compare(["tensorToFrame"], () =>
+      decodeFrameTensor(Buffer.alloc(9, 23), { frame, crop }),
+    );
+  });
   it("matches both padded references and flattens only unselected translucent pixels", () => {
     const original = raster(),
       source = nativeImage.createFromBitmap(original, size);
@@ -38,11 +217,20 @@ export function verifyFrameStages() {
     for (const alpha of [255, 0, 127]) {
       original[3] = alpha;
       const refs = compare(
-        ["frameGuide", "framePad", "frameInspect"],
-        () => prepareIdeogramFrame(input, 256 ** 2, true).refs,
+        ["frameGuide", "referenceRows", "frameInspect"],
+        () =>
+          prepareIdeogramFrame(input, 256 ** 2, true).refs.map((bytes) =>
+            nativeImage.createFromBuffer(bytes).toBitmap(),
+          ),
       );
       expect(refs).toHaveLength(2);
     }
+    const stretched = Buffer.alloc(256 * 256 * 4);
+    expect(
+      tryFramePad(original, stretched, 256, { x: 64, y: 64, width, height }),
+    ).toBe(true);
+    expect(stretched.subarray(0, 4)).toEqual(original.subarray(0, 4));
+    expect(stretched.subarray(-4)).toEqual(original.subarray(-4));
     original[4 * ink.indexOf(1) + 3] = 254;
     const run = () => {
       try {
@@ -81,14 +269,12 @@ export function verifyFrameStages() {
       source: nativeImage.createFromBitmap(original, { width, height }),
       inkBounds: { x: 120, y: 106, w: 80, h: 60 },
     };
-    const got = compare(
-      ["frameGlow"],
-      () => prepareIdeogramGlowFrame(input, 1024 * 768).refs,
+    const got = compare(["frameGlow"], () =>
+      prepareIdeogramGlowFrame(input, 1024 * 768).refs.map((bytes) =>
+        nativeImage.createFromBuffer(bytes).toBitmap(),
+      ),
     );
-    expect(nativeImage.createFromBuffer(got[0]).getSize()).toEqual({
-      width: 320,
-      height: 256,
-    });
+    expect(got[0]).toHaveLength(320 * 256 * 4);
     original.fill(255);
     expect(tryFrameGlow(input, 60)).toBeNull();
     expect(tryFrameGlow(input, 0)).toBeUndefined();
@@ -188,6 +374,17 @@ export function verifyFrameStages() {
     const frame = await prepareOpaqueCropInputs(crop, image);
     expect(frame?.original).toEqual(image);
     expect(frame?.stencil).toEqual(ink.map((v) => (v ? 255 : 0)));
+    const legacy = acquireRaster();
+    if (!legacy?.frameStencil) throw new Error("Missing ABI 10 stencil");
+    const compatibility = useRuntime({ ...legacy, frameSolidMask: undefined });
+    try {
+      const prior = await prepareOpaqueCropInputs(crop, image);
+      expect(prior?.original).toEqual(image);
+      expect(prior?.inkBounds).toEqual(frame?.inkBounds);
+      expect(prior?.stencil).toEqual(frame?.stencil);
+    } finally {
+      compatibility.mockRestore();
+    }
     image[image.length - 1] = 254;
     expect(await prepareOpaqueCropInputs(crop, image)).toBeUndefined();
   });

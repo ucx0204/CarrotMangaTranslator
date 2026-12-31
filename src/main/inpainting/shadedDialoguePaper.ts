@@ -1,11 +1,13 @@
 import { independentPaperGroup } from "./grainDialoguePaper";
 import { freshBalloon } from "./sharedBalloonPaper";
+import { tryShadedStock } from "../runtimeSupport/nativePaperRepair";
 import type { TranslationBlock } from "../../shared/textTypes";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   expandRect,
   bboxToPixelRect,
+  rectsTouchOrOverlap,
   type PixelRect as Rect,
 } from "./maskGeometry";
 import { neutralCrop } from "./neutralBitmap";
@@ -29,6 +31,12 @@ type Measure = (
   complete: () => void,
 ) => Patch | undefined;
 type Input = PaperSelection & { hasProtectedMask?: boolean };
+type Samples = {
+  gray: Uint8Array;
+  text: Uint8Array;
+  border: Float32Array | Uint8Array;
+  distance: Float32Array;
+};
 
 function untouched(o: Input, b: TranslationBlock) {
   return (
@@ -42,39 +50,64 @@ function untouched(o: Input, b: TranslationBlock) {
   );
 }
 
+function exterior(owner: InpaintingWindowMask, frame: Rect) {
+  return projectWindowMask(owner, frame).map((v) => 1 - v);
+}
 function blockedPaper(
   o: Input,
   b: TranslationBlock,
   owner: InpaintingWindowMask,
   frame: Rect,
 ) {
-  const blocked = projectWindowMask(owner, frame).map((v) => 1 - v);
+  let blocked: Uint8Array | undefined;
   for (const [id, peer] of Object.entries(
     o.sourceEraseConstraintsByBlock ?? {},
   )) {
-    if (id === b.id) continue;
+    if (id === b.id || !rectsTouchOrOverlap(peer.bounds, frame)) continue;
+    blocked ??= exterior(owner, frame);
     projectWindowMask(peer, frame, blocked);
   }
   return blocked;
 }
-function sensors(o: Input, b: TranslationBlock, word: Rect, frame: Rect) {
+function sensors(
+  o: Input,
+  b: TranslationBlock,
+  word: Rect,
+  frame: Rect,
+  joined: boolean,
+) {
   const owner = o.sourceEraseConstraintsByBlock?.[b.id];
   if (!owner || !untouched(o, b) || hasDialogueNeighbor(o, b.id, frame)) return;
   const marks = dialogueInstances(o, word, frame);
   if (!marks || marks.peers.length) return;
   const gray = neutralCrop(o, frame);
   if (!gray) return;
-  const grid = printMaskGrid(frame.w, frame.h),
-    blocked = blockedPaper(o, b, owner, frame);
+  const blocked = blockedPaper(o, b, owner, frame);
+  const native = tryShadedStock(
+    frame,
+    gray,
+    owner,
+    marks.text,
+    joined,
+    blocked,
+  );
+  if (native !== undefined) return native;
+  const grid = printMaskGrid(frame.w, frame.h);
   const text = projectWindowMask(marks.text, frame);
-  return {
+  const s = {
     gray,
     text,
-    border: grid.distance(blocked),
+    border: grid.distance(blocked ?? exterior(owner, frame)),
     distance: grid.distance(text),
   };
+  return estimatePlate(s, frame, joined);
 }
-type Samples = NonNullable<ReturnType<typeof sensors>>;
+function estimatePlate(s: Samples, frame: Rect, joined: boolean) {
+  const fit = joined
+    ? joinedPlate(s, frame)
+    : (ramp(s, frame, true) ?? ramp(s, frame, false));
+  if (fit) return { s, fit };
+}
 // The usual two straight banks can fall outside a rounded balloon. Estimate
 // each level from clear paper inside its own edge, excluding the printed core.
 function strip(s: Samples, start: number, step: number, n: number) {
@@ -242,12 +275,8 @@ function workingPlate(
     )
       return;
   } else if (Math.min(word.w, word.h) < 36) return;
-  const s = sensors(o, b, word, frame);
-  if (!s) return;
-  const fit = joined
-    ? joinedPlate(s, frame)
-    : (ramp(s, frame, true) ?? ramp(s, frame, false));
-  if (fit && translatedQwenPage(o, bboxToPixelRect)) return { s, fit };
+  const plate = sensors(o, b, word, frame, joined);
+  if (plate && translatedQwenPage(o, bboxToPixelRect)) return plate;
 }
 
 export function measureShadedDialogue(

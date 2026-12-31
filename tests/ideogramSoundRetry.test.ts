@@ -7,12 +7,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { nativeImage } from "electron";
 import { expect, it, vi } from "vitest";
 import type { IdeogramEdit } from "../src/main/application/ideogramEdit";
 import { inpaintIdeogramCrop } from "../src/main/inpainting/ideogramCrop";
 import {
+  finishNativeCrop,
   UnverifiedQwenCropError,
   verifyQwenCrop,
   withNativeCropStencil,
@@ -108,13 +109,20 @@ it.each(["gradient", "crossing", "rim"] as const)(
           .createFromBitmap(clean, { width: 256, height: 256 })
           .toPNG();
       }, inputs);
-      await run({
+      const settings: FluxWorkerRequest = {
         ...request,
         speechBubble: kind !== "crossing",
         illustratedTitle:
           kind === "crossing" ? "balloon-edge-reading" : undefined,
         ideogramPrint: kind === "rim" ? "balloon" : undefined,
-      });
+      };
+      const direct = await run({ ...settings, preferBitmap: true });
+      expect((await readFile(request.output)).equals(prior)).toBe(true);
+      expect(await readdir(dirname(request.output))).toEqual(["keep.png"]);
+      const seeds = calls.map((c) => c.seed);
+      calls.length = 0;
+      await run(settings);
+      expect(calls.map((c) => c.seed)).toEqual(seeds);
       expect(calls.map((c) => c.seed)).toEqual(
         kind === "rim" ? [43] : [42, 43],
       );
@@ -127,6 +135,9 @@ it.each(["gradient", "crossing", "rim"] as const)(
       const out = nativeImage
         .createFromBuffer(await readFile(request.output))
         .toBitmap();
+      expect(typeof direct === "object" && direct.bitmap.equals(out)).toBe(
+        true,
+      );
       expect(out.equals(inputs.original)).toBe(false);
       expect(
         owner.every(
@@ -286,6 +297,20 @@ it("uses only untouched guide margins to verify dark artwork under lettering on 
     await render(clean);
     await expect(check()).rejects.toBeInstanceOf(UnverifiedQwenCropError);
     await expect(check(strokes)).resolves.toBeUndefined();
+    const candidate = Buffer.from(clean);
+    candidate[0] = 147;
+    await expect(
+      verifyQwenCrop(
+        request.output,
+        inputs,
+        async () => undefined,
+        signal,
+        owner,
+        strokes,
+        candidate,
+      ),
+    ).resolves.toBeUndefined();
+    expect(candidate[0]).toBe(147);
     expect(owner.equals(snapshot)).toBe(true);
     // A shifted strip cannot claim the original as evidence.
     for (let i = 0; i < n; i++)
@@ -410,4 +435,69 @@ it.each([
   const before = Buffer.from(result);
   restoreSoundPaper(crop, owner, result);
   expect(result.equals(before)).toBe(true);
+});
+
+it("keeps valid full-colour candidates in memory and publishes an alpha-bearing crop through PNG", async () => {
+  await withExample(async ({ inputs, request, prior }) => {
+    const original = Buffer.from(inputs.original);
+    for (let i = 0; i < original.length; i += 4) {
+      original[i] = (i >>> 2) % 256;
+      original[i + 1] = 30;
+      original[i + 2] = 230 - ((i >>> 2) % 200);
+    }
+    const { width, height } = inputs;
+    const signal = new AbortController().signal;
+    const inline = { output: request.output, preferBitmap: true as const };
+    const image = nativeImage.createFromBitmap(original, { width, height });
+    expect(
+      await finishNativeCrop(inline, image, original, signal, false),
+    ).toEqual({ bitmap: original, nativePaper: false });
+    expect((await readFile(request.output)).equals(prior)).toBe(true);
+    const alpha = Buffer.from(original);
+    alpha[3] = 125;
+    const translucent = nativeImage.createFromBitmap(alpha, { width, height });
+    expect(
+      await finishNativeCrop(inline, translucent, original, signal, false),
+    ).toBeUndefined();
+    expect(
+      nativeImage
+        .createFromBuffer(await readFile(request.output))
+        .toBitmap()[3],
+    ).toBe(125);
+  });
+});
+
+it("returns a verified paper repair inline without overwriting a previous result", async () => {
+  await withExample(async ({ inputs: scene, request, prior }) => {
+    const { width, height, stencil } = scene;
+    const clean = Buffer.alloc(width * height * 4, 255);
+    const original = Buffer.from(clean);
+    for (let y = 92; y < 164; y++)
+      for (let x = 92; x < 166; x++) {
+        if (x % 16 < 6 && y % 25 < 17)
+          original.fill(25, 4 * (width * y + x), 4 * (width * y + x) + 3);
+      }
+    const source = nativeImage.createFromBitmap(original, { width, height });
+    const inputs = withNativeCropStencil(
+      { original, source, width, height },
+      stencil,
+    );
+    const pixels = Buffer.alloc(
+      inputs.original.length,
+      Buffer.from([6, 6, 6, 255]),
+    );
+    const repair = vi.fn(async () => clean);
+    const outcome = await verifyQwenCrop(
+      request.output,
+      inputs,
+      repair,
+      new AbortController().signal,
+      undefined,
+      undefined,
+      pixels,
+    );
+    expect(repair).toHaveBeenCalledOnce();
+    expect(outcome).toEqual({ bitmap: clean, nativePaper: true });
+    expect((await readFile(request.output)).equals(prior)).toBe(true);
+  });
 });

@@ -1,3 +1,11 @@
+import { openQwenSampler } from "./qwenNativeFrame";
+import {
+  prepareQwenDialogue,
+  type PreparedDialogue,
+  restoreQwenDialogue,
+  finishedDialogue,
+} from "./qwenDialogueCrop";
+import type { QwenSubstrate } from "./qwenSubstrate";
 import type { InterruptedDialogue } from "./qwenControlReferences";
 import {
   illustrationHint,
@@ -21,28 +29,23 @@ import {
   prepareQwenArtworkCrop,
   originalViewSampling,
 } from "./qwenNativeReference";
-import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
-import { setTimeout as delay } from "node:timers/promises";
 import { nativeImage } from "electron";
 import type {
   FluxWorkerRequest,
   FluxWorkerCropResult,
 } from "./fluxWorkerTypes";
 import { QwenControlCrop } from "./qwenControlCrop";
+import type { QwenSessionLaunch } from "./qwenControlSession";
 import {
-  QwenControlSession,
-  type QwenSessionLaunch,
-} from "./qwenControlSession";
-import { readNativeCropInputs, writeNativeCrop } from "./fluxCropIO";
-import { readGeneratedBitmap } from "./imageRaster";
+  finishNativeCrop,
+  readNativeCropInputs,
+  writeNativeCrop,
+} from "./fluxCropIO";
 import { refineQwenPrintedContours } from "./qwenPrintedContours";
 import { compositeQwenArtwork } from "./qwenTextArtwork";
-import {
-  restoreQwenDialogue,
-  writeVerifiedQwenEdit,
-  writeReviewedSound,
-} from "./qwenVerifiedEdit";
+import { writeVerifiedQwenEdit } from "./qwenVerifiedEdit";
+
+type Inputs = Awaited<ReturnType<typeof readNativeCropInputs>>;
 
 type Launch = QwenSessionLaunch & {
   platformGpu?: QwenSessionLaunch["platformGpu"] & { device: string };
@@ -52,23 +55,38 @@ type Launch = QwenSessionLaunch & {
 };
 
 export class QwenImageWorker {
+  private readonly substrate: QwenSubstrate;
   private readonly nativeReference?: QwenNativeReference;
   private readonly control?: QwenControlCrop;
-  private readonly session: QwenControlSession;
+  private readonly session: ReturnType<typeof openQwenSampler>;
   private readonly lifetime = new AbortController();
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly launch: Launch) {
-    this.session = new QwenControlSession(launch);
-    if (launch.control) this.control = new QwenControlCrop(launch.control);
-    else
+  constructor(launch: Launch) {
+    this.session = openQwenSampler(
+      launch,
+      () => this.nativeReference?.offloadEncodersAfterPressure() ?? false,
+    );
+    if (launch.control) {
+      this.control = new QwenControlCrop(launch.control);
+      this.substrate = this.control.substrate;
+    } else {
       this.nativeReference = new QwenNativeReference(
         launch.models,
         launch.adapter,
         launch.platformGpu?.device,
       );
+      this.substrate = this.nativeReference;
+    }
   }
 
+  cropHandlers(options: Parameters<typeof prepareQwenDialogue>[1]) {
+    return {
+      getWorker: () =>
+        options.verifySoundLettering ? this.reviewedSound : this,
+      prepareOpaqueCrop: prepareQwenDialogue(this, options),
+    };
+  }
   // Keep the review decision local to a single queued crop on a warm worker.
   readonly reviewedSound = {
     inpaint: (request: FluxWorkerRequest, signal?: AbortSignal) =>
@@ -79,6 +97,7 @@ export class QwenImageWorker {
     request: FluxWorkerRequest,
     signal?: AbortSignal,
     verifySoundLettering?: boolean,
+    prepared?: PreparedDialogue,
   ): Promise<FluxWorkerCropResult> {
     const active = signal
       ? AbortSignal.any([signal, this.lifetime.signal])
@@ -86,7 +105,7 @@ export class QwenImageWorker {
     active.throwIfAborted();
     const operation = this.queue.then(() => {
       active.throwIfAborted();
-      return this.editCrop(request, active, verifySoundLettering);
+      return this.editCrop(request, active, verifySoundLettering, prepared);
     });
     // The caller receives this crop's error. Later crops wait for settlement.
     this.queue = Promise.allSettled([operation]);
@@ -107,25 +126,24 @@ export class QwenImageWorker {
     request: FluxWorkerRequest,
     signal: AbortSignal,
     verifySoundLettering?: boolean,
+    prepared?: PreparedDialogue,
   ) {
-    const inputs = await readNativeCropInputs(request.input, request.mask);
-    const substrate = this.control?.substrate ?? this.nativeReference;
-    const screen = substrate?.uniformPrint(inputs);
-    if (screen) {
-      await writeNativeCrop(request.output, screen, inputs.original, signal);
-      return "native-paper" as const;
-    }
-    const boundary = await substrate?.restoreSoundBoundary(
+    const inputs =
+      prepared?.inputs ??
+      (await readNativeCropInputs(request.input, request.mask));
+    const { substrate } = this;
+    const screen = substrate.uniformPrint(inputs);
+    if (screen)
+      return finishNativeCrop(request, screen, inputs.original, signal, true);
+    const boundary = await substrate.restoreSoundBoundary(
       request.illustratedTitle,
       inputs,
       signal,
       !request.illustratedTitle && !request.speechBubble,
     );
-    if (boundary) {
-      await writeNativeCrop(request.output, boundary, inputs.original, signal);
-      return "native-paper" as const;
-    }
-    const restored = substrate?.restoreSelectedStock(
+    if (boundary)
+      return finishNativeCrop(request, boundary, inputs.original, signal, true);
+    const restored = substrate.restoreSelectedStock(
       request.illustratedTitle,
       inputs.source,
       inputs.stencil,
@@ -140,28 +158,26 @@ export class QwenImageWorker {
         signal,
       );
     if (verifySoundLettering && this.control)
-      return writeReviewedSound(
-        request,
-        inputs,
-        signal,
-        (candidate) => this.editTextOrEffect(candidate, inputs, signal),
-        (path) => readGeneratedBitmap(path, inputs.width, inputs.height),
+      return this.session.review(request, inputs, signal, (candidate) =>
+        this.editTextOrEffect(candidate, inputs, signal),
       );
-    return this.editTextOrEffect(request, inputs, signal);
+    return this.editTextOrEffect(request, inputs, signal, prepared?.write);
   }
 
   private async editTextOrEffect(
     request: FluxWorkerRequest,
-    inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
+    inputs: Inputs,
     signal: AbortSignal,
+    write?: PreparedDialogue["write"],
   ) {
     const dialogue = await restoreQwenDialogue(
       request,
       inputs,
       this.control,
       signal,
+      write,
     );
-    if (dialogue === "native-paper") return dialogue;
+    if (finishedDialogue(dialogue)) return dialogue;
     if (
       await repairObliqueJacket(
         this.control,
@@ -185,7 +201,7 @@ export class QwenImageWorker {
 
   private async editReferenceCrop(
     request: FluxWorkerRequest,
-    inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
+    inputs: Inputs,
     hint: ReturnType<typeof illustrationHint> | InterruptedDialogue,
     signal: AbortSignal,
   ) {
@@ -245,7 +261,7 @@ export class QwenImageWorker {
                 decoded: generated,
                 signal,
                 sizeFor: (w, h) => qwenReferenceSize(w, h, maxPixels),
-                sample: this.runAtSize.bind(this),
+                sample: this.session.sample,
               })
             : generated;
         return this.finishDecodedCrop(
@@ -266,7 +282,7 @@ export class QwenImageWorker {
 
   private async sampleOriginalView(
     request: FluxWorkerRequest,
-    inputs: Awaited<ReturnType<typeof readNativeCropInputs>> & {
+    inputs: Inputs & {
       nativeGuide?: Awaited<ReturnType<QwenNativeReference["prepareCrop"]>>;
     },
     crop: Awaited<ReturnType<QwenControlCrop["prepare"]>> | undefined,
@@ -277,15 +293,21 @@ export class QwenImageWorker {
     const native = view ? { width: view.w, height: view.h } : inputs;
     const { width, height } = native;
     const size = qwenReferenceSize(width, height, maxPixels, maxUpscale);
-    const argumentsFor = await prepareQwenSamplingInputs(
-      { control: this.control, native: this.nativeReference },
-      request,
-      inputs,
-      crop,
-      size,
-      signal,
-    );
-    const decoded = await this.runAtSize(
+    const direct =
+      this.session.frameTransfers && inputs.nativeGuide
+        ? this.nativeReference?.prepareFrame(inputs.nativeGuide, size)
+        : await this.session.controlFrame(crop, inputs.source, size, signal);
+    const argumentsFor =
+      direct ??
+      (await prepareQwenSamplingInputs(
+        { control: this.control, native: this.nativeReference },
+        request,
+        inputs,
+        crop,
+        size,
+        signal,
+      ));
+    const decoded = await this.session.sample(
       argumentsFor,
       request.output,
       size,
@@ -300,7 +322,7 @@ export class QwenImageWorker {
 
   private async finishDecodedCrop(
     request: FluxWorkerRequest,
-    inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
+    inputs: Inputs,
     generated: Buffer,
     weights: Float32Array | undefined,
     signal: AbortSignal,
@@ -319,7 +341,7 @@ export class QwenImageWorker {
         decoded: generated,
         signal,
         sizeFor: (w: number, h: number) => qwenReferenceSize(w, h, maxPixels),
-        sample: this.runAtSize.bind(this),
+        sample: this.session.sample,
       };
       const finished = await finishMeasuredPrint(options, material);
       return writeMeasuredQwenCrop(
@@ -364,43 +386,5 @@ export class QwenImageWorker {
       signal,
       this.control,
     );
-  }
-
-  private async runAtSize(
-    argumentsFor: (output: string) => Promise<string[]>,
-    output: string,
-    size: { width: number; height: number },
-    native: { width: number; height: number },
-    signal: AbortSignal,
-  ) {
-    for (;;) {
-      signal.throwIfAborted();
-      const temporary = output + `.${randomUUID()}.png`;
-      try {
-        const args = await argumentsFor(temporary);
-        signal.throwIfAborted();
-        const status = await this.session.run(args, signal);
-        if (status !== "ready") this.launch.status?.(status);
-        // The pressured session has already released its context. Retry the
-        // same native crop with CPU encoders before reducing its resolution.
-        if (
-          status === "memory" &&
-          !this.nativeReference?.offloadEncodersAfterPressure()
-        )
-          return;
-        if (status === "ready") {
-          signal.throwIfAborted();
-          return await readGeneratedBitmap(
-            temporary,
-            native.width,
-            native.height,
-            size,
-          );
-        }
-      } finally {
-        await rm(temporary, { force: true });
-      }
-      await delay(1400, undefined, { signal });
-    }
   }
 }

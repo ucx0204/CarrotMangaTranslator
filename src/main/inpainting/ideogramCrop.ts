@@ -1,10 +1,11 @@
+import { restoreQwenDialogue, finishedDialogue } from "./qwenDialogueCrop";
 import { nativeImage } from "electron";
-import type { IdeogramEdit } from "../application/ideogramEdit";
+import type { IdeogramEditor as Edit } from "../application/ideogramEdit";
 import type { FluxWorkerRequest } from "./fluxWorkerTypes";
 import {
   readNativeCropInputs,
   UnverifiedQwenCropError,
-  writeNativeCrop,
+  finishNativeCrop,
   withNativeCropStencil,
 } from "./fluxCropIO";
 import { restoreUniformQwenScreen } from "./qwenUniformScreen";
@@ -17,11 +18,7 @@ import {
   captionTone,
 } from "./ideogramCaptionResidue";
 import { prepareHollowReference } from "./ideogramHollowInk";
-import {
-  copiedSound,
-  restoreQwenDialogue,
-  writeVerifiedQwenEdit,
-} from "./qwenVerifiedEdit";
+import { copiedSound, writeVerifiedQwenEdit } from "./qwenVerifiedEdit";
 import {
   prepareIdeogramFrame,
   prepareIdeogramGlowFrame,
@@ -31,13 +28,11 @@ import {
   restoreSolidPaper,
   restoreSoundPaper,
 } from "./ideogramPaper";
-import { ideogramGlowReference, retainedIdeogramGlow } from "./ideogramGlow";
-import { matchIdeogramWhiteHalo } from "./ideogramWhiteHalo";
+import { ideogramGlowReference, finishGlow } from "./ideogramGlow";
 import { restoreCaptionOpacity } from "./ideogramCaptionOpacity";
 import { inkMargin, preserveScreenMargin } from "./ideogramInk";
 
 type IdeogramCrop = Awaited<ReturnType<typeof readNativeCropInputs>>;
-type Edit = (job: IdeogramEdit) => Promise<Buffer>;
 const guideBudget = 768 * 448;
 
 function erasePrompt(
@@ -122,24 +117,6 @@ function modelReference(
   };
 }
 
-function finishGlow(
-  base: IdeogramCrop,
-  reference: IdeogramCrop,
-  decoded: Buffer,
-  pixels: Buffer,
-  edgeTone: boolean,
-  signal: AbortSignal,
-) {
-  if (reference === base) return pixels;
-  if (retainedIdeogramGlow(base, pixels))
-    throw new UnverifiedQwenCropError(
-      "주변 그림과 일치하는 원문 제거 결과를 얻지 못했습니다.",
-    );
-  return edgeTone
-    ? pixels
-    : matchIdeogramWhiteHalo(base, decoded, pixels, signal, "dark");
-}
-
 // The model can trace a small reading again when conditioned on the full
 // scan. Cover only the detector's lettering in both references. The source
 // pixels and the wider region allowed for compositing stay unchanged.
@@ -172,6 +149,7 @@ function conditionedCrop(
 }
 
 function sampleFrame(
+  edit: Edit,
   request: FluxWorkerRequest,
   inputs: IdeogramCrop,
   mode?: Conditioning,
@@ -186,14 +164,14 @@ function sampleFrame(
   const prepared = conditionedCrop(inputs, base, mode);
   const frame =
     reference === base
-      ? prepareIdeogramFrame(prepared, budget, guide)
-      : prepareIdeogramGlowFrame(reference, budget);
+      ? prepareIdeogramFrame(prepared, budget, guide, edit.transport)
+      : prepareIdeogramGlowFrame(reference, budget, edit.transport);
   // Independent keylines use one mask for prediction and writing, so the
   // runner omits the redundant ownership bitmap for these rows.
   const edgeTone =
     (owner || request.ideogramPrint === "keyline") &&
     unmarkedPrint(request, guide);
-  return { guide, owner, base, reference, ...frame, edgeTone };
+  return { guide, owner, base, reference, frame, edgeTone };
 }
 
 async function render(
@@ -203,20 +181,19 @@ async function render(
   edit: Edit,
   mode?: Conditioning,
 ) {
-  const frame = sampleFrame(request, inputs, mode);
-  const { guide, owner, base, reference, edgeTone } = frame;
+  const plan = sampleFrame(edit, request, inputs, mode);
+  const { guide, owner, base, reference, frame, edgeTone } = plan;
+  const { decode, ...image } = frame;
   const balloon = request.ideogramPrint === "balloon";
-  const png = await edit({
-    refs: frame.refs,
-    width: frame.width,
-    height: frame.height,
+  const output = await edit({
+    ...image,
     prompt: erasePrompt(guide, mode, balloon),
     steps: 12,
     seed: balloon || typeof mode === "string" ? 43 : 42,
     signal,
   });
   signal.throwIfAborted();
-  const decoded = frame.decode(png);
+  const decoded = decode(output);
   const pixels = calibrateIdeogramCrop(
     base,
     decoded,
@@ -224,17 +201,14 @@ async function render(
     edgeTone ? { signal } : undefined,
   );
   if (request.speechBubble) restoreCaptionOpacity(base, decoded, pixels);
-  const calibrated =
-    edgeTone && request.ideogramPrint === "glow"
-      ? matchIdeogramWhiteHalo(base, decoded, pixels, signal)
-      : pixels;
   const result = finishGlow(
     base,
     reference,
     decoded,
-    calibrated,
+    pixels,
     edgeTone,
     signal,
+    request.ideogramPrint === "glow",
   );
   if (owner && !request.speechBubble && soundReading(request.illustratedTitle))
     restoreSoundPaper(inputs, owner, result);
@@ -380,13 +354,13 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
       restoreUniformQwenScreen(original, stencil, width, height, inkBounds) ??
       (!modelOwnership(request) ? restoreSolidPaper(inputs) : undefined);
     if (paper) {
-      await writeNativeCrop(
-        request.output,
+      return finishNativeCrop(
+        request,
         nativeImage.createFromBitmap(paper, { width, height }),
         original,
         signal,
+        true,
       );
-      return "native-paper" as const;
     }
     const dialogue = await restoreQwenDialogue(
       request,
@@ -394,7 +368,7 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
       undefined,
       signal,
     );
-    if (dialogue === "native-paper") return dialogue;
+    if (finishedDialogue(dialogue)) return dialogue;
     let pixels: Buffer | undefined;
     const attempt = (retry?: Retry | Buffer) =>
       writeVerifiedQwenEdit(
@@ -408,7 +382,7 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
             ? retry
             : await sample(staged, inputs, signal, edit, retry);
           const image = nativeImage.createFromBitmap(pixels, { width, height });
-          await writeNativeCrop(staged.output, image, original, signal);
+          return finishNativeCrop(staged, image, original, signal, false);
         },
         Buffer.isBuffer(retry) ||
           (retry === "guide" && soundReading(request.illustratedTitle))

@@ -1,4 +1,7 @@
-import { tryBurstPaper } from "../runtimeSupport/nativeSourcePaper";
+import {
+  tryBurstPaper,
+  tryWhiteRinging,
+} from "../runtimeSupport/nativeSourcePaper";
 import {
   isPaperChecker,
   hasNeutralSoundBorder,
@@ -69,6 +72,7 @@ export function clearQwenPaperRinging(
   });
   if (!bounds) return;
   const box = expandRect(bounds, width, height, 19);
+  if (tryWhiteRinging(source, restored, width, height, box)) return;
   const offset = (i: number) =>
     ((box.y + Math.floor(i / box.w)) * width + box.x + (i % box.w)) * 4;
   const ink = Uint8Array.from({ length: box.w * box.h }, (_, i) => {

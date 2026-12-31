@@ -110,6 +110,16 @@ export function sampledDots(
 
 // Remove unrelated linework from the style reference without carrying
 // over its aspect or its source order into the target's placement.
+export function isolatedSample(
+  src: PNG,
+  mask: Uint8Array,
+  { width, height }: { width: number; height: number },
+) {
+  const paper = new PNG({ width, height });
+  paper.data.fill(255);
+  return { source: isolatedInk(src, mask, paper), paper };
+}
+
 export function isolatedInk(
   source: PNG,
   mask: Uint8Array,

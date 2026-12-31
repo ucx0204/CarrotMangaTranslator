@@ -1,52 +1,7 @@
 import { expect, it } from "vitest";
-import { pixelsToBbox } from "../src/shared/bboxNormalization";
-import { clippedBalloonPrint } from "../src/main/inpainting/clippedBalloonPrint";
+import { clipped, sharedColumn } from "./columnPaperScene.fixture";
 import { readWindowMaskPixel as read } from "../src/main/inpainting/koharuTypographyMask";
-import { paperScene, plane, received } from "./fixtures/dialoguePaper";
 
-function clipped(offset = 12, count = 7) {
-  const s = paperScene({ x: 111, y: 70, w: 93, h: 192 });
-  const { b, page, word, width, height, selection, layout, paint, detect } = s;
-  const bounds = { x: 70, y: 36, w: 180, h: 264 };
-  const owner = plane(bounds);
-  const at = (x: number, y: number) => y * width + x;
-  const local = (x: number, y: number) =>
-    (y - bounds.y) * bounds.w + x - bounds.x;
-  selection.workflowDialogueRunId = received(page);
-  selection.bubbleLayoutConstraintBlockIds = [b.id];
-  selection.sourceEraseConstraintsByBlock = { [b.id]: owner };
-  selection.blockIds = [b.id];
-  b.bubbleLayout = {
-    ...layout,
-    regions: [
-      { spans: [{ blockStart: 0, blockEnd: 1, inlineStart: 0, inlineEnd: 1 }] },
-    ],
-    sourceImageRevision: "original",
-    modelId: "balloons",
-  };
-  b.renderBbox = pixelsToBbox(bounds, width, height);
-  b.renderBboxSpace = "normalized_1000";
-  const box = { ...word, y: word.y + offset, h: word.h - offset };
-  detect("bubble", bounds);
-  const logits = detect("text", box, false);
-  paint(70, 36, 180, 264, 10);
-  paint(73, 39, 174, 258, 255);
-  // A panel rule beyond the paper, and a tiny island of screentone.
-  paint(65, 197, 5, 4, 22);
-  paint(251, 112, 1, 1, 25);
-  function ink(x: number, y: number, w: number, h: number) {
-    paint(x, y, w, h, 12);
-    for (let j = y; j < y + h; j++)
-      if (j >= box.y) logits.fill(10, at(x, j), at(x + w, j));
-  }
-  ink(180, 74, 4, 22);
-  ink(180, 76, 16, 3);
-  ink(180, 90, 16, 3);
-  for (let i = 0; i < count; i++) ink(148, 83 + i * 24, 9, 15);
-  ink(185, 119, 3, 5);
-  const run = () => clippedBalloonPrint(selection, b, word);
-  return { ...s, owner, run, logits, at, local, ink };
-}
 it("uses the verified interior only for the clipped cap and registered print", () => {
   const s = clipped();
   const patch = s.run();
@@ -259,69 +214,6 @@ it.each(excluded)("keeps the ordinary erasure route with %s", (_, mutate) => {
   mutate(s);
   expect(!!s.run()).toBe(false);
 });
-
-function sharedColumn() {
-  const s = paperScene({ x: 110, y: 76, w: 36, h: 196 });
-  const { selection, b, word, layout, width, height, paint, detect, page } = s;
-  const other = { x: 162, y: 85, w: 55, h: 150 };
-  const peer = {
-    ...b,
-    id: "other",
-    bbox: pixelsToBbox(other, width, height),
-    sourceText: "あれかな",
-  };
-  page.blocks.push(peer);
-  const ids = [b.id, peer.id];
-  selection.blockIds = ids;
-  selection.bubbleLayoutConstraintBlockIds = ids;
-  selection.sharedInpaintGroupIdsByBlock = {
-    [b.id]: ["pair"],
-    [peer.id]: ["pair"],
-  };
-  selection.selectedDialogue = new Set(ids);
-  const left = { x: 104, y: 49, w: 48, h: 258 };
-  const right = { x: 152, y: 49, w: 94, h: 258 };
-  const owner = plane(left);
-  selection.sourceEraseConstraintsByBlock = {
-    [b.id]: owner,
-    [peer.id]: plane(right),
-  };
-  selection.workflowDialogueRunId = received(page);
-  for (const block of page.blocks) {
-    block.bubbleLayout = {
-      ...layout,
-      regions: [
-        {
-          spans: [{ blockStart: 0, blockEnd: 1, inlineStart: 0, inlineEnd: 1 }],
-        },
-      ],
-      sourceImageRevision: "original",
-      modelId: "balloons",
-    };
-    block.renderBbox = pixelsToBbox(
-      block.id === b.id ? left : right,
-      width,
-      height,
-    );
-    block.renderBboxSpace = "normalized_1000";
-  }
-  detect("bubble", { x: 103, y: 35, w: 145, h: 280 });
-  const print = detect("text", word, false);
-  detect("text", other);
-  const at = (x: number, y: number) => y * width + x;
-  paint(162, 98, 20, 13, 12);
-  for (let y = 57; y < 290; y++)
-    paint(108 + Math.floor((y - 160) ** 2 / 2000), y, 2, 1, 19);
-  paint(103, 91, 4, 2, 33);
-  for (let y = 84; y < 259; y += 23) {
-    paint(119, y, 13, 12, 4);
-    for (let j = y; j < y + 12; j++) print.fill(10, at(119, j), at(132, j));
-  }
-  paint(117, 88, 1, 4, 236);
-  paint(116, 88, 1, 4, 240);
-  const run = () => clippedBalloonPrint(selection, b, word);
-  return { ...s, peer, owner, print, at, run };
-}
 
 it("separates a full-height pen line from a narrow shared reading, including light ringing", () => {
   const s = sharedColumn();

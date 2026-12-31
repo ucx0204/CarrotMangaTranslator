@@ -124,6 +124,47 @@ describe("drawn-pattern block-owned masks", () => {
     },
   );
 
+  it("reports the affected page and publishes nothing if the final bitmap is empty", async () => {
+    const width = 64,
+      height = 64;
+    const page = createPage(
+      join(createTempDir("mgt-drawn-encode-"), "page.png"),
+      width,
+      height,
+    );
+    const image = new FakeImage(
+      Buffer.alloc(width * height * 4, 255),
+      width,
+      height,
+    );
+    vi.doMock("electron", () => ({
+      nativeImage: {
+        createFromBitmap: () => FakeImage.empty(),
+        createFromBuffer: () => FakeImage.empty(),
+        createFromPath: () => image,
+      },
+    }));
+    const { inpaintDrawnPatternPage } =
+      await import("../src/main/inpainting/drawnPatternPage");
+    const engine: InpaintingEngine = {
+      model: "lama-manga",
+      runtimePath: "test-runtime",
+      backend: "cpu",
+      runRootDir: "test-runs",
+      inpaint: async (bitmap) => {
+        bitmap.fill(0, 4 * (width * 32 + 32), 4 * (width * 32 + 32) + 3);
+      },
+      dispose: async () => undefined,
+    };
+    await expect(
+      inpaintDrawnPatternPage(page, {
+        inpaintingEngine: engine,
+        strokes: [{ points: [{ x: 32, y: 32 }], radiusPx: 3 }],
+      }),
+    ).rejects.toThrow(page.name);
+    expect(page.inpaintedImagePath).toBeUndefined();
+  });
+
   it("returns no result when the engine leaves a drawn mask unchanged", async () => {
     const width = 64;
     const height = 64;

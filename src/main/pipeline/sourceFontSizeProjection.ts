@@ -1,4 +1,5 @@
 import type { SourceTextDirection } from "../../shared/textTypes";
+import { trySourceLineFaces } from "../runtimeSupport/nativeReadingLayoutFont";
 import {
   buildCrossProfile,
   median,
@@ -16,6 +17,8 @@ export function measureLineFaces(
   direction: SourceTextDirection,
   expectedLines: number,
 ): number[] {
+  const native = trySourceLineFaces(core, direction, expectedLines);
+  if (native) return native;
   const profile = buildCrossProfile(core, direction);
   const bands = selectLineBands(profile, expectedLines);
   // A later band owns any shared coordinates. The dense interval still uses

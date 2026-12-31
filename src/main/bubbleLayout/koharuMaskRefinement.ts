@@ -1,4 +1,7 @@
-import { tryInstanceMask } from "../runtimeSupport/nativeWindows";
+import {
+  tryInstanceMask,
+  tryLayoutRegions,
+} from "../runtimeSupport/nativeWindows";
 import type { BubbleLayoutPolicy } from "../../shared/inpaintingTypes";
 import type { BBox } from "../../shared/textTypes";
 import { erodeBinaryMask } from "./bubbleDistanceTransform";
@@ -28,6 +31,9 @@ export function refineKoharuBubbleMask(input: {
   assertMask(input.mask);
   const crop = clampCrop(input.bubbleBox, input.imageWidth, input.imageHeight);
   if (crop.width < 4 || crop.height < 4) return null;
+  const fast = tryLayoutRegions(input.mask, crop, input);
+  const insetPx = input.sourceEraseMask ? 1 : 0;
+  if (fast !== undefined) return fast && result(fast, insetPx);
   const raster = rasterizeMaskLogits(input.mask, crop, input);
   // Tiny holes at source ink otherwise expand under erosion and become
   // entire missing profile bands. Render fitting keeps the original mask.
@@ -41,7 +47,6 @@ export function refineKoharuBubbleMask(input: {
 
   // Only erasure keeps its existing one-pixel boundary protection.
   // Translated font/outline sizes do not change either region.
-  const insetPx = input.sourceEraseMask ? 1 : 0;
   // Visual padding is explicitly chosen by the user, never inferred from glyphs.
   // Erosion has a minimum one-pixel threshold, so bypass it for render geometry.
   const safeMask = input.sourceEraseMask
@@ -57,6 +62,15 @@ export function refineKoharuBubbleMask(input: {
     minimumArea: Math.max(16, Math.floor(rawArea * 0.0125)),
   });
   if (regions.length === 0) return null;
+  return result({ regions, promptCoverage }, insetPx);
+}
+function result(
+  {
+    regions,
+    promptCoverage,
+  }: Pick<BubbleMaskRefinementResult, "regions" | "promptCoverage">,
+  insetPx: number,
+) {
   return {
     regions,
     insetPx,
@@ -175,7 +189,7 @@ function assertMask(mask: KoharuInstanceMask): void {
 
 function countMask(mask: Uint8Array): number {
   let count = 0;
-  for (const value of mask) count += value;
+  for (let i = 0; i < mask.length; i++) count += mask[i];
   return count;
 }
 

@@ -1,7 +1,11 @@
 import {
+  tryScreenFit,
+  tryScreenPrediction,
+  tryPanelAxes,
+} from "../runtimeSupport/nativeScreenFit";
+import {
   tryScreenAverage,
   tryScreenDensity,
-  tryScreenPrediction,
 } from "../runtimeSupport/nativeScreen";
 import { screenRepeatOffsets, repeatScore } from "./qwenDotPrint";
 import type { screenedSoundBoundary } from "./qwenSoundPen";
@@ -193,6 +197,20 @@ function shadeTable(
   return out;
 }
 
+function slotAt(
+  i: number,
+  w: number,
+  a: Frequency,
+  b: Frequency,
+  bins: number,
+) {
+  const x = i % w,
+    y = Math.floor(i / w);
+  const slot = (v: Frequency) =>
+    Math.round((v.x * x + v.y * y) * bins) & (bins - 1);
+  return slot(a) * bins + slot(b);
+}
+
 function fitField(
   samples: Samples,
   guess: Frequency[],
@@ -200,27 +218,25 @@ function fitField(
   interpolate = false,
 ) {
   const { w, gray, points } = samples;
+  function reader([a, b]: Frequency[], shades: Float32Array) {
+    return interpolate
+      ? smoothShade(w, a, b, shades, bins)
+      : (i: number) => shades[slotAt(i, w, a, b, bins)];
+  }
+  const native = tryScreenFit(samples, guess, bins, interpolate);
+  if (native) return { ...native, value: reader(native.basis, native.shades) };
   const train = points.filter((_, j) => j % 5 !== 0);
   const [a, b] = guess.map((v) => refine({ ...samples, points: train }, v));
-  function cell(i: number) {
-    const x = i % w,
-      y = Math.floor(i / w);
-    const slot = (v: Frequency) =>
-      Math.round((v.x * x + v.y * y) * bins) & (bins - 1);
-    return slot(a) * bins + slot(b);
-  }
   const cells = new Float32Array(bins * bins),
     counts = new Uint32Array(cells.length);
   const center = train.reduce((s, i) => s + gray[i], 0) / train.length;
   for (const i of train) {
-    const k = cell(i);
+    const k = slotAt(i, w, a, b, bins);
     counts[k]++;
     cells[k] += gray[i];
   }
   const shades = shadeTable(cells, counts, bins, center);
-  const value = interpolate
-    ? smoothShade(w, a, b, shades, bins)
-    : (i: number) => shades[cell(i)];
+  const value = reader([a, b], shades);
   let A = 0,
     B = 0,
     C = 0,
@@ -357,6 +373,8 @@ function panelDirections(samples: Samples) {
     { length: 470 },
     (_, i) => train[Math.floor(((i + 0.5) * train.length) / 470)],
   );
+  const native = tryPanelAxes(samples.w, samples.gray, points);
+  if (native !== undefined) return native ?? undefined;
   const power = frequencyPower({ ...samples, points });
   const candidates = [];
   for (let k = 0; k <= 29; k++)

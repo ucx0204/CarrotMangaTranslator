@@ -1,4 +1,5 @@
 import { isBytePlane, isRasterSize } from "./nativeWindows";
+import type { paperRepairStages } from "./nativePaperRepairStages";
 import type { PixelRect } from "../../shared/region";
 import { nativeBitmapView, isRasterRect } from "./nativeRaster";
 import {
@@ -176,6 +177,17 @@ type PaperPatch = PaperMask & {
 function rectWords({ x, y, w, h }: PixelRect) {
   return [x, y, w, h];
 }
+
+/** Validate page geometry before narrowing any coordinate to a stage word. */
+export function paperRepair<K extends keyof typeof paperRepairStages>(
+  name: K,
+  ...boxes: PixelRect[]
+) {
+  const apply = acquireRaster()?.[name];
+  if (apply && boxes.every(isRasterRect))
+    return { apply, layout: Uint32Array.from(boxes.flatMap(rectWords)) };
+}
+
 export function tryGradientInk(
   residual: Uint8Array,
   box: PixelRect,

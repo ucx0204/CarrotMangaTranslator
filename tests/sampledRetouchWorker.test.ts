@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Worker } from "node:worker_threads";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, resolve, join } from "node:path";
+import { dirname, resolve, join, posix } from "node:path";
 import ts from "typescript";
 import { PNG } from "pngjs";
 import type {
@@ -15,33 +15,31 @@ let originalPath: string;
 beforeAll(async () => {
   await mkdir(resolve(".tmp"), { recursive: true });
   root = await mkdtemp(resolve(".tmp/stamp-worker-test-"));
-  for (const file of [
-    "shared/sampledRetouch",
-    "main/inpainting/sampledRetouchWorker",
-    "main/inpainting/sampledRetouchRaster",
-    "main/runtimeSupport/rasterPng",
-    "main/runtimeSupport/nativeRaster",
-    "main/runtimeSupport/nativeRasterBinding",
-    "main/runtimeSupport/nativeRasterStages",
-    "main/runtimeSupport/nativeRetouch",
-    "main/runtimeSupport/nativeWindows",
-    "main/runtimeSupport/nativePoisson",
-    "main/inpainting/retouchPoisson",
-    "main/inpainting/sampledRetouchDecode",
-    "main/runtimeModuleLoader",
-  ]) {
+  // Compile the worker's emitted local imports. The Rust ABI table is split
+  // by feature, so listing its transitive modules by hand can silently leave
+  // a new stage out of this test-only worker.
+  const sources = new Set(["main/inpainting/sampledRetouchWorker"]);
+  for (const file of sources) {
     const source = await readFile(resolve(`src/${file}.ts`), "utf8");
     const output = join(root, `${file}.js`);
     await mkdir(dirname(output), { recursive: true });
-    await writeFile(
-      output,
-      ts.transpileModule(source, {
-        compilerOptions: {
-          module: ts.ModuleKind.CommonJS,
-          target: ts.ScriptTarget.ES2022,
-        },
-      }).outputText,
-    );
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    });
+    await writeFile(output, outputText);
+    for (const { fileName } of ts.preProcessFile(outputText, true, true)
+      .importedFiles) {
+      if (!fileName.startsWith(".")) continue;
+      const dependency = posix
+        .join(posix.dirname(file), fileName)
+        .replace(/\.js$/u, "");
+      if (!/^(main|shared)\//u.test(dependency))
+        throw new Error("Worker dependency outside the app source folder");
+      sources.add(dependency);
+    }
   }
   const pixels = Buffer.alloc(64 * 64 * 4, 255);
   for (let i = 0; i < 64 * 64; i++)

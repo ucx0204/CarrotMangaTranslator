@@ -11,6 +11,7 @@ import {
   measureSourceFontFaceForText,
 } from "./sourceFontSizeTextEvidence";
 import { measureKanaBody } from "./sourceFontSizeMajorPitch";
+import { forAffinityTrials } from "./sourceFontSizeComponentAffinity";
 import {
   measureParallelReading,
   measureSeparatePause,
@@ -224,11 +225,12 @@ function measureSourceFontLine(
 }
 
 function measureTextBody(
-  core: SourceFontCoreMask,
+  crop: SourceFontCoreMask,
   direction: "vertical" | "horizontal",
   text: string,
   geometryConsensus: boolean,
 ) {
+  const core = forAffinityTrials(crop);
   const { estimate, glyphCount } = measureSourceFontFaceForText(
     core,
     direction,

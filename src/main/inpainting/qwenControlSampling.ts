@@ -1,3 +1,4 @@
+import { measuredPrintNegative } from "./qwenPrintedStock";
 import {
   isBrushHint,
   namedCoverPrint,
@@ -31,41 +32,6 @@ const editionSizes = [832, 736, 640, 576];
 const controlledSizes = [896, 768, 672, 576];
 const standardSizes = [1010, 864, 736, 640];
 
-const measuredPrintNegatives: ReadonlyMap<string, string> = new Map([
-  [
-    "paperEdgeCaption",
-    "letters, furigana, spots, gray vertical smudges on white paper, double hair outline, missing thin pen, broken thin strands, warped panel rules",
-  ],
-  [
-    "facetedFrame",
-    "letters, missing section of frame, new border, rounded balloon, gray haze, wavy line, gray letter shapes, missing motion lines",
-  ],
-  [
-    "roughStone",
-    "residual letters, white letter shapes in texture, holes in the rock drawing, gray smudges, curved cracks, repeated square texture",
-  ],
-  [
-    "drawnCloth",
-    "remaining text, dark scribbles from letters, cloudy smears, flat white patches in the costume, double outlines, new objects, broken balloon border",
-  ],
-  [
-    "screenedMolding",
-    "lingering letters or dots, gray spots in white space, new objects, detached lines, broken pillar edges, smudged or missing dot screen",
-  ],
-  [
-    "actionFan",
-    "remaining text, white lettering halo, shadows of letters, blurry smudges, zigzag lines, added details",
-  ],
-  [
-    "solid-impact",
-    "text, glyphs, dark smears, double panel lines, severed contours, damaged screentone",
-  ],
-]);
-
-export function measuredPrintNegative(edit: string) {
-  return measuredPrintNegatives.get(edit);
-}
-
 function markedReferenceSampling(edit?: string) {
   const negative = measuredPrintNegative(edit ?? "");
   if (negative)
@@ -92,7 +58,7 @@ function usesMarkedReference(edit?: string) {
   return (
     isBrushHint(edit) ||
     edit === "pigment" ||
-    measuredPrintNegatives.has(edit ?? "")
+    !!measuredPrintNegative(edit ?? "")
   );
 }
 export function qwenSamplingSizes(crop?: {
@@ -103,7 +69,7 @@ export function qwenSamplingSizes(crop?: {
   if (!crop) return standardSizes;
   if (crop.compactSound) return [768, 704, 640, 512];
   if (crop.referenceEdit === "actionFan") return [832, 768, 640, 512];
-  if (measuredPrintNegatives.has(crop.referenceEdit ?? ""))
+  if (measuredPrintNegative(crop.referenceEdit ?? ""))
     return [896, 768, 640, 512];
   if (crop.referenceEdit === "uprightJacket") return [708, 640, 576, 512];
   if (crop.pairedWindow)
@@ -349,36 +315,31 @@ function isRegisteredSound(crop: QwenSamplingCrop) {
   );
 }
 
-export async function writeQwenControlArguments(
-  launch: QwenControlLaunch,
-  crop: QwenSamplingCrop,
-  target: Size,
-  image: string,
-  output: string,
-  signal?: AbortSignal,
-) {
+export function samplingReference(crop: QwenSamplingCrop) {
   // An upright jacket is the original plate, with its own selected ink. A
   // prepared display reference instead uses a separately erased colour guide.
-  const referenceCrop =
-    crop.referenceEdit === "uprightJacket"
-      ? { ...crop, pairedWindow: undefined, titleSource: crop.prior }
-      : crop;
-  const { reference, maskPath, priorPath } = await writeQwenReferenceFiles(
-    launch,
-    referenceCrop,
-    target,
-    image,
-    signal,
-  );
+  return crop.referenceEdit === "uprightJacket"
+    ? { ...crop, pairedWindow: undefined, titleSource: crop.prior }
+    : crop;
+}
+export function controlWorkerArgs(script: string) {
+  return ["-s", "-B", "-X", "utf8", "-u", script];
+}
+
+export async function controlParameters(
+  launch: QwenControlLaunch,
+  crop: QwenSamplingCrop,
+  signal?: AbortSignal,
+) {
+  const referenceCrop = samplingReference(crop);
   const markedEdit = usesMarkedReference(crop.referenceEdit);
   const turbo = supportsTurboCrop(crop)
     ? await launch.getTurbo?.(signal)
     : undefined;
-  const { prefix } = crop;
-  const config = prefix + ".control.json";
-  await writeFile(
-    config,
-    JSON.stringify({
+
+  return {
+    markedEdit,
+    settings: {
       comfy: launch.comfy,
       nodeDirectory: launch.nodeDirectory,
       packageDirectory: launch.packageDirectory,
@@ -396,11 +357,7 @@ export async function writeQwenControlArguments(
               ),
           }
         : {}),
-      image: reference,
-      mask: maskPath,
-      prior: markedEdit ? maskPath : priorPath,
       referencePrior: crop.registered || !!crop.titleSource,
-      output,
       negative: crop.referenceEdit
         ? ""
         : "letters, text, lettering outlines, ghost marks, added objects, broken contours, smudged screentone",
@@ -408,9 +365,44 @@ export async function writeQwenControlArguments(
       ...qwenControlSampling(crop),
       ...pairedReferenceSettings(crop),
       ...(markedEdit ? markedReferenceSampling(crop.referenceEdit) : {}),
+    },
+  };
+}
+
+export async function writeQwenControlArguments(
+  launch: QwenControlLaunch,
+  crop: QwenSamplingCrop,
+  target: Size,
+  image: string,
+  output: string,
+  signal?: AbortSignal,
+) {
+  const referenceCrop = samplingReference(crop);
+  const { reference, maskPath, priorPath } = await writeQwenReferenceFiles(
+    launch,
+    referenceCrop,
+    target,
+    image,
+    signal,
+  );
+
+  const { markedEdit, settings } = await controlParameters(
+    launch,
+    crop,
+    signal,
+  );
+  const config = crop.prefix + ".control.json";
+  await writeFile(
+    config,
+    JSON.stringify({
+      ...settings,
+      image: reference,
+      mask: maskPath,
+      prior: markedEdit ? maskPath : priorPath,
+      output,
     }),
   );
-  return ["-s", "-B", "-X", "utf8", "-u", launch.script, config];
+  return [...controlWorkerArgs(launch.script), config];
 }
 
 type ModelPaths = Awaited<ReturnType<typeof ensureQwenControlModels>>;
@@ -418,6 +410,7 @@ export type QwenControlLaunch = Awaited<
   ReturnType<typeof ensureQwenControlRuntime>
 > & {
   script: string;
+  pipeFrames?: boolean;
   getTurbo?: (signal?: AbortSignal) => Promise<string | undefined>;
   models: ModelPaths;
 };

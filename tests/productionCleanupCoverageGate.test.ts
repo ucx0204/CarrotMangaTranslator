@@ -676,7 +676,8 @@ describe("production cleanup coverage floor gate", () => {
     // ABI 9 raster adapters and the shared layout projection.
     // ABI 10 image processing adapters and their portable print helpers.
     // Automatic print selection, surface reconstruction and balloon detail.
-    expect(scope.added).toHaveLength(2247);
+    // ABI 11 native image, font, page and model runtime adapters.
+    expect(scope.added).toHaveLength(2280);
     expect(scope.deleted).toHaveLength(12);
   });
 });

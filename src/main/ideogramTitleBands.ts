@@ -1,4 +1,5 @@
 import type { BBox } from "../shared/textTypes";
+import { tryTitleProjection } from "./runtimeSupport/nativeTitlePrint";
 
 type Span = BBox & { count: number };
 type Raster = { width: number; data: Buffer };
@@ -129,23 +130,27 @@ function selectBands(ink: Uint8Array, spans: Span[], w: number) {
     return selected;
 }
 
-/** Locate a large coloured title with separately printed smaller lines on
- * monochrome art. A colour illustration, uniform caption or uncertain line
- * count keeps the normal detector and authored layout. */
-export function colourTitleBands(image: Raster, frame: BBox, text: string) {
-  const { w, h } = frame;
-  if (
+function outsideTitleRange({ w, h }: BBox, text: string) {
+  return (
     w < 212 ||
     h < 110 ||
     w < h ||
     w * h > 1_800_000 ||
     text.replace(/\s/gu, "").length < 6
-  )
-    return;
-  const ink = titlePigment(image, frame);
-  const spans = projectedBands(ink, frame);
+  );
+}
+
+/** Locate a large coloured title with separately printed smaller lines on
+ * monochrome art. A colour illustration, uniform caption or uncertain line
+ * count keeps the normal detector and authored layout. */
+export function colourTitleBands(image: Raster, frame: BBox, text: string) {
+  if (outsideTitleRange(frame, text)) return;
+  const native = tryTitleProjection(image, frame);
+  if (native === null) return;
+  const ink = native?.ink ?? titlePigment(image, frame);
+  const spans = native?.spans ?? projectedBands(ink, frame);
   const rows = classifyBands(spans, frame, text.trim().split(/\r?\n/u).length);
   if (!rows || !confirmedRows(rows, frame, ink)) return;
-  const selected = selectBands(ink, spans, w);
+  const selected = native?.ink ?? selectBands(ink, spans, frame.w);
   if (selected) return { ink: selected, rows };
 }

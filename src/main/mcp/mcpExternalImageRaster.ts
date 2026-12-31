@@ -1,4 +1,6 @@
-import { PNG } from "pngjs";
+import { isRasterRect, rasterStage } from "../runtimeSupport/nativeRaster";
+import { writeRgbaPng } from "../runtimeSupport/rasterPng";
+import type { PNG } from "pngjs";
 import { McpEditError } from "../application/mcpEditPolicy";
 import { restoreHiddenPixels } from "../imageRedactionPixels";
 import { decodeMcpUploadPng } from "./mcpImageUploadPng";
@@ -22,11 +24,13 @@ export function composeExternalLetteringRaster(assets: McpExternalRasterInput) {
     );
     image = patched.image;
     outputMask = patched.mask;
-  } else {
+  } else if (
+    rasterStage("clearLetters")?.(image.width, mask.selected, image.data) !== 1
+  ) {
     for (let i = 0; i < mask.selected.length; i++)
       if (!mask.selected[i]) image.data.fill(0, i * 4, i * 4 + 4);
   }
-  const result = PNG.sync.write(image);
+  const result = writeRgbaPng(image);
   if (result.length > 2 * 1024 * 1024)
     throw new McpEditError(
       "invalid_edit",
@@ -37,8 +41,8 @@ export function composeExternalLetteringRaster(assets: McpExternalRasterInput) {
     mask: outputMask,
     width: image.width,
     height: image.height,
-    selectedPixels: count(mask.selected),
-    protectedPixels: count(mask.protected),
+    selectedPixels: mask.selectedPixels,
+    protectedPixels: mask.protectedPixels,
     changedPixels: 0,
   };
 }
@@ -71,6 +75,15 @@ function patchLetteringAsset(
       "Lettering patch must exactly fit an original ASSET pixel rectangle.",
     );
   const mask = new Uint8Array(width * height);
+  const applied = rasterStage("pasteLetters")?.(
+    width,
+    Uint32Array.of(rect.x, rect.y, rect.w, rect.h),
+    incoming.data,
+    selected,
+    image.data,
+    mask,
+  );
+  if (applied !== undefined) return { image, mask };
   for (let y = 0; y < rect.h; y++)
     for (let x = 0; x < rect.w; x++) {
       const source = y * rect.w + x,
@@ -94,7 +107,6 @@ export function composeExternalBackgroundRaster(
   const after = Buffer.alloc(before.length);
   before.copy(after);
   const pageMask = new Uint8Array(input.pageWidth * input.pageHeight);
-  const hidden = new Uint8Array(pageMask.length).fill(1);
   const changedPixels = applyPatchPixels({
     rect: input.rect,
     imageData: image.data,
@@ -103,17 +115,16 @@ export function composeExternalBackgroundRaster(
     before,
     after,
     pageMask,
-    hidden,
     width: input.pageWidth,
   });
-  restoreHiddenPixels(before, after, hidden);
+  restoreHiddenPixels(before, after, pageMask, "editable");
   return {
     bitmap: after,
     mask: pageMask,
     width: input.pageWidth,
     height: input.pageHeight,
-    selectedPixels: count(mask.selected),
-    protectedPixels: count(mask.protected),
+    selectedPixels: mask.selectedPixels,
+    protectedPixels: mask.protectedPixels,
     changedPixels,
   };
 }
@@ -124,24 +135,39 @@ function effectiveMask(assets: McpExternalRasterInput) {
     height: assets.height,
     purpose: "mask" as const,
   };
-  const selected = new Uint8Array(assets.width * assets.height).fill(1);
-  const protectedMask = new Uint8Array(selected.length);
-  if (assets.mask) {
-    const png = decodeMcpUploadPng(bytes(assets.mask), declared).png;
-    for (let i = 0; i < selected.length; i++)
-      selected[i] = png.data[i * 4] ? 1 : 0;
+  const n = assets.width * assets.height;
+  const selected = new Uint8Array(n);
+  const decode = (mask: Uint8Array | undefined) =>
+    mask && decodeMcpUploadPng(bytes(mask), declared).png.data;
+  const choice = decode(assets.mask);
+  const guard = decode(assets.protectedMask);
+  if (!choice && !guard) {
+    selected.fill(1);
+    return { selected, selectedPixels: n, protectedPixels: 0 };
   }
-  if (assets.protectedMask) {
-    const png = decodeMcpUploadPng(bytes(assets.protectedMask), declared).png;
-    for (let i = 0; i < selected.length; i++) {
-      protectedMask[i] = png.data[i * 4] ? 1 : 0;
-      if (protectedMask[i]) selected[i] = 0;
+  const counts = new Uint32Array(2);
+  const flags = Uint8Array.of(Number(!!choice), Number(!!guard));
+  if (
+    rasterStage("selectionMask")?.(
+      assets.width,
+      choice ?? flags,
+      guard ?? flags,
+      flags,
+      selected,
+      counts,
+    ) === 1
+  )
+    return { selected, selectedPixels: counts[0], protectedPixels: counts[1] };
+  let protectedPixels = 0,
+    selectedPixels = 0;
+  for (let i = 0; i < n; i++) {
+    if (guard?.[i * 4]) protectedPixels++;
+    else if (!choice || choice[4 * i]) {
+      selected[i] = 1;
+      selectedPixels++;
     }
   }
-  return { selected, protected: protectedMask };
-}
-function count(mask: Uint8Array) {
-  return mask.reduce((total, value) => total + value, 0);
+  return { selected, selectedPixels, protectedPixels };
 }
 function bytes(value: Uint8Array): Buffer {
   return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
@@ -155,33 +181,32 @@ function applyPatchPixels(input: {
   before: Buffer;
   after: Buffer;
   pageMask: Uint8Array;
-  hidden: Uint8Array;
   width: number;
 }) {
-  const {
-    rect,
-    imageData,
-    pixels,
-    mask,
-    before,
-    after,
-    pageMask,
-    hidden,
-    width,
-  } = input;
+  const { rect, imageData, pixels, mask, before, after, pageMask, width } =
+    input;
+  const native = rasterStage("pasteBackground");
+  if (native && isRasterRect(rect)) {
+    const status = native(
+      width,
+      Uint32Array.of(rect.x, rect.y, rect.w, rect.h),
+      imageData,
+      pixels,
+      mask,
+      after,
+      pageMask,
+    );
+    if (status === 0) throw invalidOpacity();
+    if (status !== undefined) return status - 1;
+  }
   let changedPixels = 0;
   for (let y = 0; y < rect.h; y++) {
     for (let x = 0; x < rect.w; x++) {
       const source = y * rect.w + x,
         target = (y + rect.y) * width + x + rect.x;
       if (!mask[source]) continue;
-      if (imageData[source * 4 + 3] !== 255)
-        throw new McpEditError(
-          "invalid_edit",
-          "Selected background pixels must be opaque. Transparent lettering belongs in a lettering layer.",
-        );
+      if (imageData[source * 4 + 3] !== 255) throw invalidOpacity();
       pageMask[target] = 1;
-      hidden[target] = 0;
       const value = pixels.subarray(source * 4, source * 4 + 4);
       if (!before.subarray(target * 4, target * 4 + 4).equals(value))
         changedPixels++;
@@ -210,5 +235,12 @@ function validPatchRect(
     rect.h === incoming.height &&
     rect.x + rect.w <= width &&
     rect.y + rect.h <= height
+  );
+}
+
+function invalidOpacity() {
+  return new McpEditError(
+    "invalid_edit",
+    "Selected background pixels must be opaque. Transparent lettering belongs in a lettering layer.",
   );
 }

@@ -8,16 +8,18 @@ use crate::{
     stroke::enclosed,
 };
 
-fn projection(strip: &[f64], rotation: &[f64; 2]) -> [f64; 2] {
+fn projections(first: &[f64], second: &[f64], rotation: &[f64; 2]) -> [f64; 4] {
     let [a, b] = *rotation;
     let (mut c, mut s) = (1., 0.);
-    let (mut x, mut y) = (0., 0.);
-    for &v in strip {
-        x += v * c;
-        y += v * s;
+    let mut sum = [0.; 4];
+    for (&v, &w) in first.iter().zip(second) {
+        sum[0] += v * c;
+        sum[1] += v * s;
+        sum[2] += w * c;
+        sum[3] += w * s;
         (c, s) = (c * a - s * b, s * a + c * b);
     }
-    [x, y]
+    sum
 }
 
 pub fn harmonics(
@@ -40,9 +42,7 @@ pub fn harmonics(
         return None;
     }
     for (pair, r) in out.as_chunks_mut::<4>().0.iter_mut().zip(list) {
-        let [x, y] = projection(a, r);
-        let [u, v] = projection(b, r);
-        *pair = [x, y, u, v];
+        *pair = projections(a, b, r);
     }
     Some(1)
 }

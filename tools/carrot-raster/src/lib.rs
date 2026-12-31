@@ -4,12 +4,16 @@
 pub mod adjacent_ink;
 pub mod art_composite;
 pub mod artwork;
+pub mod background_brush;
 mod balloon;
 pub mod balloon_marks;
 pub mod balloon_support;
 pub mod brush;
 pub mod brush_grain;
+pub mod brush_layers;
+pub mod brush_lines;
 pub mod bubble_gutter;
+pub mod bubble_profile;
 pub mod burst_paper;
 mod byte_planes;
 pub mod calibration;
@@ -23,11 +27,16 @@ pub mod closed_paper;
 pub mod colour_print;
 mod components;
 mod composite;
+pub mod condition_ink;
+pub mod contour_tips;
+pub mod counter_walk;
 pub mod cover;
 pub mod crops;
 pub mod dash;
 mod detector;
 mod dialogue;
+pub mod dialogue_marks;
+pub mod dialogue_pen;
 pub mod diamond;
 pub mod display;
 pub mod display_columns;
@@ -35,24 +44,35 @@ pub mod dotted;
 pub mod drawing;
 pub mod edge_boundary;
 pub mod edge_tone;
+pub mod edit_coverage;
+pub mod edit_evidence;
+pub mod external_patch;
 mod ffi;
 mod flood;
 mod flow;
 mod font_ink;
 mod font_view;
+pub mod frame_corner;
 pub mod framed;
 pub mod glow;
+pub mod glyph_bank;
+pub mod glyph_sheet;
 mod glyphs;
 pub mod ink_field;
+pub mod jacket_lines;
 pub mod jpeg_probe;
 mod keyline;
 pub mod knockout;
 pub mod lattice;
 mod layout;
+pub mod layout_regions;
+pub mod letter_art;
 pub mod letter_edges;
 pub mod letter_grid;
+pub mod letter_islands;
 pub mod letter_join;
 pub mod letter_orientation;
+pub mod letter_transfer;
 mod lettering;
 pub mod light_tint;
 pub mod margin_print;
@@ -61,21 +81,26 @@ mod masks;
 pub mod matte;
 pub mod model_frame;
 mod ocr;
+pub mod ocr_grid;
 pub mod outline;
 pub mod outline_guard;
 mod ownership;
+pub mod page_codec;
 mod paper;
 pub mod paper_cells;
+pub mod paper_checks;
 pub mod paper_donors;
 pub mod paper_ink;
 pub mod paper_marks;
 pub mod paper_patch;
+pub mod paper_repair;
 pub mod paper_retry;
 pub mod paper_surface;
 mod partition;
 mod patch;
 mod pattern;
 mod pen;
+pub mod pen_skeleton;
 mod pigment;
 pub mod plate_edge;
 mod poisson;
@@ -88,15 +113,27 @@ pub mod print_finish;
 pub mod print_noise;
 pub mod print_owner;
 pub mod print_wave;
+pub mod prior_graph;
+pub mod prior_pixels;
+pub mod psd_plates;
+pub mod psd_proof;
 pub mod publisher;
+pub mod reading_layout;
+pub mod redaction;
+pub mod reference_rows;
 mod registration;
+pub mod reviewed_sound;
 pub mod rgba;
 pub mod ruled_gutter;
 pub mod rules;
 pub mod sampled;
 mod scanlines;
 pub mod screen;
+pub mod screen_imprint;
+pub mod screen_lattice;
+pub mod screen_sample;
 pub mod screen_texture;
+pub mod screened_sound;
 mod shoulders;
 pub mod small_readings;
 pub mod sound_carriage;
@@ -105,6 +142,8 @@ pub mod sound_field;
 pub mod sound_fit;
 pub mod sound_lanes;
 pub mod sound_nib;
+pub mod sound_paper;
+pub mod sound_points;
 pub mod sound_separation;
 pub mod source_paper;
 mod stock;
@@ -113,11 +152,17 @@ pub mod stroke_paper;
 pub mod style;
 pub mod subtitle;
 mod support;
+pub mod tensor_frame;
 pub mod text_tails;
 mod texture;
+pub mod title_stock;
 pub mod uniform_screen;
 pub mod vertical;
+pub mod voice_cluster;
+pub mod voice_scores;
 pub mod white_halo;
+pub mod white_paper;
+pub mod white_ringing;
 pub mod window_ops;
 mod windows;
 
@@ -172,7 +217,19 @@ pub fn ink_distances(mask: &[u8], width: usize, inside: bool, out: &mut [u16]) -
     if width == 0 || mask.len() != out.len() || !mask.len().is_multiple_of(width) {
         return false;
     }
-    let invert = if inside { u8::MAX } else { 0 };
+    if inside {
+        sweep::<true>(mask, width, out)
+    } else {
+        sweep::<false>(mask, width, out)
+    }
+}
+
+// A seed is at most ten twelfths of a pixel away, so a neighbouring
+// step (at least twelve) can never lower it. The inverse map has
+// many such seeds on blank paper. For the outer halo keep the dense
+// sweep so an empty row has no per-pixel branch.
+fn sweep<const INSIDE: bool>(mask: &[u8], width: usize, out: &mut [u16]) -> bool {
+    let invert = if INSIDE { u8::MAX } else { 0 };
     for (d, &opacity) in out.iter_mut().zip(mask) {
         *d = SEEDS[(opacity ^ invert) as usize];
     }
@@ -186,6 +243,10 @@ pub fn ink_distances(mask: &[u8], width: usize, inside: bool, out: &mut [u16]) -
         let row = &mut suffix[..width];
         let mut left = row[0];
         for (value, edge) in row[1..width - 1].iter_mut().zip(prev.windows(3)) {
+            if INSIDE && *value <= 12 {
+                left = *value;
+                continue;
+            }
             left = (*value)
                 .min(left + 12)
                 .min(edge[1] + 12)
@@ -199,6 +260,10 @@ pub fn ink_distances(mask: &[u8], width: usize, inside: bool, out: &mut [u16]) -
         let row = &mut prefix[y * width..];
         let mut right = row[width - 1];
         for (value, edge) in row[1..width - 1].iter_mut().zip(next.windows(3)).rev() {
+            if INSIDE && *value <= 12 {
+                right = *value;
+                continue;
+            }
             right = (*value)
                 .min(right + 12)
                 .min(edge[1] + 12)

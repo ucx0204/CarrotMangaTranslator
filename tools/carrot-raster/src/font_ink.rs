@@ -177,6 +177,68 @@ fn relax(values: &mut [f32], width: usize, index: usize, step: isize) {
     values[index] = best;
 }
 
+// The inner part of each row has all eight predecessors. Group equal
+// weights before the addition. min(a+w,b+w) is monotonic for these
+// finite nonnegative f32 distances and preserves every rounding step.
+#[inline]
+fn relax_inner(values: &mut [f32], width: usize, index: usize, back: bool) {
+    let best = values[index];
+    if best <= 1. {
+        return;
+    }
+    let (next, row, far) = if back {
+        (index + 1, index + width, index + 2 * width)
+    } else {
+        (index - 1, index - width, index - 2 * width)
+    };
+    use crate::masks::nearer;
+    let axis = nearer(values[next], values[row]);
+    if axis == 0. {
+        values[index] = 1.;
+        return;
+    }
+    let diagonal = nearer(values[row - 1], values[row + 1]);
+    let knight = nearer(
+        nearer(values[row - 2], values[row + 2]),
+        nearer(values[far - 1], values[far + 1]),
+    );
+    values[index] = nearer(
+        nearer(best, diagonal + DIAGONAL),
+        nearer(axis + 1., knight + KNIGHT),
+    );
+}
+
+fn sweep(values: &mut [f32], width: usize, back: bool) {
+    let height = values.len() / width;
+    let step = if back { -1 } else { 1 };
+    for line in 0..height {
+        let row = if back { height - 1 - line } else { line };
+        let start = row * width;
+        let index = |col| {
+            if back {
+                start + width - 1 - col
+            } else {
+                start + col
+            }
+        };
+        if line < 2 || width <= 4 {
+            for x in 0..width {
+                relax(values, width, index(x), step)
+            }
+        } else {
+            for x in 0..2 {
+                relax(values, width, index(x), step)
+            }
+            for x in 2..width - 2 {
+                relax_inner(values, width, index(x), back)
+            }
+            for x in width - 2..width {
+                relax(values, width, index(x), step)
+            }
+        }
+    }
+}
+
 // OpenCV DIST_L2 mask size 5 uses the knight offsets as well as the
 // cardinal and diagonal neighbors. A three-by-three transform changes
 // the observed weight of rounded strokes.
@@ -185,12 +247,8 @@ fn stroke_distances(labels: &[i32], width: usize) -> Vec<f32> {
         .iter()
         .map(|&v| if v == 0 { 0. } else { f32::MAX })
         .collect();
-    for i in 0..values.len() {
-        relax(&mut values, width, i, 1);
-    }
-    for i in (0..values.len()).rev() {
-        relax(&mut values, width, i, -1);
-    }
+    sweep(&mut values, width, false);
+    sweep(&mut values, width, true);
     values
 }
 
@@ -321,6 +379,30 @@ mod tests {
         assert!(font_morphology(&rgb, 0).is_none());
         assert!(font_morphology(&rgb[1..], 6).is_none());
         assert_eq!(median(&mut [4., 7., 3., 1.]), 3.5);
+    }
+
+    #[test]
+    fn inner_and_border_distances_match_the_scalar_walk() {
+        for w in 1..27 {
+            for height in [1, 2, 3, 7, 27, 65] {
+                for period in [0, 5, 47, 179] {
+                    let labels: Vec<_> = (0..w * height)
+                        .map(|i| i32::from(period == 0 || (i * 211 + i / 9 + 9) % period != 0))
+                        .collect();
+                    let mut expected: Vec<_> = labels
+                        .iter()
+                        .map(|&n| if n == 0 { 0. } else { f32::MAX })
+                        .collect();
+                    for i in 0..expected.len() {
+                        relax(&mut expected, w, i, 1)
+                    }
+                    for i in (0..expected.len()).rev() {
+                        relax(&mut expected, w, i, -1)
+                    }
+                    assert_eq!(stroke_distances(&labels, w), expected);
+                }
+            }
+        }
     }
 
     #[test]

@@ -297,3 +297,104 @@ export function tryRefineCaption(
   const out = Buffer.from(source);
   if (tryPastePaper({ bounds, data, pixels }, out, stride)) return out;
 }
+
+export function tryCaptionGuide(
+  w: number,
+  stencil: Uint8Array,
+  pixels: Buffer,
+) {
+  if (stencil.length < 1024 || pixels.length !== 4 * stencil.length) return;
+  return acquireRaster()?.visibleGuide?.(w, stencil, pixels);
+}
+// Both proofs measure the original strokes within a second, independently
+// bounded mask. A partial crop must fall back before comparing pixel pairs.
+export function tryCaptionEvidence(
+  kind: "retainedRim" | "copiedSound",
+  {
+    width,
+    original,
+    stencil,
+  }: { width: number; original: Buffer; stencil: Uint8Array },
+  pixels: Buffer,
+  owner: Uint8Array,
+) {
+  if (
+    stencil.length < 1024 ||
+    owner.length !== stencil.length ||
+    pixels.length !== 4 * stencil.length ||
+    original.length !== pixels.length
+  )
+    return;
+  return acquireRaster()?.[kind]?.(width, original, pixels, stencil, owner);
+}
+
+type PrintRange = { high: Uint8Array; low: Uint8Array };
+type PrintedTitle = PrintRange & { b: PixelRect; selected: Uint8Array };
+export function tryDisplayLayer(
+  bitmap: Buffer,
+  stride: number,
+  bounds: PixelRect,
+  planes: PrintRange & { colors: Uint8Array; frequency: Uint32Array },
+) {
+  const { low, high, colors, frequency } = planes;
+  const run = acquireRaster()?.displayLayer;
+  if (!run || low.length > 4_000_000) return;
+  const src = nativeBitmapView(bitmap, stride, bounds);
+  if (!src) return;
+  const step = Uint32Array.of(stride);
+  const status = run(bounds.w, src, step, low, high, colors, frequency);
+  if (status === 0) return null;
+  if (status !== undefined && status > 0 && status <= low.length + 1)
+    return status - 1;
+}
+export function trySelectedTitle(
+  bitmap: Buffer,
+  stride: number,
+  { b, low, high, selected }: PrintedTitle,
+  mode: "dark" | "keyline" | "glow",
+) {
+  const run = acquireRaster()?.selectedTitle;
+  if (!run || !isBytePlane(selected, b) || selected.length > 420000) return;
+  const src = nativeBitmapView(bitmap, stride, b);
+  if (!src) return;
+  const n = selected.length;
+  const result = new Uint8Array(mode === "glow" ? n * 2 : n);
+  const kind = { dark: 0, keyline: 1, glow: 2 }[mode];
+  const meta = Uint32Array.of(stride, kind);
+  const status = run(b.w, src, meta, low, high, selected, result);
+  if (status === 0) return null;
+  if (status === 1)
+    return { data: result.subarray(0, n), face: result.subarray(n) };
+}
+
+export function trySplitTitle(
+  bitmap: Buffer,
+  stride: number,
+  { b, low, high, selected }: PrintedTitle,
+  { bounds, data }: { bounds: PixelRect; data: Uint8Array },
+  occupied: PixelRect,
+) {
+  const read = acquireRaster()?.splitTitle;
+  if (!read || !isBytePlane(data, bounds) || data.length > 1500000) return;
+  const frame = nativeBitmapView(bitmap, stride, b),
+    valid = localFocus(bounds, occupied),
+    offset = localFocus(bounds, b);
+  if (!frame || !valid || !offset) return;
+  const result = new Uint8Array(2 * data.length);
+  const status = read(
+    b.w,
+    frame,
+    Uint32Array.of(stride, bounds.w, offset[0], offset[1], ...valid),
+    low,
+    high,
+    selected,
+    data,
+    result,
+  );
+  if (status === 0) return null;
+  if (status === 1)
+    return {
+      mask: result.subarray(0, data.length),
+      core: result.subarray(data.length),
+    };
+}

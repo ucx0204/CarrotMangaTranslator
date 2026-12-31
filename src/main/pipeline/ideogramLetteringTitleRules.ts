@@ -8,7 +8,7 @@ import {
   type titleGroups,
 } from "./ideogramLetteringTitleReading";
 import { ruledTitleRow } from "./ideogramLetteringTitleEmphasis";
-import { printedStroke } from "./ideogramLetteringSoundClusters";
+import { printedStroke } from "./ideogramLetteringPenAxis";
 import {
   letteringReferenceFrame,
   strokeCenter,

@@ -1,3 +1,4 @@
+import { rasterStage } from "../runtimeSupport/nativeRaster";
 import { tryMaskedChange } from "../runtimeSupport/nativeArtwork";
 export type MaskedRegionChangeStats = {
   maskedPixels: number;
@@ -120,4 +121,116 @@ function pixelDelta(
     Math.abs((before[offset + 2] ?? 0) - (after[offset + 2] ?? 0)) +
     (includeAlpha ? Math.abs(before[offset + 3] - after[offset + 3]) : 0)
   );
+}
+
+// Qwen can condition on a narrow ink stroke while owning its printed outline.
+// Only the final, constrained composites reach bitmap. Wait for every crop so
+// neither these edits nor intermediate context pixels can seed a later crop.
+export function recordCompositeChanges(
+  mask: Uint8Array,
+  source: Buffer,
+  bitmap: Buffer,
+  width: number,
+) {
+  if (
+    mask.length >= 1024 &&
+    rasterStage("recordChanges")?.(width, source, bitmap, mask) === 1
+  )
+    return;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i] && source.readUInt32LE(4 * i) !== bitmap.readUInt32LE(4 * i))
+      mask[i] = 1;
+  }
+}
+
+export function unchangedMargin(
+  width: number,
+  original: Buffer,
+  stencil: Uint8Array,
+  pixels: Buffer,
+  strokes: Uint8Array,
+) {
+  const active = new Uint8Array(stencil.length);
+  const ok =
+    (stencil.length >= 1024
+      ? rasterStage("unchangedMargin")?.(
+          width,
+          original,
+          pixels,
+          stencil,
+          strokes,
+          active,
+        )
+      : undefined) ?? measureMargin(stencil, strokes, original, pixels, active);
+  return ok ? active : undefined;
+}
+function measureMargin(
+  stencil: Uint8Array,
+  strokes: Uint8Array,
+  original: Buffer,
+  pixels: Buffer,
+  active: Uint8Array,
+) {
+  let owned = 0,
+    exposed = 0;
+  active.set(stencil);
+  for (let i = 0; i < active.length; i++) {
+    if (!active[i]) continue;
+    owned++;
+    if (
+      strokes[i] ||
+      original.readUInt32LE(i * 4) !== pixels.readUInt32LE(i * 4)
+    )
+      continue;
+    exposed++;
+    active[i] = 0;
+  }
+  return exposed >= Math.max(24, 0.1 * owned);
+}
+
+export function protectUnowned(
+  width: number,
+  original: Buffer,
+  ownership: Uint8Array,
+  pixels: Buffer,
+) {
+  if (
+    ownership.length >= 1024 &&
+    rasterStage("protectCrop")?.(width, original, ownership, pixels) === 1
+  )
+    return;
+  for (let i = 0; i < ownership.length; i++)
+    if (!ownership[i])
+      pixels.writeUInt32LE(original.readUInt32LE(4 * i), 4 * i);
+}
+
+export function narrowToCondition(
+  inputs: { width: number; stencil: Uint8Array; original: Buffer },
+  owner: Uint8Array,
+  pixels: Buffer,
+) {
+  const match =
+    owner.length >= 1024
+      ? rasterStage("narrowPaper")?.(
+          inputs.width,
+          inputs.original,
+          owner,
+          inputs.stencil,
+          pixels,
+        )
+      : undefined;
+  if (match !== undefined) return match ? pixels : undefined;
+  for (let i = 0; i < owner.length; i++) {
+    if (!owner[i] || inputs.stencil[i]) continue;
+    const offset = 4 * i;
+    for (let channel = 0; channel < 3; channel++) {
+      if (
+        Math.abs(pixels[offset + channel] - inputs.original[offset + channel]) >
+        12
+      )
+        return;
+    }
+    pixels.writeUInt32LE(inputs.original.readUInt32LE(offset), offset);
+  }
+  return pixels;
 }

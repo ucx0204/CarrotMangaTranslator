@@ -1,3 +1,8 @@
+import {
+  tryBrushSample,
+  tryBrushRules,
+  tryBrushLayers,
+} from "../runtimeSupport/nativeSound";
 import type { PixelRect } from "./maskGeometry";
 import {
   spread,
@@ -43,6 +48,7 @@ function barriers(
   }
 }
 function panelRules(f: Field) {
+  if (tryBrushRules(f.w, f.gray, f.protected)) return;
   const rows = new Uint32Array(f.h),
     columns = new Uint32Array(f.w);
   for (let i = 0; i < f.gray.length; i++)
@@ -63,28 +69,32 @@ function panelRules(f: Field) {
 function sample(src: Raster, frame: PixelRect, guards: readonly PixelRect[]) {
   const { w, h } = frame,
     gray = new Uint8Array(w * h);
-  let light = 0,
-    dark = 0,
-    colored = 0;
-  for (let i = 0; i < gray.length; i++) {
-    const k =
-      4 * ((frame.y + Math.floor(i / w)) * src.width + frame.x + (i % w));
-    const r = src.data[k],
-      g = src.data[k + 1],
-      b = src.data[k + 2];
-    if (src.data[k + 3] !== 255) return;
-    const v = (r + 2 * g + b) >> 2;
-    gray[i] = v;
-    dark += Number(v < 70);
-    light += Number(v >= 183);
-    colored += Number(Math.max(r, g, b) - Math.min(r, g, b) > 24);
+  const status = tryBrushSample(src.width, src.data, frame, gray);
+  if (status === 0) return;
+  if (status !== 1) {
+    let light = 0,
+      dark = 0,
+      colored = 0;
+    for (let i = 0; i < gray.length; i++) {
+      const k =
+        4 * ((frame.y + Math.floor(i / w)) * src.width + frame.x + (i % w));
+      const r = src.data[k],
+        g = src.data[k + 1],
+        b = src.data[k + 2];
+      if (src.data[k + 3] !== 255) return;
+      const v = (r + 2 * g + b) >> 2;
+      gray[i] = v;
+      dark += Number(v < 70);
+      light += Number(v >= 183);
+      colored += Number(Math.max(r, g, b) - Math.min(r, g, b) > 24);
+    }
+    if (
+      dark < 0.026 * gray.length ||
+      light < 0.44 * gray.length ||
+      colored > 0.035 * gray.length
+    )
+      return;
   }
-  if (
-    dark < 0.026 * gray.length ||
-    light < 0.44 * gray.length ||
-    colored > 0.035 * gray.length
-  )
-    return;
   const f = soundField(w, h, gray);
   barriers(f, frame, guards);
   return f;
@@ -367,6 +377,8 @@ export function backgroundSoundInk(
   if (!s) return;
   const cells = backgroundCells(s, f);
   if (!cells) return;
+  const native = tryBrushLayers(f, s, cells);
+  if (native !== undefined) return native ?? undefined;
   const { ink, open, dist, fringe } = paper(f, s);
   if (!convincing(ink, open, dist, f.gray)) return;
   const glyphs = clipBackgroundCells(cells, open, f);

@@ -186,23 +186,23 @@ impl Page<'_> {
             *p = u8::from(*p == SELECTED);
         }
     }
+}
 
-    fn coverage(&self, mask: &[u8]) -> f64 {
-        let (mut hits, mut probes) = (0usize, 0usize);
-        for &prompt in self.prompts {
-            let Some(a) = intersection(self.crop, prompt) else {
-                continue;
-            };
-            for y in a.rows().step_by(2) {
-                let start = y * self.crop.w + a.x;
-                for &on in mask[start..start + a.w].iter().step_by(2) {
-                    probes += 1;
-                    hits += on as usize;
-                }
+pub(crate) fn prompt_coverage(crop: Rect, prompts: &[[f64; 4]], mask: &[u8]) -> f64 {
+    let (mut hits, mut probes) = (0usize, 0usize);
+    for &prompt in prompts {
+        let Some(a) = intersection(crop, prompt) else {
+            continue;
+        };
+        for y in a.rows().step_by(2) {
+            let start = y * crop.w + a.x;
+            for &on in mask[start..start + a.w].iter().step_by(2) {
+                probes += 1;
+                hits += on as usize;
             }
         }
-        hits as f64 / probes.max(1) as f64
     }
+    hits as f64 / probes.max(1) as f64
 }
 
 fn touch(mask: &[u8], w: usize) -> f64 {
@@ -267,7 +267,7 @@ pub fn balloon_flood(
     page.seeded(mask, &mut queue);
     Some(Flood {
         area: queue.len(),
-        coverage: page.coverage(mask),
+        coverage: prompt_coverage(page.crop, page.prompts, mask),
         edge: touch(mask, crop.w),
         crossed,
     })

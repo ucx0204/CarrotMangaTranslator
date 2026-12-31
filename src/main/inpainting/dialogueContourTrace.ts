@@ -1,3 +1,4 @@
+import { tryContourTips } from "../runtimeSupport/nativeContour";
 import { expandRect, pointInRect, type PixelRect } from "./maskGeometry";
 import { median } from "./qwenSoundRim";
 import type { MangaPage } from "../../shared/libraryTypes";
@@ -194,10 +195,12 @@ export function contourEnds(
   const { width, height } = size;
   const frame = expandRect(word, width, height, Math.ceil(em * 1.8)),
     near = expandRect(word, width, height, Math.ceil(em * 0.8));
-  const ends = [
-    ...scan(result, width, frame, near, false, tips),
-    ...scan(result, width, frame, near, true, tips),
-  ].sort((a, b) => b.length - a.length || a.noise - b.noise);
+  const ends = (
+    tryContourTips(result, width, frame, near, tips) ?? [
+      ...scan(result, width, frame, near, false, tips),
+      ...scan(result, width, frame, near, true, tips),
+    ]
+  ).sort((a, b) => b.length - a.length || a.noise - b.noise);
   return ends.filter(
     (a, i) =>
       !ends

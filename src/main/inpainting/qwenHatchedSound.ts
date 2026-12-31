@@ -1,4 +1,5 @@
 import { hatchBankSampler } from "./qwenHatchBanks";
+import { tryHatchedBrush } from "../runtimeSupport/nativePaperRepair";
 import { dominantHatchAngle, hatchOrientation } from "./qwenHatchDirection";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import { soundStencilWindow } from "./qwenRuledPaper";
@@ -82,11 +83,22 @@ export function registerHatchedSound(crop: Crop, decoded: Buffer) {
   );
   const clean = risk.map((value, i) => Number(!value && distance[i] > 1.05));
   const obstacle = risk.map((value, i) => Number(!!value && !local[i]));
+  const result = Buffer.from(crop.original);
+  if (
+    tryHatchedBrush(
+      crop.width,
+      box,
+      { gray, clean, obstacle, selected },
+      angle,
+      decoded,
+      result,
+    )
+  )
+    return result;
   const sample = hatchBankSampler(
     { gray, clean, obstacle, width: box.w, height: box.h },
     angle,
   );
-  const result = Buffer.from(crop.original);
   selected.forEach((value, i) => {
     if (!value) return;
     const x = i % box.w,

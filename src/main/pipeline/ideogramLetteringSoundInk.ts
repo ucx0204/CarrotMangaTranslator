@@ -1,3 +1,10 @@
+import {
+  trySoundPrint,
+  tryLetterInk,
+  tryCounterShape,
+  tryGuideDots,
+  restoreDots,
+} from "../runtimeSupport/nativeSoundPaper";
 import { tryStrokeHistogram } from "../runtimeSupport/nativeSound";
 import {
   trackedSoundCells,
@@ -50,6 +57,8 @@ function counterShape(
   w: number,
   strokes: Uint8Array,
 ) {
+  const native = tryCounterShape(data, queue, size, w, strokes);
+  if (native) return native;
   let perimeter = 0,
     white = 0,
     x0 = w,
@@ -108,19 +117,22 @@ function originalInk(src: PNG, sample?: InteriorSample) {
   let color = 0;
   let dark = 0;
   const strokes = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const k = i * 4;
-    if (
-      Math.max(data[k], data[k + 1], data[k + 2]) -
-        Math.min(data[k], data[k + 1], data[k + 2]) >
-      40
-    )
-      color++;
-    if (data[k + 1] < 125) {
-      dark++;
-      strokes[i] = 255;
+  const measured = tryLetterInk(w, data, strokes);
+  if (measured) [color, dark] = measured;
+  else
+    for (let i = 0; i < n; i++) {
+      const k = i * 4;
+      if (
+        Math.max(data[k], data[k + 1], data[k + 2]) -
+          Math.min(data[k], data[k + 1], data[k + 2]) >
+        40
+      )
+        color++;
+      if (data[k + 1] < 125) {
+        dark++;
+        strokes[i] = 255;
+      }
     }
-  }
   if (color > n * 0.002 || dark < n * 0.008 || dark > n * 0.46) return;
   // A long white interior bounded by a black stroke, not the small counters
   // of ordinary kana. Reject screened and hatched interiors.
@@ -295,6 +307,7 @@ export function solidBrushInk({ data }: PNG) {
 
 type SoundPrint = Pick<SoundInk, "hollow" | "rim" | "tone" | "pen" | "pattern">;
 export function printSoundInk(layer: PNG, ink: SoundPrint) {
+  if (trySoundPrint(layer, ink)) return layer;
   const { width: w, data } = layer;
   const a = alpha(layer);
   const d = letteringDistances(a, w);
@@ -346,6 +359,11 @@ export function drawSoundInk(template: PNG, ink: SoundInk, place: Guide) {
 /** Only the generated black contour defines the boundary. White areas that the
  * reference identifies as actual counters must remain transparent. */
 export function restoreSoundInk(guide: PNG, raw: PNG) {
+  const native = tryGuideDots(guide, raw);
+  if (native !== undefined) return native ? restoreDots(native) : undefined;
+  return separateDots(guide, raw);
+}
+function separateDots(guide: PNG, raw: PNG) {
   const { data, width, height } = raw;
   const { paper, noise } = border(raw);
   const white = Math.min(...paper);
@@ -402,11 +420,5 @@ export function restoreSoundInk(guide: PNG, raw: PNG) {
     shaded < dotArea * 0.055
   )
     return;
-  return (layer: PNG) => {
-    for (let i = 0; i < tones.length; i++) {
-      const k = i * 4;
-      if (tones[i] && layer.data[k + 3] === 255)
-        layer.data[k] = layer.data[k + 1] = layer.data[k + 2] = tones[i];
-    }
-  };
+  return restoreDots(tones);
 }

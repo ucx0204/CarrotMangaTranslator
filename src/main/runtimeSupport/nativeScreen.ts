@@ -1,3 +1,4 @@
+import { screenPoints } from "./nativeScreenFit";
 import { nativeBitmapView, isRasterRect } from "./nativeRaster";
 import { acquireRaster } from "./nativeRasterBinding";
 import type { PixelRect } from "../../shared/region";
@@ -7,27 +8,6 @@ import {
   pairFrames,
   isRasterSize,
 } from "./nativeWindows";
-
-function screenPoints(
-  width: number,
-  levels: ArrayLike<number>,
-  bank: Uint8Array,
-  points: number[],
-) {
-  if (
-    !isRasterSize(width, bank.length / width) ||
-    levels.length !== bank.length ||
-    points.length < 100 ||
-    points.length > 65535
-  )
-    return;
-  const indices = new Uint32Array(points.length);
-  for (let i = 0; i < indices.length; i++) {
-    indices[i] = points[i];
-    if (indices[i] !== points[i] || indices[i] >= bank.length) return;
-  }
-  return indices;
-}
 
 export function tryScreenOffsets(
   width: number,
@@ -246,21 +226,6 @@ export function tryScreenDensity(
   );
   if (status === 0) return null;
   if (status === 1) return density;
-}
-type ScreenFit = {
-  shades: Float32Array;
-  center: number;
-  gain: number;
-  basis: { x: number; y: number }[];
-};
-export function tryScreenPrediction(width: number, n: number, fit: ScreenFit) {
-  const predict = acquireRaster()?.screenPredict;
-  if (!predict || n > 4_000_000) return;
-  const [a, b] = fit.basis;
-  if (!a || !b) return;
-  const out = new Uint8Array(n);
-  const params = Float64Array.of(a.x, a.y, b.x, b.y, fit.center, fit.gain);
-  if (predict(width, fit.shades, params, out) === 1) return out;
 }
 export function tryDotMargins(
   bitmap: Buffer,

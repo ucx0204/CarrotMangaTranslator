@@ -1,4 +1,6 @@
 import importlib.util
+import io
+import json
 import sys
 import tempfile
 import unittest
@@ -33,6 +35,67 @@ class MaskedReferenceEditTest(unittest.TestCase):
         Image.fromarray(source).save(self.config["image"])
         Image.fromarray(ink.astype("u1")*255).save(self.config["mask"])
         Image.fromarray(background).save(self.config["prior"])
+
+    def test_piped_images_and_png_files_are_bitwise_equivalent(self):
+        source = np.asarray(Image.open(self.config["image"]))
+        mask = np.asarray(Image.open(self.config["mask"]))
+        prior = np.asarray(Image.open(self.config["prior"]))
+        for image, first in ((source, 3), (source[:, :, 0], 1)):
+            Image.fromarray(image).save(self.config["image"])
+            for plane, last in ((prior, 3), (prior[:, :, 0], 1), (image, "image"), (mask, "mask")):
+                Image.fromarray(plane).save(self.config["prior"])
+                header = dict(width=64, height=32, source=first, prior=last)
+                data = json.dumps(dict(id="7", control=header)).encode() + b"\r\n"
+                data += image.tobytes() + mask.tobytes() + (plane.tobytes() if isinstance(last, int) else b"")
+                # The byte after the plane is the first byte of the next request.
+                frame, shutdown = worker.read_requests(io.BytesIO(data + b'{"type":"shutdown"}\n'))
+                self.assertEqual(shutdown["type"], "shutdown")
+                direct = worker.crop_tensors(self.config, (frame["control"], frame["planes"]))
+                for raw, expected in zip(direct, worker.crop_tensors(self.config, None)):
+                    torch.testing.assert_close(raw, expected, rtol=0, atol=0, check_stride=True)
+                self.assertNotEqual(direct[0].data_ptr(), direct[2].data_ptr())
+
+    def test_rejects_oversized_ambiguous_and_incomplete_planes(self):
+        header = dict(width=64, height=32, source=3, prior="mask")
+        for patch_ in (dict(width=33), dict(height=-32), dict(width=2048, height=1024),
+                       dict(source=True), dict(prior="2"), dict(source=4), dict(prior=2)):
+            data = json.dumps(dict(control={**header, **patch_})).encode() + b"\n"
+            with self.assertRaises(ValueError):
+                next(worker.read_requests(io.BytesIO(data)))
+        data = json.dumps(dict(control=header)).encode() + b"\n\nnot enough pixels"
+        with self.assertRaises(EOFError):
+            next(worker.read_requests(io.BytesIO(data)))
+
+    def test_mixed_session_never_reinterprets_rgb_as_json(self):
+        config = Path(self.root.name) / "settings.json"
+        config.write_text(json.dumps(self.config), encoding="utf-8")
+        header = dict(width=64, height=32, source=1, prior="mask", settings=self.config)
+        requests = [dict(id=str(i), control=header, planes=(bytes(2048), bytes(2048)))
+                    for i in (0, 2)]
+        requests.insert(1, dict(id="1", config=str(config)))
+        rgb = np.arange(32*64*3, dtype=np.uint8).reshape(32, 64, 3)
+        reply = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline="\n")
+        with patch.object(worker, "configure_runtime") as setup, patch.object(worker, "SessionModels"), \
+                patch.object(worker, "generate", side_effect=[rgb, None, rgb]):
+            worker.run_session(requests, reply)
+            setup.assert_called_once_with(self.config)
+        stream = io.BytesIO(reply.buffer.getvalue())
+        for i in range(3):
+            response = json.loads(stream.readline())
+            self.assertTrue(response["ok"])
+            self.assertEqual(response["id"], str(i))
+            if i == 1:
+                self.assertNotIn("rgbBytes", response)
+            else:
+                self.assertEqual(response["rgbBytes"], rgb.nbytes)
+                self.assertEqual(stream.read(rgb.nbytes), rgb.tobytes())
+        self.assertEqual(stream.read(), b"")
+        sink = Mock()
+        sink.write.side_effect = [11, rgb.nbytes - 11, None]
+        worker.write_frame(sink, rgb)
+        self.assertEqual(bytes(sink.write.call_args.args[0]), rgb.tobytes()[11:])
+        with self.assertRaises(BrokenPipeError):
+            worker.write_frame(sink, rgb)
 
     def test_an_unreferenced_solid_mask_is_not_an_edit_base(self):
         source = worker.pixels(self.config["image"], "RGB")

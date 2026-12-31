@@ -1,4 +1,11 @@
 import {
+  plainCropColors,
+  usesBgra,
+  tryEncodePaddedReference,
+} from "../runtimeSupport/nativeImagePng";
+import {
+  tryFrameTensor,
+  decodeFrameTensor,
   inspectFrame,
   tryFrameReference,
   tryFramePad,
@@ -117,16 +124,19 @@ function resize(image: NativeImage, { width, height }: Size) {
     : image.resize({ width, height, quality: "best" });
 }
 
-function pad(
+function encodeFrame(
   image: NativeImage,
   { frame, crop }: ReturnType<typeof fitIdeogramFrame>,
 ) {
   const inner = resize(image, crop);
-  if (frame.width === crop.width && frame.height === crop.height) return inner;
-  const pixels = inner.toBitmap(),
-    output = Buffer.alloc(frame.width * frame.height * 4);
+  if (frame.width === crop.width && frame.height === crop.height)
+    return inner.toPNG();
+  const pixels = inner.toBitmap();
+  const encoded = tryEncodePaddedReference(pixels, frame, crop);
+  if (encoded) return encoded;
+  const output = Buffer.alloc(frame.width * frame.height * 4);
   if (tryFramePad(pixels, output, frame.width, crop))
-    return nativeImage.createFromBitmap(output, frame);
+    return nativeImage.createFromBitmap(output, frame).toPNG();
   for (let y = 0; y < frame.height; y++) {
     const row = Math.max(0, Math.min(crop.height - 1, y - crop.y)) * crop.width;
     for (let x = 0; x < frame.width; x++) {
@@ -137,24 +147,63 @@ function pad(
       );
     }
   }
-  return nativeImage.createFromBitmap(output, frame);
+  return nativeImage.createFromBitmap(output, frame).toPNG();
+}
+
+// Padding already discards source metadata. An unpadded profile must go
+// through Electron's PNG colour conversion, including under the native lease.
+function directFrames(
+  sources: NativeImage[],
+  geometry: ReturnType<typeof fitIdeogramFrame>,
+) {
+  if (!usesBgra()) return;
+  const { frame, crop } = geometry;
+  const unpadded = frame.width === crop.width && frame.height === crop.height;
+  const refs: Buffer[] = [];
+  for (const source of sources) {
+    const inner = resize(source, crop);
+    if (unpadded && !plainCropColors(inner)) return;
+    const pixels = tryFrameTensor(inner.toBitmap(), geometry);
+    if (!pixels) return;
+    refs.push(pixels);
+  }
+  return refs;
 }
 
 export function prepareIdeogramFrame(
   inputs: Crop,
   budget: number,
   guide: boolean,
+  format?: "rgb24",
 ) {
   const geometry = fitIdeogramFrame(inputs.width, inputs.height, budget);
   const { frame, crop } = geometry;
   const source = referenceBuilder(inputs);
-  const refs = [pad(source(false), geometry).toPNG()];
-  if (guide) refs.push(pad(source(true), geometry).toPNG());
+  const sources = [source(false)];
+  if (guide) sources.push(source(true));
+  const rgb = format === "rgb24" ? directFrames(sources, geometry) : undefined;
+  const refs = rgb ?? sources.map((image) => encodeFrame(image, geometry));
   return {
     ...frame,
     refs,
-    decode(png: Buffer) {
-      const result = nativeImage.createFromBuffer(png);
+    transport: rgb ? format : undefined,
+    decode(resultBytes: Buffer) {
+      if (rgb) {
+        const local = decodeFrameTensor(resultBytes, geometry);
+        if (inputs.width === crop.width && inputs.height === crop.height)
+          return local;
+        const restored = resize(
+          nativeImage.createFromBitmap(local, {
+            width: crop.width,
+            height: crop.height,
+          }),
+          inputs,
+        ).toBitmap();
+        if (restored.length !== inputs.original.length)
+          throw new Error("Ideogram 출력 크기가 원본과 일치하지 않습니다.");
+        return restored;
+      }
+      const result = nativeImage.createFromBuffer(resultBytes);
       const size = result.getSize();
       if (
         result.isEmpty() ||
@@ -235,9 +284,13 @@ function glowWindow(inputs: Crop, budget: number) {
 /** For a measured glow on dark stock, avoid padding a half-grid margin.
  * Only unused context may be trimmed. Put the response back on the original
  * pixel grid before colour calibration and verification. */
-export function prepareIdeogramGlowFrame(inputs: Crop, budget: number) {
+export function prepareIdeogramGlowFrame(
+  inputs: Crop,
+  budget: number,
+  format?: "rgb24",
+) {
   const window = glowWindow(inputs, budget);
-  if (!window) return prepareIdeogramFrame(inputs, budget, false);
+  if (!window) return prepareIdeogramFrame(inputs, budget, false, format);
   const { top, rows, inkBounds } = window;
   const { width, original, stencil, source } = inputs;
   const first = top * width,
@@ -253,12 +306,13 @@ export function prepareIdeogramGlowFrame(inputs: Crop, budget: number) {
     },
     budget,
     false,
+    format,
   );
   return {
     ...frame,
-    decode(png: Buffer) {
+    decode(resultBytes: Buffer) {
       const pixels = Buffer.from(original);
-      frame.decode(png).copy(pixels, first * 4);
+      frame.decode(resultBytes).copy(pixels, first * 4);
       return pixels;
     },
   };

@@ -1,3 +1,4 @@
+import { tryBrushRow } from "../runtimeSupport/nativeSound";
 import type {
   BackgroundSound,
   BackgroundGlyph,
@@ -208,7 +209,11 @@ function masks(
   return { ink, open };
 }
 
-function pose(c: Cell, pitch: number, s: RowStrokes): BackgroundGlyph {
+function pose(
+  c: Omit<Cell, "part"> & { part: Pick<Part, "rect"> },
+  pitch: number,
+  s: RowStrokes,
+): BackgroundGlyph {
   const near = (a: SoundStroke) =>
     Math.abs(a.x - c.cx) < pitch * 0.53 && Math.abs(a.y - c.cy) < 9 * s.nib;
   const arms = s.bars.filter(near);
@@ -235,6 +240,20 @@ export function speedLineSound(f: Field): BackgroundSound | undefined {
   if (white < f.gray.length * 0.58) return;
   const s = speedStrokes(f.gray, f.w, f.h);
   if (!s) return;
+  const rowScan = tryBrushRow(f, s);
+  if (rowScan === null) return;
+  if (rowScan) {
+    const { ink, open, cells, pitch } = rowScan;
+    const glyphs = cells.map((c) => ({
+      ...pose(c, pitch, s),
+      visible: c.visible,
+      paper: c.paper,
+    }));
+    return { ink, open, glyphs, speedLines: true };
+  }
+  return portableRow(f, s);
+}
+function portableRow(f: Field, s: RowStrokes): BackgroundSound | undefined {
   // Keep the erosion just below the next whole-pixel distance. A thin
   // arm can be only two thirds of the median stroke width.
   const n = s.nib,

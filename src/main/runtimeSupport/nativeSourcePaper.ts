@@ -220,3 +220,27 @@ export function trySmallReadings(
     undefined
   );
 }
+
+export function tryWhiteRinging(
+  original: Buffer,
+  restored: Buffer,
+  width: number,
+  height: number,
+  box: PixelRect,
+) {
+  if (
+    original.length !== width * height * 4 ||
+    original.length !== restored.length ||
+    !isRasterRect(box)
+  )
+    return false;
+  const { x, y, w, h } = box;
+  return (
+    rasterStage("whiteRinging")?.(
+      width,
+      original,
+      Uint32Array.of(x, y, w, h),
+      restored,
+    ) !== undefined
+  );
+}

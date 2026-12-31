@@ -1,3 +1,7 @@
+import {
+  tryCaptionEvidence,
+  tryCaptionGuide,
+} from "../runtimeSupport/nativeCaptions";
 import { neutralInk, ownedPatch, type Crop } from "./ideogramPatchPaper";
 import type { PixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
@@ -351,7 +355,9 @@ export function retainedAside(c: Reading, owner: Uint8Array, pixels: Buffer) {
 }
 
 export const captionTone = 153;
-export function visibleGuide({ stencil }: Crop, pixels: Buffer) {
+export function visibleGuide({ stencil, width }: Crop, pixels: Buffer) {
+  const result = tryCaptionGuide(width, stencil, pixels);
+  if (result !== undefined) return result === 1;
   let marked = 0,
     tint = 0,
     flat = 0;
@@ -370,8 +376,18 @@ export function visibleGuide({ stencil }: Crop, pixels: Buffer) {
 // outside the balloon. Count complete high-contrast edge pairs within
 // the writable margin. A few intact lines or dots are not enough.
 export function retainedRim(c: Crop, owner: Uint8Array, pixels: Buffer) {
-  const { stencil, width, original } = c,
-    steps = [-3, 3, -3 * width, 3 * width];
+  const { width } = c;
+  const steps = [-3, 3, -3 * width, 3 * width];
+  const result = tryCaptionEvidence("retainedRim", c, pixels, owner);
+  if (result !== undefined) return result === 1;
+  return rimPairs(c, owner, pixels, steps);
+}
+function rimPairs(
+  { width, stencil, original }: Crop,
+  owner: Uint8Array,
+  pixels: Buffer,
+  steps: number[],
+) {
   let edges = 0,
     same = 0;
   for (let i = 0; i < owner.length; i++) {

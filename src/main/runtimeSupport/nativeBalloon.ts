@@ -150,3 +150,24 @@ export function tryBalloonFlood(
     disableRaster(error);
   }
 }
+
+export function tryBubbleBands(
+  region: { width: number; height: number; mask: Uint8Array },
+  horizontal: boolean,
+  pitch: number,
+) {
+  const { width, height, mask } = region;
+  if (
+    mask.length < 1024 ||
+    width * height !== mask.length ||
+    !isRasterSize(width, height)
+  )
+    return;
+  const scan = acquireRaster()?.bubbleBands;
+  if (!scan) return;
+  const count = Math.ceil((horizontal ? height : width) / pitch);
+  if (!Number.isInteger(count) || count < 1 || count > 96) return;
+  const pairs = new Uint32Array(count * 2);
+  const plan = Uint32Array.of(Number(!horizontal), pitch);
+  if (scan(width, mask, plan, pairs) === count) return pairs;
+}

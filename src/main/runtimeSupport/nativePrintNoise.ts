@@ -293,3 +293,100 @@ export function tryOpaqueMask(
   const status = read(stride, frame, data, Uint32Array.of(bounds.w));
   if (status !== undefined) return !!status;
 }
+
+type Evidence = Reading & {
+  owner: MaskWindow;
+  peers: MaskWindow[];
+  text: MaskWindow;
+};
+
+export function tryPaperSupport(s: Evidence, strict: boolean) {
+  const read = rasterStage("paperSupport");
+  const {
+    word,
+    width,
+    bitmap,
+    sample: { ink, bounds },
+    text,
+  } = s;
+  if (
+    !read ||
+    !isRasterRect(word) ||
+    !isBytePlane(ink, bounds) ||
+    !isBytePlane(text.data, text.bounds)
+  )
+    return;
+  const plan = Uint32Array.of(
+    Number(strict),
+    ...pairFrames(bounds, word),
+    text.bounds.x,
+    text.bounds.y,
+    text.bounds.w,
+    text.bounds.h,
+  );
+  const status = read(width, bitmap, ink, text.data, plan);
+  if (status !== undefined) return status === 1;
+}
+
+function hitsGrid({ bounds: r }: MaskWindow, grid: PixelRect) {
+  return (
+    r.x < grid.x + grid.w + 10 &&
+    r.y < grid.y + grid.h + 10 &&
+    r.x + r.w > grid.x - 10 &&
+    r.y + r.h > grid.y - 10
+  );
+}
+
+// Build one byte per page-aligned JPEG cell on the first ownership test.
+// The crop can be much smaller than the page. Peers never need a page atlas.
+function ownedCells({
+  width,
+  owner,
+  peers,
+  sample: { bounds: grid },
+}: Evidence) {
+  const mark = rasterStage("paperOwners");
+  if (!mark || !isRasterRect(grid) || !isBytePlane(owner.data, owner.bounds))
+    return;
+  const left = grid.x & ~7,
+    top = grid.y & ~7;
+  const columns = Math.ceil((grid.x + grid.w - left) / 8);
+  const size = columns * Math.ceil((grid.y + grid.h - top) / 8);
+  if (size > 1_000_000) return;
+  const out = new Uint8Array(size);
+  const apply = ({ data, bounds }: MaskWindow, peer: number) =>
+    mark(
+      width,
+      data,
+      Uint32Array.of(peer, ...pairFrames(bounds, grid)),
+      out,
+    ) === 1;
+  if (!apply(owner, 0)) return;
+  for (const peer of peers) {
+    if (!hitsGrid(peer, grid)) continue;
+    if (!isBytePlane(peer.data, peer.bounds) || !apply(peer, 1)) return;
+  }
+  return (x: number, y: number) => {
+    if (
+      x % 8 ||
+      y % 8 ||
+      x < left ||
+      y < top ||
+      x >= grid.x + grid.w ||
+      y >= grid.y + grid.h
+    )
+      return;
+    return out[((y - top) / 8) * columns + (x - left) / 8] !== 0;
+  };
+}
+
+export function paperOwner<T extends Evidence>(
+  field: T,
+  portable: (s: T, x: number, y: number) => boolean,
+) {
+  let test: ReturnType<typeof ownedCells> | null;
+  return (x: number, y: number) => {
+    if (test === undefined) test = ownedCells(field) ?? null;
+    return test?.(x, y) ?? portable(field, x, y);
+  };
+}

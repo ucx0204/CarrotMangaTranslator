@@ -1,7 +1,8 @@
+import { tryPsdLayerGroups } from "./pagePsdGroups";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PageExportRenderSession } from "../pageExport";
 import type { PageImageExportDependencies } from "./pageImageExportPorts";
-import { buildPagePsd } from "./pagePsdExport";
+import { buildPagePsd, type PagePsdTextLayerInput } from "./pagePsdExport";
 
 // Every PSD plane must share the original pixel grid, including transparent
 // text. The renderer keeps its source budgets and uses bounded tile capture.
@@ -110,14 +111,14 @@ async function renderPsdTextLayers({
   page,
   renderSession,
   check,
-}: RenderPagePsdOptions): Promise<
-  Array<{ block: MangaPage["blocks"][number]; png: Buffer }>
-> {
+}: RenderPagePsdOptions): Promise<PagePsdTextLayerInput[]> {
   if (omitText) return [];
   const renderTransparentPage = renderSession.renderTransparentPage;
   if (!renderTransparentPage) {
     throw new Error("PSD text-layer renderer is unavailable.");
   }
+  const batch = await tryPsdLayerGroups(page, renderTransparentPage, check);
+  if (batch) return batch;
   const textLayers: Array<{
     block: MangaPage["blocks"][number];
     png: Buffer;

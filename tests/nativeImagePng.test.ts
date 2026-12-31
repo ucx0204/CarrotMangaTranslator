@@ -143,6 +143,14 @@ it("disables bitmap reads for an unrecognized channel order", async () => {
       true,
     );
   }
+  const shape = { width: 200, height: 128 };
+  expect(
+    fresh.tryEncodePaddedReference(Buffer.alloc(4 * 200 * 128), shape, {
+      ...shape,
+      x: 0,
+      y: 0,
+    }),
+  ).toBeUndefined();
   expect(create).toHaveBeenCalledTimes(1);
   expect(bitmap).not.toHaveBeenCalled();
 });

@@ -1,4 +1,9 @@
 /* eslint-disable max-lines -- worker protocol, lifecycle state, spawn diagnostics, and stderr tail stay co-located for auditability */
+import {
+  validateWorkerPlanes,
+  WorkerPixelStream,
+  type WorkerPlanes,
+} from "./workerPixelStream";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { observeProcessErrors } from "./observeProcessErrors";
@@ -19,6 +24,8 @@ export type JsonLinesWorkerResponse = {
   ok: boolean;
   error?: string | null;
   elapsed_ms?: unknown;
+  rgbBytes?: number;
+  pixels?: Buffer;
 };
 
 type JsonLinesWorkerClientOptions = {
@@ -27,6 +34,9 @@ type JsonLinesWorkerClientOptions = {
   env: NodeJS.ProcessEnv;
   workerName: string;
   requestTimeoutMs?: number;
+  /** Local Node children can exchange typed arrays on a dedicated IPC pipe.
+   * The same request IDs, watchdog and process shutdown policy apply. */
+  nodeIpc?: boolean;
   /** Per-stage deadline for a graceful exit and for forced tree termination. */
   shutdownTimeoutMs?: number;
   /** For a native Windows worker that owns its model in the spawned process and starts no children. */
@@ -43,7 +53,7 @@ type JsonLinesWorkerClientOptions = {
 
 type SpawnWorkerOptions = Pick<
   JsonLinesWorkerClientOptions,
-  "executable" | "args" | "env"
+  "executable" | "args" | "env" | "nodeIpc"
 >;
 
 type JsonLinesWorkerClientRuntime = {
@@ -60,6 +70,7 @@ type JsonLinesWorkerClientRuntime = {
 type PendingRequest<TResponse extends JsonLinesWorkerResponse> = {
   id: string;
   startedAt: number;
+  expectedBytes?: number;
   deadlineTimer: unknown;
   removeAbortListener: () => void;
   resolve: (response: TResponse) => void;
@@ -113,6 +124,7 @@ export class JsonLinesWorkerClient<
   private readonly runtime: JsonLinesWorkerClientRuntime;
   private nextId = 1;
   private stdoutBuffer = "";
+  private pixelStream?: WorkerPixelStream;
   private readonly stdoutDecoder = new StringDecoder("utf8");
   private readonly stderrDecoder = new StringDecoder("utf8");
   private writeQueue: Promise<void> = Promise.resolve();
@@ -133,12 +145,29 @@ export class JsonLinesWorkerClient<
       (error) => this.handlePipeError(error),
     );
     options.onSpawn?.(this.child.pid ?? null);
-    this.child.stdout.on("data", (chunk: Buffer) =>
-      this.handleStdout(this.stdoutDecoder.write(chunk)),
-    );
-    this.child.stdout.on("end", () =>
-      this.handleStdout(this.stdoutDecoder.end()),
-    );
+    if (options.nodeIpc) {
+      this.child.on("message", (message: unknown) => {
+        if (isResponseRecord(message)) this.completeResponse(message);
+        else this.failProtocol("워커 응답 형식이 올바르지 않습니다.");
+      });
+      this.child.on("disconnect", () => {
+        if (this.state === "running")
+          this.failProtocol("워커 연결이 끊겼습니다.");
+      });
+    }
+    const readLine = (bytes: Buffer) =>
+      this.handleStdout(this.stdoutDecoder.write(bytes));
+    this.child.stdout.on("data", (chunk: Buffer) => {
+      if (this.pixelStream) this.pixelStream.push(chunk, readLine);
+      else readLine(chunk);
+    });
+    this.child.stdout.on("end", () => {
+      if (this.pixelStream?.incomplete && this.state === "running") {
+        this.failProtocol("이미지를 모두 받기 전에 연결이 끊겼습니다.");
+        return;
+      }
+      this.handleStdout(this.stdoutDecoder.end());
+    });
     this.child.stderr.on("data", (chunk: Buffer) =>
       this.rememberStderr(this.stderrDecoder.write(chunk)),
     );
@@ -151,13 +180,30 @@ export class JsonLinesWorkerClient<
   startRequest(
     payload: TRequest,
     signal?: AbortSignal,
+    planes?: WorkerPlanes,
   ): JsonLinesRequestHandle<TResponse> {
     throwIfAborted(signal);
     this.assertRunning();
+    if (planes) {
+      if (this.options.nodeIpc)
+        throw new Error("이 실행기는 표준 입력으로 이미지를 받지 않습니다.");
+      validateWorkerPlanes(planes);
+      this.pixelStream ??= new WorkerPixelStream();
+    }
     const id = String(this.nextId++);
     const response = new Promise<TResponse>((resolve, reject) => {
-      this.registerPendingRequest(id, signal, resolve, reject);
-      this.enqueueWrite(`${JSON.stringify({ ...payload, id })}\n`);
+      this.registerPendingRequest(
+        id,
+        signal,
+        resolve,
+        reject,
+        planes?.outputBytes,
+      );
+      const body = { ...payload, id };
+      this.enqueueWrite(
+        this.options.nodeIpc ? body : `${JSON.stringify(body)}\n`,
+        planes?.input,
+      );
     });
     return { id, response };
   }
@@ -247,6 +293,7 @@ export class JsonLinesWorkerClient<
     signal: AbortSignal | undefined,
     resolve: (response: TResponse) => void,
     reject: (error: Error) => void,
+    expectedBytes?: number,
   ): void {
     const startedAt = this.runtime.now();
     const onAbort = () => this.abortRequest(id);
@@ -260,6 +307,7 @@ export class JsonLinesWorkerClient<
     this.pending.set(id, {
       id,
       startedAt,
+      expectedBytes,
       deadlineTimer,
       removeAbortListener,
       resolve,
@@ -284,8 +332,16 @@ export class JsonLinesWorkerClient<
     });
   }
 
-  private enqueueWrite(line: string): void {
-    const write = this.writeQueue.then(() => this.writeLine(line));
+  private enqueueWrite(
+    line: string | object,
+    parts: readonly Buffer[] = [],
+  ): void {
+    // Serialize the whole request, not just the JSON header. Each write waits
+    // for the previous one so backpressure and cancellation still work.
+    const write = this.writeQueue.then(async () => {
+      await this.writeLine(line);
+      for (const part of parts) await this.writeLine(part);
+    });
     this.writeQueue = write.then(
       () => undefined,
       (error) => {
@@ -299,13 +355,17 @@ export class JsonLinesWorkerClient<
     );
   }
 
-  private writeLine(line: string): Promise<void> {
+  private writeLine(line: string | object): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.state !== "running" || !this.child.stdin.writable) {
         reject(this.options.buildNotRunningError(this.getStderr()));
         return;
       }
       try {
+        if (typeof line !== "string" && !Buffer.isBuffer(line)) {
+          this.child.send(line, (error) => (error ? reject(error) : resolve()));
+          return;
+        }
         this.child.stdin.write(line, "utf8", (error) => {
           if (error) {
             reject(error);
@@ -320,6 +380,13 @@ export class JsonLinesWorkerClient<
   }
 
   private beginGracefulShutdown(): Promise<void> {
+    if (this.options.nodeIpc) {
+      return new Promise((resolve, reject) => {
+        this.child.send({ type: "shutdown" }, (error) =>
+          error ? reject(error) : resolve(),
+        );
+      });
+    }
     return new Promise((resolve, reject) => {
       if (!this.child.stdin.writable) {
         resolve();
@@ -345,6 +412,12 @@ export class JsonLinesWorkerClient<
   }
 
   private handleStdout(text: string): void {
+    // The native image library may log JSON of its own. It never carries
+    // responses on stdout while the process is using its binary channel.
+    if (this.options.nodeIpc) {
+      this.rememberStderr(text);
+      return;
+    }
     if (this.state !== "running") {
       return;
     }
@@ -384,7 +457,24 @@ export class JsonLinesWorkerClient<
       this.failProtocol(parsed.detail);
       return false;
     }
-    const response = parsed.response;
+    const { response } = parsed;
+    const expected = this.pending.get(response.id)?.expectedBytes;
+    const bodySize = response.ok ? expected : undefined;
+    if (response.rgbBytes !== bodySize) {
+      this.failProtocol("응답 이미지 크기가 요청과 다릅니다.");
+      return false;
+    }
+    if (bodySize && this.pixelStream) {
+      this.pixelStream.begin(bodySize, (pixels) => {
+        if (this.state === "running")
+          this.completeResponse({ ...response, pixels });
+      });
+      return true;
+    }
+    return this.completeResponse(response);
+  }
+
+  private completeResponse(response: JsonLinesWorkerResponse): boolean {
     const pending = this.takePending(response.id);
     if (!pending) {
       this.failProtocol(`알 수 없는 요청 ID를 받았습니다: ${response.id}`);
@@ -669,13 +759,18 @@ const defaultClientRuntime: Omit<
   JsonLinesWorkerClientRuntime,
   "forceTerminateProcessTree" | "shutdownGraceMs"
 > = {
-  spawnWorker: ({ executable, args, env }) =>
+  // The first three descriptors are always pipes. Node's type definitions
+  // lose this information when a fourth descriptor is specified.
+  spawnWorker: ({ executable, args, env, nodeIpc }) =>
     spawn(executable, args, {
       windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: nodeIpc
+        ? ["pipe", "pipe", "pipe", "ipc"]
+        : ["pipe", "pipe", "pipe"],
+      ...(nodeIpc ? { serialization: "advanced" as const } : {}),
       env,
       detached: shouldSpawnInOwnProcessGroup(),
-    }),
+    }) as ChildProcessWithoutNullStreams,
   now: () => Date.now(),
   schedule: (callback, delayMs) => setTimeout(callback, delayMs),
   clearScheduled: (timer) =>

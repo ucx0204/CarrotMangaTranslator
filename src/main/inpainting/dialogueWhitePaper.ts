@@ -1,3 +1,4 @@
+import { tryPaperFringe } from "../runtimeSupport/nativeContour";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   pointInRect,
@@ -108,7 +109,7 @@ export function levelWhitePaper(f: Reading) {
   const { page, block } = f;
   const word = sourceBox(block, page);
   if (word.w * word.h > 180000) return;
-  const targets = paperFringe(f, word);
+  const targets = tryPaperFringe(f, word) ?? paperFringe(f, word);
   if (!targets || targets.length < 18) return;
   const color = paperColor({
     original: f.original,

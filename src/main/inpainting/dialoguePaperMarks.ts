@@ -1,3 +1,8 @@
+import {
+  tryRetainedMarks,
+  tryMeasuredMarks,
+  tryMarkPartition,
+} from "../runtimeSupport/nativeContour";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
@@ -91,9 +96,14 @@ function chromaLimit(histogram: Uint32Array, count: number) {
   return 4;
 }
 function printed(o: Input, frame: PixelRect) {
+  const owned = projectWindowMask(o.owner, frame);
+  const native = tryMeasuredMarks(o, frame, owned);
+  if (native !== undefined) return native ?? undefined;
+  return measureMarks(o, frame, owned);
+}
+function measureMarks(o: Input, frame: PixelRect, owned: Uint8Array) {
   const { page, original, result, protectedMask } = o;
   const { w, h } = frame;
-  const owned = projectWindowMask(o.owner, frame);
   const chroma = new Uint32Array(14);
   const ink = new Uint8Array(w * h),
     erased = new Uint8Array(w * h);
@@ -312,12 +322,19 @@ function jointIsland(f: Field, peer: PixelRect, em: number) {
 }
 function erasedNeighbours(f: Field, part: Piece, peer: Mask, em: number) {
   const { page, changed, original, result, owner } = f.o;
-  const box = expandRect(
-    { ...part.rect, x: f.frame.x + part.rect.x, y: f.frame.y + part.rect.y },
-    page.width,
-    page.height,
-    Math.ceil(0.74 * em),
-  );
+  const patch = {
+    ...part.rect,
+    x: f.frame.x + part.rect.x,
+    y: f.frame.y + part.rect.y,
+  };
+  const box = expandRect(patch, page.width, page.height, Math.ceil(0.74 * em));
+  const proof = tryMarkPartition(f.o, peer, patch, part.data, box);
+  if (proof)
+    return (
+      proof.retained > 0.7 * part.area &&
+      proof.neighbours >= Math.max(8, em * em * 0.033)
+    );
+  if (!splitInk(f, part, peer)) return false;
   let own = 0,
     adjacent = 0;
   for (let i = 0; i < box.w * box.h; i++) {
@@ -352,12 +369,7 @@ function joinedPatch(f: Field, em: number) {
   for (const peer of f.peers) {
     if (!peer.owner) continue;
     const part = jointIsland(f, peer.box, em);
-    if (
-      !part ||
-      !splitInk(f, part, peer.owner) ||
-      !erasedNeighbours(f, part, peer.owner, em)
-    )
-      continue;
+    if (!part || !erasedNeighbours(f, part, peer.owner, em)) continue;
     const owned = projectWindowMask(peer.owner, f.frame);
     for (let i = 0; i < owned.length; i++) owned[i] |= f.owned[i];
     const both = {
@@ -377,6 +389,8 @@ function joinedPatch(f: Field, em: number) {
 function retainedInk(o: Input, word: PixelRect) {
   let left = 0;
   const b = expandRect(word, o.page.width, o.page.height, 3);
+  const native = tryRetainedMarks(o, b);
+  if (native !== undefined) return native;
   for (let y = b.y; y < b.y + b.h; y++)
     for (let x = b.x; x < b.x + b.w; x++) {
       const i = (y * o.page.width + x) * 4 + 1;

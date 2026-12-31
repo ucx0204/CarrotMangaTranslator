@@ -1,3 +1,7 @@
+import {
+  manualEvidence,
+  clearedBackground,
+} from "../runtimeSupport/nativeSoundPaper";
 import { constants } from "node:fs";
 import { copyFile, mkdir, mkdtemp } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -75,6 +79,16 @@ function blank(image: Buffer) {
 // of source edges in place. A nearby edit, an empty mask or a uniform exposure
 // shift cannot account for the disappearance of the printed strokes.
 function removed(before: Buffer, after: Buffer, box: PixelRect) {
+  const width = box.w;
+  const decision = manualEvidence("savedManual", width, before, after);
+  if (decision !== undefined)
+    return (
+      decision === 1 ||
+      (decision === 2 && backgroundRemoved(before, after, box))
+    );
+  return inspectChanges(before, after, box);
+}
+function inspectChanges(before: Buffer, after: Buffer, box: PixelRect) {
   const { w: width, h: height } = box;
   let edges = 0,
     retained = 0;
@@ -114,6 +128,8 @@ function backgroundRemoved(
     { x: 0, y: 0, w: width, h: height },
   );
   if (!field) return false;
+  const cleared = clearedBackground(width, before, after, field.ink);
+  if (cleared !== undefined) return cleared;
   let letters = 0,
     remaining = 0;
   for (let i = 0; i < field.ink.length; i++) {
@@ -131,6 +147,8 @@ function retainedInk(before: Buffer, after: Buffer, box: PixelRect) {
   if (before.equals(after)) return true;
   const n = w * h;
   if (n > 240_000) return false;
+  const native = manualEvidence("savedRetained", w, before, after);
+  if (native !== undefined) return native === 1;
   let white = 0;
   const ink = new Uint8Array(n);
   for (let i = 0; i < n; i++) {

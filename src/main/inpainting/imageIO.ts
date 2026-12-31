@@ -1,4 +1,12 @@
-import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { encodePageBitmap } from "../runtimeSupport/nativeImagePng";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  rmdir,
+  writeFile,
+} from "node:fs/promises";
 import { nativeImage } from "electron";
 import { randomUUID } from "node:crypto";
 import { dirname, extname, join } from "node:path";
@@ -56,6 +64,22 @@ export async function loadPageImageSnapshot(
     await rm(snapshotPath, { force: true });
     await rmdir(directory);
   }
+}
+
+/** All three erasers publish a new, uniquely named file. The return
+ * value also gives the diagnostics path the very same encoded pixels. */
+export async function writeInpaintedPage(
+  imagePath: string,
+  suffix: "pattern" | "pattern-drawn" | "retouch",
+  bitmap: Buffer,
+  size: { width: number; height: number },
+  failure: () => string,
+) {
+  const bytes = await encodePageBitmap(bitmap, size, failure);
+  const path = resolveInpaintedImagePath(imagePath, suffix);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, bytes, { flag: "wx" });
+  return { path, bytes };
 }
 
 export function resolveInpaintedImagePath(

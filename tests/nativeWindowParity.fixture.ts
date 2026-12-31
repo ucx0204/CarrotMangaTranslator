@@ -249,6 +249,43 @@ export function verifyWindowStages() {
       }
     }
   });
+  it("splits paired detections only when both child columns explain the parent", () => {
+    const w = 125,
+      h = 87;
+    function column(
+      left: boolean,
+      right: boolean,
+      label: "text" | "bubble" = "text",
+    ): ComicPageDetection {
+      const logits = new Float32Array(w * h).fill(-1);
+      for (let y = 19; y < 65; y++) {
+        if (left) logits.fill(1, y * w + 7, y * w + 40);
+        if (right) logits.fill(1, y * w + 75, y * w + 94);
+      }
+      logits[1] = Number.NaN;
+      return {
+        labelId: label === "bubble" ? 2 : 0,
+        label,
+        score: 0.96,
+        box: [left ? 7 : 75, 19, right ? 94 : 40, 65],
+        mask: { width: w, height: h, logits },
+      };
+    }
+    const detections = [
+      column(true, true),
+      column(true, false),
+      column(false, true),
+      column(false, true, "bubble"),
+      column(false, false, "bubble"),
+    ];
+    const result = compare(
+      ["detectionMoments", "textMask", "regionOverlap", "childCoverage"],
+      () =>
+        buildHayaiRegionManifest({ detections, imageWidth: w, imageHeight: h }),
+    );
+    expect(result.dialogueRegions).toHaveLength(2);
+  });
+
   it("keeps effects when text and artwork take different detector paths", () => {
     const detection = (
       label: "text" | "onomatopoeia",
@@ -266,7 +303,7 @@ export function verifyWindowStages() {
       };
     };
     const detections = [detection("text", 8), detection("onomatopoeia", 80)];
-    const result = compare(["textMask", "detectionMask"], () =>
+    const result = compare(["textMask", "detectionMoments"], () =>
       buildHayaiRegionManifest({
         imageWidth: width,
         imageHeight: height,

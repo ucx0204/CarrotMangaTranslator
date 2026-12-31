@@ -1,7 +1,7 @@
 import { PNG } from "pngjs";
 import type { BBox } from "../../shared/textTypes";
 import { visitPrintedInk } from "./ideogramLetteringStroke";
-import { printedStroke } from "./ideogramLetteringSoundClusters";
+import { printedStroke } from "./ideogramLetteringPenAxis";
 import type { SoundCell } from "./ideogramLetteringSoundLayout";
 
 type Stroke = ReturnType<typeof printedStroke>;

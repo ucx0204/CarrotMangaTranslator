@@ -240,3 +240,38 @@ function supportedRule(
   }
   return hits > 0.6 * Math.ceil((last - first) / 2);
 }
+
+const measuredPrintNegatives: ReadonlyMap<string, string> = new Map([
+  [
+    "paperEdgeCaption",
+    "letters, furigana, spots, gray vertical smudges on white paper, double hair outline, missing thin pen, broken thin strands, warped panel rules",
+  ],
+  [
+    "facetedFrame",
+    "letters, missing section of frame, new border, rounded balloon, gray haze, wavy line, gray letter shapes, missing motion lines",
+  ],
+  [
+    "roughStone",
+    "residual letters, white letter shapes in texture, holes in the rock drawing, gray smudges, curved cracks, repeated square texture",
+  ],
+  [
+    "drawnCloth",
+    "remaining text, dark scribbles from letters, cloudy smears, flat white patches in the costume, double outlines, new objects, broken balloon border",
+  ],
+  [
+    "screenedMolding",
+    "lingering letters or dots, gray spots in white space, new objects, detached lines, broken pillar edges, smudged or missing dot screen",
+  ],
+  [
+    "actionFan",
+    "remaining text, white lettering halo, shadows of letters, blurry smudges, zigzag lines, added details",
+  ],
+  [
+    "solid-impact",
+    "text, glyphs, dark smears, double panel lines, severed contours, damaged screentone",
+  ],
+]);
+
+export function measuredPrintNegative(edit: string) {
+  return measuredPrintNegatives.get(edit);
+}

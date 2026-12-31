@@ -37,7 +37,7 @@ it("round trips all Float32 bits and avoids retaining a large empty logit chunk"
 
 it("can cancel between tiles and decompress a large, poorly compressible result", async () => {
   const codec = createLayoutCacheCodec();
-  const source = Buffer.alloc(2 * 1024 * 1024 + 141);
+  const source = Buffer.alloc(4 * 1024 * 1024 + 141);
   let state = 7;
   for (let i = 0; i < source.length; i++) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -45,6 +45,8 @@ it("can cancel between tiles and decompress a large, poorly compressible result"
   }
   const packed = await codec.pack(Buffer.from(source));
   expect((await codec.unpack(packed)).equals(source)).toBe(true);
+  // Spilled data is reopened through a new buffer, without a size hint.
+  expect((await codec.unpack(Buffer.from(packed))).equals(source)).toBe(true);
   if (typeof zstdCompress === "function") {
     const controller = new AbortController();
     const error = new Error("job ended");

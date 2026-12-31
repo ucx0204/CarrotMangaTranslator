@@ -1,5 +1,5 @@
 import type { FluxWorkerRequest } from "./fluxWorkerTypes";
-import { displayTone, displayToneBins } from "./ideogramDisplayInk";
+import { displayTone, displayToneBins } from "./ideogramDisplayPalette";
 import type { Crop } from "./ideogramPatchPaper";
 import type { PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";

@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 import { inpaintIdeogramCrop } from "../src/main/inpainting/ideogramCrop";
 import { nativeImageFromMask } from "../src/main/inpainting/imageRaster";
 import {
+  finishGlow,
   ideogramGlowReference,
   retainedIdeogramGlow,
 } from "../src/main/inpainting/ideogramGlow";
@@ -181,6 +182,23 @@ it("distinguishes surviving strokes from a bright wall, ink lines and an isolate
   expect(retainedIdeogramGlow(crop, ref)).toBe(true);
   const pixels = Buffer.alloc(ref.length, Buffer.from([238, 242, 244, 255]));
   expect(retainedIdeogramGlow(crop, pixels)).toBe(false);
+  const signal = new AbortController().signal;
+  const reference = { ...crop, original: ref };
+  expect(() =>
+    finishGlow(crop, reference, ref, ref, false, signal, true),
+  ).toThrow(UnverifiedQwenCropError);
+  for (const edgeTone of [true, false]) {
+    const result = finishGlow(
+      crop,
+      reference,
+      pixels,
+      pixels,
+      edgeTone,
+      signal,
+      true,
+    );
+    expect(result.equals(pixels)).toBe(true);
+  }
   for (let i = 0; i < crop.stencil.length; i++) {
     const x = i % crop.width,
       y = Math.floor(i / crop.width);

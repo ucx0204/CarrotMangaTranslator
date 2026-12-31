@@ -1,3 +1,4 @@
+import { sampleAxes, type Coefficients } from "./nativeFontAxes";
 import type { BBox } from "../../shared/textTypes";
 import {
   acquireRaster,
@@ -210,11 +211,21 @@ function validFontPage({ width, height, bgra }: BgraImage) {
   );
 }
 
+function validTensor(tensor: Float32Array, page: BgraImage, values: number) {
+  return (
+    tensor instanceof Float32Array &&
+    tensor.length === values &&
+    isPrivateView(tensor) &&
+    tensor.buffer !== page.bgra.buffer
+  );
+}
+
 export function tryGlyphSupport(
   page: BgraImage,
   box: BBox,
   input: GlyphGeometry,
   values: number,
+  destination?: Float32Array,
 ) {
   if (
     !validFontPage(page) ||
@@ -239,7 +250,8 @@ export function tryGlyphSupport(
       line.glyphCount,
     ]),
   );
-  const tensor = new Float32Array(values);
+  const tensor = destination ?? new Float32Array(values);
+  if (!validTensor(tensor, page, values)) return;
   try {
     const status = support(
       page.bgra,
@@ -375,12 +387,12 @@ export function trySampleFont(
   width: number,
   height: number,
   channels: 1 | 3,
-  coefficients: () => Float64Array,
+  coefficients: Coefficients,
 ) {
   if (!eligible(image) || Math.max(image.width, image.height) > 65535)
     return false;
-  const sample = acquireRaster()?.fontSamples;
-  if (!sample) return false;
+  const lib = acquireRaster();
+  if (!lib?.fontSamples) return false;
   const layout = Uint32Array.of(width, height, channels);
-  return sample(image.width, image.data, layout, coefficients(), output) === 1;
+  return sampleAxes(lib, image, layout, coefficients, output);
 }

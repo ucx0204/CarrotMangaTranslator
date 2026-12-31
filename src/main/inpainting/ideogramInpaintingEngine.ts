@@ -29,7 +29,12 @@ type Options = {
   signal?: AbortSignal;
   onProgress?: (event: InpaintingRuntimeProgress) => void;
 };
-const native = {
+const native: {
+  acquire: typeof acquireIdeogramEngine;
+  resolve: typeof resolveIdeogramBackend;
+  transport?: IdeogramEdit["transport"];
+} = {
+  transport: "rgb24",
   acquire: acquireIdeogramEngine,
   resolve: resolveIdeogramBackend,
 };
@@ -38,7 +43,7 @@ const native = {
 // repairs must not start a native session or trigger a model installation.
 function deferredEditor(
   options: IdeogramEngineOptions,
-  acquire: typeof acquireIdeogramEngine,
+  { acquire, transport }: typeof native,
 ) {
   let launch: ReturnType<typeof acquire> | undefined;
   let ready: Awaited<ReturnType<typeof acquire>> | undefined;
@@ -70,7 +75,7 @@ function deferredEditor(
     if (result.status === "fulfilled") await result.value.release();
   }
   return {
-    edit,
+    edit: Object.assign(edit, { transport }),
     dispose: () => (closing ??= closeLease()),
     assertOpen,
     get current() {
@@ -106,9 +111,10 @@ export async function acquireIdeogramInpaintingEngine(
       ideogramQ4LowMemory: options.ideogramQ4LowMemory,
       prepare: prepareIdeogramAssets,
     },
-    dependencies.acquire,
+    dependencies,
   );
-  const worker = { inpaint: inpaintIdeogramCrop(session.edit) };
+  const { edit } = session;
+  const worker = { inpaint: inpaintIdeogramCrop(edit) };
   const engine: InpaintingEngine = {
     model,
     backend: `${backend}-native`,
@@ -138,7 +144,7 @@ export async function acquireIdeogramInpaintingEngine(
         async prepareOpaqueCrop(crop, pixels) {
           const inputs = await prepareOpaqueCropInputs(crop, pixels);
           return inputs
-            ? { inpaint: inpaintIdeogramCrop(session.edit, inputs) }
+            ? { inpaint: inpaintIdeogramCrop(edit, inputs) }
             : undefined;
         },
         cropStrategy: "worker-resize",

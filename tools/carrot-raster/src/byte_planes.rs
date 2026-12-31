@@ -5,6 +5,11 @@ pub fn reorder_byte_planes(input: &[u8], output: &mut [u8], inverse: bool) -> bo
     if input.is_empty() || input.len() != output.len() || !input.len().is_multiple_of(4) {
         return false;
     }
+    reorder_records(input, output, inverse);
+    true
+}
+
+fn reorder_records(input: &[u8], output: &mut [u8], inverse: bool) {
     let n = input.len() / 4;
     if inverse {
         let (a, tail) = input.split_at(n);
@@ -24,7 +29,29 @@ pub fn reorder_byte_planes(input: &[u8], output: &mut [u8], inverse: bool) -> bo
             d[i] = pixel[3];
         }
     }
-    true
+}
+
+/// Each cache chunk is made of independent 32 KiB tiles. Validate all
+/// spans before mutating the private serialization. The last one to three
+/// metadata bytes are not part of a Float32 record and stay where they are.
+pub fn cache_tiles(
+    tile: usize,
+    flags: &[u8],
+    bytes: &mut [u8],
+    scratch: &mut [u8],
+) -> Option<usize> {
+    let &[mode @ 0..=1] = flags else { return None };
+    if tile != 32 * 1024 || scratch.len() < tile || bytes.len() > 2 * 1024 * 1024 || bytes.len() < 4
+    {
+        return None;
+    }
+    let records = bytes.len() & !3;
+    for block in bytes[..records].chunks_mut(tile) {
+        let buf = &mut scratch[..block.len()];
+        reorder_records(block, buf, mode == 1);
+        block.copy_from_slice(buf);
+    }
+    Some(1)
 }
 
 #[cfg(test)]

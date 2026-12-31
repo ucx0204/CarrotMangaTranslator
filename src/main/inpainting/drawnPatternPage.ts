@@ -1,8 +1,5 @@
 import { usesRegionInpainting } from "../../shared/inpaintingSettingsTypes";
-import { nativeImage } from "electron";
 import { restoreHiddenPixels } from "../imageRedactionPixels";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import type { InpaintingMaskStroke } from "../../shared/inpaintingTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { removeArtifactAfterFailure } from "../artifactCleanup";
@@ -14,7 +11,7 @@ import {
   FLUX_INPAINT_MASK_PADDING_PX,
   FLUX_INPAINT_MAX_PIXELS,
 } from "./fluxEngineConstants";
-import { loadPageImage, resolveInpaintedImagePath } from "./imageIO";
+import { loadPageImage, writeInpaintedPage } from "./imageIO";
 import type { InpaintingEngine } from "./inpaintingEngine";
 import type {
   ImageDecodeFallback,
@@ -253,18 +250,13 @@ async function writeDrawnInpaintingResult(
   blocksIncomplete: number,
   decodeFallback: ImageDecodeFallback | undefined,
 ): Promise<PatternPageInpaintingResult> {
-  const outputImage = nativeImage.createFromBitmap(input.bitmap, {
-    width: input.width,
-    height: input.height,
-  });
-  if (outputImage.isEmpty()) {
-    throw new Error(
-      tMain("inpainting.errors.resultCreate", { page: page.name }),
-    );
-  }
-  const outputPath = resolveInpaintedImagePath(page.imagePath, "pattern-drawn");
-  await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, outputImage.toPNG());
+  const { path: outputPath } = await writeInpaintedPage(
+    page.imagePath,
+    "pattern-drawn",
+    input.bitmap,
+    input,
+    () => tMain("inpainting.errors.resultCreate", { page: page.name }),
+  );
   let persistedMask: Awaited<ReturnType<typeof persistActualInpaintMask>>;
   try {
     persistedMask = await persistActualInpaintMask({

@@ -1,3 +1,5 @@
+import { backdropSound } from "./ideogramLetteringBackdrop";
+import { readRgbaPng } from "../runtimeSupport/rasterPng";
 import { PNG } from "pngjs";
 import {
   clearedPoints,
@@ -11,6 +13,7 @@ import {
 } from "./ideogramLetteringPressureSheet";
 import { brushFibres } from "./ideogramLetteringFibres";
 import {
+  sharedPen,
   inkField,
   outlined,
   sampledDots,
@@ -187,7 +190,7 @@ function echoSheet(
   );
 }
 
-export function echoSound(
+function echoSound(
   source: PNG,
   clean: PNG,
   reference: PNG,
@@ -234,4 +237,41 @@ export function echoSound(
     return brush?.(ink, scale) ?? ink;
   };
   return { style, place, proof };
+}
+
+function projectedRun(work: LetteringWork, text: string) {
+  const run = text.replaceAll(" ", "");
+  const repeated = /([가-힣\p{Script=Katakana}\p{Script=Hiragana}])\1/u;
+  if (!/^[가-힣]{2,16}[!?]?$/u.test(run)) return;
+  if (!repeated.test(run) && !repeated.test(work.block.sourceText)) return;
+  const { width, height } = work.dimensions.target;
+  if (Math.min(width, height) < 19 || width * height > 2000000) return;
+  return run;
+}
+
+// Use the native crop for brush texture and positions, before the model
+// aspect ratio, reference padding and ink separation alter their scale.
+export function measuredSoundRun(
+  work: LetteringWork,
+  reference: PNG,
+  text: string,
+  original: Buffer,
+  clean?: Buffer,
+  sample?: { paper?: PNG },
+) {
+  const run = projectedRun(work, text);
+  if (!run) return;
+  const { width, height } = work.dimensions.target;
+  const source = readRgbaPng(original);
+  if (
+    Math.abs(source.width - width) > 1 ||
+    Math.abs(source.height - height) > 1
+  )
+    return;
+  const shared = sample && sharedPen(reference, sample.paper);
+  if (sample && !shared) return;
+  const backdrop = backdropSound(source, run, work, shared);
+  if (backdrop) return backdrop;
+  if (!clean || run.length < 3 || run.length > 10) return;
+  return echoSound(source, readRgbaPng(clean), reference, run, work, shared);
 }

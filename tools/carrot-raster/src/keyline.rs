@@ -93,6 +93,22 @@ impl Rings {
     }
 }
 
+// The eight equal angle bins are bounded by the axes and diagonals.
+// Near those boundaries preserve the original atan2 tie breaking, including
+// the endpoint at pi. The remaining integer-grid samples need no trig.
+fn octant(x: f64, y: f64) -> usize {
+    if x.abs() < 1e-10 || y.abs() < 1e-10 || (x.abs() - y.abs()).abs() < 1e-10 {
+        return ((((y.atan2(x) + PI) / TAU) * 8.) as usize).min(7);
+    }
+    let vertical = usize::from(x.abs() < y.abs());
+    match (x > 0., y > 0.) {
+        (false, false) => vertical,
+        (true, false) => 3 - vertical,
+        (true, true) => 4 + vertical,
+        (false, true) => 7 - vertical,
+    }
+}
+
 impl Stroke {
     fn scale(&self) -> usize {
         self.bounds.width().max(self.bounds.height())
@@ -131,14 +147,14 @@ impl Stroke {
         for (v, row) in local.chunks_exact(rect.w).enumerate() {
             let base = (v + rect.y) * g.width + rect.x;
             for (u, &d) in row.iter().enumerate() {
-                let r = d.round() as usize;
                 let i = base + u;
-                if !(2..=16).contains(&r) || (f64::from(d) - f64::from(g.distance[i])).abs() > 0.25
+                if !(1.5..16.5).contains(&d)
+                    || (f64::from(d) - f64::from(g.distance[i])).abs() > 0.25
                 {
                     continue;
                 }
-                let angle = ((v as f64 - c.y).atan2(u as f64 - c.x) + PI) / TAU;
-                let ray = &mut rings[((angle * 8.) as usize).min(7)];
+                let r = (f64::from(d) + 0.5) as usize;
+                let ray = &mut rings[octant(u as f64 - c.x, v as f64 - c.y)];
                 ray.counts[r - 2] += 1;
                 ray.light[r - 2] += u16::from(g.tone[i] >= 242.);
             }
@@ -389,6 +405,19 @@ pub fn printed_keyline(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bins_agree_with_angles_on_axes_and_near_diagonal_ties() {
+        for x in -34..=34 {
+            for y in -34..=34 {
+                for offset in [0., 1e-13, -1e-13, 1e-8, -1e-8, 0.33] {
+                    let x = f64::from(x) + offset;
+                    let y = f64::from(y);
+                    let expected = ((((y.atan2(x) + PI) / TAU) * 8.) as usize).min(7);
+                    assert_eq!(octant(x, y), expected);
+                }
+            }
+        }
+    }
     #[test]
     fn single_sound_needs_all_sides() {
         let n = 100 * 100;

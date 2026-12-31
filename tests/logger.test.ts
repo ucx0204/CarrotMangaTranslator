@@ -1,3 +1,7 @@
+import {
+  logPipelineInfo,
+  logPipelineWarning,
+} from "../src/main/pipeline/pipelineLogger";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   mkdirSync,
@@ -249,4 +253,12 @@ describe("logger serialization", () => {
 
     expect(() => resetAppLog()).not.toThrow();
   });
+});
+
+it("keeps a page usable when a detail handle has been revoked at shutdown", () => {
+  const handle = Proxy.revocable({}, {});
+  handle.revoke();
+  expect(() => logInfo("stale detail", handle.proxy)).toThrow();
+  expect(() => logPipelineInfo("page completed", handle.proxy)).not.toThrow();
+  expect(() => logPipelineWarning("page skipped", handle.proxy)).not.toThrow();
 });

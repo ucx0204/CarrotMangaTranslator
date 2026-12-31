@@ -1,4 +1,6 @@
 import type { PNG } from "pngjs";
+import { registerTitleGradient } from "../runtimeSupport/nativeTitlePrint";
+import { tryPalePigment } from "../runtimeSupport/nativeTitleEvidence";
 import type { BBox } from "../../shared/textTypes";
 import { interpolateInk, letteringColorField } from "./ideogramLetteringColors";
 import { toneAt } from "./ideogramLetteringEdges";
@@ -162,11 +164,12 @@ export function titleInkGradient(
   const colors = { ...field, rows: undefined, split: undefined };
   const rgb = new Float64Array(3);
   const unit = (v: number) => Math.max(0, Math.min(0.9999, v));
-  return (u, v, pen) => {
+  const paint: TitleGradient = (u, v, pen) => {
     interpolateInk(colors, unit(left + u * width), unit(v), rgb);
     for (let c = 0; c < 3; c++) rgb[c] += pen[c] - base[c];
     return rgb;
   };
+  return registerTitleGradient(paint, field, left, width, base);
 }
 
 // Small reversed type can use a pale accent for one word and white for
@@ -185,6 +188,8 @@ function liftedInk(src: PNG, clean: PNG, i: number) {
 }
 
 function palePigment(src: PNG, clean: PNG, cell: Cell, slope: number) {
+  const native = tryPalePigment(src, clean, cell, slope);
+  if (native !== undefined) return native ?? undefined;
   const { x, y, w, h } = cell;
   const samples: RGB[] = [];
   const right = Math.min(src.width, Math.ceil(x + w));

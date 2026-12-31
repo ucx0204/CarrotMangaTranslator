@@ -1,3 +1,5 @@
+import { type FluxWorkerRequest } from "./fluxWorkerTypes";
+import { qwenCompositeOwnership } from "./fluxCompositeConstraint";
 import { clamp } from "../../shared/bboxNormalization";
 import { throwIfAborted } from "./fluxAssets/errors";
 import type {
@@ -13,6 +15,7 @@ import {
   packFluxLightInputs,
   type FluxLightWindow,
   type FluxPreparedCrop,
+  type FluxCropInput,
   type FluxCropStrategy,
 } from "./fluxCropTiling";
 import { isolateMaskToWindow } from "./imageRaster";
@@ -24,6 +27,8 @@ import {
 } from "./inpaintingWindowMask";
 import type { PixelRect } from "./maskGeometry";
 import {
+  FLUX_INPAINT_STEPS,
+  FLUX_RUNNER_MASK_PADDING_PX,
   FLUX_INPAINT_CONTEXT_PX,
   FLUX_INPAINT_FEATHER_PX,
   FLUX_INPAINT_MASK_PADDING_PX,
@@ -271,4 +276,36 @@ export function prepareFluxWindowMasks({
       ).map((masks) => masks.core)
     : undefined;
   return { windowMasks, compositeMasks };
+}
+
+export function prepareCropRequest(
+  args: FluxWindowProcessArgs,
+  crop: FluxCropInput,
+  paths: { inputPath: string; maskPath: string; outputPath: string },
+  prepared: boolean,
+): FluxWorkerRequest {
+  const { runOptions, index, cropStrategy, options } = args;
+  const ideogramPrint = runOptions.windowMasks?.[index]?.ideogramPrint;
+  return {
+    input: paths.inputPath,
+    mask: paths.maskPath,
+    compositeOwnership: qwenCompositeOwnership(args, crop),
+    output: paths.outputPath,
+    ...(prepared ? { preferBitmap: true as const } : {}),
+    steps: runOptions.steps ?? FLUX_INPAINT_STEPS.normal,
+    strength: 1,
+    maxPixels: ["native", "native-tiled"].includes(cropStrategy)
+      ? Math.min(
+          options.maxPixels,
+          crop.workerMaxPixels ??
+            crop.processSize.width * crop.processSize.height,
+        )
+      : options.maxPixels,
+    maskPadding: FLUX_RUNNER_MASK_PADDING_PX,
+    speechBubble: runOptions.speechBubbleWindows?.[index],
+    ...(ideogramPrint ? { ideogramPrint } : {}),
+    ...(runOptions.illustratedTitleWindows?.[index]
+      ? { illustratedTitle: runOptions.illustratedTitleWindows[index] }
+      : {}),
+  };
 }

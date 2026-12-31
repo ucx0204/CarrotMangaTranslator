@@ -41,6 +41,8 @@ export type BubbleMaskOwnership = {
   scaleX: number;
   scaleY: number;
   originY: number;
+  /** Optional storage window in the original grid. Points outside it are unreachable. */
+  window?: { x: number; y: number; width: number; height: number };
   costs: Float32Array;
   distances: readonly Float64Array[];
   ownerIndex: number;

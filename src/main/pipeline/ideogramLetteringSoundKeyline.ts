@@ -1,3 +1,4 @@
+import { tryKeylineInk } from "../runtimeSupport/nativeSoundPaper";
 import { PNG } from "pngjs";
 import type { TranslationBlock } from "../../shared/textTypes";
 import { titleIslands } from "./ideogramLetteringNumeralShape";
@@ -77,6 +78,9 @@ function keylinePart(pair: Pair, indices: Uint32Array, mask: Uint8Array) {
 // white rim. Reversing polarity on the whole panel would lose that core.
 export function keylineInk(src: PNG, clean: PNG) {
   if (src.width !== clean.width || src.height !== clean.height) return;
+  const native = tryKeylineInk(src, clean);
+  if (native !== undefined)
+    return native ? selectedInk(src, native) : undefined;
   const pair = { src, clean };
   const mask = inkMask(pair);
   if (!mask) return;
@@ -88,21 +92,18 @@ export function keylineInk(src: PNG, clean: PNG) {
   const fraction =
     shapes.reduce((n, p) => n + p.indices.length, 0) / mask.length;
   if (fraction < 0.043 || fraction > 0.36) return;
-  return isolated(src, shapes);
+  mask.fill(0);
+  for (const part of shapes) for (const i of part.indices) mask[i] = 255;
+  return selectedInk(src, mask);
 }
-function isolated(
-  { width, height, data }: PNG,
-  shapes: { indices: Uint32Array }[],
-) {
+function selectedInk(src: PNG, mask: Uint8Array) {
+  const { width, height } = src;
   const stroke = new PNG({ width, height });
   const paper = new PNG({ width, height });
   stroke.data.fill(255);
   paper.data.fill(255);
-  for (const s of shapes) {
-    for (const i of s.indices) {
-      const k = i * 4;
-      data.copy(stroke.data, k, k, k + 4);
-    }
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i]) stroke.data.writeUInt32LE(src.data.readUInt32LE(i * 4), i * 4);
   }
   return { src: stroke, clean: paper };
 }
@@ -180,7 +181,9 @@ function insetInk(src: PNG, clean: PNG) {
     strokes.reduce((sum, c) => sum + c.indices.length, 0) / marks.length;
   if (density < 0.017 || density > 0.28 || strokes.length > 24) return;
   if (strokes.length < 3 && density < 0.035) return;
-  return isolated(src, strokes);
+  marks.fill(0);
+  for (const part of strokes) for (const i of part.indices) marks[i] = 255;
+  return selectedInk(src, marks);
 }
 export function insetSound(
   ink: SoundInk,

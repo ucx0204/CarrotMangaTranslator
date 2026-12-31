@@ -1,0 +1,21 @@
+// ABI 11. Typed image views in the order used by ffi/stages/letter_art.rs.
+export const letterArtStages = {
+  speechSpace: ["uint8_t", "uint8_t", "uint32_t", "double", "uint32_t"],
+  wholePen: ["uint8_t", "uint8_t", "double", "double"],
+  wordRim: ["double", "uint8_t"],
+  motionMarks: ["uint8_t", "uint8_t", "double", "double", "uint32_t"],
+  titleProjection: ["uint8_t", "uint32_t", "uint8_t", "uint32_t"],
+  titleColors: ["uint8_t", "uint8_t", "uint32_t", "double"],
+  titlePlate: ["uint32_t", "uint8_t"],
+  modelPen: ["uint8_t", "uint8_t", "double", "double"],
+  titleCell: ["uint8_t", "double", "double", "uint8_t", "uint8_t"],
+  columnShadow: ["uint8_t", "double", "uint8_t"],
+  titleLight: ["uint8_t", "float", "float", "uint8_t"],
+  titleLines: ["uint32_t", "double", "double"],
+  titleTracks: ["uint8_t", "uint8_t", "uint32_t", "double"],
+  palePigment: ["uint8_t", "uint8_t", "double", "uint8_t"],
+  titleSpread: ["uint8_t", "double", "uint8_t"],
+  titleIntegrity: ["uint8_t", "uint8_t"],
+  easeWeight: ["double", "uint8_t", "double"],
+  titleCrossbars: ["uint32_t", "double", "uint8_t"],
+} as const;

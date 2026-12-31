@@ -14,7 +14,7 @@ type Options = Parameters<typeof buildPatternPageMask>[0];
 type Task = { kind: "pattern-page-mask"; options: Omit<Options, "signal"> };
 type Batch = {
   worker?: Worker;
-  pages: number;
+  processedBytes: number;
   busy: boolean;
   closed: boolean;
   idle?: NodeJS.Timeout;
@@ -61,13 +61,28 @@ function build(options: Task["options"]) {
 
 // The persisted detector may expose a small typed view into the whole
 // serialized page. Send only those rows, never the unrelated backing bytes.
-function send(worker: Worker, input: Task["options"]) {
+function transferInputs(input: Task["options"]) {
   const transfer: ArrayBuffer[] = [];
+  // Electron clones full views through the structured-clone serializer too.
+  // Transfer exact-size private copies instead, without detaching caller memory.
+  const copy = (src: Buffer) => {
+    const bytes = new Uint8Array(src);
+    transfer.push(bytes.buffer);
+    return Buffer.from(bytes.buffer);
+  };
+  const { bitmap, sourceEvidenceBitmap } = input;
+  input.bitmap = copy(bitmap);
+  if (sourceEvidenceBitmap)
+    input.sourceEvidenceBitmap =
+      sourceEvidenceBitmap === bitmap
+        ? input.bitmap
+        : copy(sourceEvidenceBitmap);
+
   const segmentation = input.typographySegmentation;
   if (segmentation) {
     const detections = segmentation.detections.map((d) => {
       const v = d.mask?.logits;
-      if (!d.mask || !v || v.buffer.byteLength === v.byteLength) return d;
+      if (!d.mask || !v) return d;
       const logits = v.slice();
       transfer.push(logits.buffer);
       return { ...d, mask: { ...d.mask, logits } };
@@ -78,14 +93,13 @@ function send(worker: Worker, input: Task["options"]) {
   if (owners) {
     const compact = { ...owners };
     for (const [id, mask] of Object.entries(owners)) {
-      if (mask.data.byteLength === mask.data.buffer.byteLength) continue;
       const data = Uint8Array.from(mask.data);
       transfer.push(data.buffer);
       compact[id] = { ...mask, data };
     }
     input.sourceEraseConstraintsByBlock = compact;
   }
-  worker.postMessage(input, transfer);
+  return transfer;
 }
 
 // Only worker-private structured clones are detached, and only after the
@@ -122,7 +136,7 @@ if (!isMainThread && parentPort) {
 
 function retire(batch: Batch) {
   clearTimeout(batch.idle);
-  batch.pages = 0;
+  batch.processedBytes = 0;
   const worker = batch.worker;
   if (worker) {
     batch.worker = undefined;
@@ -143,7 +157,7 @@ async function waitForRetirement(batch: Batch) {
 export async function withPatternMaskBatch<T>(run: () => Promise<T>) {
   if (process.type !== "browser" || !isMainThread || current.getStore())
     return run();
-  const batch: Batch = { busy: false, closed: false, pages: 0 };
+  const batch: Batch = { busy: false, closed: false, processedBytes: 0 };
   try {
     return await current.run(batch, run);
   } finally {
@@ -176,10 +190,20 @@ async function inBatch(batch: Batch, task: Task, signal?: AbortSignal) {
     signal?.throwIfAborted();
     if (batch.closed) throw new Error("원문 제거 작업이 끝났습니다.");
     const worker = (batch.worker ??= spawn(batch));
-    const result = await receive(worker, signal, task.options);
-    // A batch of plain pages can keep the worker busy indefinitely. Release
-    // its raster scratch space in short runs even without an idle interval.
-    if (++batch.pages >= 6) {
+    const transfer = transferInputs(task.options);
+    const bytes = transfer.reduce((total, view) => total + view.byteLength, 0);
+    // A long strip can exhaust scratch space much sooner than a chapter of
+    // small pages. Bound continuous use by input volume and at most 48 pages.
+    batch.processedBytes += Math.max(
+      16 * 1024 * 1024,
+      bytes,
+      task.options.width * task.options.height * 4,
+    );
+    const result = await receive(worker, signal, {
+      input: task.options,
+      transfer,
+    });
+    if (batch.processedBytes >= 768 * 1024 * 1024) {
       retire(batch);
       await waitForRetirement(batch);
     } else {
@@ -215,7 +239,8 @@ export async function preparePatternPageMask(
   };
   const batch = current.getStore();
   if (batch && !batch.busy) return inBatch(batch, job, signal);
-  const worker = new Worker(__filename, { workerData: job });
+  const transferList = transferInputs(job.options);
+  const worker = new Worker(__filename, { workerData: job, transferList });
   try {
     return await receive(worker, signal);
   } catch (error) {
@@ -227,7 +252,7 @@ export async function preparePatternPageMask(
 function receive(
   worker: Worker,
   signal?: AbortSignal,
-  input?: Task["options"],
+  job?: { input: Task["options"]; transfer: ArrayBuffer[] },
 ) {
   return new Promise<PatternMaskContext>((resolve, reject) => {
     const abort = () => {
@@ -259,7 +284,7 @@ function receive(
     worker.once("message", success).once("exit", exit).once("error", failure);
     signal?.addEventListener("abort", abort, { once: true });
     try {
-      if (input) send(worker, input);
+      if (job) worker.postMessage(job.input, job.transfer);
     } catch (error) {
       cleanup();
       reject(error);

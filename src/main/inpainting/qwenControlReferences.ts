@@ -1,3 +1,4 @@
+import { tryConditionInk } from "../runtimeSupport/nativeModelFrame";
 import type { NativeImage, Size } from "electron";
 import { writeFile } from "node:fs/promises";
 import { erodeBinaryMask } from "../bubbleLayout/bubbleDistanceTransform";
@@ -43,6 +44,10 @@ export function controlConditionMask(
     2,
     Math.min(9, Math.round(0.043 * Math.min(box.w - 1, box.h - 1))),
   );
+  const condition =
+    width * height === stencil.length &&
+    tryConditionInk(width, stencil, radius);
+  if (condition) return condition;
   const expanded = dilateBinaryMaskDisk(stencil, width, height, radius * 2);
   const closed = erodeBinaryMask(expanded, width, height, radius * 2);
   // Erosion at a page edge must retain the originally selected pixels.

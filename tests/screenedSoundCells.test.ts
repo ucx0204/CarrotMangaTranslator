@@ -1,5 +1,6 @@
+import { scene } from "./savedSound.fixture";
 import { expect, it } from "vitest";
-import { makeFilledDetection, makePage } from "./koharuTypographyMask.fixture";
+import { makeFilledDetection } from "./koharuTypographyMask.fixture";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { readWindowMaskPixel } from "../src/main/inpainting/koharuTypographyMask";
 import { erasedSoundStrokes } from "../src/main/inpainting/erasedSoundStrokes";
@@ -10,98 +11,6 @@ import {
   screenedSoundCells,
 } from "../src/main/inpainting/screenedSoundCells";
 
-// The tips overlap the neighbor's block, but not the neighbor's ink.
-// Both dot-filled faces touch the same outline and form one dark component.
-function scene() {
-  const page = makePage();
-  page.width = page.height = 1000;
-  const block = page.blocks[0],
-    box = { x: 300, y: 210, w: 182, h: 240 };
-  block.bbox = box;
-  block.textRole = "sound";
-  block.sourceText = "ガッ";
-  block.renderBbox = { ...box };
-  const peer = {
-    ...block,
-    id: "nearby",
-    sourceText: "はは",
-    bbox: { x: 300, y: 410, w: 180, h: 220 },
-    renderBbox: { x: 288, y: 415, w: 210, h: 228 },
-  };
-  page.blocks.push(peer);
-  const detection = makeFilledDetection(
-    "onomatopoeia",
-    1,
-    [342, 432, 377, 515],
-  );
-  const bitmap = Buffer.alloc(page.width * page.height * 4, 255);
-  const before = Buffer.alloc(box.w * box.h * 4, 255),
-    after = Buffer.from(before),
-    mask = new Uint8Array(page.width * page.height);
-  const at = (x: number, y: number) => (box.y + y) * page.width + box.x + x;
-  const paint = (x: number, y: number, level: number, clear = true) => {
-    const id = at(x, y);
-    bitmap.fill(level, id * 4, id * 4 + 3);
-    if (x < 0 || y < 0 || x >= box.w || y >= box.h) return;
-    const i = 4 * (y * box.w + x);
-    before.fill(level, i, i + 3);
-    if (!clear) after.fill(level, i, i + 3);
-    else if (level < 255) mask[id] = 1;
-  };
-  const frame = (x: number, y: number, w: number, h: number) => {
-    for (let j = -7; j < h + 7; j++)
-      for (let i = -7; i < w + 7; i++) {
-        const edge = i < 0 || j < 0 || i >= w || j >= h;
-        const dot = i % 8 >= 2 && i % 8 < 5 && j % 8 >= 2 && j % 8 < 5;
-        paint(x + i, y + j, edge || dot ? 0 : 255);
-      }
-  };
-  frame(16, 16, 128, 96);
-  frame(112, 128, 40, 96);
-  for (let y = 118; y < 123; y++)
-    for (let x = 117; x < 126; x++) paint(x, y, 0);
-  for (let y = 222; y < 305; y++)
-    for (let x = 42; x < 77; x++) paint(x, y, 25, false);
-  const options = {
-    page,
-    width: page.width,
-    height: page.height,
-    mode: "flux-region" as const,
-    bitmap,
-    conditionOnTypography: true,
-    measureIdeogramOutline: true,
-    typographySegmentation: {
-      imageWidth: page.width,
-      imageHeight: page.height,
-      detections: [detection],
-    },
-    blockIds: [block.id],
-  };
-  const saved = { before, after, mask, width: page.width, box };
-  const restore = (x: number, y: number, w: number, h: number) => {
-    for (let j = y; j < y + h; j++)
-      for (let i = x; i < x + w; i++) {
-        const k = 4 * (j * box.w + i);
-        before.copy(after, k, k, k + 4);
-        mask[at(i, j)] = 0;
-      }
-  };
-  return {
-    options,
-    page,
-    block,
-    peer,
-    saved,
-    box,
-    before,
-    after,
-    mask,
-    detection,
-    paint,
-    restore,
-    at,
-  };
-}
 type Scene = ReturnType<typeof scene>;
 function reused({ saved: f }: Scene) {
   return erasedSoundStrokes(f.box, f.before, f.after, f.mask, f.width);

@@ -5,6 +5,7 @@ import {
   separate,
 } from "./nativeRasterBinding";
 import { isRasterSize } from "./nativeWindows";
+import type { letterArtStages } from "./nativeLetterArtStages";
 
 function plane(mask: Uint8Array, width: number, height: number) {
   return (
@@ -215,6 +216,17 @@ export function tryLetterStyle(image: Image) {
 
 function sameCanvas(a: Image, b: Image) {
   return isRgba(a) && isRgba(b) && a.width === b.width && a.height === b.height;
+}
+
+/** Check the geometry of the lettering source and any matching layer
+ * before allocating scratch space or submitting their RGBA views. */
+export function letterArtStage<K extends keyof typeof letterArtStages>(
+  key: K,
+  source?: Image,
+  layer?: Image,
+) {
+  if (source && !(layer ? sameCanvas(source, layer) : isRgba(source))) return;
+  return acquireRaster()?.[key];
 }
 export function tryLetterCoverage(
   guide: Image,

@@ -1,3 +1,4 @@
+import { tryFrameCorner } from "../runtimeSupport/nativeModelFrame";
 import { distanceToMask } from "./pageMaskComposite";
 import type { PixelRect } from "./maskGeometry";
 
@@ -369,6 +370,8 @@ function selection(view: Window) {
 /** Verify both unprinted corners of the same frame before replacing a decoder
  * stroke that crosses the original paper outside its upright. */
 export function restoreMirroredFrameCorner(input: Window) {
+  const restored = tryFrameCorner(input);
+  if (restored !== undefined) return restored;
   const bounds = selection(input);
   if (!bounds) return false;
   const view: Witness = {

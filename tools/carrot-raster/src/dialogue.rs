@@ -3,7 +3,6 @@
 use crate::{
     Component, Neighbors, Rect,
     components::{Run, scan},
-    dilate_disk,
 };
 use std::collections::HashMap;
 
@@ -19,15 +18,48 @@ fn neutral([b, g, r]: [u8; 3], chroma: u8) -> bool {
     b.max(g).max(r) - b.min(g).min(r) <= chroma
 }
 
+/// The same sampled stock test is used before inspecting a projecting
+/// balloon rim. The reading rectangle is relative to the supplied image.
+pub(crate) fn paper_color(bitmap: &[u8], stride: usize, word: Rect, chroma: u8) -> Option<[u8; 3]> {
+    let frame = crate::pattern::Frame::page(bitmap, stride)?;
+    if !word.inside(frame.w, frame.h) {
+        return None;
+    }
+    Field {
+        bitmap,
+        stride,
+        bounds: word,
+        word,
+        chroma,
+    }
+    .color()
+}
+
+pub(crate) fn detached(p: Component, bounds: Rect, word: Rect) -> bool {
+    let span = p.width().max(p.height());
+    p.left >= 4
+        && p.top >= 4
+        && p.right + 4 <= bounds.w
+        && p.bottom + 4 <= bounds.h
+        && span as f64 <= 1.25 * word.w.min(word.h) as f64
+        && span as f64 <= 0.84 * word.w.max(word.h) as f64
+        && span <= 14.max(16 * p.width().min(p.height()))
+}
+
 impl Field<'_> {
     fn color(&self) -> Option<[u8; 3]> {
         let word = self.word;
         let mut histogram = [[0usize; 16]; 3];
         let mut paper = 0;
         let mut dark = 0;
+        let mut white = 0;
         for y in word.rows() {
             let start = 4 * (y * self.stride + word.x);
             for p in self.bitmap[start..start + 4 * word.w].as_chunks::<4>().0 {
+                if *p == [255; 4] {
+                    white += 1;
+                    continue;
+                }
                 let rgb = [p[0], p[1], p[2]];
                 if p[3] != 255 || !neutral(rgb, self.chroma) {
                     return None;
@@ -41,9 +73,16 @@ impl Field<'_> {
                 }
             }
         }
+        paper += white;
         let area = (word.w * word.h) as f64;
         if (paper as f64) < 0.4 * area || (dark as f64) < (0.025 * area).max(24.0) {
             return None;
+        }
+        if white > paper / 2 {
+            return Some([255; 3]);
+        }
+        for bins in &mut histogram {
+            bins[15] += white;
         }
         let mut color = [0; 3];
         for (bins, level) in histogram.iter().zip(&mut color) {
@@ -58,17 +97,6 @@ impl Field<'_> {
             *level = 240 + n as u8;
         }
         Some(color)
-    }
-
-    fn detached(&self, p: Component) -> bool {
-        let span = p.width().max(p.height());
-        p.left >= 4
-            && p.top >= 4
-            && p.right + 4 <= self.bounds.w
-            && p.bottom + 4 <= self.bounds.h
-            && span as f64 <= 1.25 * self.word.w.min(self.word.h) as f64
-            && span as f64 <= 0.84 * self.word.w.max(self.word.h) as f64
-            && span <= 14.max(16 * p.width().min(p.height()))
     }
 
     fn overlap(&self, runs: &[Run]) -> usize {
@@ -99,10 +127,10 @@ impl Field<'_> {
             && p.width().min(p.height()) >= 3
             && p.width().max(p.height()) as f64 <= 0.32 * a.height() as f64
             && 2 * p.area >= p.width() * p.height()
-            && self.detached(p)
+            && detached(p, self.bounds, self.word)
     }
 
-    fn selection(&self, green: u8) -> Option<Vec<u8>> {
+    fn selection(&self, green: u8, support: &mut [u8]) -> Option<PrintedInk> {
         let w = self.bounds.w;
         let mut seeds = vec![0; w * self.bounds.h];
         for (y, row) in seeds.chunks_exact_mut(w).enumerate() {
@@ -111,11 +139,12 @@ impl Field<'_> {
                 *hit = u8::from(p[1] < green - 48);
             }
         }
-        let mut ink = vec![0; seeds.len()];
+        support.fill(0);
+        let mut ink = PrintedInk::new(self.bounds, seeds.len());
         let mut selected = 0;
         let mut letters = 0;
         let mut marks = Vec::new();
-        let mut protruding = None;
+        let mut protruding: Option<Component> = None;
         let mut stop = None;
         let mut ambiguous = false;
         scan(&mut seeds, w, Neighbors::Eight, 2, |p, runs| {
@@ -125,11 +154,13 @@ impl Field<'_> {
                 // must begin below the bottom of the protruding character.
                 if protruding.is_some_and(|a| self.terminal(a, p)) {
                     ambiguous = stop.is_some();
-                    stop = Some(runs.to_vec());
+                    if !ambiguous {
+                        stop = Some(runs.to_vec());
+                    }
                 }
                 return Some(());
             }
-            if (overlap as f64) < 0.6 * p.area as f64 || !self.detached(p) {
+            if (overlap as f64) < 0.6 * p.area as f64 || !detached(p, self.bounds, self.word) {
                 return None;
             }
             selected += 1;
@@ -142,30 +173,71 @@ impl Field<'_> {
             if self.word.h > self.word.w
                 && p.left + 2 < self.word.x
                 && small >= 12
-                && protruding.is_none()
+                && protruding.is_none_or(|previous| p.area > previous.area)
             {
+                // The portable list is stably sorted by descending area.
+                // A larger anchor supersedes the earlier one. Its own
+                // terminal stop cannot already have appeared above it.
                 protruding = Some(p);
+                stop = None;
+                ambiguous = false;
             }
-            for run in runs {
-                ink[run.range()].fill(1);
-            }
+            ink.paint(runs, support);
             Some(())
         })?;
         if letters < 3 || selected > 16 * letters || repeated(&marks) {
             return None;
         }
         if let Some(runs) = stop.filter(|_| !ambiguous) {
-            for run in runs {
-                ink[run.range()].fill(1);
-            }
+            ink.paint(&runs, support);
         }
         Some(ink)
     }
 }
 
+// Expand while the connected components are still in horizontal runs.
+// A radius-four circle has only four distinct horizontal reaches. Mark the
+// JPEG cells from the same runs so neither path has to rescan empty paper.
+struct PrintedInk {
+    bounds: Rect,
+    ink: Vec<u8>,
+    cells: Vec<bool>,
+    cols: usize,
+}
+
+impl PrintedInk {
+    fn new(bounds: Rect, n: usize) -> Self {
+        let cols = (bounds.w + bounds.x % 8).div_ceil(8);
+        Self {
+            bounds,
+            ink: vec![0; n],
+            cols,
+            cells: vec![false; cols * (bounds.h + bounds.y % 8).div_ceil(8)],
+        }
+    }
+
+    fn paint(&mut self, runs: &[Run], support: &mut [u8]) {
+        let Rect { x, y, w, h } = self.bounds;
+        for run in runs {
+            let r = run.range();
+            let row = r.start / w;
+            let left = r.start % w;
+            let right = left + r.len();
+            self.ink[r].fill(1);
+            let bank = ((row + y % 8) / 8) * self.cols;
+            self.cells[bank + (left + x % 8) / 8..=bank + (right - 1 + x % 8) / 8].fill(true);
+            for dst in row.saturating_sub(4)..h.min(row + 5) {
+                let radius = [4, 3, 3, 2, 0][dst.abs_diff(row)];
+                support[dst * w + left.saturating_sub(radius)..dst * w + (right + radius).min(w)]
+                    .fill(1);
+            }
+        }
+    }
+}
+
 // Horizontal and vertical dotted rules veto a flat fill. A row of
 // round stops still counts as punctuation unless it also repeats down.
-fn repeated(marks: &[Component]) -> bool {
+pub(crate) fn repeated(marks: &[Component]) -> bool {
     if marks.len() < 4 {
         return false;
     }
@@ -255,36 +327,30 @@ impl Field<'_> {
         (y0..y0 + 8).any(|v| (x0..x0 + 8).any(|u| dark(u, v)))
     }
 
-    fn support(&self, ink: &[u8], color: [u8; 3], out: &mut [u8]) -> bool {
-        let Rect { x, y, w, h } = self.bounds;
-        let cols = (w + x % 8).div_ceil(8);
-        let cell = |u: usize, v: usize| ((v + y % 8) / 8) * cols + (u + x % 8) / 8;
-        let mut cells = vec![false; cols * (h + y % 8).div_ceil(8)];
-        for (i, &hit) in ink.iter().enumerate() {
-            if hit != 0 {
-                cells[cell(i % w, i / w)] = true;
-            }
-        }
-        if !dilate_disk(ink, w, 4, out) {
-            return false;
-        }
+    fn support(&self, selected: &PrintedInk, color: [u8; 3], out: &mut [u8]) -> bool {
+        let ink = &selected.ink;
+        let Rect { x, y, w, .. } = self.bounds;
         let (mut samples, mut stable, mut marks, mut ring, mut clean) =
             (0usize, 0usize, 0usize, 0usize, 0usize);
         let word = self.word;
         for (v, row) in out.chunks_exact_mut(w).enumerate() {
             let pixels = &self.bitmap[4 * v * self.stride..];
+            let cells = &selected.cells[((v + y % 8) / 8) * selected.cols..];
+            let word_row = word.rows().contains(&v);
             for (u, (value, p)) in row.iter_mut().zip(pixels.as_chunks::<4>().0).enumerate() {
                 let diff = p[0]
                     .abs_diff(color[0])
                     .max(p[1].abs_diff(color[1]))
                     .max(p[2].abs_diff(color[2]));
-                let occupied = cells[cell(u, v)];
+                let occupied = cells[(u + x % 8) / 8];
                 if *value == 0 && !occupied {
-                    if word.rows().contains(&v) && (word.x..word.x + word.w).contains(&u) {
+                    if word_row && (word.x..word.x + word.w).contains(&u) {
                         samples += 1;
                         stable += usize::from(diff <= 3);
                         marks += usize::from(diff > 12);
-                        *value = u8::from(self.fringe(ink, u, v, color));
+                        if diff >= 6 {
+                            *value = u8::from(self.fringe(ink, u, v, color));
+                        }
                     }
                     continue;
                 }
@@ -360,7 +426,8 @@ pub fn flat_dialogue(
     let Some(paper) = field.color() else {
         return Some(false);
     };
-    let Some(ink) = field.selection(paper[1]) else {
+    let Some(ink) = field.selection(paper[1], out) else {
+        out.fill(0);
         return Some(false);
     };
     if !field.support(&ink, paper, out) {

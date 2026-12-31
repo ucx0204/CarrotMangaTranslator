@@ -1,3 +1,7 @@
+import {
+  paperOwner,
+  tryPaperSupport,
+} from "../runtimeSupport/nativePrintNoise";
 import { tryPaperShadow, tryLostPaperInk } from "../runtimeSupport/nativePaper";
 import { measureIdeogramRubyPaper } from "./ideogramRubyPaper";
 import { measureGrainDialoguePaper } from "./grainDialoguePaper";
@@ -367,12 +371,14 @@ export function registerDialoguePaperInk(
       .map((id) => owners[id]),
   );
   const field = { ...raw, ...marks, owner };
-  if (!corroborated(field, tight ? 0.93 : 0.8)) return;
+  const approved =
+    tryPaperSupport(field, !!tight) ?? corroborated(field, tight ? 0.93 : 0.8);
+  if (!approved) return;
   return {
     box: field.box,
     detected: (x: number, y: number) =>
       b.textRole !== "sound" && has(field.text, x, y),
-    owns: (x: number, y: number) => owned(field, x, y),
+    owns: paperOwner(field, owned),
     near: (x: number, y: number) => near(field, x, y),
   };
 }

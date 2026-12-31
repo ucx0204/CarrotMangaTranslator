@@ -1,37 +1,6 @@
+import { placard, paintedPaper } from "./savedSound.fixture";
 import { describe, expect, it } from "vitest";
 import { erasedPrintedField } from "../src/main/inpainting/erasedPrintedField";
-import { erasedSoundStrokes } from "../src/main/inpainting/erasedSoundStrokes";
-
-function placard(cols = 6, rows = 3) {
-  const box = { x: 43, y: 37, w: 42 * cols + 20, h: 40 * rows + 36 },
-    { w, h } = box;
-  const width = w + box.x + 30,
-    mask = new Uint8Array(width * (h + box.y + 14));
-  const before = Buffer.alloc(w * h * 4, 255),
-    after = Buffer.from(before);
-  const at = (x: number, y: number) => 4 * (y * w + x);
-  function letter(col: number, row: number, kept = false, masked = true) {
-    const x0 = col * 42 + 17,
-      y0 = row * 40 + 18;
-    for (let y = 0; y < 26; y++)
-      for (let x = 0; x < 21; x++) {
-        if (x % 9 > 2 && y % 11 > 3) continue;
-        const i = at(x + x0, y + y0);
-        before.set(col % 2 === 0 ? [141, 121, 212] : [183, 146, 94], i);
-        if (kept) before.copy(after, i, i, i + 3);
-        mask[(box.y + y + y0) * width + box.x + x + x0] = Number(masked);
-      }
-  }
-  for (let row = 0; row < rows; row++) {
-    const a = at(5, row * 40 + 9);
-    before.fill(84, a, a + 4 * (w - 10));
-    after.fill(84, a, a + 4 * (w - 10));
-    for (let col = 0; col < cols; col++) letter(col, row);
-  }
-  const snapshot = { before, after, box, width, mask };
-  const accepted = () => erasedSoundStrokes(box, before, after, mask, width);
-  return { snapshot, letter, accepted };
-}
 
 describe("using an already cleared title in the editor", () => {
   it.each([
@@ -83,30 +52,6 @@ describe("using an already cleared title in the editor", () => {
 
 // The illustration has a dense grid of preserved edges. Its dark strokes
 // outnumber the strokes of the light headline, even after a perfect edit.
-function paintedPaper(cols = 8, rows = 4) {
-  const { snapshot } = placard(cols, rows);
-  const {
-    box: { w, h, x, y },
-    before,
-    after,
-    mask,
-    width,
-  } = snapshot;
-  for (let r = 0; r < h; r++)
-    for (let c = 0; c < w; c++) {
-      const k = 4 * (r * w + c);
-      const back =
-        (Math.floor(r / 6) + Math.floor(c / 6)) % 2
-          ? [20, 46, 94, 255]
-          : [142, 169, 194, 255];
-      after.set(back, k);
-      before.set(
-        mask[(y + r) * width + x + c] ? [253, 251, 249, 255] : back,
-        k,
-      );
-    }
-  return snapshot;
-}
 it("reuses a removed light title over preserved illustration edges and vetoes one surviving letter", () => {
   const frame = paintedPaper();
   const {

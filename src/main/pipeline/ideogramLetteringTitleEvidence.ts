@@ -1,4 +1,8 @@
 import type { soundGuards } from "./ideogramLetteringNeighbors";
+import {
+  tryTitleLines,
+  tryTitleTracks,
+} from "../runtimeSupport/nativeTitleEvidence";
 import type { PNG } from "pngjs";
 import type { BBox } from "../../shared/textTypes";
 import type { RGB } from "./ideogramLetteringPixels";
@@ -139,6 +143,8 @@ export function findStrokes(
   src: Size,
   angle: number,
 ) {
+  const native = tryTitleLines(points, vertical, src, angle);
+  if (native) return native;
   const extent = vertical ? src.width : src.height;
   const along = vertical ? src.height : src.width;
   const coords = vertical
@@ -157,14 +163,9 @@ export function findStrokes(
       .map((p) => p.y)
       .sort((a, b) => a - b);
     if (hits.length < Math.max(20, points.length * 0.055)) return [];
-    const first = Math.max(
-      0,
-      hits[Math.floor(hits.length * 0.02)] - along * 0.023,
-    );
-    const last = Math.min(
-      along,
-      hits[Math.floor(hits.length * 0.98)] + along * 0.023,
-    );
+    const at = (q: number) => hits[Math.floor(hits.length * q)];
+    const first = Math.max(0, at(0.02) - along * 0.023);
+    const last = Math.min(along, at(0.98) + along * 0.023);
     if (last - first < along * 0.135) return [];
     const center =
       ((start + end) * 0.5 * extent) / steps +
@@ -214,7 +215,9 @@ function fitReverse(line: InkLine, clean: PNG) {
 }
 // Small reversed captions can sit on colored ribbons under the main rows.
 // Measure their location against the erased print, never reprint the ribbon.
-function reverseLines(src: PNG, clean: PNG, after: number) {
+function reversedStrokes(src: PNG, clean: PNG, after: number) {
+  const native = tryTitleTracks(src, clean, after);
+  if (native) return native;
   const p = src.data,
     b = clean.data,
     w = src.width;
@@ -239,7 +242,10 @@ function reverseLines(src: PNG, clean: PNG, after: number) {
     if (sat > 75) points.push({ x, y: Math.floor(i / w), weight: 1 });
   }
   if (points.length < w * 0.3) return [];
-  return findStrokes(points, false, src, 30).map((line) =>
+  return findStrokes(points, false, src, 30);
+}
+function reverseLines(src: PNG, clean: PNG, after: number) {
+  return reversedStrokes(src, clean, after).map((line) =>
     fitReverse(
       {
         ...line,
@@ -291,12 +297,8 @@ export function printedRows(
     );
   });
   if (changed.length < Math.max(90, samples.length * 0.09)) return;
-  const lines: InkLine[] = findStrokes(
-    changed,
-    vertical,
-    src,
-    vertical ? 30 : 0,
-  );
+  const angle = vertical ? 30 : 0;
+  const lines: InkLine[] = findStrokes(changed, vertical, src, angle);
   if (!vertical) reverseCaptions(src, clean, lines);
   if (lines.length < 2 || lines.length > Math.min(8, n / 2)) return;
   const ink = dominantColor(changed);
@@ -317,7 +319,9 @@ export function strokeCenter(
 // The bottom of a balloon can run between two sloping columns. Project
 // only the erased dark strokes, so a surviving rim or panel rule cannot
 // extend either baseline past its own final punctuation.
-function soundTracks(src: PNG, clean: PNG, count: number) {
+function soundStrokes(src: PNG, clean: PNG) {
+  const native = tryTitleTracks(src, clean);
+  if (native) return native;
   const { width: w, height: h, data } = src;
   const step = Math.max(2, Math.round(Math.min(w, h) / 180));
   const points: Point[] = [];
@@ -327,8 +331,12 @@ function soundTracks(src: PNG, clean: PNG, count: number) {
       if (data[k] < 112 && clean.data[k] - data[k] > 52)
         points.push({ x, y, weight: 1 });
     }
-  if (points.length * step * step < w * h * 0.009) return;
-  const lines = findStrokes(points, true, src, 46).filter(
+  if (points.length * step * step < w * h * 0.009) return [];
+  return findStrokes(points, true, src, 46);
+}
+function soundTracks(src: PNG, clean: PNG, count: number) {
+  const { width: w, height: h } = src;
+  const lines = soundStrokes(src, clean).filter(
     (line) => line.w > w * 0.12 && line.h > h * 0.43,
   );
   if (lines.length !== count) return;

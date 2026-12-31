@@ -2,6 +2,7 @@ import {
   tryNibDirections,
   tryNibOutline,
 } from "../runtimeSupport/nativeSoundLayout";
+import { tryWholePen } from "../runtimeSupport/nativeLetterArt";
 import type { PNG } from "pngjs";
 import { selectClearedStrokes } from "./ideogramLetteringSeparation";
 import { printWidths } from "./ideogramLetteringSoundInk";
@@ -216,6 +217,8 @@ function directions(src: PNG, clean: PNG, field: Field, soft = false) {
 // On a shaded background some of a thick stroke had the same tone as the
 // underlying art. Recover those parts from the connected source component.
 function wholePen(src: PNG, clean: PNG, field: Field) {
+  const native = tryWholePen(src, clean, field.pen, field.density);
+  if (native !== undefined) return native;
   const mask = new Uint8Array(src.width * src.height);
   for (let i = 0; i < mask.length; i++)
     if (src.data[i * 4 + 1] < 120) mask[i] = 255;

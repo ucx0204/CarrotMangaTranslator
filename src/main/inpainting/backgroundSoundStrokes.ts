@@ -1,3 +1,4 @@
+import { tryBrushStrokes } from "../runtimeSupport/nativeSound";
 import { median } from "./qwenSoundRim";
 
 // A hand-drawn roar can run behind several balloons. The visible portions
@@ -131,6 +132,8 @@ function fit(a: Axis, runs: Run[]): SoundStroke | undefined {
 }
 
 function scan(a: Axis) {
+  const native = tryBrushStrokes(a);
+  if (native) return native;
   const strokes: SoundStroke[] = [];
   let active: Strip[] = [];
   const size = a.vertical ? a.h : a.w;

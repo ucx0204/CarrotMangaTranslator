@@ -1,4 +1,10 @@
 import type { PNG } from "pngjs";
+import { tryTitleCrossbars } from "../runtimeSupport/nativeTitlePressure";
+import {
+  tryTitleColors,
+  tryTitleLight,
+  tryTitlePlate,
+} from "../runtimeSupport/nativeTitlePrint";
 import type { BBox } from "../../shared/textTypes";
 import { colourTitleBands, type TitleBand } from "../ideogramTitleBands";
 import {
@@ -134,9 +140,16 @@ function placeCharacters(row: TitleBand, group: Group) {
   });
 }
 
-function paintRow(p: Paint, row: TitleBand, group: Group) {
+function rowPalette(p: Paint, row: TitleBand) {
+  const native = tryTitleColors(p.src, p.frame, p.ink, row);
+  if (native) return native;
   const { colours, bins } = rowColours(p, row);
   const plate = row.plate ? plateInk(colours) : undefined;
+  return { plate, bins, light: !row.plate && palePaper(p, row) };
+}
+
+function paintRow(p: Paint, row: TitleBand, group: Group) {
+  const { plate, bins, light } = rowPalette(p, row);
   const field = plate ? undefined : rowField(bins, row.w);
   const cells: ColumnCell[] = placeCharacters(row, group).map((c) => {
     const ink: RGB = plate?.pen ?? [120, 120, 120];
@@ -155,7 +168,7 @@ function paintRow(p: Paint, row: TitleBand, group: Group) {
       glow: 0,
     };
   });
-  return { cells, plate };
+  return { cells, plate, light };
 }
 
 type Plate = ReturnType<typeof plateInk>;
@@ -172,6 +185,7 @@ function paintPlate(layer: PNG, box: BBox, plate: Plate) {
   const offset = Math.max(2, Math.round(h * 0.083));
   const { paper, pen } = plate;
   const trim = paper.map((v, c) => byte(v * 0.77 + pen[c] * 0.23));
+  if (tryTitlePlate(layer, { x, y, w, h }, paper, trim)) return;
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const dx = Math.min(i, w - 1 - i),
@@ -192,6 +206,9 @@ function paintPlate(layer: PNG, box: BBox, plate: Plate) {
 // only a few pixels tall. Reject any change in islands or counters before
 // writing back, including at neighbouring alpha thresholds.
 function fitCrossbars(sheet: PNG, b: BBox, contrast: number, plate: boolean) {
+  const d = plate ? 0 : Math.min(1.35, b.h * contrast * 0.00165);
+  const side = plate ? 0.95 : d * 0.5;
+  if (tryTitleCrossbars(sheet, b, d, side)) return;
   const pad = 4,
     w = b.w + 2 * pad,
     h = b.h + 2 * pad;
@@ -203,9 +220,7 @@ function fitCrossbars(sheet: PNG, b: BBox, contrast: number, plate: boolean) {
     for (let i = y * w + pad; i < (y + 1) * w - pad; i++)
       old[i] = sheet.data[pos(i)];
   }
-  const d = plate ? 0 : Math.min(1.35, b.h * contrast * 0.00165);
   const narrowed = spread(old, w, [d, d], 0, false);
-  const side = plate ? 0.95 : d * 0.5;
   const next = spread(narrowed, w, [side, side], 0, true);
   // Test exactly the shape that will be printed. Growth in the padding
   // would be clipped by the glyph box or leak into an adjacent glyph.
@@ -288,6 +303,7 @@ function softPaper(
     );
     if (row.headline) gain.fill(2.1, first, last);
   });
+  if (tryTitleLight(layer, mask, reach, gain)) return;
   const dist = letteringDistances(mask, w);
   const lit = new Float32Array(dist.length);
   for (let k = 0; k < lit.length; k++)
@@ -315,7 +331,7 @@ function arrange(
   const cells = lines.flatMap((l) => l.cells);
   mapPrintedRows(cells, p.src, target);
   const frame = p.frame;
-  const light = rows.map((r) => !r.plate && palePaper(p, r));
+  const light = lines.map((l) => l.light);
   const shape = titlePressure(p, rows, groups);
   return {
     cells,

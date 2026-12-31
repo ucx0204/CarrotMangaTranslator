@@ -12,6 +12,7 @@ import {
   isPrivateView,
 } from "./nativeRasterBinding";
 import { isRasterSize } from "./nativeWindows";
+import { tryReadingOwnerClip } from "./nativeReadingLayoutOwners";
 
 function box({ x, y, w, h }: BBox) {
   return [x, y, w, h];
@@ -67,16 +68,8 @@ export function tryOwnershipField(
 // Re-use only the contiguous, private maps returned by the native solver.
 // Older and portable distance arrays remain valid on their original path.
 function fieldViews(field: BubbleMaskOwnership) {
-  const {
-    width,
-    height,
-    costs,
-    distances,
-    scaleX,
-    scaleY,
-    originY,
-    ownerIndex,
-  } = field;
+  const { width, height } = field.window ?? field;
+  const { costs, distances, scaleX, scaleY, originY, ownerIndex } = field;
   if (
     !(costs instanceof Float32Array) ||
     !isPrivateView(costs) ||
@@ -157,12 +150,21 @@ export function tryOwnershipPartition(
   partition: BubbleOwnershipPartition,
   policy: readonly number[],
 ) {
-  const { mask, width, height } = region;
   if (!validRegion(region)) return;
-  const clip = acquireRaster()?.partitionMask;
-  if (!clip) return;
   const data = clipParams(region, partition, policy);
   if (!data) return;
+  if (partition.maskOwnership?.window)
+    return tryReadingOwnerClip(region, partition.maskOwnership.window, data);
+  return clipFullField(region, data);
+}
+
+function clipFullField(
+  region: RefinedBubbleRegion,
+  data: NonNullable<ReturnType<typeof clipParams>>,
+) {
+  const { mask, width, height } = region;
+  const clip = acquireRaster()?.partitionMask;
+  if (!clip) return;
   const { plan, costs, all } = data;
   const output = new Uint8Array(mask.length);
   try {

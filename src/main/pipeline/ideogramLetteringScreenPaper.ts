@@ -1,3 +1,8 @@
+import {
+  tryScreenInterior,
+  tryScreenDots,
+  tryScreenPaper,
+} from "../runtimeSupport/nativeScreenInk";
 import type { PNG } from "pngjs";
 import { byte } from "./ideogramLetteringColors";
 import type { TitleIsland } from "./ideogramLetteringNumeralShape";
@@ -20,20 +25,22 @@ export function interiorScreen({ width: w, height: h, data }: PNG) {
     regions = 0;
   function add(queue: Uint32Array, size: number) {
     if (size < w * h * 0.004) return;
-    let local = 0;
-    for (let j = 0; j < size; j++) {
-      const i = queue[j],
-        x = i % w,
-        y = (i - x) / w,
-        k = 4 * i;
-      if (x < 2 || x >= w - 2 || y < 2 || y >= h - 2) continue;
-      const diff =
-        data[k] -
-        (data[k - 8] + data[k + 8] + data[k - 8 * w] + data[k + 8 * w]) / 4;
-      a[x + y] += diff;
-      b[x + h - y] += diff;
-      local += Math.abs(diff);
-    }
+    const measured = tryScreenInterior(w, data, queue, size, a, b);
+    let local = measured ?? 0;
+    if (measured === undefined)
+      for (let j = 0; j < size; j++) {
+        const i = queue[j],
+          x = i % w,
+          y = (i - x) / w,
+          k = 4 * i;
+        if (x < 2 || x >= w - 2 || y < 2 || y >= h - 2) continue;
+        const diff =
+          data[k] -
+          (data[k - 8] + data[k + 8] + data[k - 8 * w] + data[k + 8 * w]) / 4;
+        a[x + y] += diff;
+        b[x + h - y] += diff;
+        local += Math.abs(diff);
+      }
     strength += local;
     area += size;
     if (local > size * 17) regions++;
@@ -62,6 +69,15 @@ export function interiorScreen({ width: w, height: h, data }: PNG) {
   return { add, measure };
 }
 
+function touchesContour(contour: Uint8Array, i: number, w: number) {
+  return (
+    contour[i - 1] === 255 ||
+    contour[i + 1] === 255 ||
+    contour[i - w] === 255 ||
+    contour[i + w] === 255
+  );
+}
+
 function paperSample(
   { width: w, height: h, data }: PNG,
   { wave }: Print,
@@ -72,6 +88,16 @@ function paperSample(
   const k = Math.PI * 2 * wave.rate;
   const shades = new Uint32Array(256),
     phases = new Uint32Array(24);
+  const native = tryScreenDots(
+    w,
+    data,
+    contour,
+    q.subarray(0, size),
+    wave,
+    shades,
+    phases,
+  );
+  if (native !== undefined) return native ?? undefined;
   let area = 0,
     dark = 0,
     white = 0,
@@ -81,13 +107,7 @@ function paperSample(
     const i = q[j],
       x = i % w,
       y = (i - x) / w;
-    if (
-      contour[i - 1] === 255 ||
-      contour[i + 1] === 255 ||
-      contour[i - w] === 255 ||
-      contour[i + w] === 255
-    )
-      continue;
+    if (touchesContour(contour, i, w)) continue;
     const shade = data[i * 4 + 1],
       ink = 255 - shade;
     const a = Math.cos((x + y) * k - wave.ph1),
@@ -181,6 +201,8 @@ export function screenOnPaper(
 ) {
   const { width: w, height: h, data } = src;
   if (!clean || w !== clean.width || h !== clean.height) return false;
+  const native = tryScreenPaper(src, clean, prints);
+  if (native !== undefined) return native;
   const grain = (p: PNG["data"], k: number) =>
     Math.abs(p[k] - 0.25 * (p[k - 8] + p[k + 8] + p[k - 8 * w] + p[k + 8 * w]));
   return prints.every(({ box }) => {

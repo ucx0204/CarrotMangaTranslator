@@ -869,9 +869,7 @@ function letterboxToSiglipChw(
   const channels = image.channels ?? (isGrayscaleRgb(image.data) ? 1 : 3);
   const destination = output.subarray(outputOffset, outputOffset + plane * 3);
   if (
-    trySampleFont(image, destination, width, height, channels, () =>
-      rawCoefficients(image, width, height),
-    )
+    trySampleFont(image, destination, width, height, channels, rawCoefficients)
   ) {
     throwIfAborted(signal);
     return;
@@ -984,27 +982,19 @@ type ResampleKernel = Readonly<{ first: number; taps: Float64Array }>;
 
 // Keep the reference JavaScript sine values. The native sampler folds
 // border weights and normalizes both axes without one JS object per row.
-function rawCoefficients(image: RgbImage, w: number, h: number) {
-  if (image.width === w && image.height === h) return Float64Array.of(0);
-  const capacity = (source: number, target: number) =>
-    2 * LANCZOS_RADIUS * Math.max(source, target) + target;
+function rawCoefficients(input: number, output: number) {
   const values = new Float64Array(
-    capacity(image.width, w) + capacity(image.height, h),
+    2 * LANCZOS_RADIUS * Math.max(input, output) + output,
   );
+  const scale = input / output;
+  const stretch = Math.max(1, scale);
+  const radius = LANCZOS_RADIUS * stretch;
   let pos = 0;
-  for (const [input, output] of [
-    [image.width, w],
-    [image.height, h],
-  ]) {
-    const scale = input / output;
-    const stretch = Math.max(1, scale);
-    const radius = LANCZOS_RADIUS * stretch;
-    for (let i = 0; i < output; i++) {
-      const center = (i + 0.5) * scale - 0.5;
-      const end = Math.floor(center + radius);
-      for (let p = Math.ceil(center - radius); p <= end; p++)
-        values[pos++] = lanczos((center - p) / stretch);
-    }
+  for (let i = 0; i < output; i++) {
+    const center = (i + 0.5) * scale - 0.5;
+    const end = Math.floor(center + radius);
+    for (let p = Math.ceil(center - radius); p <= end; p++)
+      values[pos++] = lanczos((center - p) / stretch);
   }
   return values.subarray(0, pos);
 }

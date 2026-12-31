@@ -30,6 +30,8 @@ export type FluxWorkerRequest = {
   compositeOwnership?: Uint8Array;
   ideogramPrint?: IdeogramPrint;
   output: string;
+  /** Only in-process workers prepared with an opaque, unscaled source. */
+  preferBitmap?: true;
   steps: number;
   strength: number;
   maxPixels: number;
@@ -39,7 +41,8 @@ export type FluxWorkerRequest = {
 };
 
 /** A native paper repair already contains the final source-resolution pixels. */
-export type FluxWorkerCropResult = "native-paper" | void;
+export type FluxWorkerCropResult =
+  "native-paper" | void | { bitmap: Buffer; nativePaper: boolean };
 
 export type FluxWorkerBackend =
   | "cuda-native"

@@ -1,5 +1,11 @@
 import {
+  type FluxWorkerRequest,
+  type FluxWorkerCropResult,
+} from "./fluxWorkerTypes";
+import { unchangedMargin, protectUnowned } from "./fluxChangeStats";
+import {
   tryFrameOpacity,
+  tryFrameSolidMask,
   tryFrameStencil,
 } from "../runtimeSupport/nativeModelFrame";
 import { restoreMirroredFrameCorner } from "./qwenFrameCorner";
@@ -59,6 +65,12 @@ export async function prepareOpaqueCropInputs(
   if (!opaquePixels(bitmap)) return;
   const source = nativeImage.createFromBitmap(bitmap, { width: w, height: h });
   if (source.isEmpty()) return;
+  const solid = tryFrameSolidMask(w, localMask);
+  if (solid) {
+    const original = source.toBitmap();
+    await yieldToMain();
+    return { source, width: w, height: h, original, ...solid };
+  }
   const mask = await nativeImageFromMask(localMask, w, h, processSize);
   // Let the caller observe cancellation before starting inference, as it
   // would after waiting for the file writes.
@@ -113,6 +125,28 @@ export function withNativeCropStencil(
     h: crop.height,
   });
   return { ...crop, stencil, inkBounds };
+}
+
+// Only verified, source-resolution crops can go directly to the compositor.
+// Never change the proposal kept for a second guide or the source bitmap.
+export async function finishNativeCrop(
+  request: Pick<FluxWorkerRequest, "output" | "preferBitmap">,
+  image: Electron.NativeImage,
+  original: Buffer,
+  signal: AbortSignal,
+  nativePaper: boolean,
+): Promise<FluxWorkerCropResult> {
+  signal.throwIfAborted();
+  if (request.preferBitmap) {
+    const bitmap = image.toBitmap();
+    if (bitmap.length === original.length && opaquePixels(bitmap)) {
+      const palette = measurePrintChroma(original);
+      if (palette) constrainPrintChroma(original, bitmap, palette);
+      return { bitmap, nativePaper };
+    }
+  }
+  await writeNativeCrop(request.output, image, original, signal);
+  return nativePaper ? "native-paper" : undefined;
 }
 
 export async function writeNativeCrop(
@@ -171,26 +205,20 @@ function supportedByUnchangedMargin(
   strokes: Uint8Array,
 ) {
   const { original, stencil } = inputs;
-  let owned = 0,
-    exposed = 0;
-  const active = Uint8Array.from(stencil);
-  for (let i = 0; i < active.length; i++) {
-    if (!active[i]) continue;
-    owned++;
-    if (
-      strokes[i] ||
-      original.readUInt32LE(i * 4) !== pixels.readUInt32LE(i * 4)
-    )
-      continue;
-    exposed++;
-    active[i] = 0;
-  }
+  const active = unchangedMargin(
+    inputs.width,
+    original,
+    stencil,
+    pixels,
+    strokes,
+  );
   return (
-    exposed >= Math.max(24, 0.1 * owned) &&
+    !!active &&
     !unsupportedQwenPrediction(withNativeCropStencil(inputs, active), pixels)
   );
 }
-
+// Score against the background the compositor will keep. Leave the complete
+// frame available for later crops, which use it as context.
 export async function verifyQwenCrop(
   output: string,
   inputs: Awaited<ReturnType<typeof readNativeCropInputs>>,
@@ -198,20 +226,18 @@ export async function verifyQwenCrop(
   signal: AbortSignal,
   ownership?: Uint8Array,
   guidedSoundStencil?: Uint8Array,
+  candidate?: Buffer,
 ) {
   const { width, height, original } = inputs;
-  const pixels = await readGeneratedBitmap(output, width, height, {
-    width,
-    height,
-  });
-  if (ownership) {
-    // The compositor keeps the original outside the owned core. Score the
-    // candidate against that same background, including its exposed edges.
-    for (let i = 0; i < ownership.length; i++) {
-      if (!ownership[i])
-        pixels.writeUInt32LE(original.readUInt32LE(4 * i), 4 * i);
-    }
-  }
+  const pixels = candidate
+    ? ownership
+      ? Buffer.from(candidate)
+      : candidate
+    : await readGeneratedBitmap(output, width, height, {
+        width,
+        height,
+      });
+  if (ownership) protectUnowned(width, original, ownership, pixels);
   if (!unsupportedQwenPrediction(inputs, pixels)) return;
   if (
     guidedSoundStencil &&
@@ -231,8 +257,13 @@ export async function verifyQwenCrop(
       "주변 그림과 일치하는 원문 제거 결과를 얻지 못했습니다.",
     );
   const image = nativeImage.createFromBitmap(repair, { width, height });
-  await writeNativeCrop(output, image, original, signal);
-  return "native-paper" as const;
+  return finishNativeCrop(
+    { output, ...(candidate ? { preferBitmap: true as const } : {}) },
+    image,
+    original,
+    signal,
+    true,
+  );
 }
 
 export function readFluxWindowCandidates(

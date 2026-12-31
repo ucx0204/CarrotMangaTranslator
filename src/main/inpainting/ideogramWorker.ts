@@ -50,6 +50,15 @@ function checkImage(bytes: Buffer, expected?: IdeogramEdit) {
       throw new Error("Ideogram에는 불투명한 PNG 이미지가 필요합니다.");
 }
 
+// The sd.cpp session accepts only exact-sized opaque RGB when this
+// transport was negotiated. Other references retain full PNG validation.
+function checkFrame(job: IdeogramEdit, bytes: Buffer, result: boolean) {
+  if (job.transport !== "rgb24")
+    return checkImage(bytes, result ? job : undefined);
+  if (!Buffer.isBuffer(bytes) || bytes.length !== 3 * job.width * job.height)
+    throw new Error("Ideogram 결과 크기가 요청과 다릅니다.");
+}
+
 function instruction(input: IdeogramEdit["prompt"]) {
   const text = typeof input === "string" ? input : JSON.stringify(input);
   if (
@@ -90,7 +99,8 @@ function generation(job: IdeogramEdit) {
 }
 
 type Launch = {
-  session: Pick<QwenControlSession, "run" | "dispose">;
+  session: Pick<QwenControlSession, "run" | "dispose"> &
+    Partial<Pick<QwenControlSession, "runFrame">>;
   assets: IdeogramWeights;
   device: string;
   ideogramQ4LowMemory?: boolean;
@@ -172,9 +182,26 @@ export class IdeogramWorker {
   private async run(job: IdeogramEdit, signal: AbortSignal) {
     const settings = generation(job);
     const images = job.refs.map((bytes) => {
-      checkImage(bytes);
+      checkFrame(job, bytes, false);
       return Buffer.from(bytes);
     });
+    if (job.transport === "rgb24") {
+      const result = await this.launch.session.runFrame?.(
+        {
+          context: this.context,
+          generation: settings,
+          transport: "rgb24",
+          references: images,
+        },
+        signal,
+      );
+      signal.throwIfAborted();
+      if (!result) throw new Error("이미지 실행기가 준비되지 않았습니다.");
+      if (result.status !== "ready") throw new Error(failures[result.status]);
+      if (!result.pixels) throw new Error("Ideogram 결과를 받지 못했습니다.");
+      checkFrame(job, result.pixels, true);
+      return result.pixels;
+    }
     await mkdir(this.launch.root, { recursive: true });
     const directory = await mkdtemp(join(this.launch.root, "edit-"));
     try {
@@ -198,7 +225,7 @@ export class IdeogramWorker {
       signal.throwIfAborted();
       if (status !== "ready") throw new Error(failures[status]);
       const result = await readFile(output, { signal });
-      checkImage(result, job);
+      checkFrame(job, result, true);
       return result;
     } finally {
       await rm(directory, { recursive: true, force: true, maxRetries: 3 });

@@ -786,3 +786,9 @@ IPC와 MCP가 같은 `CodexImageGenerationModelSchema`를 직접 소비하므로
 이 측정은 신규 파일의 하한을 정하는 데만 사용한다. 전체 검사에서 전역 기준과
 기존 파일별 기준을 다시 검증한다. 새 네이티브 경계와 재현 조건은
 [native-raster-core.md](native-raster-core.md)에 기록했다.
+
+ABI 11에서는 페이지·말풍선·배경 효과음과 모델 입출력에 필요한 33개 파일의
+검사 하한을 추가했다. 기존 파일의 하한은 유지했다. Windows x64와 Node 26에서
+전체 검사를 다시 실행해 1,836개 파일의 18,868개 사례가 통과했고 10개는 건너뛰었다.
+이때 확인한 전체 `coverage-summary.json`의 SHA-256은
+`b35463267ce21290aec546e89f7829a2b0874263da78a7fa0db9aa76bf8869a7`이다.

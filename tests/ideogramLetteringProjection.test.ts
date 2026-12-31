@@ -1,9 +1,9 @@
+import { measuredSoundRun } from "../src/main/pipeline/ideogramLetteringEcho";
 import { PNG } from "pngjs";
 import { assert, expect, it } from "vitest";
 import { backgroundSoundInk } from "../src/main/inpainting/backgroundSoundInk";
 import {
   backdropSample,
-  measuredSoundRun,
   planSample,
 } from "../src/main/pipeline/ideogramLetteringSoundPlan";
 import { reviewedImageSample } from "../src/main/pipeline/ideogramLetteringFrame";

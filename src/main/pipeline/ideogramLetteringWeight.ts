@@ -1,5 +1,10 @@
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { PNG } from "pngjs";
+import {
+  tryTitleSpread,
+  tryTitleIntegrity,
+  tryEaseWeight,
+} from "../runtimeSupport/nativeTitlePressure";
 import { describeLetteringText } from "../../shared/letteringTextStructure";
 import { measureBrush } from "./ideogramLetteringBrush";
 import { colorBoundary, twoInks } from "./ideogramLetteringColors";
@@ -75,6 +80,8 @@ export function spread(
   grow: boolean,
   step = grow ? 1 : w,
 ) {
+  const native = tryTitleSpread(mask, w, depths, edge, grow, step);
+  if (native) return native;
   const out = mask.slice();
   const margin = w * (Math.ceil(Math.max(...depths)) + 1);
   const select = grow ? Math.max : Math.min;
@@ -102,8 +109,10 @@ export function intact(
   pixels: Uint8Array,
 ) {
   if (pixels.byteOffset % 4) return false;
-  const q = new Uint32Array(pixels.buffer, pixels.byteOffset, before.length),
-    m = new Uint8Array(before.length),
+  const q = new Uint32Array(pixels.buffer, pixels.byteOffset, before.length);
+  const native = tryTitleIntegrity(before, after, w);
+  if (native !== undefined) return native;
+  const m = new Uint8Array(before.length),
     b = m.slice();
   function count(mask: Uint8Array, threshold: number, ink: boolean) {
     if (threshold === 128) return letteringEnclosures(mask, m, w, q, ink).count;
@@ -125,6 +134,8 @@ export function easeTitleWeight(
   area: InkFrame,
   prior?: number,
 ) {
+  const native = tryEaseWeight(mask, w, area, prior);
+  if (native !== undefined) return native ?? undefined;
   let mass = 0;
   for (const a of mask) mass += a / 255;
   const fill = mass / (area.w * area.h);

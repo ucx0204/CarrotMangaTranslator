@@ -1,0 +1,220 @@
+//! Refine the Koharu instance in crop coordinates. Keep the temporary
+//! threshold, hole fill and connected components off the JS heap, then
+//! return the selected masks and prompt coverage in one call.
+use crate::{
+    InstanceGrid, Rect,
+    components::{Component, Neighbors, Run, plane, scan},
+    erode_one, fill_enclosed,
+    flood::prompt_coverage,
+    ocr::shape,
+    rasterize_instance,
+};
+
+struct Region {
+    part: Component,
+    prompted: bool,
+    spans: Vec<Run>,
+}
+
+impl Region {
+    /// Prompts are fractional. An edge touch without area cannot keep a
+    /// disconnected island, even if outward pixel rounding covers it.
+    fn overlaps(c: Component, crop: Rect, prompts: &[[f64; 4]]) -> bool {
+        let x = (c.left + crop.x) as f64;
+        let y = (c.top + crop.y) as f64;
+        let right = (c.right + crop.x) as f64;
+        let bottom = (c.bottom + crop.y) as f64;
+        prompts.iter().any(|&[px, py, w, h]| {
+            let dx = right.min(px + w) - x.max(px);
+            let dy = bottom.min(py + h) - y.max(py);
+            dx.max(0.) * dy.max(0.) > 0.
+        })
+    }
+
+    fn copy_to(&self, stride: usize, out: &mut [u8], record: &mut [f64]) -> Option<usize> {
+        let part = self.part;
+        let width = part.width();
+        let height = part.height();
+        let bytes = width * height;
+        let target = out.get_mut(..bytes)?;
+        target.fill(0);
+        for run in &self.spans {
+            let range = run.range();
+            let start =
+                (range.start / stride - part.top) * width + (range.start % stride - part.left);
+            target[start..start + range.len()].fill(1);
+        }
+        record.copy_from_slice(&[
+            part.left as f64,
+            part.top as f64,
+            width as f64,
+            height as f64,
+            part.area as f64,
+        ]);
+        Some(bytes)
+    }
+}
+
+const LIMIT: usize = 4;
+
+/// Stable descending area order. A new unprompted leader may replace
+/// another, but an unprompted runner-up can never survive selection.
+fn select(
+    mask: &mut [u8],
+    crop: Rect,
+    prompts: &[[f64; 4]],
+    minimum: usize,
+) -> Option<Vec<Region>> {
+    let mut chosen: Vec<Region> = Vec::with_capacity(LIMIT);
+    scan(mask, crop.w, Neighbors::Four, minimum, |c, runs| {
+        let at = chosen.partition_point(|other| other.part.area >= c.area);
+        if at >= LIMIT {
+            return Some(());
+        }
+        let prompted = Region::overlaps(c, crop, prompts);
+        if at > 0 && !prompted {
+            return Some(());
+        }
+        if at == 0 && chosen.first().is_some_and(|r| !r.prompted) {
+            chosen.remove(0);
+        }
+        if chosen.len() == LIMIT {
+            chosen.pop();
+        }
+        let mut spans = Vec::new();
+        spans.try_reserve_exact(runs.len()).ok()?;
+        spans.extend_from_slice(runs);
+        chosen.insert(
+            at,
+            Region {
+                part: c,
+                prompted,
+                spans,
+            },
+        );
+        Some(())
+    })?;
+    Some(chosen)
+}
+
+pub fn refine(
+    width: usize,
+    logits: &[f32],
+    plan: &[u32],
+    prompt_boxes: &[f64],
+    output: &mut [u8],
+    stats: &mut [f64],
+) -> Option<usize> {
+    if plan.len() != 12 || stats.len() != 1 + LIMIT * 5 || plan[11] > 1 {
+        return None;
+    }
+    let crop = Rect::read(plan)?;
+    let height = shape(output.len(), width)?;
+    if width != crop.w || height != crop.h || width < 4 || height < 4 {
+        return None;
+    }
+    let (prompts, tail) = prompt_boxes.as_chunks::<4>();
+    if !tail.is_empty() || prompts.len() > 128 || !prompt_boxes.iter().all(|x| x.is_finite()) {
+        return None;
+    }
+    if prompts.is_empty() {
+        return Some(0);
+    }
+    let grid = InstanceGrid::read(&plan[4..11])?;
+    let erase = plan[11] == 1;
+    output.fill(0);
+    if !rasterize_instance(logits, grid, crop, crop, output)? {
+        return Some(0);
+    }
+    let mut filled = Vec::new();
+    let raw = if erase {
+        filled = plane(output.len())?;
+        fill_enclosed(output, width, &mut filled).then_some(())?;
+        &filled[..]
+    } else {
+        &*output
+    };
+    let area = raw.iter().map(|&v| u32::from(v)).sum::<u32>() as usize;
+    if area < 24 {
+        return Some(0);
+    }
+    let coverage = prompt_coverage(crop, prompts, raw);
+    if coverage < 0.12 {
+        return Some(0);
+    }
+    if erase {
+        erode_one(&filled, width, output).then_some(())?;
+    }
+    // Minimum component area includes ink holes before the write guard.
+    let minimum = ((area as f64 * 0.0125) as usize).max(16);
+    let regions = select(output, crop, prompts, minimum)?;
+    stats[0] = coverage;
+    let mut offset = 0;
+    for (region, chunk) in regions
+        .iter()
+        .zip(stats[1..].as_chunks_mut::<5>().0.iter_mut())
+    {
+        // Nested boxes can need more storage than the crop. Let the
+        // original region builder handle that rare case independently.
+        offset += region.copy_to(width, &mut output[offset..], chunk)?;
+    }
+    Some(regions.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replaces_an_unprompted_leader_without_losing_the_first_tie() {
+        let crop = Rect {
+            x: 40,
+            y: 50,
+            w: 61,
+            h: 20,
+        };
+        let mut mask = vec![0; crop.w * crop.h];
+        for (x, w) in [(1, 6), (11, 5), (21, 9), (31, 5), (41, 5), (51, 5)] {
+            for y in 1..10 {
+                mask[y * crop.w + x..y * crop.w + x + w].fill(1);
+            }
+        }
+        let prompts = [[47., 51., 10., 4.], [70.5, 51., 30., 16.]];
+        let regions = select(&mut mask, crop, &prompts, 16).unwrap();
+        assert_eq!(
+            regions.iter().map(|r| r.part.left).collect::<Vec<_>>(),
+            [21, 11, 31, 41]
+        );
+    }
+
+    #[test]
+    fn a_ring_that_cannot_pack_returns_no_partial_success() {
+        let width = 25;
+        let mut logits = vec![-1.; width * width];
+        for (i, v) in logits.iter_mut().enumerate() {
+            if i % width == 0
+                || i % width == width - 1
+                || i < width
+                || i >= width * (width - 1)
+                || (7..17).contains(&(i % width)) && (7..17).contains(&(i / width))
+            {
+                *v = 1.;
+            }
+        }
+        let mut pixels = vec![31; logits.len()];
+        let mut report = [0.; 21];
+        let mut params = [0, 0, 25, 25, 25, 25, 25, 25, 0, 0, 25, 0];
+        let prompts = [0., 0., 25., 25.];
+        assert_eq!(
+            refine(width, &logits, &params, &prompts, &mut pixels, &mut report),
+            None
+        );
+        params[11] = 1;
+        assert_eq!(
+            refine(width, &logits, &params, &prompts, &mut pixels, &mut report),
+            Some(1)
+        );
+        assert_eq!(report[0], 1.);
+        assert_eq!(report[5], 441.);
+    }
+}

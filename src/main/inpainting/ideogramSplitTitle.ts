@@ -1,8 +1,6 @@
-import {
-  displayToneBins,
-  displayTone,
-  type measureDisplayLayer,
-} from "./ideogramDisplayInk";
+import { trySplitTitle } from "../runtimeSupport/nativeCaptions";
+import type { measureDisplayLayer } from "./ideogramDisplayInk";
+import { displayToneBins, displayTone } from "./ideogramDisplayPalette";
 import type { FluxPlan } from "./qwenSelectedPlan";
 import type { TitleGeometry } from "./ideogramTitleTypes";
 import { linkedManualColumn } from "./ideogramManualColumn";
@@ -175,13 +173,11 @@ function completeEdges(
   plan: FluxPlan,
   d: Float32Array,
   missed: Float32Array,
-  trim: TitleGeometry["trimWindowMask"],
+  valid: PixelRect,
 ) {
   const { b, selected } = l,
     { w, h } = b;
   const { bounds: m, data } = plan.modelMask;
-  if (!contains(m, b) || !data.some(Boolean)) return;
-  const valid = trim(plan.modelMask).bounds;
   const out = data.slice();
   const edge = l.grid.distance(selected);
   let extra = 0;
@@ -204,8 +200,7 @@ function softBacking(
 ) {
   const { w, h } = b,
     m = plan.modelMask.bounds;
-  const mask = { bounds: m, data: out },
-    core = out.slice();
+  const core = out.slice();
   const margin = modelGrid.distance(out.map((v) => Number(!v)));
   // Only taper the outer backing. A solid face and its immediate keyline
   // need full opacity even next to the next row's protected margin.
@@ -216,13 +211,7 @@ function softBacking(
       k = (b.y - m.y + y) * m.w + b.x - m.x + x;
     if (Math.min(margin[k], h - y - 2, y + 1) <= 3) core[k] = 0;
   }
-  return {
-    ...plan,
-    modelMask: mask,
-    compositeMask: { bounds: m, data: core },
-    constraint: mask,
-    featherPx: 4,
-  };
+  return splitPlan(plan, { mask: out, core });
 }
 
 function splitCandidate(
@@ -244,18 +233,41 @@ function splitCandidate(
     white <= 0.16
   );
 }
+function splitPlan(
+  plan: FluxPlan,
+  layers: { mask: Uint8Array; core: Uint8Array },
+) {
+  const bounds = plan.modelMask.bounds;
+  const mask = { bounds, data: layers.mask };
+  return {
+    ...plan,
+    modelMask: mask,
+    compositeMask: { bounds, data: layers.core },
+    constraint: mask,
+    featherPx: 4,
+  };
+}
 export function measureSplitTitle(
   o: Input,
   plan: FluxPlan,
   l: Layer,
   trim: TitleGeometry["trimWindowMask"],
 ) {
+  const { h } = l.b;
+  if (h < 72 || h > 168 || !splitCandidate(o, plan, l)) return;
+  const stencil = plan.modelMask;
+  if (!contains(stencil.bounds, l.b) || !stencil.data.some(Boolean)) return;
+  const valid = trim(stencil).bounds;
+  const native = trySplitTitle(o.bitmap, o.width, l, stencil, valid);
+  if (native !== undefined) return native ? splitPlan(plan, native) : undefined;
+  return splitInks(o, plan, l, valid);
+}
+function splitInks(o: Input, plan: FluxPlan, l: Layer, valid: PixelRect) {
   const {
     b: { w, h },
     grid,
     selected,
   } = l;
-  if (h < 72 || h > 168 || !splitCandidate(o, plan, l)) return;
   const tones = separateInks(displayToneBins(o, selected), w * h);
   if (!tones) return;
   const face = new Uint8Array(w * h);
@@ -268,5 +280,5 @@ export function measureSplitTitle(
   if (!commonGlow(d, l.low)) return;
   const gaps = face.map((v, i) => Number(!!v && !selected[i]));
   if (!gaps.some(Boolean)) return;
-  return completeEdges(l, plan, d, grid.distance(gaps), trim);
+  return completeEdges(l, plan, d, grid.distance(gaps), valid);
 }

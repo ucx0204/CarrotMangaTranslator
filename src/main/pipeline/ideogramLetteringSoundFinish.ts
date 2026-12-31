@@ -1,4 +1,5 @@
 import type { PNG } from "pngjs";
+import { tryMotionMarks, tryWordRim } from "../runtimeSupport/nativeLetterArt";
 import { sampleLetteringPlane } from "./ideogramLetteringAlignment";
 import { byte } from "./ideogramLetteringColors";
 import { printColumnInk, type ColumnCell } from "./ideogramLetteringColumnInk";
@@ -151,6 +152,15 @@ function fleck(src: PNG, clean: PNG, part: TitleIsland) {
     };
 }
 function rings(src: PNG, clean: PNG) {
+  const native = tryMotionMarks(src, clean);
+  if (native === undefined) return scanRings(src, clean);
+  return native?.map(({ chip, ...mark }) => ({
+    ...mark,
+    shape: chip && chipShape(src, chip, mark.r),
+  }));
+}
+
+function scanRings(src: PNG, clean: PNG) {
   const { width: w, height: h, data } = src;
   const white = new Uint8Array(w * h);
   for (let i = 0; i < white.length; i++)
@@ -286,6 +296,7 @@ export function motionFinish(
 // The white paint surrounds a whole word. Tracing all its internal
 // holes would put tiny black dots in ㅁ and ㅇ when the page shrinks.
 export function rimAroundWord(layer: PNG, width: number, tone: number) {
+  if (tryWordRim(layer, width, tone)) return layer;
   const { width: w, height: h, data } = layer;
   const paper = new Uint8Array(w * h);
   for (let i = 0; i < paper.length; i++) paper[i] = 255 - data[4 * i + 3];

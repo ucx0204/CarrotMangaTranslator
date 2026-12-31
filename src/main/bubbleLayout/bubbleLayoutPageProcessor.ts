@@ -107,6 +107,7 @@ function detectLayouts(options: DetectionInput) {
   const resolveMaskOwnership = createBubbleMaskOwnershipResolver(
     options.imageWidth,
     options.imageHeight,
+    "occupied",
   );
   for (const { candidates } of ownerships)
     for (const candidate of candidates) {

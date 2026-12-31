@@ -1,4 +1,4 @@
-import { tryBytePlanes } from "../runtimeSupport/nativeRaster";
+import { rasterStage, tryBytePlanes } from "../runtimeSupport/nativeRaster";
 import { setImmediate } from "node:timers/promises";
 import { promisify } from "node:util";
 import * as zlib from "node:zlib";
@@ -6,9 +6,11 @@ import * as zlib from "node:zlib";
 const tileBytes = 32 * 1024;
 const yieldBytes = 2 * 1024 * 1024;
 const chunkSize = 256 * 1024;
+const maxChunk = 4 * 1024 * 1024;
 
 function outputChunk(bytes: Buffer) {
-  return bytes.length < chunkSize ? 16 * 1024 : chunkSize;
+  if (bytes.length < chunkSize) return 16 * 1024;
+  return bytes.length >= maxChunk ? maxChunk : chunkSize;
 }
 
 function compact(packed: Buffer) {
@@ -43,6 +45,9 @@ export function createLayoutCacheCodec(runtime: Runtime = zlib): Codec {
   }
   const compress = promisify(runtime.zstdCompress);
   const decompress = promisify(runtime.zstdDecompress);
+  // A resident buffer can be inflated into a single, exactly sized slab.
+  // Weak keys do not keep evicted or spilled detections in memory.
+  const sizes = new WeakMap<Buffer, number>();
   return {
     async pack(bytes, signal) {
       await shuffle(bytes, false, signal);
@@ -50,10 +55,16 @@ export function createLayoutCacheCodec(runtime: Runtime = zlib): Codec {
         chunkSize: outputChunk(bytes),
         params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 },
       });
-      return compact(packed);
+      const data = compact(packed);
+      if (bytes.length >= chunkSize && bytes.length <= 64 * 1024 * 1024)
+        sizes.set(data, bytes.length);
+      return data;
     },
     async unpack(bytes, signal) {
-      const raw = await decompress(bytes, { chunkSize: outputChunk(bytes) });
+      const expected = sizes.get(bytes);
+      const raw = await decompress(bytes, {
+        chunkSize: expected === undefined ? outputChunk(bytes) : expected + 1,
+      });
       await shuffle(raw, true, signal);
       return raw;
     },
@@ -66,11 +77,22 @@ export function createLayoutCacheCodec(runtime: Runtime = zlib): Codec {
 async function shuffle(bytes: Buffer, inverse: boolean, signal?: AbortSignal) {
   signal?.throwIfAborted();
   const temp = Buffer.allocUnsafe(Math.min(tileBytes, bytes.length));
-  for (let offset = 0; offset + 3 < bytes.length; offset += tileBytes) {
+  const batch =
+    bytes.length >= tileBytes ? rasterStage("cacheTiles") : undefined;
+  const flags = Uint8Array.of(Number(inverse));
+  for (let offset = 0; offset + 3 < bytes.length; offset += yieldBytes) {
     if (offset && offset % yieldBytes === 0) {
       await setImmediate();
       signal?.throwIfAborted();
     }
+    const part = bytes.subarray(offset, offset + yieldBytes);
+    if (batch?.(tileBytes, flags, part, temp) === 1) continue;
+    shuffleTiles(part, temp, inverse);
+  }
+}
+
+function shuffleTiles(bytes: Buffer, temp: Buffer, inverse: boolean) {
+  for (let offset = 0; offset + 3 < bytes.length; offset += tileBytes) {
     const n = Math.min(tileBytes, bytes.length - offset) >>> 2;
     const tile = bytes.subarray(offset, offset + 4 * n);
     // Write into the existing scratch tile. A rejected native call cannot

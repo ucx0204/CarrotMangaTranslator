@@ -200,6 +200,30 @@ fn sample_rows(
     out: &mut [f32],
 ) {
     let lines: [&[[u8; 3]]; LANES] = std::array::from_fn(|n| &source[n * stride..(n + 1) * stride]);
+    // A page crop is usually upsampled. Lay out eight neighbouring rows
+    // together so the same source vector is reused by adjacent filters.
+    // Large downscales keep the streaming path and its bounded footprint.
+    const TILE: usize = 2 * SIDE;
+    if stride <= TILE && stride <= 2 * columns.len() {
+        let mut transposed = [[0u8; LANES]; TILE];
+        for (lane, row) in lines.iter().enumerate() {
+            for (slot, pixel) in transposed.iter_mut().zip(*row) {
+                slot[lane] = pixel[channel];
+            }
+        }
+        for (x, kernel) in columns.iter().enumerate() {
+            let mut sums = [0f32; LANES];
+            for (&tap, pixels) in kernel.taps.iter().zip(&transposed[kernel.first..]) {
+                for (v, &pixel) in sums.iter_mut().zip(pixels) {
+                    *v = (f64::from(*v) + f64::from(pixel) * tap) as f32;
+                }
+            }
+            for (row, sum) in out.chunks_exact_mut(columns.len()).zip(sums) {
+                row[x] = sum
+            }
+        }
+        return;
+    }
     for (x, kernel) in columns.iter().enumerate() {
         let mut sums = [0f32; LANES];
         for (j, &tap) in kernel.taps.iter().enumerate() {
@@ -465,6 +489,70 @@ pub fn samples(
         out,
     )
     .then_some(1)
+}
+
+/// Save normalized single-axis filters in the same layout read by the
+/// original font_view entry. The JS owner may reuse them for a different
+/// crop sharing that dimension. No native pointer survives this call.
+pub fn font_axis(input: usize, target: &[u32], raw: &[f64], out: &mut [f64]) -> Option<usize> {
+    let &[size] = target else { return None };
+    let output = size as usize;
+    if !(1..=65535).contains(&input) || !(1..=SIDE).contains(&output) {
+        return None;
+    }
+    let mut raw = raw;
+    let mut axis = Axis::build(input, output, &mut raw)?;
+    if !raw.is_empty() {
+        return None;
+    }
+    let mut offset = 0;
+    for kernel in axis.kernels() {
+        let len = kernel.taps.len();
+        let row = out.get_mut(offset..offset + len + 2)?;
+        row[0] = kernel.first as f64;
+        row[1] = len as f64;
+        row[2..].copy_from_slice(kernel.taps);
+        offset += len + 2;
+    }
+    Some(offset)
+}
+
+pub fn font_planes(
+    width: usize,
+    rgb: &[u8],
+    layout: &[u32],
+    columns: &[f64],
+    rows: &[f64],
+    out: &mut [f32],
+) -> Option<usize> {
+    let height = crop_shape(rgb.len(), width)?;
+    let &[w, h, channels] = layout else {
+        return None;
+    };
+    let (w, h, count) = (w as usize, h as usize, channels as usize);
+    if w == 0
+        || h == 0
+        || w.max(h) > SIDE
+        || width.max(height) > 65535
+        || !matches!(count, 1 | 3)
+        || out.len() != 3 * PLANE
+    {
+        return None;
+    }
+    if width == w && height == h {
+        if columns != [0.] || rows != [0.] {
+            return None;
+        }
+        direct(rgb, w, h, count, out);
+        return Some(1);
+    }
+    let (mut rows, mut columns) = (rows, columns);
+    let x = kernels(&mut columns, width, w)?;
+    let y = kernels(&mut rows, height, h)?;
+    if !columns.is_empty() || !rows.is_empty() {
+        return None;
+    }
+    render(rgb, width, &x, &y, count, out).then_some(1)
 }
 
 #[cfg(test)]

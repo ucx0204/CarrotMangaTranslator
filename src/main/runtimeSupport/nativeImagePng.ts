@@ -1,11 +1,15 @@
 import { tryFrameSwap } from "./nativeModelFrame";
 import { nativeImage, type NativeImage } from "electron";
 import { PNG } from "pngjs";
-import { writeRgbaPng } from "./rasterPng";
+import {
+  tryWritePagePng,
+  tryWriteReferencePng,
+  writeRgbaPng,
+} from "./rasterPng";
 
 let bgra: boolean | undefined;
 
-function usesBgra() {
+export function usesBgra() {
   if (bgra !== undefined) return bgra;
   try {
     const probe = new PNG({ width: 1, height: 1 });
@@ -43,6 +47,23 @@ function plainColorProbe(source: NativeImage) {
 
 export function plainCropColors(source: NativeImage) {
   return !!plainColorProbe(source);
+}
+
+/** Fresh page and retouch bitmaps are untagged. Arbitrary source images
+ * must keep their profile and scale factors through Electron's PNG path. */
+export async function encodePageBitmap(
+  bitmap: Buffer,
+  size: { width: number; height: number },
+  failure: () => string,
+) {
+  const { width, height } = size;
+  if (bitmap.length >= 65536 && usesBgra()) {
+    const png = await tryWritePagePng(bitmap, width, height);
+    if (png) return png;
+  }
+  const image = nativeImage.createFromBitmap(bitmap, { width, height });
+  if (image.isEmpty()) throw new Error(failure());
+  return image.toPNG();
 }
 
 function convertOpaquePixels(pixels: Buffer, grayOnly: boolean) {
@@ -115,4 +136,14 @@ export function nativeBitmapFromPng(
   }
   const png = Object.assign(new PNG(), image);
   return nativeImage.createFromBuffer(writeRgbaPng(png)).toBitmap();
+}
+
+// Padding creates a fresh bitmap without the input profile. Never use this
+// shortcut for untouched source images or representations with a profile.
+export function tryEncodePaddedReference(
+  pixels: Buffer,
+  size: { width: number; height: number },
+  crop: { x: number; y: number; width: number; height: number },
+) {
+  if (usesBgra()) return tryWriteReferencePng(pixels, size, crop);
 }

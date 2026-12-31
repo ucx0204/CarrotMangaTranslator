@@ -34,6 +34,7 @@ export function prepareCrossScriptProxySupport(
   bbox: BBox,
   input: FontMatchingSourceGlyphInputV1,
   signal?: AbortSignal,
+  destination?: Float32Array,
 ): Float32Array | null {
   throwIfAborted(signal);
   const native = tryGlyphSupport(
@@ -41,6 +42,7 @@ export function prepareCrossScriptProxySupport(
     bbox,
     input,
     CROSS_SCRIPT_PROXY_SUPPORT_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2,
+    destination,
   );
   if (native !== undefined) {
     throwIfAborted(signal);
@@ -53,9 +55,11 @@ export function prepareCrossScriptProxySupport(
       : extractFallbackComponents(page, bbox, input, signal);
   if (components.length === 0) return null;
   const selected = selectEvenly(components, CROSS_SCRIPT_PROXY_SUPPORT_COUNT);
-  const output = new Float32Array(
-    CROSS_SCRIPT_PROXY_SUPPORT_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2,
-  );
+  const output =
+    destination ??
+    new Float32Array(
+      CROSS_SCRIPT_PROXY_SUPPORT_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2,
+    );
   for (let index = 0; index < CROSS_SCRIPT_PROXY_SUPPORT_COUNT; index += 1) {
     const component = selected[index % selected.length];
     if (!component) return null;

@@ -1,4 +1,10 @@
 import {
+  readDisplayLayer,
+  displayTone,
+  displayToneBins,
+} from "./ideogramDisplayPalette";
+import { tryDisplayLayer } from "../runtimeSupport/nativeCaptions";
+import {
   projectWindowMask,
   intersectWindowMask,
 } from "./bubbleLayoutConstraintMask";
@@ -15,21 +21,6 @@ type Source = FluxPlanOptions & { bitmap: Buffer; reviewedRow?: boolean };
 type Layer = NonNullable<ReturnType<typeof measureDisplayLayer>>;
 type Grid = ReturnType<typeof printMaskGrid>;
 
-// A gradient can change its intensity without changing the order of its
-// channels. Bin by the brightest and darkest channels, saving zero for neutrals.
-function hueOrder(
-  blue: number,
-  green: number,
-  red: number,
-  hi: number,
-  lo: number,
-) {
-  if (hi - lo < 40) return 0;
-  return (
-    3 * (blue === hi ? 0 : green === hi ? 1 : 2) +
-    (red === lo ? 2 : green === lo ? 1 : 0)
-  );
-}
 export function measureDisplayLayer(
   { sourceRect: b, bitmap, width }: Source,
   plan: FluxPlan,
@@ -40,22 +31,11 @@ export function measureDisplayLayer(
     low = new Uint8Array(size),
     high = new Uint8Array(size);
   const frequency = new Uint32Array(9);
-  let saturated = 0,
-    white = 0;
-  for (let i = 0; i < size; i++) {
-    const p = ((b.y + Math.floor(i / w)) * width + b.x + (i % w)) * 4;
-    if (bitmap[p + 3] !== 255) return;
-    const a = bitmap[p],
-      g = bitmap[p + 1],
-      r = bitmap[p + 2];
-    high[i] = Math.max(a, g, r);
-    low[i] = Math.min(a, g, r);
-    if (high[i] - low[i] > 60) saturated++;
-    if (low[i] > 222) white++;
-    colors[i] = hueOrder(a, g, r, high[i], low[i]);
-    frequency[colors[i]]++;
-  }
-  if (saturated < 0.11 * size) return;
+  const planes = { low, high, colors, frequency };
+  const sample = tryDisplayLayer(bitmap, width, b, planes);
+  const white =
+    sample === undefined ? readDisplayLayer(bitmap, width, b, planes) : sample;
+  if (white == null) return;
   const selected = projectWindowMask(plan.modelMask, b);
   const grid = printMaskGrid(w, h);
   const { bounds: model } = plan.modelMask;
@@ -281,22 +261,6 @@ function rimPlan(
   };
 }
 
-export function displayToneBins(
-  o: Pick<Source, "bitmap" | "sourceRect" | "width">,
-  selected: Uint8Array,
-) {
-  const { bitmap: m, sourceRect: b, width } = o;
-  const hist = new Uint32Array(512);
-  for (let i = 0; i < selected.length; i++) {
-    if (!selected[i]) continue;
-    const p = ((b.y + Math.floor(i / b.w)) * width + b.x + (i % b.w)) * 4;
-    hist[(m[p] >> 5) * 64 + (m[p + 1] >> 5) * 8 + (m[p + 2] >> 5)]++;
-  }
-  return hist;
-}
-export function displayTone(code: number) {
-  return [code >> 6, (code >> 3) % 8, code % 8].map((value) => value * 32 + 16);
-}
 // Count only the detected foreground. A common colour in the background
 // cannot justify replacing a second, unrelated occurrence of that colour.
 function dominantTone(options: Source, { selected }: Layer) {

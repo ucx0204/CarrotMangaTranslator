@@ -1,9 +1,29 @@
-import { JsonLinesWorkerClient } from "../runtimeSupport/jsonLinesWorkerClient";
+import type { QwenControlFrame } from "./qwenControlFrame";
+import type { WorkerPlanes } from "../runtimeSupport/workerPixelStream";
+import {
+  JsonLinesWorkerClient,
+  type JsonLinesWorkerResponse,
+} from "../runtimeSupport/jsonLinesWorkerClient";
 import {
   QwenGpuBudget,
   qwenWorkerEnvironment,
   type QwenGpuStatus,
 } from "./qwenGpuBudget";
+
+type Fields = Record<string, string | boolean | number>;
+export type InpaintFrame = {
+  generation: Fields & { width: number; height: number };
+  context: Partial<Fields>;
+  transport: "rgb24";
+  references: readonly Buffer[];
+  lora?: { path: string; multiplier: number; is_high_noise: boolean };
+};
+type Request =
+  | { config: string }
+  | { frame: InpaintFrame }
+  | { control: QwenControlFrame["header"] };
+type Reply = JsonLinesWorkerResponse;
+type Result = { status: QwenGpuStatus; pixels?: Buffer };
 
 type Budget = Pick<QwenGpuBudget, "wait" | "monitor">;
 export type QwenSessionLaunch = {
@@ -13,6 +33,7 @@ export type QwenSessionLaunch = {
   platformGpu?: Budget;
   status?: (status: QwenGpuStatus) => void;
   nativeScript?: string;
+  frameTransfers?: boolean;
   workerName?: string;
 };
 const memoryFailure =
@@ -35,11 +56,12 @@ export class QwenControlSession {
 
   private start(args: string[]) {
     const workerName = this.launch.workerName ?? "Qwen Image 2.1";
-    const client = new JsonLinesWorkerClient<{ config: string }>({
+    const client = new JsonLinesWorkerClient<Request, Reply>({
+      nodeIpc: this.launch.frameTransfers,
       executable: this.launch.executable,
       args: this.launch.nativeScript
         ? [this.launch.nativeScript]
-        : [...args.slice(0, -1), "--session"],
+        : [...args, "--session"],
       env: qwenWorkerEnvironment(this.launch.env, this.launch.gpuUuid),
       workerName,
       // PyTorch and the native backend can take several seconds to destroy
@@ -81,6 +103,35 @@ export class QwenControlSession {
   }
 
   async run(args: string[], signal: AbortSignal): Promise<QwenGpuStatus> {
+    const result = await this.execute(
+      args.slice(0, -1),
+      { config: args[args.length - 1] },
+      signal,
+    );
+    return result.status;
+  }
+
+  async runFrame(frame: InpaintFrame, signal: AbortSignal) {
+    if (!this.launch.frameTransfers || !this.launch.nativeScript)
+      throw new Error("이미지 실행기가 준비되지 않았습니다.");
+    return this.execute([], { frame }, signal);
+  }
+
+  async runControl(
+    { args, header, planes }: QwenControlFrame,
+    signal: AbortSignal,
+  ) {
+    if (this.launch.nativeScript)
+      throw new Error("이미지 실행기가 준비되지 않았습니다.");
+    return this.execute(args, { control: header }, signal, planes);
+  }
+
+  private async execute(
+    args: string[],
+    request: Request,
+    signal: AbortSignal,
+    planes?: WorkerPlanes,
+  ): Promise<Result> {
     if (!this.active?.isHealthy()) {
       await this.dispose();
       await this.budget.wait(signal, this.launch.status);
@@ -89,22 +140,21 @@ export class QwenControlSession {
     }
     const active = this.active;
     try {
-      const { response } = active.client.startRequest(
-        { config: args[args.length - 1] },
-        signal,
-      );
+      const { response } = planes
+        ? active.client.startRequest(request, signal, planes)
+        : active.client.startRequest(request, signal);
       const result = await response;
       if (!result.ok)
         throw new Error(
           result.error ||
             `${this.launch.workerName ?? "Qwen Image 2.1"} 추론 실패`,
         );
-      return "ready";
+      return { status: "ready", pixels: result.pixels };
     } catch (error) {
       const status = await this.close(active);
       signal.throwIfAborted();
-      if (status !== "ready") return status;
-      if (memoryFailure.test(String(error))) return "memory";
+      if (status !== "ready") return { status };
+      if (memoryFailure.test(String(error))) return { status: "memory" };
       throw error;
     }
   }

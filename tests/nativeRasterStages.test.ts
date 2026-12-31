@@ -1,3 +1,9 @@
+import { PNG } from "pngjs";
+import {
+  tryWritePagePng,
+  tryWriteReferencePng,
+  readRgbaPng,
+} from "../src/main/runtimeSupport/rasterPng";
 import { afterEach, expect, it, vi } from "vitest";
 import { consumeMaskRuns } from "../src/main/maskRowRuns";
 import * as binding from "../src/main/runtimeSupport/nativeRasterBinding";
@@ -325,4 +331,32 @@ it("discards scratch planes when a native stage cannot finish the measurement", 
     ),
   ).toBeUndefined();
   expect(shape.data.every((v) => v === 1)).toBe(true);
+});
+
+it("discards partial page encoding and untrusted reference geometry before falling back", async () => {
+  const width = 192,
+    height = 160,
+    size = { width, height },
+    src = Buffer.alloc(width * height * 4, 255);
+  useRuntime({
+    pageChannels: () => 1,
+    pageScanlines: () => 0,
+    referenceRows: () => undefined,
+    grayRgba: () => undefined,
+  });
+  expect(await tryWritePagePng(src, width, height - 1)).toBeUndefined();
+  expect(await tryWritePagePng(src, width, height)).toBeUndefined();
+  expect(
+    tryWriteReferencePng(src, size, { x: 0, y: 0, ...size }),
+  ).toBeUndefined();
+  const crop = { x: 0, y: 0, width: 110, height: 110 };
+  for (const key of Object.keys(crop))
+    expect(
+      tryWriteReferencePng(src, size, { ...crop, [key]: 1.5 }),
+    ).toBeUndefined();
+  const bytes = PNG.sync.write(
+    Object.assign(new PNG(), { ...size, data: src }),
+    { colorType: 0 },
+  );
+  expect(readRgbaPng(bytes).data.equals(src)).toBe(true);
 });

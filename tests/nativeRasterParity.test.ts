@@ -1,3 +1,22 @@
+import { verifyTitleStockStages } from "./nativeTitleStockParity.fixture";
+import { verifySavedSoundStages } from "./nativeSavedSoundParity.fixture";
+import { verifyBrushStages } from "./nativeBrushParity.fixture";
+import { verifyConditionStages } from "./nativeConditionParity.fixture";
+import { verifyPriorStages } from "./nativePriorParity.fixture";
+import { verifyReadingLayoutStages } from "./nativeReadingLayoutParity.fixture";
+import { verifyPaperRepairStages } from "./nativePaperRepairParity.fixture";
+import { verifyLetterArtStages } from "./nativeLetterArtParity.fixture";
+import { verifyDialogueStages } from "./nativeDialogueParity.fixture";
+import { verifyBubbleStages } from "./nativeBubbleParity.fixture";
+import { verifyPaperChecksStages } from "./nativePaperChecksParity.fixture";
+import { verifyMirroredStages } from "./nativeMirroredParity.fixture";
+import { verifyRingingStages } from "./nativeRingingParity.fixture";
+import { verifyVoiceStages } from "./nativeVoiceParity.fixture";
+import { verifyPsdStages } from "./nativePsdParity.fixture";
+import { verifySoundPaperStages } from "./nativeSoundPaperParity.fixture";
+import { verifyGlyphStages } from "./nativeGlyphParity.fixture";
+import { verifyModelStages } from "./nativeModelParity.fixture";
+import { verifyPageStages } from "./nativePageParity.fixture";
 import { verifyFrameStages } from "./nativeFrameParity.fixture";
 import { verifySourceStages } from "./nativeSourceParity.fixture";
 import { verifySurfaceStages } from "./nativeSurfaceParity.fixture";
@@ -148,7 +167,7 @@ describe.runIf(supported)(
       for (let i = 0; i < n; i++) if (ink[i]) bgra[4 * i + 2] = 51;
       const page = { ...size, bgra };
       expect(
-        compare(["cropBgra", "cropGlyph", "fontSamples"], () =>
+        compare(["cropBgra", "cropGlyph", "fontPlanes"], () =>
           prepareFontMatchingBlockViews(page, { x: 0, y: 20, w: 902, h: 975 }),
         ),
       ).not.toBeNull();
@@ -162,6 +181,18 @@ describe.runIf(supported)(
       expect(expected).not.toBeNull();
       const fontView = vi.fn(lib.fontView);
       const legacy = { ...lib, fontView };
+      delete legacy.fontAxis;
+      delete legacy.fontPlanes;
+      const sample = vi.fn(lib.fontSamples);
+      const stub = vi
+        .spyOn(binding, "acquireRaster")
+        .mockReturnValue({ ...legacy, fontSamples: sample });
+      try {
+        deepStrictEqual(prepareFontMatchingBlockViews(page, box), expected);
+        expect(sample).toHaveBeenCalled();
+      } finally {
+        stub.mockRestore();
+      }
       delete legacy.fontSamples;
       const use = vi.spyOn(binding, "acquireRaster").mockReturnValue(legacy);
       try {
@@ -173,6 +204,25 @@ describe.runIf(supported)(
     });
     verifyPaperStages();
     verifyFrameStages();
+    verifyPageStages();
+    verifyTitleStockStages();
+    verifySavedSoundStages();
+    verifyBrushStages();
+    verifyConditionStages();
+    verifyPriorStages();
+    verifyReadingLayoutStages();
+    verifyPaperRepairStages();
+    verifyLetterArtStages();
+    verifyDialogueStages();
+    verifyBubbleStages();
+    verifyPaperChecksStages();
+    verifyMirroredStages();
+    verifyRingingStages();
+    verifyVoiceStages();
+    verifyPsdStages();
+    verifySoundPaperStages();
+    verifyGlyphStages();
+    verifyModelStages();
     verifySourceStages();
     verifySurfaceStages();
     verifyClearanceStages();
@@ -370,7 +420,7 @@ describe.runIf(supported)(
           "ownershipField",
           "partitionMask",
           "balloonFlood",
-          "instanceMask",
+          "layoutRegions",
         ],
         () => {
           const rows: unknown[] = [];
@@ -439,7 +489,7 @@ describe.runIf(supported)(
           "fontMorphology",
           "fontInk",
           "fontForeground",
-          "fontSamples",
+          "fontPlanes",
           "expressionCells",
           "textureCells",
           "glyphSupport",

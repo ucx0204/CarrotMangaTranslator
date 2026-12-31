@@ -1,3 +1,4 @@
+import { printedStroke } from "./ideogramLetteringPenAxis";
 import { PNG } from "pngjs";
 import {
   titleIslands,
@@ -6,7 +7,6 @@ import {
 import { letteringReferenceFrame } from "./ideogramLetteringTitleEvidence";
 import {
   type clearedPoints,
-  printedStroke,
   soundExtent,
 } from "./ideogramLetteringSoundClusters";
 import type { BBox } from "../../shared/textTypes";

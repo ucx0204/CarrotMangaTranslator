@@ -1,3 +1,4 @@
+import { rasterStage } from "./runtimeSupport/nativeRaster";
 import { assertSupportedRedactionSize } from "../shared/imageRedactionLimits";
 import type { PixelRect, PageSize } from "../shared/region";
 import type { ImageRedactionStroke } from "../shared/imageRedaction";
@@ -47,6 +48,8 @@ export function projectImageRedactionCrop(
   if (pixels === null) return null;
   if (pixels.length !== source.width * source.height)
     throw new Error("가리기 이미지 크기가 다릅니다.");
+  const projected = projectNative(pixels, source, rect, size);
+  if (projected !== undefined) return projected;
   const left = Math.max(0, rect.x - 3),
     right = Math.min(source.width, rect.x + rect.w + 3);
   const top = Math.max(0, rect.y - 3),
@@ -92,6 +95,11 @@ export function flattenImageRedaction(
 ): Buffer {
   if (bitmap.length !== mask.length * 4)
     throw new Error("가리기 이미지 크기가 다릅니다.");
+  const render = mask.length >= 4096 ? rasterStage("redactWhite") : undefined;
+  if (render) {
+    const flattened = Buffer.allocUnsafe(bitmap.length);
+    if (render(mask.length, bitmap, mask, flattened) === 1) return flattened;
+  }
   const result = Buffer.from(bitmap);
   for (let pixel = 0; pixel < mask.length; pixel++) {
     if (!mask[pixel]) continue;
@@ -117,6 +125,27 @@ export function restoreHiddenPixels(
     original.length === 4 * mask.length &&
     working.length === original.length;
   const restoreMarked = marked === "hidden";
+  if (
+    combine &&
+    mask.length >= 4096 &&
+    rasterStage(restoreMarked ? "restoreHidden" : "protectCrop")?.(
+      mask.length,
+      original,
+      mask,
+      working,
+    ) === 1
+  )
+    return;
+  restorePortable(original, working, mask, combine, restoreMarked);
+}
+
+function restorePortable(
+  original: Buffer,
+  working: Buffer,
+  mask: Uint8Array,
+  combine: boolean,
+  restoreMarked: boolean,
+) {
   for (let pixel = 0; pixel < mask.length; pixel++) {
     if (Boolean(mask[pixel]) !== restoreMarked) continue;
     const start = pixel * 4;
@@ -129,4 +158,32 @@ export function restoreHiddenPixels(
     }
     original.copy(working, start, start, pixel * 4 + 4);
   }
+}
+
+function projectNative(
+  mask: Uint8Array,
+  source: PageSize,
+  rect: PixelRect,
+  size: PageSize,
+) {
+  const project = rasterStage("redactionCrop");
+  if (!project || rect.w * rect.h < 1024) return;
+  const plan = Uint32Array.of(
+    rect.x,
+    rect.y,
+    rect.w,
+    rect.h,
+    size.width,
+    size.height,
+  );
+  const n = size.width * size.height;
+  if (
+    n >= 262144 &&
+    rasterStage("redactionStart")?.(source.width, mask, plan) === 0
+  )
+    return null;
+  const output = new Uint8Array(n);
+  const status = project(source.width, mask, plan, output);
+  if (status === 0) return null;
+  if (status === 1) return output;
 }

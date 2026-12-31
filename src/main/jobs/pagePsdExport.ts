@@ -1,3 +1,4 @@
+import { tryPsdCrop, tryPsdCapture } from "../runtimeSupport/nativePsd";
 import { resolveBlockDisplayText } from "../../shared/blockDisplayText";
 import type { PageExportLayoutEvidence } from "../../shared/pageExportContracts";
 import {
@@ -18,11 +19,12 @@ import { resolveTextEffectFilter } from "../../shared/textEffect";
 import { resolveEffectiveTextOutlineWidthPx } from "../../shared/textOutline";
 import { getActiveGeneratedLettering } from "../../shared/generatedLettering";
 
-type PagePsdTextLayerInput = {
+export type PagePsdTextLayerInput = {
   block: TranslationBlock;
-  png: Buffer;
   layout?: PageExportLayoutEvidence[number];
-};
+} & (
+  { png: Buffer } | { cropped: ReturnType<typeof cropTransparentPixelData> }
+);
 
 export type BuildPagePsdInput = {
   cleanedBackgroundPng?: Buffer;
@@ -108,8 +110,8 @@ function buildTextLayers(
 ): { rasters: Layer[]; editable: Layer[] } {
   const editable: Layer[] = [];
   const rasters = inputs.flatMap((input, index) => {
-    const full = decodePagePng(input.png, page);
-    const cropped = cropTransparentPixelData(full);
+    const cropped =
+      "cropped" in input ? input.cropped : readTextLayer(input.png, page);
     if (!cropped) return [];
     if (!cropped.hasTransparentPixel) {
       throw new Error(
@@ -295,12 +297,21 @@ function hasUnsupportedRunStyle(run: TextStyleRun): boolean {
   );
 }
 
+function readTextLayer(bytes: Buffer, page: MangaPage) {
+  const native = tryPsdCapture(bytes, page);
+  return native !== undefined
+    ? native
+    : cropTransparentPixelData(decodePagePng(bytes, page));
+}
+
 export function cropTransparentPixelData(imageData: PixelData): {
   imageData: PixelData;
   left: number;
   top: number;
   hasTransparentPixel: boolean;
 } | null {
+  const native = tryPsdCrop(imageData);
+  if (native !== undefined) return native;
   const { data, width, height } = imageData;
   let left = width;
   let top = height;

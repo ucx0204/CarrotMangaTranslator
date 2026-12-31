@@ -64,16 +64,36 @@ impl Axis {
         scratch: &mut Vec<u8>,
     ) -> Option<Color> {
         let pixel = |i| start + i * self.byte_step;
-        if span.clone().any(|i| page[pixel(i) + 3] != 255) {
-            return None;
-        }
-        let mut median = [0; 3];
-        for (c, value) in median.iter_mut().enumerate() {
-            scratch.clear();
-            scratch.extend(span.clone().map(|i| page[pixel(i) + c]));
-            *value = *scratch.select_nth_unstable(span.len() / 2).1;
-        }
+        let first = &page[pixel(span.start)..][..3];
+        let mut equal = 0;
+        let mut gray = true;
+        let mut noisy = 0;
         let limit = 0.21 * span.len() as f64;
+        scratch.clear();
+        for i in span.clone() {
+            let sample = &page[pixel(i)..][..4];
+            if sample[3] != 255 {
+                return None;
+            }
+            let difference = residual(first, sample);
+            equal += usize::from(difference == 0);
+            noisy += usize::from(difference > 7);
+            gray &= sample[0] == sample[1] && sample[0] == sample[2];
+            scratch.push(sample[0]);
+        }
+        // A strict majority fixes the upper median of all three channels.
+        // In flat balloons this also completes the noise test in one pass.
+        if equal > span.len() / 2 {
+            return ((noisy as f64) <= limit).then(|| [first[0], first[1], first[2]]);
+        }
+        let mut median = [*scratch.select_nth_unstable(span.len() / 2).1; 3];
+        if !gray {
+            for (c, value) in median.iter_mut().enumerate().skip(1) {
+                scratch.clear();
+                scratch.extend(span.clone().map(|i| page[pixel(i) + c]));
+                *value = *scratch.select_nth_unstable(span.len() / 2).1;
+            }
+        }
         let mut noisy = 0;
         for i in span {
             let at = pixel(i);
@@ -122,6 +142,18 @@ impl Surface {
     // Blend the nearest measured banks across missing rows. Compute each
     // channel in f64 until the final assignment to the eight-bit plane.
     fn render(&self, pixels: &mut [u8]) {
+        // When every exposed bank has exactly the same neutral level,
+        // interpolation (including a clamped end) cannot change a byte.
+        // Fill the plane contiguously even for a vertical fit.
+        let shade = self.known[0].left[0];
+        if self
+            .known
+            .iter()
+            .all(|bank| bank.left == [shade; 3] && bank.right == [shade; 3])
+        {
+            pixels.fill(shade);
+            return;
+        }
         let a = self.axis;
         let mut next = 0;
         let denominator = (a.length + a.hi - a.lo + 6) as f64;
@@ -140,12 +172,30 @@ impl Surface {
                 left[c] = mix(prev.left[c], following.left[c]);
                 slope[c] = mix(prev.right[c], following.right[c]) - left[c];
             }
-            for x in 0..a.length {
-                let at = 3 * (x * a.along + row * a.across);
-                let fraction = (((2 * x) as f64 - a.lo as f64 + 4.) / denominator).clamp(0., 1.);
-                for c in 0..3 {
-                    pixels[at + c] = (left[c] + fraction * slope[c]).round() as u8;
+            let base = 3 * row * a.across;
+            let gray = left == [left[0]; 3] && slope == [slope[0]; 3];
+            if slope == [0.; 3] {
+                let color = left.map(|value| value.round() as u8);
+                if gray && a.along == 1 {
+                    pixels[base..base + 3 * a.length].fill(color[0]);
+                } else {
+                    for x in 0..a.length {
+                        let at = base + 3 * x * a.along;
+                        pixels[at..at + 3].copy_from_slice(&color);
+                    }
                 }
+                continue;
+            }
+            for x in 0..a.length {
+                let at = base + 3 * x * a.along;
+                let fraction = (((2 * x) as f64 - a.lo as f64 + 4.) / denominator).clamp(0., 1.);
+                let sample = |c: usize| (left[c] + fraction * slope[c]).round() as u8;
+                let color = if gray {
+                    [sample(0); 3]
+                } else {
+                    [sample(0), sample(1), sample(2)]
+                };
+                pixels[at..at + 3].copy_from_slice(&color);
             }
         }
     }
@@ -177,11 +227,11 @@ impl Evidence {
         let [x, y, w, h] = word;
         let mut stats = Self::default();
         for row in y..y + h {
-            let source = &page[row * pitch..];
-            let predicted = &pixels[row * width * 3..];
-            for col in x..x + w {
-                let bgr = &predicted[col * 3..][..3];
-                let actual = &source[col * 4..][..3];
+            let start = row * pitch + 4 * x;
+            let offset = 3 * (row * width + x);
+            let source = page[start..start + 4 * w].as_chunks::<4>().0;
+            let predicted = pixels[offset..offset + 3 * w].as_chunks::<3>().0;
+            for (actual, bgr) in source.iter().zip(predicted) {
                 let diff = residual(actual, bgr);
                 let peak = bgr[0].max(bgr[1]).max(bgr[2]);
                 let low = bgr[0].min(bgr[1]).min(bgr[2]);
@@ -267,10 +317,10 @@ pub fn fit_paper(
         winner.render(pixels);
     }
     for (row, err) in errors.chunks_exact_mut(width).enumerate() {
-        let src = &page[row * pitch..];
-        let line = &pixels[row * 3 * width..];
-        for (col, dst) in err.iter_mut().enumerate() {
-            *dst = residual(&src[col * 4..], &line[col * 3..]);
+        let src = page[row * pitch..][..4 * width].as_chunks::<4>().0;
+        let line = pixels[row * 3 * width..][..3 * width].as_chunks::<3>().0;
+        for ((dst, actual), predicted) in err.iter_mut().zip(src).zip(line) {
+            *dst = residual(actual, predicted);
         }
     }
     Some(true)

@@ -1,3 +1,4 @@
+import { rasterStage } from "../runtimeSupport/nativeRaster";
 import { tryLetterHoles } from "../runtimeSupport/nativeLettering";
 import {
   DEFAULT_BLOCK_FONT_ID,
@@ -130,6 +131,19 @@ export function visitLetteringCounters(
   const pixels = marked.length;
   const queue =
     scratch && scratch.length >= pixels ? scratch : new Uint32Array(pixels);
+  // Pigment sampling depends on the traversal order. The native walk
+  // returns ordered, non-overlapping slices of the same scratch buffer.
+  if (pixels >= 4096) {
+    const used = rasterStage("letterCounters")?.(w, marked, queue);
+    if (used !== undefined) {
+      for (let i = 0; i < used;) {
+        const n = queue[i++];
+        visit(queue.subarray(i, i + n), n);
+        i += n;
+      }
+      return;
+    }
+  }
   let size = 0;
   function enqueue(i: number) {
     if (marked[i]) return;
@@ -166,7 +180,8 @@ export function visitPrintedInk(
 ) {
   const { width: w, height: h, data } = src;
   const a = new Uint8Array(w * h);
-  for (let i = 0; i < a.length; i++) if (data[i * 4 + 1] < 110) a[i] = 255;
+  if (rasterStage("printedNegatives")?.(w, data, a) !== 1)
+    for (let i = 0; i < a.length; i++) if (data[i * 4 + 1] < 110) a[i] = 255;
   visitLetteringCounters(a, w, (q, n) => {
     if (n >= a.length * 0.002) visit(q, n);
   });

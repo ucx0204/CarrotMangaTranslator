@@ -19,7 +19,6 @@ import {
   type IdeogramVariant,
 } from "../../shared/ideogramModels";
 import type { MangaPage } from "../../shared/libraryTypes";
-import type { IdeogramEdit } from "../application/ideogramEdit";
 import {
   createIdeogramLetteringGuide,
   letteringLayout,
@@ -59,7 +58,7 @@ import {
 } from "./ideogramLetteringTemplate";
 
 type Lease = {
-  engine: { edit(request: IdeogramEdit): Promise<Buffer> };
+  engine: Parameters<typeof letteringEdits>[0];
   release: () => Promise<void>;
 };
 export type IdeogramLetteringOptions = LetteringTemplateOptions & {

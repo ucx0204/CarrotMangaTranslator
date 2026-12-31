@@ -1,3 +1,5 @@
+import { type BBox } from "../../shared/textTypes";
+import { type RefinedBubbleRegion } from "../bubbleLayout/bubbleMaskTypes";
 import { isRasterRect } from "./nativeRaster";
 import type { BubbleLayout } from "../../shared/bubbleLayout";
 import type { PixelRect } from "../../shared/region";
@@ -304,4 +306,79 @@ export function tryBubbleSpans(
   const render = Float64Array.of(box.x, box.y, box.w, box.h);
   const status = fill(bounds.w, args, render, spans, data);
   if (status !== undefined) return status === 1;
+}
+
+export function tryLayoutRegions(
+  mask: KoharuInstanceMask,
+  crop: { x: number; y: number; width: number; height: number },
+  options: {
+    imageWidth: number;
+    imageHeight: number;
+    promptBoxes: readonly BBox[];
+    sourceEraseMask?: boolean;
+  },
+) {
+  const { x, y, width: w, height: h } = crop;
+  const { imageWidth: width, imageHeight: height, promptBoxes } = options;
+  const refine = acquireRaster()?.layoutRegions;
+  if (
+    !refine ||
+    w * h < 1024 ||
+    w * h > 16_777_216 ||
+    !isRasterRect({ x, y, w, h }) ||
+    !promptBoxes.length ||
+    promptBoxes.length > 128
+  )
+    return;
+  const grid = gridInfo(mask, { width, height });
+  if (!grid) return;
+  const output = new Uint8Array(w * h);
+  if (!privateLogits(mask, output)) return;
+  const plan = Uint32Array.of(
+    x,
+    y,
+    w,
+    h,
+    ...grid,
+    Number(!!options.sourceEraseMask),
+  );
+  const prompts = Float64Array.of(
+    ...promptBoxes.flatMap((p) => [p.x, p.y, p.w, p.h]),
+  );
+  const notes = new Float64Array(21);
+  const count = refine(w, mask.logits, plan, prompts, output, notes);
+  return unpackLayoutRegions(output, notes, count, x, y);
+}
+function unpackLayoutRegions(
+  output: Uint8Array,
+  notes: Float64Array,
+  count: number | undefined,
+  x: number,
+  y: number,
+) {
+  if (count === 0) return null;
+  if (count === undefined || count > 4) return;
+  const regions: RefinedBubbleRegion[] = [];
+  let offset = 0;
+  for (let i = 1; i <= 5 * count; i += 5) {
+    const width = notes[i + 2],
+      height = notes[i + 3],
+      end = offset + width * height;
+    const bounds = {
+      x: x + notes[i],
+      y: y + notes[i + 1],
+      w: width,
+      h: height,
+    };
+    if (end > output.length || !isRasterRect(bounds)) return;
+    regions.push({
+      width,
+      height,
+      bounds,
+      area: notes[i + 4],
+      mask: output.subarray(offset, end),
+    });
+    offset = end;
+  }
+  return { regions, promptCoverage: notes[0] };
 }

@@ -131,8 +131,7 @@ export async function acquireQwenInpaintingEngine(options: Options) {
             height,
             mask,
             windows,
-            getWorker: () =>
-              runOptions.verifySoundLettering ? worker.reviewedSound : worker,
+            ...worker.cropHandlers(runOptions),
             cropStrategy: "worker-resize",
             isolateWindowMasks: true,
             modelMaskIsTypography: true,
@@ -199,6 +198,7 @@ async function prepareWorker(
       control: {
         ...runtime,
         script,
+        pipeFrames: true,
         models,
         getTurbo: optionalTurboModel(modelDir),
       },
@@ -231,6 +231,7 @@ async function prepareWorker(
     ),
     models,
     platformGpu,
+    frameTransfers: true,
     adapter: verifiedQwenAdapter(modelDir),
   };
 }
@@ -256,6 +257,10 @@ export function nativeSessionRuntime(
       CARROT_QWEN_NATIVE_LIBRARY: nativeLibrary,
       CARROT_QWEN_KOFFI: qwenKoffiPath(runtimeDir),
       CARROT_QWEN_PNG: require.resolve("pngjs"),
+      CARROT_QWEN_RASTER: join(
+        __dirname,
+        "../runtimeSupport/nativeModelPng.js",
+      ),
     },
   };
 }

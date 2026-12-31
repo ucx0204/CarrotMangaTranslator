@@ -4,7 +4,12 @@ import { restoreUniformQwenScreen } from "../src/main/inpainting/qwenUniformScre
 import { dottedPaperColumn } from "./screenedDialoguePaper.fixture";
 import { screenedSound } from "./screenedSoundPaper.fixture";
 import { screenedPage } from "./screenedDialoguePaper.fixture";
-import { boxAverage } from "../src/main/inpainting/screenedSoundTexture";
+import {
+  boxAverage,
+  fitPanelScreen,
+  fitDialogueScreen,
+  predictDialogueScreen,
+} from "../src/main/inpainting/screenedSoundTexture";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { framedPaper, ruledGutter } from "./fixtures/printedScreen";
 import {
@@ -20,6 +25,41 @@ import { compare, width, n, frame } from "./nativeRasterCompare.fixture";
 import { screenRepeatOffsets } from "../src/main/inpainting/qwenDotPrint";
 import { tryScreenPitch } from "../src/main/runtimeSupport/nativeScreen";
 export function verifyScreenStages() {
+  it("selects the same Fourier peaks, validation errors, discrete shades and predictions on a slanted screentone", () => {
+    const w = 129,
+      h = 117;
+    const gray = Uint8Array.from({ length: w * h }, (_, i) => {
+      const x = i % w,
+        y = Math.floor(i / w);
+      const a = 2 * Math.PI * (0.1885 * x + 0.031 * y),
+        b = 2 * Math.PI * (0.1885 * y - 0.031 * x);
+      return Math.round(
+        174 + 39 * Math.sin(a) + 34 * Math.cos(b) + (i % 7) * 0.3,
+      );
+    });
+    const bank = gray.map((_, i) => Number(i % 11 !== 0));
+    const points = Array.from(gray.keys()).filter((i) => bank[i]);
+    const samples = { w, gray, points };
+    const measure = (fit: ReturnType<typeof fitDialogueScreen>) => {
+      if (!fit) return;
+      const { value, ...rest } = fit;
+      return { ...rest, tones: Float64Array.from(points, value) };
+    };
+    const panel = compare(["panelAxes", "screenFit"], () =>
+      measure(fitPanelScreen(samples)),
+    );
+    expect(panel?.correlation).toBeGreaterThan(0.9);
+    const dialogue = compare(["screenFit"], () =>
+      measure(fitDialogueScreen(samples, bank)),
+    );
+    expect(dialogue?.correlation).toBeGreaterThan(0.95);
+    const prediction = compare(["screenFit", "screenPredict"], () =>
+      predictDialogueScreen(samples, bank),
+    );
+    expect(prediction?.prediction.length).toBe(gray.length);
+    const plain = { w, gray: new Uint8Array(gray.length).fill(191), points };
+    expect(compare(["panelAxes"], () => fitPanelScreen(plain))).toBeUndefined();
+  });
   it("retains score, order and clipping for byte and normalized rotating screens", () => {
     const bank = Uint8Array.from({ length: n }, (_, i) =>
       Number(i % 11 !== 0 && i % width > 3),

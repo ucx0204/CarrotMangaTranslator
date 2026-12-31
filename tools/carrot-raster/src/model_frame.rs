@@ -173,6 +173,24 @@ fn source_pixel(i: usize, from: usize, to: usize) -> usize {
 }
 
 pub fn render_mask(width: usize, bits: &[u8], params: &[u32], output: &mut [u8]) -> Option<usize> {
+    resized_mask(width, bits, params, output, [0, 0, 0, 255])
+}
+
+pub fn condition_rgb(width: usize, bits: &[u8], params: &[u32], rgb: &mut [u8]) -> Option<usize> {
+    resized_mask(width, bits, params, rgb, [0; 3])
+}
+
+pub fn condition_mono(width: usize, bits: &[u8], params: &[u32], gray: &mut [u8]) -> Option<usize> {
+    resized_mask(width, bits, params, gray, [0; 1])
+}
+
+fn resized_mask<const N: usize>(
+    width: usize,
+    bits: &[u8],
+    params: &[u32],
+    output: &mut [u8],
+    background: [u8; N],
+) -> Option<usize> {
     let &[target_width, target_height] = params else {
         return None;
     };
@@ -184,13 +202,13 @@ pub fn render_mask(width: usize, bits: &[u8], params: &[u32], output: &mut [u8])
         || bits.is_empty()
         || !bits.len().is_multiple_of(width)
         || bits.len() / width > 65535
-        || output.len() != 4 * w * h
+        || output.len() != N * w * h
     {
         return None;
     }
     let height = bits.len() / width;
-    let target = output.as_chunks_mut::<4>().0;
-    let pixel = |v: u8| if v == 0 { [0, 0, 0, 255] } else { [255; 4] };
+    let target = output.as_chunks_mut::<N>().0;
+    let pixel = |v: u8| if v == 0 { background } else { [255; N] };
     if width == w && height == h {
         for (p, &bit) in target.iter_mut().zip(bits) {
             *p = pixel(bit)
@@ -204,6 +222,65 @@ pub fn render_mask(width: usize, bits: &[u8], params: &[u32], output: &mut [u8])
             *p = pixel(bits[start + x]);
         }
     }
+    Some(1)
+}
+
+/// Unscaled crops use the exact local binary mask. Translate 1/127/255
+/// and all other nonzero coverage to paper once without allocating and
+/// decoding an opaque RGBA copy. Rectangle bounds are half open.
+pub fn solid_mask(
+    width: usize,
+    input: &[u8],
+    stencil: &mut [u8],
+    bounds: &mut [u32],
+) -> Option<usize> {
+    if width == 0
+        || width > 65535
+        || input.is_empty()
+        || input.len() > 16 << 20
+        || input.len() != stencil.len()
+        || !input.len().is_multiple_of(width)
+        || bounds.len() != 4
+    {
+        return None;
+    }
+    let h = input.len() / width;
+    let mut left = width;
+    let mut right = 0;
+    let mut top = h;
+    let mut bottom = 0;
+    for (y, (src, dst)) in input
+        .chunks_exact(width)
+        .zip(stencil.chunks_exact_mut(width))
+        .enumerate()
+    {
+        // Most of a padded crop is empty. Overwrite caller scratch, including
+        // the unselected prefix and suffix of each nonempty row.
+        let Some(first) = src.iter().position(|&v| v != 0) else {
+            dst.fill(0);
+            continue;
+        };
+        let end = src.iter().rposition(|&v| v != 0)? + 1;
+        dst[..first].fill(0);
+        dst[end..].fill(0);
+        for (d, &s) in dst[first..end].iter_mut().zip(&src[first..end]) {
+            *d = if s == 0 { 0 } else { 255 };
+        }
+        left = left.min(first);
+        right = right.max(end);
+        top = top.min(y);
+        bottom = y + 1;
+    }
+    if top == h {
+        bounds.fill(0);
+        return Some(0);
+    }
+    bounds.copy_from_slice(&[
+        left as u32,
+        top as u32,
+        (right - left) as u32,
+        (bottom - top) as u32,
+    ]);
     Some(1)
 }
 

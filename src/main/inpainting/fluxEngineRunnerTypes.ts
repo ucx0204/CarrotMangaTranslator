@@ -46,10 +46,11 @@ export type FluxInpaintRunnerArgs = {
   diagnosticModel?: string;
   getWorker: () => FluxCropWorker;
   /** A prepared worker consumes this private crop once. Its input and mask
-   * paths are reserved for diagnostics and must not be opened. */
+   * paths are reserved until the worker explicitly writes them. */
   prepareOpaqueCrop?: (
     crop: FluxCropInput,
     bitmap: Buffer,
+    windowIndex: number,
   ) => Promise<FluxCropWorker | undefined>;
   height: number;
   isolateWindowMasks: boolean;

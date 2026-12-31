@@ -49,6 +49,7 @@ export type IdeogramEngineOptions = IdeogramAssetRequest & {
 };
 
 type IdeogramEngine = {
+  transport?: IdeogramEdit["transport"];
   modelPath: string;
   runtimePath: string;
   runRootDir: string;
@@ -171,6 +172,7 @@ async function createSession(
     : gpu;
   const session = new QwenControlSession({
     ...launch,
+    frameTransfers: true,
     gpuUuid,
     platformGpu: budget,
     workerName: name,
@@ -192,6 +194,7 @@ async function createSession(
     signal,
   });
   const engine: IdeogramEngine = {
+    transport: "rgb24",
     runRootDir: root,
     modelPath: assets.models.diffusion,
     runtimePath: launch.runtimePath,

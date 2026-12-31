@@ -1,4 +1,8 @@
 /* eslint-disable complexity, max-depth, max-lines, max-lines-per-function -- sealed numerical model loading, clustering, and scoring stay co-located for auditability */
+import {
+  tryPageVoices,
+  tryVoiceScores,
+} from "../runtimeSupport/nativeFontVoices";
 import { isDemotedBlockFontId } from "../../shared/demotedBlockFonts";
 import { readAdditionalFontReferenceBank } from "./fontCatalogReferenceExtension";
 import { createHash } from "node:crypto";
@@ -59,7 +63,9 @@ type CandidateMetadata = Readonly<{
   italic: boolean;
 }>;
 
-type CandidateScoreCache = Readonly<{
+type CandidateScoreCache = Readonly<{ bank: Uint8Array }>;
+
+type DenseScores = Readonly<{
   bank: Uint8Array;
   edges: Float32Array;
   inkMasses: Float32Array;
@@ -129,7 +135,7 @@ export async function loadCrossScriptProxyRuntimeModel(
     candidateOrderSha256: manifest.candidateOrderSha256,
     candidates: manifest.candidates,
     weightCalibration: manifest.weightCalibration,
-    scoreCache: prepareCandidateScoreCache(bank, manifest.candidates.length),
+    scoreCache: { bank },
     styleSession,
     decoderSession,
   };
@@ -184,7 +190,7 @@ export function withRevisedCrossScriptCatalog(
   const revised = {
     ...model,
     candidates,
-    scoreCache: prepareCandidateScoreCache(bank, candidates.length),
+    scoreCache: { bank },
   };
   revisedCatalogs.set(model, revised);
   return revised;
@@ -224,37 +230,44 @@ export async function inferCrossScriptProxyPage({
   if (!sameSet(candidateIds, runtimeCandidateIds)) {
     throw new Error("Cross-script candidate catalog drifted.");
   }
+  const eligible = blocks.filter(
+    (block) =>
+      existingRows.has(block.blockId) &&
+      isCrossScriptProxyEligibleBlock(block) &&
+      block.sourceGlyphInput,
+  );
+  if (!eligible.length) return new Map();
   const prepared: Array<{
     block: FontMatchingPageInferenceBlock;
-    inkMass: number;
     support: Float32Array;
   }> = [];
-  for (const block of blocks) {
-    if (
-      !existingRows.has(block.blockId) ||
-      !isCrossScriptProxyEligibleBlock(block) ||
-      !block.sourceGlyphInput
-    ) {
-      continue;
-    }
+  const stride =
+    CROSS_SCRIPT_PROXY_SUPPORT_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2;
+  // Write ordinary pages directly into the ONNX batch. On unusually
+  // large pages wait for extraction to learn the number of usable cells.
+  const batch =
+    eligible.length <= 64
+      ? new Float32Array(eligible.length * stride)
+      : undefined;
+  for (const block of eligible) {
+    if (!block.sourceGlyphInput) continue;
+    const offset = prepared.length * stride;
     const support = prepareCrossScriptProxySupport(
       raster,
       block.item.bbox,
       block.sourceGlyphInput,
       signal,
+      batch?.subarray(offset, offset + stride),
     );
-    if (support)
-      prepared.push({ block, inkMass: meanInkMass(support), support });
+    if (support) prepared.push({ block, support });
   }
   if (prepared.length === 0) return new Map();
-  const supportData = new Float32Array(
-    prepared.length *
-      CROSS_SCRIPT_PROXY_SUPPORT_COUNT *
-      CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2,
-  );
-  for (const [index, row] of prepared.entries()) {
-    supportData.set(row.support, index * row.support.length);
-  }
+  const supportData =
+    batch?.subarray(0, prepared.length * stride) ??
+    new Float32Array(prepared.length * stride);
+  if (!batch)
+    for (const [index, row] of prepared.entries())
+      supportData.set(row.support, index * stride);
   const styleStage = await runDisposableFloatTensorStage({
     session: model.styleSession,
     inputName: "support",
@@ -269,6 +282,8 @@ export async function inferCrossScriptProxyPage({
     expectedDimensions: [prepared.length, STYLE_DIM],
     consume: (styles) => {
       const voiceCount = Math.min(voiceLimit, prepared.length);
+      const native = tryPageVoices(styles, supportData, STYLE_DIM, voiceCount);
+      if (native) return native;
       const assignments = deterministicKmeans(
         styles,
         prepared.length,
@@ -277,6 +292,7 @@ export async function inferCrossScriptProxyPage({
       return {
         assignments,
         voiceCount,
+        voiceInkMasses: meanVoiceInkMasses(prepared, assignments, voiceCount),
         voiceStyles: meanVoiceStyles(
           styles,
           assignments,
@@ -286,27 +302,35 @@ export async function inferCrossScriptProxyPage({
       };
     },
   });
-  const { assignments, voiceCount, voiceStyles } = styleStage;
-  const voiceInkMasses = meanVoiceInkMasses(prepared, assignments, voiceCount);
+  const { assignments, voiceCount, voiceStyles, voiceInkMasses } = styleStage;
   throwIfAborted(signal);
-  const rankings = await runDisposableFloatTensorStage({
-    session: model.decoderSession,
-    inputName: "style",
-    input: new ort.Tensor("float32", voiceStyles, [voiceCount, STYLE_DIM]),
-    outputName: "glyphs",
-    expectedDimensions: [
-      voiceCount,
-      GLYPH_COUNT,
-      1,
-      CROSS_SCRIPT_PROXY_IMAGE_SIZE,
-      CROSS_SCRIPT_PROXY_IMAGE_SIZE,
-    ],
-    consume: (glyphs) =>
-      Array.from({ length: voiceCount }, (_unused, voice) =>
+  // The 24 glyphs for one voice are independent of all other
+  // voices. Reuse a single decoder arena instead of keeping activations
+  // for 48 glyphs live at once. Identical styles may leave a group empty.
+  const rankings: CrossScriptProxyCandidateV1[][] = [];
+  for (let voice = 0; voice < voiceCount; voice++) {
+    if (!assignments.includes(voice)) continue;
+    throwIfAborted(signal);
+    const style = voiceStyles.subarray(
+      voice * STYLE_DIM,
+      (voice + 1) * STYLE_DIM,
+    );
+    rankings[voice] = await runDisposableFloatTensorStage({
+      session: model.decoderSession,
+      inputName: "style",
+      input: new ort.Tensor("float32", style, [1, STYLE_DIM]),
+      outputName: "glyphs",
+      expectedDimensions: [
+        1,
+        GLYPH_COUNT,
+        1,
+        CROSS_SCRIPT_PROXY_IMAGE_SIZE,
+        CROSS_SCRIPT_PROXY_IMAGE_SIZE,
+      ],
+      consume: (glyphs) =>
         rankVoiceCandidates(
           model,
           glyphs,
-          voice,
           candidateIds,
           predictKoreanInkMass(
             model.weightCalibration,
@@ -314,8 +338,8 @@ export async function inferCrossScriptProxyPage({
           ),
           signal,
         ),
-      ),
-  });
+    });
+  }
   const output = new Map<string, VerifiedCrossScriptProxyInferenceV1>();
   for (const [index, row] of prepared.entries()) {
     const voice = assignments[index] ?? 0;
@@ -436,7 +460,7 @@ function meanVoiceStyles(
 }
 
 function meanVoiceInkMasses(
-  rows: readonly { inkMass: number }[],
+  rows: readonly { support: Float32Array }[],
   assignments: Int32Array,
   voiceCount: number,
 ): Float64Array {
@@ -444,7 +468,7 @@ function meanVoiceInkMasses(
   const counts = new Uint32Array(voiceCount);
   for (const [index, row] of rows.entries()) {
     const voice = assignments[index] ?? 0;
-    output[voice] += row.inkMass;
+    output[voice] += meanInkMass(row.support);
     counts[voice] += 1;
   }
   for (let voice = 0; voice < voiceCount; voice += 1) {
@@ -471,37 +495,27 @@ function predictKoreanInkMass(
 
 function rankVoiceCandidates(
   model: CrossScriptProxyRuntimeModel,
-  glyphs: Float32Array,
-  voice: number,
+  generated: Float32Array,
   activeIds: ReadonlySet<string>,
   predictedInkMass: number,
   signal?: AbortSignal,
 ): CrossScriptProxyCandidateV1[] {
-  const pixelsPerGlyph = CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2;
-  const pixelsPerVoice = GLYPH_COUNT * pixelsPerGlyph;
-  const start = voice * pixelsPerVoice;
-  const generated = glyphs.subarray(start, start + pixelsPerVoice);
-  const generatedEdges = computeSobelVolume(generated, GLYPH_COUNT);
-  const generatedRows = computeRowProjections(generated, GLYPH_COUNT);
-  const generatedColumns = computeColumnProjections(generated, GLYPH_COUNT);
+  throwIfAborted(signal);
+  const { scores, inkMasses } =
+    tryVoiceScores(
+      model.scoreCache.bank,
+      generated,
+      CROSS_SCRIPT_PROXY_IMAGE_SIZE,
+      model.candidates.length,
+    ) ?? portableVoiceScores(model, generated, signal);
   const scored = model.candidates
     .map((candidate, candidateIndex) => ({ candidate, candidateIndex }))
     .filter(({ candidate }) => activeIds.has(candidate.fontId))
-    .map(({ candidate, candidateIndex }) => {
-      throwIfAborted(signal);
-      return {
-        candidate,
-        inkMass: model.scoreCache.inkMasses[candidateIndex] ?? 0,
-        score: candidateScore({
-          candidateIndex,
-          generated,
-          generatedColumns,
-          generatedEdges,
-          generatedRows,
-          scoreCache: model.scoreCache,
-        }),
-      };
-    })
+    .map(({ candidate, candidateIndex }) => ({
+      candidate,
+      inkMass: inkMasses[candidateIndex] ?? 0,
+      score: scores[candidateIndex],
+    }))
     .sort(
       (left, right) =>
         left.score - right.score ||
@@ -551,13 +565,46 @@ export function selectCrossScriptProxyWeightFace<
   return selected;
 }
 
+// A v2 page may use only the revised catalog. Do not compute both
+// large Sobel volumes at load time, including in the portable path.
+const denseCache = new WeakMap<Uint8Array, DenseScores>();
+function portableVoiceScores(
+  model: CrossScriptProxyRuntimeModel,
+  generated: Float32Array,
+  signal?: AbortSignal,
+) {
+  const { bank } = model.scoreCache;
+  const count = model.candidates.length;
+  let scoreCache = denseCache.get(bank);
+  if (!scoreCache) {
+    scoreCache = prepareCandidateScoreCache(bank, count);
+    denseCache.set(bank, scoreCache);
+  }
+  const generatedEdges = computeSobelVolume(generated, GLYPH_COUNT);
+  const generatedRows = computeRowProjections(generated, GLYPH_COUNT);
+  const generatedColumns = computeColumnProjections(generated, GLYPH_COUNT);
+  const scores = new Float64Array(count);
+  for (let candidateIndex = 0; candidateIndex < count; candidateIndex++) {
+    throwIfAborted(signal);
+    scores[candidateIndex] = candidateScore({
+      candidateIndex,
+      generated,
+      generatedColumns,
+      generatedEdges,
+      generatedRows,
+      scoreCache,
+    });
+  }
+  return { scores, inkMasses: scoreCache.inkMasses };
+}
+
 function candidateScore(options: {
   candidateIndex: number;
   generated: Float32Array;
   generatedColumns: Float32Array;
   generatedEdges: Float32Array;
   generatedRows: Float32Array;
-  scoreCache: CandidateScoreCache;
+  scoreCache: DenseScores;
 }): number {
   const volume = GLYPH_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2;
   const offset = options.candidateIndex * volume;
@@ -600,7 +647,7 @@ function candidateScore(options: {
 function prepareCandidateScoreCache(
   bank: Uint8Array,
   candidateCount: number,
-): CandidateScoreCache {
+): DenseScores {
   const volume = GLYPH_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE ** 2;
   const projectionWidth = GLYPH_COUNT * CROSS_SCRIPT_PROXY_IMAGE_SIZE;
   const edges = new Float32Array(candidateCount * volume);

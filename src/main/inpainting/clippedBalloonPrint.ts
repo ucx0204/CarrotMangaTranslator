@@ -1,4 +1,9 @@
-import { terminalBridge, denseColumnPaper } from "./denseColumnPaper";
+import {
+  terminalBridge,
+  denseColumnPaper,
+  columnKind,
+} from "./denseColumnPaper";
+import { tryClippedBalloon } from "../runtimeSupport/nativePaperColumns";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { registeredReading } from "./crossingDialogueInk";
 import {
@@ -187,6 +192,8 @@ export function clippedBalloonPrint(o: PaperSelection, b: Block, word: Rect) {
 function clippedCap(o: PaperSelection, b: Block, word: Rect) {
   const proof = registration(o, b, word);
   if (!proof) return;
+  const native = tryClippedBalloon(proof);
+  if (native !== undefined) return native ?? undefined;
   const field = measured(proof);
   return field && white(field);
 }
@@ -369,20 +376,25 @@ function borderedColumn(
     seg,
   );
   if (!reg || reg.peers.length) return;
+  const proof = { o, word, owner, em, bounds, print: reg.print };
+  return approvedColumn(proof, balloon, independent ? b.sourceText : undefined);
+}
+function approvedColumn(proof: Scope, balloon: Mask, denseReading?: string) {
+  const native = tryClippedBalloon(proof, {
+    balloon,
+    kind: columnKind(denseReading),
+  });
+  if (native !== undefined) return native ?? undefined;
+  const { o, bounds, print, owner } = proof;
   const gray = neutralCrop(o, bounds);
   if (!gray) return;
-  const core = projectWindowMask(reg.print, bounds),
+  const core = projectWindowMask(print, bounds),
     inside = projectWindowMask(owner, bounds),
     region = projectWindowMask(balloon, bounds);
   for (let i = 0; i < inside.length; i++) if (!region[i]) inside[i] = 0;
   return whiteColumn({
-    denseReading: independent ? b.sourceText : undefined,
-    o,
-    word,
-    owner,
-    em,
-    bounds,
-    print: reg.print,
+    ...proof,
+    denseReading,
     core,
     gray,
     inside,

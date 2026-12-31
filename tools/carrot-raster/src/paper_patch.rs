@@ -246,21 +246,34 @@ pub fn clip(
         }
         _ => return None,
     };
-    for (i, bit) in data.iter_mut().enumerate() {
-        let original = source[i] != 0;
-        let candidate = *bit != 0;
-        if !original && !candidate {
-            continue;
-        }
-        if let Some(r) = region.filter(|_| candidate) {
-            let x = frame.x + i % frame.w;
-            let y = frame.y + i / frame.w;
-            if !r.contains(x, y, 0) || owner[(y - r.y) * r.w + x - r.x] == 0 {
+    if region.is_none() && data == source {
+        return Some(1);
+    }
+    // Keep the owner intersection in page coordinates, but walk both
+    // masks by row. Only a removed pixel needs a page offset and colour.
+    let overlap = region.and_then(|r| frame.intersection(r));
+    for (y, line) in frame.rows().zip(data.chunks_exact_mut(frame.w)) {
+        let base = (y - frame.y) * frame.w;
+        let (start, accepted) = match (region, overlap) {
+            (Some(r), Some(span)) if span.rows().contains(&y) => {
+                (span.x - frame.x, &owner[r.row(y, span)])
+            }
+            _ => (0, &[][..]),
+        };
+        for (x, (bit, &original)) in line.iter_mut().zip(&source[base..]).enumerate() {
+            let candidate = *bit != 0;
+            if !candidate && original == 0 {
+                continue;
+            }
+            if candidate
+                && region.is_some()
+                && accepted.get(x.wrapping_sub(start)).copied().unwrap_or(0) == 0
+            {
                 *bit = 0;
             }
-        }
-        if *bit == 0 && (original || candidate) && patch.bold(bitmap, i) {
-            return Some(0);
+            if *bit == 0 && patch.bold(bitmap, base + x) {
+                return Some(0);
+            }
         }
     }
     Some(1)

@@ -733,7 +733,7 @@ it("checks the selected native backend and the minimum Metal OS before provision
   expect(vulkan.checkBoard(16384, 15361, true)).toBe("memory");
 });
 
-// Run the real launcher, JSON-lines transport, lease and termination, replacing
+// Run the real launcher, native IPC, lease and termination, replacing
 // only GPU discovery/polling and the final native binding with a local echo.
 it.runIf(process.platform === "win32" && process.arch === "x64")(
   "uses one selected CUDA child and releases it before permitting the next workload",
@@ -784,12 +784,12 @@ it.runIf(process.platform === "win32" && process.arch === "x64")(
       `
       const fs=require('node:fs');
       if(process.env.CUDA_VISIBLE_DEVICES!=="${uuid}" || process.env.ELECTRON_RUN_AS_NODE!=="1") process.exit(3);
-      require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
-        const request=JSON.parse(line);
-        if(request.type==="shutdown") process.exit(0);
+      process.on("message",request=>{
+        if(request.type==="shutdown") return process.disconnect();
+        if(request.frame)return process.send({id:request.id,ok:true,pixels:request.frame.references[0]});
         const command=JSON.parse(fs.readFileSync(request.config,"utf8"));
         fs.copyFileSync(command.references[0],command.output);
-        console.log(JSON.stringify({id:request.id,ok:true}));
+        process.send({id:request.id,ok:true});
       });
     `,
     );
@@ -803,6 +803,13 @@ it.runIf(process.platform === "win32" && process.arch === "x64")(
         expect.any(Function),
       );
       expect(await lease.engine.edit(job())).toEqual(source);
+      const rgb = Buffer.alloc(job().width * job().height * 3, 147);
+      const result = await lease.engine.edit({
+        ...job(),
+        transport: "rgb24",
+        refs: [rgb],
+      });
+      expect(result.equals(rgb)).toBe(true);
       expect(await lease.engine.edit({ ...job(), refs: [guide] })).toEqual(
         guide,
       );
@@ -827,3 +834,39 @@ it.runIf(process.platform === "win32" && process.arch === "x64")(
     await next.release();
   },
 );
+
+it("passes explicit local RGB frames without PNG conversions and rejects truncation on both sides", async () => {
+  const input = job();
+  const bytes = Buffer.alloc(input.width * input.height * 3, 91);
+  const edit = { ...input, transport: "rgb24" as const, refs: [bytes] };
+  let sent = 0;
+  const run = vi.fn<QwenControlSession["runFrame"]>(async (request) => {
+    expect(request.transport).toBe("rgb24");
+    const source = request.references[0];
+    expect(source.length).toBe(bytes.length);
+    expect(source[0]).toBe(91);
+    expect(await readdir(root)).toEqual([]);
+    return {
+      status: "ready",
+      pixels: ++sent === 1 ? source.subarray(1) : source,
+    };
+  });
+  const { instance, session } = worker(vi.fn());
+  await expect(instance.edit(edit)).rejects.toThrow(/준비/);
+  Object.assign(session, { runFrame: run });
+  await expect(
+    instance.edit({ ...edit, refs: [bytes.subarray(1)] }),
+  ).rejects.toThrow(/크기/);
+  expect(run).not.toHaveBeenCalled();
+  await expect(instance.edit(edit)).rejects.toThrow(/크기/);
+  const pending = instance.edit(edit);
+  bytes[0] = 71;
+  expect((await pending)[0]).toBe(91);
+  run.mockResolvedValueOnce({ status: "memory" });
+  await expect(instance.edit(edit)).rejects.toThrow(/GPU/);
+  run.mockResolvedValueOnce({ status: "ready" });
+  await expect(instance.edit(edit)).rejects.toThrow(/결과/);
+  expect(session.run).not.toHaveBeenCalled();
+  expect(await readdir(root)).toEqual([]);
+  await instance.dispose();
+});

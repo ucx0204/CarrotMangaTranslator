@@ -1,3 +1,5 @@
+import { narrowToCondition } from "./fluxChangeStats";
+import { tryCaptionEvidence } from "../runtimeSupport/nativeCaptions";
 import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -7,14 +9,13 @@ import type {
   FluxWorkerCropResult,
 } from "./fluxWorkerTypes";
 import {
-  writeNativeCrop,
+  finishNativeCrop,
   withNativeCropStencil,
   verifyQwenCrop,
   UnverifiedQwenCropError,
   type readNativeCropInputs,
 } from "./fluxCropIO";
 import { restoreQwenPaleDotPaper } from "./qwenPaleDotPaper";
-import { restoreQwenPaper } from "./qwenPaper";
 import type { QwenControlCrop } from "./qwenControlCrop";
 import { controlConditionMask } from "./qwenControlReferences";
 import {
@@ -29,36 +30,6 @@ import { compositeQwenArtwork } from "./qwenTextArtwork";
 
 type Inputs = Awaited<ReturnType<typeof readNativeCropInputs>>;
 type Substrate = Pick<QwenSubstrate, "restoreStencil">;
-
-export async function restoreQwenDialogue(
-  request: FluxWorkerRequest,
-  inputs: Inputs,
-  control: QwenControlCrop | undefined,
-  signal: AbortSignal,
-) {
-  const { width, height, stencil, original } = inputs;
-  const paper = restoreQwenPaper(
-    original,
-    stencil,
-    width,
-    height,
-    Boolean(request.speechBubble),
-    request.illustratedTitle,
-  );
-  if (!paper) return;
-  const image = nativeImage.createFromBitmap(paper, { width, height });
-  const interrupted =
-    request.speechBubble &&
-    (await control?.interruptedDialogue(
-      request.input,
-      request.mask,
-      image,
-      signal,
-    ));
-  if (interrupted) return interrupted;
-  await writeNativeCrop(request.output, image, original, signal);
-  return "native-paper" as const;
-}
 
 async function maskedSubstrate(
   request: FluxWorkerRequest,
@@ -162,19 +133,7 @@ async function confirmsWiderMask(
 function predictableOwnedInk(inputs: Inputs, owned: Inputs) {
   const pixels = restorePredictableQwenBackground(owned);
   if (!pixels) return;
-  for (let i = 0; i < owned.stencil.length; i++) {
-    if (!owned.stencil[i] || inputs.stencil[i]) continue;
-    const offset = 4 * i;
-    for (let channel = 0; channel < 3; channel++) {
-      if (
-        Math.abs(pixels[offset + channel] - inputs.original[offset + channel]) >
-        12
-      )
-        return;
-    }
-    pixels.writeUInt32LE(inputs.original.readUInt32LE(offset), offset);
-  }
-  return pixels;
+  return narrowToCondition(inputs, owned.stencil, pixels);
 }
 
 /** Check the actual composited image before replacing a previously completed crop. */
@@ -200,8 +159,7 @@ export async function writeVerifiedQwenEdit(
       source.pixels,
       inputs.source.getSize(),
     );
-    await writeNativeCrop(request.output, image, inputs.original, signal);
-    return "native-paper" as const;
+    return finishNativeCrop(request, image, inputs.original, signal, true);
   }
   const fallback = async () =>
     source?.pixels ??
@@ -214,12 +172,33 @@ export async function writeVerifiedQwenEdit(
         signal,
       )
     )?.pixels;
+  return stageEdit(
+    request,
+    verification,
+    control,
+    signal,
+    edit,
+    fallback,
+    guidedSoundStencil,
+  );
+}
+async function stageEdit(
+  request: FluxWorkerRequest,
+  verification: Inputs,
+  control: QwenControlCrop | undefined,
+  signal: AbortSignal,
+  edit: (request: FluxWorkerRequest) => Promise<FluxWorkerCropResult>,
+  fallback: () => Promise<Buffer | undefined>,
+  guidedSoundStencil?: Uint8Array,
+) {
   const staged = {
     ...request,
     output: request.output + "." + randomUUID() + ".png",
   };
+  let disk = true;
   try {
     let result = await edit(staged);
+    disk = typeof result !== "object";
     if (request.illustratedTitle === "brush")
       await control?.registration.applyNativeDetail(
         "qwen-motion-lines.py",
@@ -228,20 +207,24 @@ export async function writeVerifiedQwenEdit(
         staged.output,
         signal,
       );
-    if (result !== "native-paper")
-      result = await verifyQwenCrop(
+    if (result !== "native-paper" && !result?.nativePaper) {
+      const checked = await verifyQwenCrop(
         staged.output,
         verification,
         fallback,
         signal,
-        ownership,
+        request.compositeOwnership,
         guidedSoundStencil,
+        result?.bitmap,
       );
+      result = checked ?? result;
+      disk = typeof result !== "object";
+    }
     signal.throwIfAborted();
-    await rename(staged.output, request.output);
+    if (disk) await rename(staged.output, request.output);
     return result;
   } finally {
-    await rm(staged.output, { force: true });
+    if (disk) await rm(staged.output, { force: true });
   }
 }
 
@@ -301,8 +284,21 @@ function scoreStroke(score: StrokeScore, a: Buffer, b: Buffer, k: number) {
 }
 
 export function copiedSound(inputs: Inputs, result: Buffer, owner: Uint8Array) {
-  const { stencil, width, original } = inputs;
+  const { stencil, width } = inputs;
   const steps = [-3, 3, -3 * width, 3 * width];
+  if (stencil.length < 10600) return false;
+  const status = tryCaptionEvidence("copiedSound", inputs, result, owner);
+  if (status !== undefined)
+    return status === 2 ? "copied" : status === 1 ? "unchanged" : false;
+  return scorePrint(inputs, result, owner, steps);
+}
+function scorePrint(
+  inputs: Inputs,
+  result: Buffer,
+  owner: Uint8Array,
+  steps: number[],
+) {
+  const { stencil, original } = inputs;
   const score: StrokeScore = {
     dark: 0,
     bright: 0,

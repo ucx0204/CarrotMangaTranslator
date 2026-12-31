@@ -246,7 +246,81 @@ def masked_edit_base(source, mask, prepared):
     return torch.from_numpy(repaired.astype(np.float32) / 255)[None]
 
 
-def generate(config, models):
+def read_requests(stream):
+    """A complete JSON header fixes the exact length of each following plane."""
+    for line in stream:
+        if not line.strip():
+            continue
+        request = json.loads(line)
+        header = request.get("control")
+        if header is not None:
+            width, height = header["width"], header["height"]
+            if (any(type(v) is not int or v < 32 or v > 2048 or v % 32 for v in (width, height))
+                    or width * height > 1024 ** 2):
+                raise ValueError("Invalid Qwen frame dimensions")
+            prior = header["prior"]
+            channels = [header["source"], 1]
+            if prior not in ("image", "mask"):
+                channels.append(prior)
+            if any(type(c) is not int or c not in (1, 3) for c in channels):
+                raise ValueError("Invalid Qwen plane channels")
+            request["planes"] = tuple(read_plane(stream, width * height * c) for c in channels)
+        yield request
+
+
+def read_plane(stream, count):
+    # BufferedReader.read waits for all bytes except on EOF.
+    plane = stream.read(count)
+    if len(plane) != count:
+        raise EOFError("Incomplete Qwen frame")
+    return plane
+
+
+def frame_tensors(header, planes):
+    import numpy as np
+    import torch
+    height, width = header["height"], header["width"]
+
+    def tensor(data, channels):
+        # Match PIL's L -> RGB expansion without an intermediate RGB8 copy.
+        shape = (height, width, 3) if channels else (height, width)
+        values = np.empty(shape, dtype=np.float32)
+        values[:] = np.frombuffer(data, np.uint8).reshape((height, width, channels) if channels else shape)
+        values /= 255
+        return torch.from_numpy(values)[None]
+
+    source = tensor(planes[0], header["source"])
+    mask = tensor(planes[1], 0)
+    kind = header["prior"]
+    if kind == "image":
+        prior = source.clone()
+    elif kind == "mask":
+        prior = tensor(planes[1], 1)
+    else:
+        prior = tensor(planes[2], kind)
+    return source, mask, prior
+
+
+def crop_tensors(config, frames):
+    if frames is not None:
+        return frame_tensors(*frames)
+    source = pixels(config["image"], "RGB")
+    mask = pixels(config["mask"], "L")
+    prior = pixels(config["prior"], "RGB") if config.get("prior") else source
+    return source, mask, prior
+
+
+def write_frame(stream, data):
+    rest = memoryview(data).cast("B")
+    while rest:
+        written = stream.write(rest)
+        if not written:
+            raise BrokenPipeError("Failed to send Qwen frame")
+        rest = rest[written:]
+    stream.flush()
+
+
+def generate(config, models, frames=None):
     import nodes
     import numpy as np
     from PIL import Image
@@ -257,9 +331,7 @@ def generate(config, models):
     direct = config.get("referenceEdit", False)
     if not direct and models.control is None:
         models.control = ModelPatchLoader().load_model_patch(Path(config["control"]).name)[0]
-    source = pixels(config["image"], "RGB")
-    mask = pixels(config["mask"], "L")
-    prior = pixels(config["prior"], "RGB") if config.get("prior") else source
+    source, mask, prior = crop_tensors(config, frames)
     height, width = source.shape[1:3]
     if mask.shape[1:3] != (height, width) or prior.shape != source.shape or height % 32 or width % 32:
         raise ValueError("Qwen source, prior and mask must use the same 32-aligned crop")
@@ -309,7 +381,12 @@ def generate(config, models):
     decoded = nodes.VAEDecode().decode(vae, sample)[0][0].detach().float().cpu().numpy()
     if not np.isfinite(decoded).all():
         raise ValueError("Qwen crop contains non-finite values")
-    Image.fromarray(np.uint8(np.clip(decoded * 255., 0, 255))).save(config["output"])
+    rgb = np.uint8(np.clip(decoded * 255., 0, 255))
+    if frames is not None:
+        if rgb.shape != (height, width, 3):
+            raise ValueError("Qwen output dimensions do not match the request")
+        return np.ascontiguousarray(rgb)
+    Image.fromarray(rgb).save(config["output"])
 
 
 def run_session(requests, reply):
@@ -317,16 +394,23 @@ def run_session(requests, reply):
     for request in requests:
         if request.get("type") == "shutdown":
             break
+        rgb = frames = None
         try:
-            config = json.loads(Path(request["config"]).read_text(encoding="utf-8"))
+            if "control" in request:
+                frames = (request["control"], request.pop("planes"))
+                config = request["control"]["settings"]
+            else:
+                config = json.loads(Path(request["config"]).read_text(encoding="utf-8"))
             if models is None:
                 configure_runtime(config)
             import torch
             with torch.inference_mode():
                 if models is None:
                     models = SessionModels(config)
-                generate(config, models)
+                rgb = generate(config, models, frames)
             response = {"id": request["id"], "ok": True}
+            if frames is not None:
+                response["rgbBytes"] = rgb.nbytes
         except Exception as error:
             if reply is None:
                 raise
@@ -334,6 +418,9 @@ def run_session(requests, reply):
             response = {"id": request["id"], "ok": False, "error": str(error)}
         if reply:
             print(json.dumps(response), file=reply, flush=True)
+            if response["ok"] and rgb is not None:
+                write_frame(reply.buffer, rgb)
+        del rgb, frames
         if not response["ok"]:
             break
 
@@ -342,6 +429,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "--session":
         protocol = sys.stdout
         sys.stdout = sys.stderr
-        run_session((json.loads(line) for line in sys.stdin if line.strip()), protocol)
+        run_session(read_requests(sys.stdin.buffer), protocol)
     else:
         run_session([{"id": "1", "config": sys.argv[1]}], None)

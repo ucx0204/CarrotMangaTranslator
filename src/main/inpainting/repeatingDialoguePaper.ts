@@ -1,3 +1,4 @@
+import { tryRepeatingPaper } from "../runtimeSupport/nativePaperRepair";
 import {
   detached,
   hasLetterBody,
@@ -340,6 +341,8 @@ export function measureRepeatingDialoguePaper(
   word: PixelRect,
 ) {
   if (word.w * word.h > 260_000 || Math.min(word.w, word.h) < 18) return;
+  const native = tryRepeatingPaper(original, stride, height, word);
+  if (native !== undefined) return native ?? undefined;
   const shared = { word, original, start: 4 * (word.y * stride + word.x) };
   const rows: Scan = {
     ...shared,

@@ -1,3 +1,7 @@
+import {
+  savedEvidence,
+  tryScreenedPeer,
+} from "../runtimeSupport/nativeSoundPaper";
 import { neutralCrop } from "./neutralBitmap";
 import { screenRepeatOffsets } from "./qwenDotPrint";
 import { printMaskGrid } from "./qwenPrintedPigment";
@@ -167,6 +171,8 @@ function clearedFace(f: SavedSoundFrame, g: Print, points: number[]) {
  * selected frame. Check each closed cell so partially erased lettering
  * remains eligible for another pass. */
 export function erasedScreenPrint(f: SavedSoundFrame) {
+  const result = savedEvidence("savedScreen", f);
+  if (result !== undefined) return result === 1;
   const g = screenedSoundCells(
     { bitmap: f.before, width: f.box.w },
     { ...f.box, x: 0, y: 0 },
@@ -185,6 +191,8 @@ export function isolatedScreenedSound(
   b: PixelRect,
   peer: Uint8Array,
 ) {
+  const result = tryScreenedPeer(image, b, peer);
+  if (result !== undefined) return result ?? undefined;
   const g = screenedSoundCells(image, b);
   if (!g) return;
   const ink = g.stroke.map((v, i) => Number(v || g.face[i]));

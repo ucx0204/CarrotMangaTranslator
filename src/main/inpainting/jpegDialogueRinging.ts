@@ -1,4 +1,5 @@
 import { tryJpegGrid, tryJpegTrial } from "../runtimeSupport/nativePrintNoise";
+import { tryJpegCast } from "../runtimeSupport/nativePaperRepair";
 import type { Reading } from "./qwenAutomaticDialogue";
 
 // Recover a consistent luminance JPEG lattice from repeated samples on the
@@ -300,6 +301,7 @@ function levels() {
   return out;
 }
 const lookup = levels();
+const offsets = new Uint8Array(lookup.buffer);
 // The Y=255 ambiguity is allowed only to verify a whole unedited bank.
 function luma(bitmap: Buffer, p: number, plain = false) {
   const r = bitmap[p + 2],
@@ -362,7 +364,7 @@ function dominantCast(
 }
 export function chromaticReading(raw: Reading) {
   if (Math.min(raw.word.w, raw.word.h) < 64) return;
-  const sign = printCast(raw);
+  const sign = tryJpegCast(raw, offsets) ?? printCast(raw);
   if (!sign) return;
   const { bitmap } = raw;
   return {

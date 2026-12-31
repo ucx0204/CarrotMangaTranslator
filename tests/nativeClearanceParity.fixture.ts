@@ -6,7 +6,10 @@ import {
   dryGrain,
   dryPrint,
 } from "../src/main/pipeline/ideogramLetteringSoundGrain";
-import { separateSoundInk } from "../src/main/pipeline/ideogramLetteringSeparation";
+import {
+  selectClearedStrokes,
+  separateSoundInk,
+} from "../src/main/pipeline/ideogramLetteringSeparation";
 import { it, assert, expect } from "vitest";
 import { raster, box, drawing, panel } from "./soundPanels.fixture";
 import { soundClearance } from "../src/main/pipeline/ideogramLetteringSoundClearance";
@@ -118,10 +121,24 @@ export function verifyClearanceStages() {
     }
     const field = clearedPoints(src, clean, src);
     assert(field);
-    const got = compare(["nibDirections", "soundSelect", "nibOutline"], () => {
-      const nib = soundNib(src, clean, field);
-      return { nib, error: directionError(mask, nib.profile, 14) };
-    });
+    const got = compare(
+      ["nibDirections", "soundSelect", "wholePen", "nibOutline"],
+      () => {
+        const strokes = Uint8Array.from(
+          { length: src.width * src.height },
+          (_, i) => (src.data[i * 4 + 1] < 120 ? 255 : 0),
+        );
+        const evidence = selectClearedStrokes(src, clean, strokes);
+        const nib = soundNib(src, clean, field);
+        return {
+          strokes,
+          evidence,
+          nib,
+          error: directionError(mask, nib.profile, 14),
+        };
+      },
+    );
+    expect(got.evidence.covered).toBeGreaterThan(0);
     expect(got.error).toBeGreaterThan(0);
   });
 
