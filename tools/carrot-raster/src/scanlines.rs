@@ -6,6 +6,8 @@ mod binary;
 mod color_tests;
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod lanes;
+#[cfg(target_arch = "x86_64")]
+mod predict;
 
 #[cfg(test)]
 #[inline]
@@ -279,13 +281,22 @@ pub fn unfilter_mask(rows: &[u8], width: usize, out: &mut [u8]) -> bool {
     for (y, line) in rows.chunks_exact(width + 1).enumerate() {
         let (above, rest) = out.split_at_mut(y * width);
         let row = &mut rest[..width];
-        let previous = &above[above.len().saturating_sub(width)..];
+        let at = above.len().saturating_sub(width);
+        let previous = &mut above[at..];
         restore::<1, 1>(line[0], &line[1..], previous, row);
+        // Only the next row needs the exact preceding grayscale values.
+        // Map the previous row to binary while it is still in cache.
+        normalize(previous);
     }
-    for v in out {
+    let start = out.len() - width;
+    normalize(&mut out[start..]);
+    true
+}
+
+fn normalize(row: &mut [u8]) {
+    for v in row {
         *v = u8::from(*v != 0);
     }
-    true
 }
 
 // Decode the straight pixel values before any colour conversion or alpha
@@ -323,13 +334,79 @@ fn unfilter_line<const CHANNELS: usize, const DEST: usize, const KIND: u8>(
     }
 }
 
-// The row lengths and the filter byte are validated once by the caller.
+// A zero residual reproduces the row above if left == diagonal.
+// A nonzero run restores the dependency chain before the next check.
+fn sparse_paeth(source: &[u8], previous: &[u8], output: &mut [u8]) {
+    let (mut left, mut diagonal) = (0u8, 0u8);
+    for ((chunk, prior), dst) in source
+        .chunks(16)
+        .zip(previous.chunks(16))
+        .zip(output.chunks_mut(16))
+    {
+        if left == diagonal && chunk == [0u8; 16] {
+            dst.copy_from_slice(prior);
+            diagonal = prior[15];
+            left = diagonal;
+        } else {
+            for ((&v, &above), pixel) in chunk.iter().zip(prior).zip(dst) {
+                left = v.wrapping_add(paeth(left, above, diagonal));
+                *pixel = left;
+                diagonal = above;
+            }
+        }
+    }
+}
+
+// The caller validates lengths and filter tags. A previous row is empty,
+// zero-initialized, or decoded at this same depth (gray expanded to RGB).
 pub(crate) fn restore<const CHANNELS: usize, const DEST: usize>(
     kind: u8,
     source: &[u8],
     previous: &[u8],
     row: &mut [u8],
 ) {
+    // An absent scanline is zero. Up reduces to None, Paeth to Sub.
+    let kind = match (kind, previous.is_empty()) {
+        (2, true) => 0,
+        (4, true) => 1,
+        _ => kind,
+    };
+    #[cfg(target_arch = "x86_64")]
+    if CHANNELS == 1
+        && source.len() >= 32
+        && kind <= 2
+        && (kind == 1 || DEST > 1)
+        && is_x86_feature_detected!("ssse3")
+    {
+        // SAFETY: SSSE3 was checked. Each call supplies full rows and the
+        // Up path is used only with an already expanded grayscale row.
+        unsafe {
+            match kind {
+                1 => predict::expand_gray::<DEST, true, false>(source, previous, row),
+                2 => predict::expand_gray::<DEST, false, true>(source, previous, row),
+                _ => predict::expand_gray::<DEST, false, false>(source, previous, row),
+            }
+        }
+        return;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if matches!(CHANNELS, 3 | 4)
+        && matches!(DEST, 3 | 4)
+        && source.len() >= 32 * CHANNELS
+        && (kind == 1 || (kind == 2 && CHANNELS != DEST))
+        && is_x86_feature_detected!("ssse3")
+    {
+        // SAFETY: The SSSE3 check precedes entry. The Up predictor is
+        // selected only with a complete previous row.
+        unsafe {
+            if kind == 1 {
+                predict::color::<CHANNELS, DEST, false>(source, previous, row);
+            } else {
+                predict::color::<CHANNELS, DEST, true>(source, previous, row);
+            }
+        }
+        return;
+    }
     #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
     if matches!(CHANNELS, 3 | 4)
         && matches!(DEST, 3 | 4)
@@ -358,6 +435,7 @@ pub(crate) fn restore<const CHANNELS: usize, const DEST: usize>(
         2 if CHANNELS == DEST => row.copy_from_slice(source),
         2 => unfilter_line::<CHANNELS, DEST, 2>(source, previous, row),
         3 => unfilter_line::<CHANNELS, DEST, 3>(source, previous, row),
+        4 if CHANNELS == 1 && DEST == 1 => sparse_paeth(source, previous, row),
         4 => unfilter_line::<CHANNELS, DEST, 4>(source, previous, row),
         _ => unfilter_line::<CHANNELS, DEST, 0>(source, previous, row),
     }

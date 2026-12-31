@@ -87,13 +87,25 @@ pub(super) fn emit<const KIND: u8>(rows: &ColorRow<'_>, rest: &mut [u8]) {
 
 #[target_feature(enable = "avx2")]
 #[inline]
-fn channels<const N: usize>(v: &[u8; N]) -> __m256i {
-    let bytes = if N == 4 {
+fn pixel<const N: usize>(v: &[u8; N]) -> __m128i {
+    let b = if N == 4 {
         [v[0], v[1], v[2], v[3]]
     } else {
         [v[0], v[1], v[2], 0]
     };
-    _mm256_zextsi128_si256(_mm_cvtsi32_si128(i32::from_le_bytes(bytes)))
+    _mm_cvtsi32_si128(i32::from_le_bytes(b))
+}
+
+// Same midpoint test and tie order as super::paeth. Each restored
+// channel occupies the low byte of a 16-bit lane, so 3*c-a-b fits.
+#[target_feature(enable = "avx2")]
+#[inline]
+fn paeth_pixel(a: __m128i, b: __m128i, c: __m128i) -> __m128i {
+    let lo = _mm_min_epi16(a, b);
+    let hi = _mm_max_epi16(a, b);
+    let t = _mm_sub_epi16(_mm_sub_epi16(_mm_mullo_epi16(c, _mm_set1_epi16(3)), b), a);
+    let z = _mm_blendv_epi8(hi, c, _mm_cmpgt_epi16(t, lo));
+    _mm_blendv_epi8(lo, z, _mm_cmpgt_epi16(hi, t))
 }
 
 #[target_feature(enable = "avx2")]
@@ -102,33 +114,70 @@ fn decode<const SRC: usize, const DST: usize, const PAETH: bool>(
     previous: &[u8],
     output: &mut [u8],
 ) {
-    // Average and Paeth depend on the preceding restored pixel.
-    // Reuse the filter predictors on independent channel lanes, with
-    // one pixel in the low bytes. RGB24 has no alpha predictor.
-    let mut left = _mm256_setzero_si256();
-    let mut corner = left;
-    for ((pixel, above), out) in source
-        .as_chunks::<SRC>()
-        .0
-        .iter()
-        .zip(previous.as_chunks::<DST>().0)
-        .zip(output.as_chunks_mut::<DST>().0)
+    let alpha = if SRC == 3 && DST == 4 {
+        0xff000000u32
+    } else {
+        0
+    };
+    let ones = _mm_set1_epi8(-1);
+    let zero_block: &[u8] = if SRC == 4 { &[0; 64] } else { &[0; 48] };
+    // One u16 per sample in the Paeth predictor.
+    let channels = if SRC == 4 && DST == 4 {
+        u64::MAX
+    } else {
+        0x0000_ffff_ffff_ffff
+    };
+    let mut corner = _mm_setzero_si128();
+    // Average is carried as the complemented byte. The hardware rounds up.
+    // floor((a+b)/2) = 255 - ceil(((255-a)+(255-b))/2).
+    let mut left = if PAETH { corner } else { ones };
+    for ((values, prior), block) in source
+        .chunks(16 * SRC)
+        .zip(previous.chunks(16 * DST))
+        .zip(output.chunks_mut(16 * DST))
     {
-        let up = channels(above);
-        let pred = if PAETH {
-            paeth(left, up, corner)
-        } else {
-            average(left, up)
-        };
-        left = _mm256_add_epi8(pred, channels(pixel));
-        let alpha = if SRC == 3 && DST == 4 {
-            0xff000000u32
-        } else {
-            0
-        };
-        let v = ((_mm_cvtsi128_si32(_mm256_castsi256_si128(left)) as u32) | alpha).to_le_bytes();
-        out.copy_from_slice(&v[..DST]);
-        corner = up;
+        // When left equals corner, Paeth predicts up. With zero residuals
+        // this equality holds by induction for the whole span. The alpha
+        // lane participates only when decoding RGBA into RGBA.
+        if PAETH
+            && values == zero_block
+            && (_mm_cvtsi128_si64(_mm_xor_si128(left, corner)) as u64 & channels) == 0
+        {
+            block.copy_from_slice(prior);
+            if SRC == 3 && DST == 4 {
+                for p in block.as_chunks_mut::<4>().0 {
+                    p[3] = 255;
+                }
+            }
+            corner = _mm_cvtepu8_epi16(pixel(prior.last_chunk::<DST>().unwrap()));
+            left = corner;
+            continue;
+        }
+        for ((pt, above), out) in values
+            .as_chunks::<SRC>()
+            .0
+            .iter()
+            .zip(prior.as_chunks::<DST>().0)
+            .zip(block.as_chunks_mut::<DST>().0)
+        {
+            let up = if PAETH {
+                _mm_cvtepu8_epi16(pixel(above))
+            } else {
+                pixel(above)
+            };
+            let delta = pixel(pt);
+            let result = if PAETH {
+                // Wrap only the low byte, leaving the high byte zero.
+                left = _mm_add_epi8(paeth_pixel(left, up, corner), _mm_cvtepu8_epi16(delta));
+                _mm_packus_epi16(left, ones)
+            } else {
+                left = _mm_sub_epi8(_mm_avg_epu8(left, _mm_xor_si128(up, ones)), delta);
+                _mm_xor_si128(left, ones)
+            };
+            let v = ((_mm_cvtsi128_si32(result) as u32) | alpha).to_le_bytes();
+            out.copy_from_slice(&v[..DST]);
+            corner = up;
+        }
     }
 }
 

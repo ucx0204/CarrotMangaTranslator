@@ -92,3 +92,104 @@ fn unaligned_color_blocks_and_tensor_alpha_match_independent_rows() {
         check::<4>(width);
     }
 }
+
+// Decode independently, including the first row of a cropped editor
+// preview. That code can pass a complete zero row instead of an empty slice.
+fn check_runs<const SRC: usize, const DST: usize>(width: usize) {
+    let mut above = vec![0u8; width * DST];
+    let mut residual = vec![0u8; width * SRC];
+    for (index, kind) in [4, 1, 2, 3, 4, 0, 4, 4, 4, 4, 2].into_iter().enumerate() {
+        for (i, v) in residual.iter_mut().enumerate() {
+            let x = i / SRC;
+            *v = match index {
+                6 => 0,
+                // A zero block after an isolated delta must not copy the
+                // prior row unless left and corner really match.
+                7 if x != 15 => 0,
+                8 if x != 32 || i % SRC != SRC - 1 => 0,
+                9 if (16..64).contains(&x) => 0,
+                _ => ((i * 73 + i / 17 + index * 127 + 211) % 256) as u8,
+            };
+        }
+        let mut expected = vec![0u8; above.len()];
+        for x in 0..width {
+            for k in 0..SRC.min(DST) {
+                let at = x * DST + k;
+                let (a, c) = if x == 0 {
+                    (0, 0)
+                } else {
+                    (expected[at - DST], above[at - DST])
+                };
+                expected[at] = residual[x * SRC + k].wrapping_add(reference(kind, a, above[at], c));
+            }
+            if SRC == 1 && DST > 1 {
+                expected[x * DST + 1] = expected[x * DST];
+                expected[x * DST + 2] = expected[x * DST];
+            }
+            if DST == 4 && SRC != 4 {
+                expected[x * DST + 3] = 255;
+            }
+        }
+        let mut output = vec![88u8; above.len() + 2];
+        let restored = &mut output[1..=above.len()];
+        restore::<SRC, DST>(kind, &residual, &above, restored);
+        assert_eq!(restored, expected, "{SRC}/{DST} width {width} line {index}");
+        if index == 0 {
+            restored.fill(3);
+            restore::<SRC, DST>(kind, &residual, &[], restored);
+            assert_eq!(restored, expected);
+        }
+        assert_eq!((output[0], output[above.len() + 1]), (88, 88));
+        above = expected;
+    }
+}
+
+#[test]
+fn previous_row_prediction_matches_after_sparse_spans_and_partial_blocks() {
+    for w in (31..=80).chain([1, 15, 16, 17, 113, 1025]) {
+        check_runs::<1, 1>(w);
+        check_runs::<1, 3>(w);
+        check_runs::<1, 4>(w);
+        check_runs::<3, 3>(w);
+        check_runs::<3, 4>(w);
+        check_runs::<4, 3>(w);
+        check_runs::<4, 4>(w);
+    }
+}
+
+#[test]
+fn legacy_masks_keep_raw_gray_until_the_following_row_is_decoded() {
+    let w = 129;
+    let mut rows = vec![];
+    let mut expected = vec![];
+    for (y, kind) in [2, 2, 4, 4, 3, 1, 2, 4].into_iter().enumerate() {
+        rows.push(kind);
+        for x in 0..w {
+            let v = if y == 3 {
+                expected[x + 2 * w]
+            } else if (x + 3 * y) % 7 == 0 {
+                0u8
+            } else {
+                (237 * x + 117 * y) as u8
+            };
+            let prev = |dx: usize, dy: usize| {
+                if x < dx || y < dy {
+                    0
+                } else {
+                    expected[(y - dy) * w + x - dx]
+                }
+            };
+            rows.push(v.wrapping_sub(reference(kind, prev(1, 0), prev(0, 1), prev(1, 1))));
+            expected.push(v);
+        }
+    }
+    let mut got = vec![3; expected.len()];
+    assert!(unfilter_mask(&rows, w, &mut got));
+    assert_eq!(
+        got,
+        expected
+            .into_iter()
+            .map(|v| u8::from(v != 0))
+            .collect::<Vec<_>>()
+    );
+}
