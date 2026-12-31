@@ -2,6 +2,7 @@
 //! background. The host retains the final acceptance and permission policy.
 //! Coordinates and error sums are doubles even though the images are f32.
 use crate::{Rect, windows::Interpolation};
+mod alignment;
 pub(crate) mod report;
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -61,6 +62,9 @@ impl Size {
         x0 >= 0. && y0 >= 0. && x1 < self.w as f64 && y1 < self.h as f64
     }
 
+    fn context_pitch(self) -> usize {
+        ((self.w * self.h) as f64 / 6000.).sqrt().ceil() as usize
+    }
     fn lattice(self) -> (usize, usize, usize) {
         let step = 24.max(((self.w * self.h) as f64 / 256.).sqrt().ceil() as usize);
         (
@@ -79,22 +83,37 @@ struct Gray {
 impl Gray {
     fn smooth(src: &[f32], size: Size) -> Self {
         let Size { w, h } = size;
-        let mut data = src.to_vec();
-        for y in 1..h - 1 {
-            for x in 1..w - 1 {
-                let p = y * w + x;
-                let mut value = 0.;
-                for (i, weight) in [(p - w, 1.), (p, 2.), (p + w, 1.)] {
-                    value += f64::from(src[i - 1]) * weight;
-                    value += f64::from(src[i]) * 2. * weight;
-                    value += f64::from(src[i + 1]) * weight;
+        let mut data = vec![0f32; src.len()];
+        data[..w].copy_from_slice(&src[..w]);
+        let last = (h - 1) * w;
+        data[last..].copy_from_slice(&src[last..]);
+        crate::pattern::raster_rows(|| {
+            for (row, dst) in data[w..last].chunks_exact_mut(w).enumerate() {
+                let off = row * w;
+                let a = &src[off..off + w];
+                let b = &src[off + w..off + 2 * w];
+                let c = &src[off + 2 * w..off + 3 * w];
+                dst[0] = b[0];
+                dst[w - 1] = b[w - 1];
+                // As in the original nine-tap blur, add in row order in f64 and
+                // round once per pixel. Leave border samples untouched.
+                for x in 1..w - 1 {
+                    let sum = 0.
+                        + f64::from(a[x - 1])
+                        + 2. * f64::from(a[x])
+                        + f64::from(a[x + 1])
+                        + 2. * f64::from(b[x - 1])
+                        + 4. * f64::from(b[x])
+                        + 2. * f64::from(b[x + 1])
+                        + f64::from(c[x - 1])
+                        + 2. * f64::from(c[x])
+                        + f64::from(c[x + 1]);
+                    dst[x] = (sum / 16.) as f32;
                 }
-                data[p] = (value / 16.) as f32;
             }
-        }
+        });
         Self { data, size }
     }
-
     #[inline]
     fn sample(&self, x: f64, y: f64) -> f64 {
         let Size { w, h } = self.size;
@@ -131,10 +150,9 @@ impl Gray {
         }
     }
 
-    fn context(&self, erase: Rect, permission: Option<&[u8]>) -> Vec<Sample> {
+    fn visit_context(&self, erase: Rect, permission: Option<&[u8]>, mut visit: impl FnMut(Sample)) {
         let Size { w, h } = self.size;
-        let step = ((w * h) as f64 / 6000.).sqrt().ceil() as usize;
-        let mut result = Vec::with_capacity(w.div_ceil(step) * h.div_ceil(step));
+        let step = self.size.context_pitch();
         for y in (2..h - 2).step_by(step) {
             for x in (2..w - 2).step_by(step) {
                 let blocked = match permission {
@@ -155,73 +173,31 @@ impl Gray {
                     }
                 };
                 if !blocked {
-                    result.push(self.point(x, y));
+                    visit(self.point(x, y));
                 }
             }
         }
-        result
     }
 
-    fn search(&self, points: &[Sample], erase: Rect) -> Transform {
-        let weight = points.iter().map(|p| p.weight).sum::<f64>();
-        if weight == 0. {
-            return IDENTITY;
-        }
-        let score = |t: Transform, limit: f64| {
-            let mut error = 0.;
-            for (i, p) in points.iter().enumerate() {
-                let (x, y) = self.size.map(p.x, p.y, t);
-                error += p.weight * (self.sample(x, y) - p.value).abs();
-                if i & 31 == 31 && error / weight >= limit {
-                    return limit;
-                }
-            }
-            error / weight
-        };
-        let mut best = IDENTITY;
-        let mut error = score(best, f64::INFINITY);
-        for (step, radius) in [(2., 5), (0.5, 3), (0.125, 3)] {
-            if error == 0. {
-                break;
-            }
-            let origin = best;
-            for scale in -2..=2 {
-                for y in -radius..=radius {
-                    for x in -radius..=radius {
-                        let t = Transform {
-                            shift: Offset {
-                                dx: origin.shift.dx + f64::from(x) * step,
-                                dy: origin.shift.dy + f64::from(y) * step,
-                            },
-                            scale: origin.scale + f64::from(scale) * step * 0.01,
-                        };
-                        if !self.size.covers(t, erase) {
-                            continue;
-                        }
-                        let next = score(t, error);
-                        if next < error {
-                            best = t;
-                            error = next;
-                        }
-                    }
-                }
-            }
-        }
-        best
-    }
-
-    fn seam_context(&self, permission: &[u8], cx: usize, cy: usize) -> Vec<Sample> {
+    fn seam_context(&self, permission: &[u8], cx: usize, cy: usize, samples: &mut Vec<Sample>) {
         let Size { w, h } = self.size;
-        let mut samples = Vec::new();
-        let mut masked = false;
-        for y in (2.max(cy.saturating_sub(16))..=(cy + 16).min(h - 3)).step_by(2) {
-            for x in (2.max(cx.saturating_sub(16))..=(cx + 16).min(w - 3)).step_by(2) {
+        samples.clear();
+        let ys = (2.max(cy.saturating_sub(16))..=(cy + 16).min(h - 3)).step_by(2);
+        let xs = (2.max(cx.saturating_sub(16))..=(cx + 16).min(w - 3)).step_by(2);
+        if !ys
+            .clone()
+            .any(|y| xs.clone().any(|x| permission[y * w + x] != 0))
+        {
+            return;
+        }
+        for y in ys {
+            for x in xs.clone() {
                 let i = y * w + x;
-                if permission[i] != 0 {
-                    masked = true;
-                    continue;
-                }
-                if permission[i - 1] | permission[i + 1] | permission[i - w] | permission[i + w]
+                if permission[i]
+                    | permission[i - 1]
+                    | permission[i + 1]
+                    | permission[i - w]
+                    | permission[i + w]
                     != 0
                 {
                     continue;
@@ -229,13 +205,12 @@ impl Gray {
                 samples.push(self.point(x, y));
             }
         }
-        if !masked || samples.len() < 48 {
+        if samples.len() < 48 {
             samples.clear();
         }
-        samples
     }
 
-    fn seam(&self, mut samples: Vec<Sample>, transform: Transform) -> Option<Offset> {
+    fn seam(&self, samples: &mut [Sample], transform: Transform) -> Option<Offset> {
         let min = samples
             .iter()
             .map(|s| s.value)
@@ -248,7 +223,7 @@ impl Gray {
             return None;
         }
         let mut weights = 0.;
-        for p in &mut samples {
+        for p in samples.iter_mut() {
             (p.x, p.y) = self.size.map(p.x, p.y, transform);
             weights += p.weight;
         }
@@ -343,7 +318,7 @@ fn fit_finite(
     }
     let image = Gray::smooth(source, size);
     let candidate = Gray::smooth(generated, size);
-    let transform = candidate.search(&image.context(erase, permission), erase);
+    let transform = candidate.search(&image, erase, permission);
     out[..6].copy_from_slice(&[
         transform.shift.dx,
         transform.shift.dy,
@@ -354,11 +329,14 @@ fn fit_finite(
     ]);
     if let Some(allowed) = permission {
         let mut moved = false;
+        // Every local sample lies in a 33x33 window on a two-pixel lattice.
+        let side = |length: usize| 17.min((length - 4).div_ceil(2));
+        let mut points = Vec::with_capacity(side(size.w) * side(size.h));
         for row in 0..rows {
             for col in 0..columns {
                 let index = 6 + 2 * (row * columns + col);
-                let points = image.seam_context(allowed, col * spacing, row * spacing);
-                match candidate.seam(points, transform) {
+                image.seam_context(allowed, col * spacing, row * spacing, &mut points);
+                match candidate.seam(&mut points, transform) {
                     None => out[index..index + 2].fill(f64::NAN),
                     Some(d) => {
                         moved |= d != Offset::default();

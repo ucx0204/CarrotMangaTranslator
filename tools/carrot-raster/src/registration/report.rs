@@ -56,11 +56,11 @@ impl Survey<'_> {
     fn context(&self, erase: Rect, permission: Option<&[u8]>) -> [f64; 3] {
         let mut before = Errors::default();
         let mut after = Errors::default();
-        for p in self.source.context(erase, permission) {
+        self.source.visit_context(erase, permission, |p| {
             let delta = p.weight * (self.candidate.sample(p.x, p.y) - p.value).abs();
             before.add(p.weight, delta);
             after.add(p.weight, self.error(&p));
-        }
+        });
         [after.count as f64, before.mean(1.), after.mean(1.)]
     }
     fn sides(&self, r: Rect) -> [f64; 4] {
