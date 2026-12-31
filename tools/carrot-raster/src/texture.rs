@@ -146,8 +146,8 @@ fn quantize(value: f32) -> f32 {
 
 #[derive(Clone, Copy)]
 struct TextureRow {
-    left: [f64; 96],
-    right: [f64; 96],
+    left: [f32; 96],
+    right: [f32; 96],
 }
 
 impl TextureRow {
@@ -156,15 +156,19 @@ impl TextureRow {
         right: [0.; 96],
     };
 
-    fn vertical(&self, other: &Self, dy: f64, row: &mut [f32; 96]) {
-        // The frozen affine rounds each of its four weighted terms to
-        // f32 *before* adding them. Keep the horizontal products separate.
-        for (x, dst) in row.iter_mut().enumerate() {
-            let total = (self.left[x] * (1. - dy)) as f32
-                + (self.right[x] * (1. - dy)) as f32
-                + (other.left[x] * dy) as f32
-                + (other.right[x] * dy) as f32;
-            *dst = quantize(total);
+    #[inline(always)]
+    fn vertical(&self, other: &Self, dx: &[f32; 96], dy: f32, row: &mut [f32; 96]) {
+        // Both fractions are multiples of 1/32. A pair of weights is
+        // therefore an exact multiple of 1/1024 in f32. The source LUT
+        // holds f32 too, so the previous f64 products used at most 34
+        // significant bits. Round each term once and keep the add order.
+        for (i, pixel) in row.iter_mut().enumerate() {
+            let x = dx[i];
+            let total = self.left[i] * ((1. - x) * (1. - dy))
+                + self.right[i] * (x * (1. - dy))
+                + other.left[i] * ((1. - x) * dy)
+                + other.right[i] * (x * dy);
+            *pixel = quantize(total);
         }
     }
 }
@@ -177,18 +181,15 @@ impl Texture<'_> {
         }
         let start = y as usize * self.w;
         let line = &self.gray[start..start + self.w];
-        let fetch = |x: i32| {
-            line.get(x as usize)
-                .map_or(0., |&v| f64::from(self.lut[v as usize]))
-        };
+        let fetch = |x: i32| line.get(x as usize).map_or(0., |&v| self.lut[v as usize]);
         for (i, &fixed) in xs.iter().enumerate() {
             let x = fixed >> 5;
-            let dx = f64::from(fixed & 31) / 32.;
-            dst.left[i] = fetch(x) * (1. - dx);
-            dst.right[i] = fetch(x + 1) * dx;
+            dst.left[i] = fetch(x);
+            dst.right[i] = fetch(x + 1);
         }
     }
 
+    #[inline(always)]
     fn raster(&self, rect: Rect, ratio: f64, out: &mut [f32]) {
         // The original affine's translation is rounded to float32 before
         // inversion. The x axis rounds the two fixed-point parts separately.
@@ -201,13 +202,14 @@ impl Texture<'_> {
         let x_shift = fixed(-tx / scale);
         let xs: [i32; 96] =
             std::array::from_fn(|x| ((fixed(x as f64 / scale) + x_shift + 16) as i32) >> 5);
+        let dx = xs.map(|v| (v & 31) as f32 / 32.);
         let mut rows = [(i32::MAX, TextureRow::ZERO); 2];
         for (y, row) in out.as_chunks_mut::<96>().0.iter_mut().enumerate() {
             let fy = (fixed(y as f64 / scale - ty / scale) + 16) as i32 >> 5;
             let (top, bottom) = adjacent(&mut rows, fy >> 5, |line, samples| {
                 self.project(line, &xs, samples);
             });
-            top.vertical(bottom, f64::from(fy & 31) / 32., row);
+            top.vertical(bottom, &dx, (fy & 31) as f32 / 32., row);
         }
     }
 }
@@ -244,7 +246,7 @@ pub fn texture_cells(
         lut,
     };
     for (c, plane) in crops.iter().zip(out.as_chunks_mut::<9216>().0) {
-        src.raster(c.bounds, ratio, plane);
+        crate::pattern::raster_rows(|| src.raster(c.bounds, ratio, plane));
     }
     true
 }
@@ -252,6 +254,40 @@ pub fn texture_cells(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fixed_affine_keeps_all_fraction_pairs_and_every_lut_value() {
+        for dark in [false, true] {
+            let tone = |v: usize| {
+                let ink = 1. - (v % 256) as f32 / 255.;
+                if dark { ink } else { 1. - ink }
+            };
+            for level in 0..256 {
+                let dx = std::array::from_fn(|i| (i % 32) as f32 / 32.);
+                let mut rows = [TextureRow::ZERO; 2];
+                for (j, row) in rows.iter_mut().enumerate() {
+                    for i in 0..96 {
+                        row.left[i] = tone(level + 2 * j * 91 + i / 32);
+                        row.right[i] = tone(level + (2 * j + 1) * 91 + i / 32);
+                    }
+                }
+                let [top, bottom] = rows;
+                for frac in 0..32 {
+                    let dy = f64::from(frac) / 32.;
+                    let mut out = [0.; 96];
+                    top.vertical(&bottom, &dx, dy as f32, &mut out);
+                    for (i, &pixel) in out.iter().enumerate() {
+                        let x = f64::from(dx[i]);
+                        let sum = (f64::from(top.left[i]) * (1. - x) * (1. - dy)) as f32
+                            + (f64::from(top.right[i]) * x * (1. - dy)) as f32
+                            + (f64::from(bottom.left[i]) * (1. - x) * dy) as f32
+                            + (f64::from(bottom.right[i]) * x * dy) as f32;
+                        assert_eq!(pixel.to_bits(), quantize(sum).to_bits());
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn quantization_matches_round_even_on_both_sides_of_each_tie() {
         for level in 0..=255 {

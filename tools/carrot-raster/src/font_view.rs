@@ -8,13 +8,13 @@ use crate::{
 const SIDE: usize = 224;
 const PLANE: usize = SIDE * SIDE;
 
-fn border_color<const C: usize>(
+fn border_color<const C: usize, const N: usize>(
     rgb: &[[u8; C]],
     stride: usize,
     width: usize,
     height: usize,
-) -> [i32; 3] {
-    let mut channels = [[0usize; 256]; 3];
+) -> [i32; N] {
+    let mut channels = [[0usize; 256]; N];
     let mut count = 0;
     let mut add = |i: usize| {
         for (channel, &v) in channels.iter_mut().zip(&rgb[i]) {
@@ -148,6 +148,53 @@ pub(crate) fn window_foreground<const C: usize>(
         *v = u8::from(*v >= limit);
         selected += usize::from(*v);
     }
+    filter_frame(&mut work, width, selected, output)
+}
+
+/// When all pixels are neutral, the original colour distance is a
+/// function of one channel. Fold the exact grayscale histogram, including
+/// the half-level rule for an even number of border samples. The caller
+/// supplies the validated contiguous crop and reuses it for the scan.
+pub(crate) fn neutral_foreground(
+    gray: &mut [u8],
+    levels: &[u32; 256],
+    width: usize,
+    output: &mut [u8],
+) -> Option<Option<Component>> {
+    let height = gray.len() / width;
+    let [background] = border_color(gray.as_chunks::<1>().0, width, width, height);
+    let mut hist = [0; 256];
+    let mut distances = [0u8; 256];
+    for (level, &count) in levels.iter().enumerate() {
+        let v = color_distance([level as u8; 3], [background; 3])?;
+        distances[level] = v;
+        hist[v as usize] += count;
+    }
+    let limit = threshold(&hist, gray.len());
+    let selected = hist[limit as usize..].iter().sum::<u32>() as usize;
+    if background % 2 == 0 {
+        let mid = (background / 2) as u8;
+        for out in gray.iter_mut() {
+            let p = *out;
+            *out = u8::from(p.abs_diff(mid) >= limit);
+        }
+    } else {
+        for out in gray.iter_mut() {
+            let p = *out;
+            *out = u8::from(distances[p as usize] >= limit);
+        }
+    }
+    filter_frame(gray, width, selected, output)
+}
+
+fn filter_frame(
+    work: &mut [u8],
+    width: usize,
+    selected: usize,
+    output: &mut [u8],
+) -> Option<Option<Component>> {
+    let pixels = work.len();
+    let height = pixels / width;
     if !(0.003..=0.78).contains(&(selected as f64 / pixels as f64)) {
         return Some(None);
     }
@@ -168,7 +215,7 @@ pub(crate) fn window_foreground<const C: usize>(
             w: width,
             h: height,
         };
-        let r = crate::windows::mask_bounds(&work, width, crop)??;
+        let r = crate::windows::mask_bounds(work, width, crop)??;
         let union = Component {
             left: r.x,
             top: r.y,
@@ -177,7 +224,7 @@ pub(crate) fn window_foreground<const C: usize>(
             area: selected,
         };
         if !frame(union) {
-            output.copy_from_slice(&work);
+            output.copy_from_slice(work);
             return Some(Some(union));
         }
     }
@@ -187,7 +234,7 @@ pub(crate) fn window_foreground<const C: usize>(
         top: height,
         ..Component::default()
     };
-    scan(&mut work, width, Neighbors::Four, 1, |part, runs| {
+    scan(work, width, Neighbors::Four, 1, |part, runs| {
         if !frame(part) {
             for r in runs {
                 output[r.range()].fill(1);
@@ -769,8 +816,8 @@ mod tests {
     #[test]
     fn keeps_half_integer_medians_and_unscaled_colour_values() {
         let colors = [[7, 19, 128], [8, 21, 129]];
-        assert_eq!(border_color(&colors, 1, 1, 2), [15, 40, 257]);
-        assert_eq!(border_color(&colors, 2, 2, 1), [15, 40, 257]);
+        assert_eq!(border_color::<_, 3>(&colors, 1, 1, 2), [15, 40, 257]);
+        assert_eq!(border_color::<_, 3>(&colors, 2, 2, 1), [15, 40, 257]);
         let mut out = vec![0.; PLANE * 3];
         let p = [1., 1., 3., 0., 2., 0.5, 0.5, 0., 1., 1.];
         assert!(font_view(&[0, 0, 0, 255, 200, 0], 2, &p, &mut out));

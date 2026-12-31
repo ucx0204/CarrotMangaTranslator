@@ -69,6 +69,8 @@ pub mod glyph_bank;
 pub mod glyph_sheet;
 mod glyphs;
 pub mod ink_field;
+#[cfg(target_arch = "x86_64")]
+mod ink_lanes;
 pub mod ink_render;
 pub mod ink_shape;
 pub mod ink_surface;
@@ -256,6 +258,21 @@ pub fn ink_distances(mask: &[u8], width: usize, inside: bool, out: &mut [u16]) -
 // many such seeds on blank paper. For the outer halo keep the dense
 // sweep so an empty row has no per-pixel branch.
 fn sweep<const INSIDE: bool>(mask: &[u8], width: usize, out: &mut [u16]) -> bool {
+    #[cfg(target_arch = "x86_64")]
+    if width >= (if INSIDE { 48 } else { 26 })
+        && mask.len() / width >= 3
+        && is_x86_feature_detected!("avx2")
+    {
+        // SAFETY: AVX2 was checked and both planes have the same valid shape.
+        unsafe {
+            ink_lanes::run::<INSIDE>(mask, width, out);
+        }
+        return true;
+    }
+    sweep_scalar::<INSIDE>(mask, width, out)
+}
+
+fn sweep_scalar<const INSIDE: bool>(mask: &[u8], width: usize, out: &mut [u16]) -> bool {
     let invert = if INSIDE { u8::MAX } else { 0 };
     for (d, &opacity) in out.iter_mut().zip(mask) {
         *d = SEEDS[(opacity ^ invert) as usize];

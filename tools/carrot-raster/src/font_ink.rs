@@ -234,7 +234,11 @@ impl StrokePixels {
                 } else {
                     bits.trailing_zeros()
                 };
-                bits &= !(1 << bit);
+                if back {
+                    bits ^= 1 << bit;
+                } else {
+                    bits &= bits - 1;
+                }
                 apply(block * 64 + bit as usize);
             }
         }
@@ -245,13 +249,27 @@ impl StrokePixels {
     fn distances(&self, len: usize, width: usize) -> Vec<f32> {
         let mut values = vec![0.; len];
         for back in [false, true] {
+            // Visits are monotone. Advance the row origin once per row,
+            // even across empty rows, without dividing at every stroke.
+            let mut top = if back { len - width } else { 0 };
             self.visit(back, |i| {
                 // Forward neighbors precede i in raster order, so the
                 // sentinel need only be written when a stroke is reached.
                 if !back {
                     values[i] = f32::MAX;
+                } else if values[i] <= 1. {
+                    return;
                 }
-                let x = i % width;
+                if back {
+                    while i < top {
+                        top -= width;
+                    }
+                } else {
+                    while i >= top + width {
+                        top += width;
+                    }
+                }
+                let x = i - top;
                 let rows = if back {
                     i + 2 * width < len
                 } else {
@@ -297,15 +315,24 @@ pub fn font_morphology(rgb: &[u8], width: usize) -> Option<[f64; 9]> {
 }
 
 pub(crate) fn measure_gray(gray: &[u8], width: usize, state: Polarity) -> Option<[f64; 9]> {
-    let mut labels = vec![0u16; gray.len()];
+    let mut labels = plane(gray.len())?;
+    let mut high = Vec::<u8>::new();
     let mut pixels = StrokePixels::new(gray.len());
     let mut parts = Vec::new();
     scan_ink(gray, width, state, |part, runs| {
         // The bit plane distinguishes background from component zero.
+        // Reserve the second byte plane only from component 257 on.
         // All 65,536 previously accepted identifiers still fit.
         let id = u16::try_from(parts.len()).ok()?;
+        let [lo, hi] = id.to_le_bytes();
+        if hi != 0 && high.is_empty() {
+            high = plane(gray.len())?;
+        }
         for run in runs {
-            labels[run.range()].fill(id);
+            labels[run.range()].fill(lo);
+            if hi != 0 {
+                high[run.range()].fill(hi);
+            }
             pixels.include(run.range());
         }
         parts.push(part);
@@ -318,7 +345,8 @@ pub(crate) fn measure_gray(gray: &[u8], width: usize, state: Polarity) -> Option
         let d = f64::from(distances[i]);
         distance += d;
         light += u64::from(gray[i]);
-        sums[usize::from(labels[i])] += d;
+        let id = u16::from_le_bytes([labels[i], high.get(i).copied().unwrap_or(0)]);
+        sums[usize::from(id)] += d;
     });
     let count = parts.iter().map(|c| c.area).sum::<usize>();
     let paper = gray.iter().map(|&v| u64::from(v)).sum::<u64>() - light;
@@ -368,6 +396,28 @@ mod tests {
             pixels.visit(back, |i| got.push(i));
             assert_eq!(got, expected);
             expected.reverse();
+        }
+    }
+
+    #[test]
+    fn stroke_averages_keep_the_component_after_each_byte_boundary() {
+        for count in [255, 256, 257, 511, 512, 513] {
+            let w = 6 * count;
+            let mut gray = vec![255; w * 5];
+            for i in 0..count {
+                for y in 1..4 {
+                    let index = y * w + i * 6 + 1;
+                    gray[index..index + 3].fill(0);
+                }
+            }
+            let state = Polarity {
+                threshold: 0,
+                dark: true,
+            };
+            let metrics = measure_gray(&gray, w, state).unwrap();
+            assert_eq!(metrics[3], count as f64);
+            assert_eq!(metrics[4], 10. / 9.);
+            assert_eq!(metrics[5], 10. / 9.);
         }
     }
 

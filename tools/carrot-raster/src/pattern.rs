@@ -16,6 +16,47 @@ pub(crate) fn rows(
     (input.len() == length).then_some((height, pitch))
 }
 
+/// Dispatch once per crop. These loops contain no intrinsics: each version
+/// runs the same arithmetic, with wider auto-vectorization on AVX2 CPUs.
+#[inline]
+pub(crate) fn raster_rows<T>(rows: impl FnOnce() -> T) -> T {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        #[target_feature(enable = "avx2")]
+        fn wide<T>(rows: impl FnOnce() -> T) -> T {
+            rows()
+        }
+        // SAFETY: the CPU feature was checked before entering this version.
+        return unsafe { wide(rows) };
+    }
+    rows()
+}
+
+pub(crate) fn tone_rows<T>(
+    page: &[u8],
+    pitch: usize,
+    width: usize,
+    out: &mut [T],
+    sample: impl Fn(&[u8; 4]) -> T,
+) {
+    #[inline(always)]
+    fn fill<T>(
+        page: &[u8],
+        pitch: usize,
+        width: usize,
+        out: &mut [T],
+        sample: impl Fn(&[u8; 4]) -> T,
+    ) {
+        for (row, tones) in page.chunks(pitch).zip(out.chunks_exact_mut(width)) {
+            let (pixels, _) = row[..width * 4].as_chunks::<4>();
+            for (p, tone) in pixels.iter().zip(tones) {
+                *tone = sample(p);
+            }
+        }
+    }
+    raster_rows(|| fill(page, pitch, width, out, sample));
+}
+
 pub(crate) fn weighted_luma(p: &[u8; 4]) -> u16 {
     29 * u16::from(p[0]) + 150 * u16::from(p[1]) + 77 * u16::from(p[2])
 }
@@ -29,12 +70,7 @@ pub fn lettering_gray(input: &[u8], stride: usize, width: usize, output: &mut [u
     let Some((_, pitch)) = rows(input, stride, width, output.len()) else {
         return false;
     };
-    for (row, tones) in input.chunks(pitch).zip(output.chunks_exact_mut(width)) {
-        let (pixels, _) = row[..width * 4].as_chunks::<4>();
-        for (p, tone) in pixels.iter().zip(tones) {
-            *tone = rounded_luma(p);
-        }
-    }
+    tone_rows(input, pitch, width, output, rounded_luma);
     true
 }
 
@@ -233,6 +269,34 @@ impl<'a> Frame<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn integer_and_float_tones_ignore_row_gaps_and_alpha() {
+        for w in [1, 7, 16, 31, 32, 39, 65, 138, 512] {
+            let stride = w + 9;
+            let mut image = vec![0u8; 4 * (stride * 11 + w)];
+            let mut gray = vec![0; w * 12];
+            let mut tone = vec![0.; w * 12];
+            let mut seed = 711u32;
+            for v in &mut image {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                *v = (seed >> 24) as u8;
+            }
+            assert!(lettering_gray(&image, stride, w, &mut gray));
+            assert_eq!(
+                crate::press::tone(w, &image, &[stride as u32], &mut tone),
+                Some(w * 12)
+            );
+            for i in 0..w * 12 {
+                let j = 4 * (i / w * stride + i % w);
+                let sum = 29 * u32::from(image[j])
+                    + 150 * u32::from(image[j + 1])
+                    + 77 * u32::from(image[j + 2]);
+                assert_eq!(gray[i], ((sum + 128) / 256) as u8);
+                assert_eq!(tone[i], sum as f32 / 256.);
+            }
+        }
+    }
 
     #[test]
     fn lettering_uses_integer_rounding_and_ignores_alpha_and_stride_padding() {

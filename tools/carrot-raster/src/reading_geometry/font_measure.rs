@@ -1,12 +1,12 @@
 //! Compute the two independent analyses of a raw SigLIP crop without
 //! copying it to an intermediate RGB buffer. The color mask selects the
 //! glyph view. The grayscale morphology remains a separate audit.
-use super::font_support::read_gray;
+use super::font_support::sample_gray;
 use crate::{
     Rect,
     components::plane,
     font_ink::{Grayscale, MAX_CROP, measure_gray},
-    font_view::window_foreground,
+    font_view::{neutral_foreground, window_foreground},
 };
 
 /// Nine morphology values in the existing font_morphology order, followed
@@ -33,11 +33,26 @@ pub fn font_measure(
     }
     let source = page.as_chunks::<4>().0;
     let start = rect.y * width + rect.x;
-    let Some(bounds) = window_foreground(&source[start..], width, rect.w, rect.h, mask)? else {
-        return Some(0);
-    };
     let mut gray = plane(mask.len())?;
-    let state = read_gray(source, width, rect, Grayscale::OpenCv, &mut gray);
+    let (neutral, levels) = sample_gray(source, width, rect, Grayscale::OpenCv, &mut gray);
+    let bounds = if neutral {
+        let bbox = neutral_foreground(&mut gray, &levels, rect.w, mask)?;
+        if bbox.is_some() {
+            // Recover the single channel after the component scan used it
+            // as scratch. No second byte plane is needed on neutral pages.
+            for (y, line) in rect.rows().zip(gray.chunks_exact_mut(rect.w)) {
+                let base = y * width + rect.x;
+                for (value, p) in line.iter_mut().zip(&source[base..]) {
+                    *value = p[1];
+                }
+            }
+        }
+        bbox
+    } else {
+        window_foreground(&source[start..], width, rect.w, rect.h, mask)?
+    };
+    let Some(bounds) = bounds else { return Some(0) };
+    let state = crate::font_ink::classify(&levels, gray.len());
     let measurements = measure_gray(&gray, rect.w, state)?;
     report[..9].copy_from_slice(&measurements);
     let edges = [bounds.left, bounds.top, bounds.right, bounds.bottom];
@@ -51,6 +66,51 @@ mod tests {
     use crate::{
         crops::bgra, font_ink::font_morphology, font_view::font_foreground, windows::mask_bounds,
     };
+
+    #[test]
+    fn neutral_crops_match_colour_distances_and_morphology_with_fractional_borders() {
+        for width in [5, 16, 27, 32, 63, 101] {
+            let stride = width + 7;
+            let height = 19;
+            let frame = [3, 2, width as u32, height as u32];
+            let mut mask = vec![77; width * height];
+            let mut expected = mask.clone();
+            let mut report = [0.; 13];
+            let mut rgb = vec![0; mask.len() * 3];
+            let mut page = vec![29; stride * 4 * (height + 4)];
+            for base in [0u8, 15, 96, 127, 224, 254] {
+                for half in [false, true] {
+                    let mut edge = 0;
+                    for j in 0..height {
+                        for i in 0..width {
+                            let index = (j + 2) * stride + i + 3;
+                            let v = if i == 0 || j == 0 || i + 1 == width || j + 1 == height {
+                                edge += 1;
+                                base + u8::from(half && edge % 2 == 0)
+                            } else if i % 7 < 3 && j % 4 != 0 {
+                                (index * 211) as u8
+                            } else {
+                                base
+                            };
+                            page[index * 4..index * 4 + 4].copy_from_slice(&[v, v, v, index as u8]);
+                        }
+                    }
+                    assert_eq!(bgra(stride, &page, &frame, &mut rgb), Some(1));
+                    mask.fill(77);
+                    expected.fill(77);
+                    let result = font_foreground(&rgb, width, &mut expected).unwrap();
+                    assert_eq!(
+                        font_measure(stride, &page, &frame, &mut mask, &mut report),
+                        Some(usize::from(result))
+                    );
+                    assert_eq!(mask, expected);
+                    if result {
+                        assert_eq!(report[..9], font_morphology(&rgb, width).unwrap());
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn strided_color_mask_and_grayscale_report_equal_the_two_contiguous_passes() {

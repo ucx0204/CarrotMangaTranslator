@@ -69,22 +69,58 @@ fn select(mask: &mut [u8], width: usize, texture: bool) -> Option<Vec<Selection>
     Some(selected)
 }
 
-pub(super) fn read_gray(
+fn read_gray(
     page: &[[u8; 4]],
     width: usize,
     rect: Rect,
     mode: Grayscale,
     gray: &mut [u8],
 ) -> Polarity {
-    let mut hist = [0; 256];
+    let (_, hist) = sample_gray(page, width, rect, mode, gray);
+    classify(&hist, gray.len())
+}
+
+// Both grayscale recipes reduce to the original channel on a neutral
+// row. Check all three channels, ignoring alpha as in the RGB crop.
+pub(super) fn sample_gray(
+    page: &[[u8; 4]],
+    width: usize,
+    rect: Rect,
+    mode: Grayscale,
+    gray: &mut [u8],
+) -> (bool, [u32; 256]) {
+    let mut neutral = true;
     for (y, row) in rect.rows().zip(gray.chunks_exact_mut(rect.w)) {
         let start = y * width + rect.x;
-        for (&[b, g, r, _], value) in page[start..start + rect.w].iter().zip(row) {
-            *value = mode.convert(&[r, g, b]);
-            hist[*value as usize] += 1;
+        let pixels = &page[start..start + rect.w];
+        if crate::rgba::gray_block(pixels) {
+            for (p, tone) in pixels.iter().zip(row) {
+                *tone = p[1];
+            }
+        } else {
+            neutral = false;
+            for (&[b, g, r, _], tone) in pixels.iter().zip(row) {
+                *tone = mode.convert(&[r, g, b]);
+            }
         }
     }
-    classify(&hist, gray.len())
+    // Consecutive paper pixels almost always hit the same bin. Count
+    // four disjoint lanes before combining these integer frequencies.
+    let mut counts = [[0u32; 256]; 4];
+    let (groups, tail) = gray.as_chunks::<4>();
+    for block in groups {
+        for j in 0..4 {
+            counts[j][block[j] as usize] += 1;
+        }
+    }
+    for &v in tail {
+        counts[0][v as usize] += 1;
+    }
+    let [mut hist, b, c, d] = counts;
+    for i in 0..256 {
+        hist[i] += b[i] + c[i] + d[i];
+    }
+    (neutral, hist)
 }
 
 fn expressions(

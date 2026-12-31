@@ -22,13 +22,18 @@ fn neutral([b, g, r]: [u8; 3], chroma: u8) -> bool {
     b.max(g).max(r) - b.min(g).min(r) <= chroma
 }
 
+#[inline]
+fn gray_mismatch(t: u32) -> u32 {
+    ((t ^ (t >> 8)) & 0xffff) | (!t & 0xff00_0000)
+}
+
 /// In one reduction compare B with G, G with R, and alpha with 255.
 #[inline]
 pub(crate) fn opaque_gray(line: &[[u8; 4]]) -> bool {
     let mut mismatch = 0u32;
     for p in line {
         let t = u32::from_le_bytes(*p);
-        mismatch |= ((t ^ (t >> 8)) & 0xffff) | (!t & 0xff00_0000);
+        mismatch |= gray_mismatch(t);
     }
     mismatch == 0
 }
@@ -63,6 +68,11 @@ pub(crate) fn detached(p: Component, bounds: Rect, word: Rect) -> bool {
 
 impl Field<'_> {
     fn color(&self) -> Option<[u8; 3]> {
+        crate::pattern::raster_rows(|| self.paper_tone())
+    }
+
+    #[inline(always)]
+    fn paper_tone(&self) -> Option<[u8; 3]> {
         let word = self.word;
         let (mut paper, mut dark, mut white) = (0u32, 0u32, 0u32);
         // Count a possible white majority first. The channel histograms are
@@ -71,13 +81,22 @@ impl Field<'_> {
         for y in word.rows() {
             let start = 4 * (y * self.stride + word.x);
             let line = self.bitmap[start..start + 4 * word.w].as_chunks::<4>().0;
-            if opaque_gray(line) {
-                for p in line {
-                    let g = p[1];
-                    dark += u32::from(g < 150);
-                    paper += u32::from(g >= 240);
-                    white += u32::from(g == 255);
-                }
+            // An opaque grey BGRA pixel is ordered exactly like its green
+            // channel as a little-endian u32. Count and validate in one
+            // pass. Discard all three counts on any chroma or alpha mismatch.
+            let (mut light, mut ink, mut pure) = (0u32, 0u32, 0u32);
+            let mut mismatch = 0;
+            for &pixel in line {
+                let t = u32::from_le_bytes(pixel);
+                mismatch |= gray_mismatch(t);
+                light += u32::from(t >= 0xfff0_f0f0);
+                ink += u32::from(t < 0xff96_9696);
+                pure += u32::from(t == u32::MAX);
+            }
+            if mismatch == 0 {
+                paper += light;
+                dark += ink;
+                white += pure;
                 continue;
             }
             let mut invalid = false;
@@ -684,6 +703,51 @@ mod tests {
         }
         result
     }
+    #[test]
+    fn grey_counts_discard_tinted_or_transparent_rows() {
+        for w in [24, 31, 32, 33, 57, 64, 129, 257] {
+            let stride = w + 11;
+            let word = Rect {
+                x: 3,
+                y: 2,
+                w,
+                h: 6,
+            };
+            let mut page = vec![0; 4 * stride * 9];
+            let test = |page: &[u8]| paper_color(page, stride, word, 8);
+            // Exactly 24 dark pixels are required up to 960 pixels of ink and paper.
+            let ink = 24.max((6 * w).div_ceil(40));
+            for y in word.rows() {
+                for x in 0..w {
+                    let j = 4 * (stride * y + 3 + x);
+                    let shade = if (y - 2) * w + x < ink { 149 } else { 248 };
+                    page[j..j + 4].copy_from_slice(&[shade, shade, shade, 255]);
+                }
+            }
+            assert_eq!(test(&page), Some([248; 3]));
+            let last = 4 * (stride * (2 + (ink - 1) / w) + 3 + (ink - 1) % w);
+            page[last] = 150;
+            assert_eq!(test(&page), None);
+            page[last] = 149;
+            for y in 3..8 {
+                for x in 0..w {
+                    let j = 4 * (stride * y + 3 + x);
+                    if page[j] == 248 {
+                        page[j + 1] = 250;
+                        page[j + 2] = 247;
+                    }
+                }
+            }
+            assert_eq!(test(&page), Some([248, 250, 247]));
+            let end = 4 * (stride * 7 + 2 + w);
+            page[end + 3] = 254;
+            assert_eq!(test(&page), None);
+            page[end + 3] = 255;
+            page[end] = 235;
+            assert_eq!(test(&page), None);
+        }
+    }
+
     #[test]
     fn strided_crop_keeps_frame_and_supported_residual() {
         let mut page = vec![255; 4 * (STRIDE * 55 + 74)];

@@ -3,7 +3,7 @@
 //! the unfiltered top and bottom edges in the final output.
 use crate::{
     components::MAX_PIXELS,
-    pattern::{rows, weighted_luma},
+    pattern::{raster_rows, rows, tone_rows, weighted_luma},
 };
 
 pub fn tone(width: usize, page: &[u8], layout: &[u32], out: &mut [f32]) -> Option<usize> {
@@ -11,12 +11,9 @@ pub fn tone(width: usize, page: &[u8], layout: &[u32], out: &mut [f32]) -> Optio
         return None;
     };
     let (_, pitch) = rows(page, stride as usize, width, out.len())?;
-    for (line, dst) in page.chunks(pitch).zip(out.chunks_exact_mut(width)) {
-        let (pixels, _) = line[..4 * width].as_chunks::<4>();
-        for (p, value) in pixels.iter().zip(dst) {
-            *value = f32::from(weighted_luma(p)) / 256.;
-        }
-    }
+    tone_rows(page, pitch, width, out, |p| {
+        f32::from(weighted_luma(p)) / 256.
+    });
     Some(out.len())
 }
 
@@ -28,6 +25,7 @@ fn glow_tap([a, b, c, d, e]: [f32; 5]) -> f32 {
     let [a, b, c, d, e] = [a, b, c, d, e].map(f64::from);
     ((a + 3. * b + 4. * c + 3. * d + e) / 12.) as f32
 }
+#[inline(always)]
 fn glow_rows(w: usize, src: &[f32], out: &mut [f32]) {
     if src.len() <= 4 * w {
         out.copy_from_slice(src);
@@ -114,7 +112,7 @@ impl Kernel {
             return None;
         }
         if matches!(self, Self::Glow) {
-            glow_rows(w, src, out);
+            raster_rows(|| glow_rows(w, src, out));
             return Some(());
         }
         let h = src.len() / w;
@@ -156,7 +154,7 @@ mod tests {
     use super::*;
     #[test]
     fn rolling_storage_preserves_the_unfiltered_edges() {
-        for w in 1..=23 {
+        for w in (1..=23).chain([32, 47, 64, 113, 512]) {
             for h in [2, 5, 7, 14, 25] {
                 let src: Vec<_> = (0..w * h)
                     .map(|i| ((i * 17 + 5) % 256) as f32 / 3.)

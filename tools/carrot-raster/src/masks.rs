@@ -2,6 +2,8 @@
 //! pixels are seeds right up to the edge, including single-row images.
 
 mod disk;
+#[cfg(target_arch = "x86_64")]
+mod lanes;
 
 const DIAGONAL: f64 = std::f64::consts::SQRT_2;
 
@@ -38,7 +40,27 @@ fn first_row(row: &mut [f32], reverse: bool) {
     }
 }
 
-fn sweep(row: &mut [f32], edge: &[f32], reverse: bool) {
+// For distances >=8 a run of at most eight unit steps can cross at
+// most one exponent boundary. Below 2^22 the remaining integral shifts
+// preserve the tie parity after that rounding. Every reachable smaller
+// distance is exhaustively covered by the short-path test.
+fn sweep(row: &mut [f32], edge: &[f32], reverse: bool, _far: f32) {
+    #[cfg(target_arch = "x86_64")]
+    if row.len() >= 26 && _far <= (1 << 22) as f32 && is_x86_feature_detected!("avx2") {
+        // SAFETY: CPU checked above. Both slices cover one full row.
+        unsafe {
+            if reverse {
+                lanes::sweep::<true>(row, edge);
+            } else {
+                lanes::sweep::<false>(row, edge);
+            }
+        }
+        return;
+    }
+    sweep_scalar(row, edge, reverse)
+}
+
+fn sweep_scalar(row: &mut [f32], edge: &[f32], reverse: bool) {
     let end = row.len() - 1;
     if end == 0 {
         row[0] = nearer(row[0], edge[0] + 1.0);
@@ -74,21 +96,26 @@ pub fn mask_distances(mask: &[u8], width: usize, out: &mut [f32]) -> bool {
     for (&bit, value) in mask.iter().zip(out.iter_mut()) {
         *value = if bit == 0 { far } else { 0.0 };
     }
-    sweep_field(out, width);
+    sweep_field(out, width, far);
     true
 }
 
-fn sweep_field(out: &mut [f32], width: usize) {
+fn sweep_field(out: &mut [f32], width: usize, far: f32) {
     let height = out.len() / width;
     first_row(&mut out[..width], false);
     for y in 1..height {
         let (prefix, suffix) = out.split_at_mut(y * width);
-        sweep(&mut suffix[..width], &prefix[prefix.len() - width..], false);
+        sweep(
+            &mut suffix[..width],
+            &prefix[prefix.len() - width..],
+            false,
+            far,
+        );
     }
     first_row(&mut out[(height - 1) * width..], true);
     for y in (1..height).rev() {
         let (prefix, suffix) = out.split_at_mut(y * width);
-        sweep(&mut prefix[(y - 1) * width..], &suffix[..width], true);
+        sweep(&mut prefix[(y - 1) * width..], &suffix[..width], true, far);
     }
 }
 
@@ -129,7 +156,7 @@ impl DistanceWindow {
             let row = &mask[frame.row(y, bounds)];
             data.extend(row.iter().map(|&v| if v == 0 { far } else { 0. }));
         }
-        sweep_field(&mut data, bounds.w);
+        sweep_field(&mut data, bounds.w, far);
         Some(Self { bounds, data })
     }
 
@@ -162,11 +189,11 @@ pub fn boundary_distances(mask: &[u8], width: usize, out: &mut [f32]) -> bool {
         }
         row[0] = 0.;
         row[width - 1] = 0.;
-        sweep(row, &prefix[prefix.len() - width..], false);
+        sweep(row, &prefix[prefix.len() - width..], false, far);
     }
     for y in (1..height - 1).rev() {
         let (prefix, tail) = out.split_at_mut((y + 1) * width);
-        sweep(&mut prefix[y * width..], &tail[..width], true);
+        sweep(&mut prefix[y * width..], &tail[..width], true, far);
     }
     true
 }
