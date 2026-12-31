@@ -1,3 +1,7 @@
+import {
+  tryFramedScreen,
+  tryRuledGutter,
+} from "../runtimeSupport/nativeScreen";
 import { enclosedParts, sameInk } from "./qwenSmallSound";
 import { soundWithTrailingDots } from "./qwenVocalStrokes";
 import type { FluxPlanOptions } from "./qwenSelectedPlan";
@@ -22,11 +26,13 @@ export function measureQwenFramedScreen(
 ): InpaintingWindowMask | undefined {
   const rect = owner.bounds;
   if (Math.min(rect.w, rect.h) < 60 || rect.w * rect.h > 990_000) return;
+  const bounds = expandRect(instance.bounds, size.width, size.height, 32);
+  const native = tryFramedScreen(bitmap, size, instance, owner, bounds);
+  if (native !== undefined) return native ?? undefined;
   const area = rect.w * rect.h;
   if (owner.data.reduce((count, p) => count + Number(!!p), 0) < area * 0.93)
     return;
   if (!hasFourRuledEdges(bitmap, size, rect)) return;
-  const bounds = expandRect(instance.bounds, size.width, size.height, 32);
   const gray = nativeLuminance(bitmap, size.width, bounds);
   const original = projectWindowMask(instance, bounds);
   const { ink, count } = selectedInk(gray, original, bounds);
@@ -161,7 +167,15 @@ export function ruledGutterComposite(
   const bank = Math.min(41, Math.max(17, Math.floor((box.w - 1) / 2)));
   if (box.x < bank + 4 || box.x + box.w + bank + 4 >= size.width)
     return instance;
-  const field = sampleGutterField(bitmap, size, box, instance);
+  const bounds = expandRect(box, size.width, size.height, 8);
+  const core = projectWindowMask(instance, bounds);
+  const native = tryRuledGutter(bitmap, size, box, bounds, core);
+  if (native !== undefined) return native ?? instance;
+  const field = sampleGutterField(bitmap, size, bounds, core);
+  return extendAtGutter(field, box, bank) ?? instance;
+}
+
+function extendAtGutter(field: GutterField, box: PixelRect, bank: number) {
   const starts = [box.x - bank - 3, box.x + box.w + 3];
   const span = Math.max(12, Math.floor(bank / 2));
   for (const [edge, sign, opposite] of panelFaces(field, starts, bank)) {
@@ -182,17 +196,14 @@ export function ruledGutterComposite(
       return extended;
     }
   }
-  return instance;
 }
 
 function sampleGutterField(
   bitmap: Buffer,
   size: { width: number; height: number },
-  box: PixelRect,
-  instance: InpaintingWindowMask,
+  bounds: PixelRect,
+  core: Uint8Array,
 ) {
-  const bounds = expandRect(box, size.width, size.height, 8);
-  const core = projectWindowMask(instance, bounds);
   const ink = new Uint8Array(core.length);
   const level = (x: number, y: number, dark: boolean) => {
     const i = 4 * (y * size.width + x);

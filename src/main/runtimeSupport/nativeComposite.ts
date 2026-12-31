@@ -1,3 +1,4 @@
+import { isRasterRect } from "./nativeRaster";
 import type { NativeRasterExtended } from "./nativeRasterExtended";
 import type { PixelRect } from "../../shared/region";
 import {
@@ -6,7 +7,7 @@ import {
   isPrivateView,
   separate,
 } from "./nativeRasterBinding";
-import { isBytePlane, isRasterRect, isRasterSize } from "./nativeWindows";
+import { isBytePlane, isRasterSize } from "./nativeWindows";
 
 type Mask = { data: Uint8Array; bounds: PixelRect };
 type Layer = {
@@ -115,9 +116,9 @@ function fillWeights(
   return true;
 }
 
-function compactAlpha(
+function planWindowRows(
   plan: NonNullable<NativeRasterExtended["alphaPlan"]>,
-  layers: readonly Layer[],
+  layers: readonly { bounds: PixelRect }[],
   width: number,
   height: number,
   rows: Uint32Array,
@@ -127,7 +128,70 @@ function compactAlpha(
     frames.set([b.x, b.y, b.w, b.h], 4 * i);
   const slots = plan(width, height, frames, frames.length, rows, rows.length);
   if (Number.isSafeInteger(slots) && slots > 0 && slots <= width * height)
-    return new Float32Array(slots);
+    return slots;
+}
+
+function projectOwnedWindows(
+  masks: readonly Mask[],
+  padded: readonly Mask[],
+  project: (mask: Mask, id: number) => Mask | undefined,
+) {
+  const result = [];
+  for (const [i, mask] of masks.entries()) {
+    const core = project(mask, i + 1),
+      input = project(padded[i], i + 1);
+    if (!core || !input) return;
+    result.push({ core, input });
+  }
+  return result;
+}
+
+// Call after validating the mask counts and page bounds. Include priority
+// windows in the plan because a write core can extend past its model input.
+export function tryExclusiveWindows(
+  width: number,
+  height: number,
+  masks: readonly Mask[],
+  priority: readonly Mask[],
+  padded: readonly Mask[],
+  ids: readonly number[],
+) {
+  if (!isRasterSize(width, height) || width * height < 16384 || !masks.length)
+    return;
+  const lib = acquireRaster();
+  if (!lib?.alphaPlan || !lib.claimWindow || !lib.ownedWindow) return;
+  const rows = new Uint32Array(height * 3);
+  try {
+    const groups = [...new Set([priority, masks, padded])];
+    const slots = planWindowRows(
+      lib.alphaPlan,
+      groups.flat(),
+      width,
+      height,
+      rows,
+    );
+    if (!slots) return;
+    const owners = new Uint16Array(slots);
+    const request = ({ bounds: b }: Mask, id: number) =>
+      Uint32Array.of(b.x, b.y, b.w, b.h, id);
+    const claim = lib.claimWindow;
+    const reserved = groups.every((group) =>
+      group.every(
+        (mask, i) =>
+          claim(width, rows, request(mask, ids[i]), mask.data, owners) === 1,
+      ),
+    );
+    if (!reserved) return;
+    const keep = lib.ownedWindow;
+    const project = (mask: Mask, id: number) => {
+      const data = new Uint8Array(mask.data.length);
+      if (keep(width, rows, request(mask, id), mask.data, owners, data) === 1)
+        return { bounds: { ...mask.bounds }, data };
+    };
+    return projectOwnedWindows(masks, padded, project);
+  } catch (error) {
+    disableRaster(error);
+  }
 }
 
 // The native accumulator owns only scratch weights. The page is never
@@ -147,11 +211,10 @@ export function tryCompositeWindows(
   const rows = new Uint32Array(3 * height);
   const mask = pageMask ?? null;
   try {
-    const alpha = compactAlpha(lib.alphaPlan, layers, width, height, rows);
-    if (
-      !alpha ||
-      !fillWeights(lib.alphaLayer, layers, width, rows, alpha, mask)
-    )
+    const slots = planWindowRows(lib.alphaPlan, layers, width, height, rows);
+    if (!slots) return false;
+    const alpha = new Float32Array(slots);
+    if (!fillWeights(lib.alphaLayer, layers, width, rows, alpha, mask))
       return false;
     return (
       lib.blendSparse(

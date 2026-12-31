@@ -1,6 +1,21 @@
+import {
+  type ArtworkInputs,
+  nativeBounds,
+  cropArtworkInputs,
+  twoToneGrid,
+  illustratedPrint,
+  measurePrintedTones,
+} from "./qwenIllustrationTone";
+import {
+  tryPrintClass,
+  tryIllustratedWindow,
+  tryDisplayWash,
+  tryInkWeights,
+  tryArtworkBlend,
+} from "../runtimeSupport/nativeArtwork";
 import { unsupportedQwenPrediction } from "./qwenSourceContinuation";
 import { trimWindowMask } from "./koharuTypographyMask";
-import { expandRect, mergeMaskIntoPage } from "./maskGeometry";
+import { expandRect, mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { distanceToMask } from "./pageMaskComposite";
@@ -10,137 +25,20 @@ import {
   type QwenArtworkContext,
   qwenToneTarget,
 } from "./qwenCompositeTone";
-import { cropBitmapFromPage, maskBoundsInRect } from "./imageRaster";
 
 type Ink = ReturnType<typeof maskComponents>[number];
-type ArtworkInputs = {
-  original: Buffer;
-  stencil: Uint8Array;
-  width: number;
-  height: number;
-};
-
-function nativeBounds(mask: Uint8Array, w: number, h: number) {
-  return maskBoundsInRect(mask, w, { x: 0, y: 0, w, h });
-}
-
-/** Heavy two-tone display type can fill most of the selected area with
- * lettering. Encoding that image as a handwritten caption copies it back.
- * Measure the interiors of both ink tones on a quarter-resolution grid. */
 export function hasTwoToneDisplayType(inputs: ArtworkInputs) {
-  const { original, stencil, width, height } = inputs;
-  const bounds = nativeBounds(stencil, width, height);
-  if (!bounds || Math.min(bounds.w, bounds.h) < 250) return false;
-  const cols = Math.ceil(bounds.w / 4),
-    rows = Math.ceil(bounds.h / 4);
-  const black = new Uint8Array(cols * rows),
-    grey = new Uint8Array(black.length);
-  let marked = 0,
-    coloured = 0;
-  for (let i = 0; i < black.length; i++) {
-    const pos =
-      (bounds.y + 4 * Math.floor(i / cols)) * width + bounds.x + 4 * (i % cols);
-    const p = 4 * pos,
-      b = original[p],
-      g = original[p + 1],
-      r = original[p + 2];
-    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-    const selected = !!stencil[pos];
-    marked += Number(selected);
-    coloured += Number(selected && chroma > 14);
-    const outside = !selected || chroma > 8;
-    black[i] = Number(outside || g > 31);
-    grey[i] = Number(outside || g < 55 || g > 129);
-  }
-  if (marked < 4000 || coloured > 0.012 * marked) return false;
-  const radius = Math.max(1.5, (Math.min(bounds.w, bounds.h) * 0.013) / 4);
-  const interior = (outside: Uint8Array) =>
-    distanceToMask(outside, cols, rows).reduce(
-      (n, d) => n + Number(d > radius),
-      0,
-    ) / marked;
-  return interior(black) > 0.105 && interior(grey) > 0.045;
+  return tryPrintClass(inputs, "display") ?? twoToneGrid(inputs);
 }
-
-/** Large overprints on actual line art and halftone need the full illustrated
- * reference. The paper immediately outside the print distinguishes them
- * from ordinary dialogue on a flat field. */
 export function isLargeIllustratedPrint(
   inputs: ArtworkInputs,
   reviewedFill = false,
 ) {
-  const { original, stencil, width, height } = inputs;
-  const bounds = nativeBounds(stencil, width, height);
-  if (
-    !bounds ||
-    Math.min(bounds.w, bounds.h) < 95 ||
-    Math.max(bounds.w, bounds.h) < 180
-  )
-    return false;
-  const { marked, dark, pale, coloured } = measurePrintedTones(
-    original,
-    stencil,
-  );
-  const fill = marked / (bounds.w * bounds.h);
-  // Dense fallback boxes are only eligible with an approved title selection.
-  const dense = fill >= 0.91;
-  if (
-    marked < 10600 ||
-    fill <= 0.13 ||
-    dense !== reviewedFill ||
-    coloured >= 0.07 * stencil.length
-  )
-    return false;
-  if (dark <= 0.075 * marked || dark >= 0.76 * marked || pale <= 0.12 * marked)
-    return false;
-  return hasTexturedPrintBank(original, distanceToMask(stencil, width, height));
-}
-
-function measurePrintedTones(original: Buffer, stencil: Uint8Array) {
-  let marked = 0,
-    dark = 0,
-    pale = 0,
-    coloured = 0;
-  for (let i = 0; i < stencil.length; i++) {
-    const j = 4 * i;
-    if (
-      Math.max(original[j], original[j + 1], original[j + 2]) -
-        Math.min(original[j], original[j + 1], original[j + 2]) >
-      38
-    )
-      coloured++;
-    if (!stencil[i]) continue;
-    marked++;
-    const gray =
-      (29 * original[j] + 150 * original[j + 1] + 77 * original[j + 2]) / 256;
-    dark += Number(gray < 105);
-    pale += Number(gray > 225);
-  }
-  return { marked, dark, pale, coloured };
-}
-
-function hasTexturedPrintBank(original: Buffer, distance: Float32Array) {
-  let count = 0,
-    midtones = 0,
-    total = 0,
-    squared = 0;
-  for (let i = 0; i < distance.length; i++) {
-    if (distance[i] <= 6 || distance[i] >= 27) continue;
-    const j = 4 * i,
-      v =
-        (29 * original[j] + 150 * original[j + 1] + 77 * original[j + 2]) / 256;
-    count++;
-    total += v;
-    squared += v * v;
-    midtones += Number(v >= 55 && v <= 216);
-  }
   return (
-    count > 100 &&
-    midtones > 0.1 * count &&
-    squared / count - (total / count) ** 2 > 18 ** 2
+    tryPrintClass(inputs, reviewedFill ? "reviewed" : "illustrated") ??
+    illustratedPrint(inputs, reviewedFill)
   );
 }
-
 /** Encode context at the working resolution, then write the edit on the
  * native grid. Decoder drift in neighbouring panel art must not be written
  * back merely because that art was visible in the model's input. */
@@ -153,30 +51,10 @@ export function compositeQwenArtwork(
   weights?: Float32Array,
   context?: QwenArtworkContext,
 ): Buffer {
-  const alpha =
-    weights ??
-    distanceToMask(stencil, width, height).map((distance) =>
-      Math.min(1, Math.max(0, (6 - distance) / 2)),
-    );
   const result = Buffer.from(source);
-  alpha.forEach((weight, index) => {
-    if (!weight) return;
-    const offset = index * 4;
-    // At the very outside of a soft shoulder, rounding decoder variation
-    // can alter an original ink dot by one shade even on intact artwork.
-    if (!weights && weight < 0.25 && !stencil[index]) {
-      const delta = Math.max(
-        ...[0, 1, 2].map((c) =>
-          Math.abs(prediction[offset + c] - source[offset + c]),
-        ),
-      );
-      if (weight * delta <= 3) return;
-    }
-    for (let channel = 0; channel < 3; channel++) {
-      const p = offset + channel;
-      result[p] = Math.round(source[p] + weight * (prediction[p] - source[p]));
-    }
-  });
+  const alpha =
+    tryArtworkBlend(result, prediction, stencil, width, height, weights) ??
+    blendArtwork(source, prediction, stencil, width, height, result, weights);
   if (!context || weights) return result;
   const tone = qwenToneTarget(context.request, context.signal);
   if (!tone) return result;
@@ -203,6 +81,8 @@ export function qwenTextArtworkWeights(
   width: number,
   height: number,
 ): Float32Array | undefined {
+  const native = tryInkWeights(source, stencil, width, height);
+  if (native !== undefined) return native ?? undefined;
   const luminance = Uint8Array.from(stencil, (_, i) => {
     const p = i * 4;
     return (29 * source[p] + 150 * source[p + 1] + 77 * source[p + 2]) / 256;
@@ -323,12 +203,16 @@ export function largeIllustratedWindow(
   if (Math.min(core.w, core.h) < 95 || Math.max(core.w, core.h) < 180)
     return false;
   const box = expandRect(core, pageWidth, pageHeight, 32);
-  const inputs = {
-    original: cropBitmapFromPage(bitmap, pageWidth, box),
-    stencil: projectWindowMask(mask, box),
-    width: box.w,
-    height: box.h,
-  };
+  const stencil = projectWindowMask(mask, box);
+  const native = tryIllustratedWindow(
+    bitmap,
+    pageWidth,
+    box,
+    stencil,
+    reviewedFill,
+  );
+  if (native !== undefined) return native;
+  const inputs = cropArtworkInputs(bitmap, pageWidth, box, stencil);
   return isLargeIllustratedPrint(inputs, reviewedFill);
 }
 
@@ -347,7 +231,28 @@ export function washedDisplayTitle(
   const box = expandRect(selected.bounds, width, height, 2 * radius + 8);
   if (box.w * box.h > 1_450_000) return;
   const core = projectWindowMask(selected, box);
-  const src = cropBitmapFromPage(bitmap, width, box);
+  const native = tryDisplayWash(
+    bitmap,
+    width,
+    box,
+    core,
+    selected.bounds,
+    radius,
+  );
+  if (native !== undefined) return native ? trimWindowMask(native) : undefined;
+  return measureWash(
+    cropArtworkInputs(bitmap, width, box, core),
+    box,
+    selected.bounds,
+    radius,
+  );
+}
+function measureWash(
+  { original: src, stencil: core }: ArtworkInputs,
+  box: PixelRect,
+  { w, h }: PixelRect,
+  radius: number,
+) {
   const { marked, pale, coloured } = measurePrintedTones(src, core);
   if (
     marked < 0.19 * w * h ||
@@ -430,4 +335,40 @@ function hasDisplayFalloff(
     outer.dark > middle.dark + 0.025 &&
     outer.white < inner.white - 0.065
   );
+}
+function blendArtwork(
+  source: Buffer,
+  prediction: Buffer,
+  stencil: Uint8Array,
+  width: number,
+  height: number,
+  result: Buffer,
+  weights?: Float32Array,
+) {
+  const alpha =
+    weights ??
+    distanceToMask(stencil, width, height).map((distance) =>
+      Math.min(1, Math.max(0, (6 - distance) / 2)),
+    );
+
+  alpha.forEach((weight, index) => {
+    if (!weight) return;
+    const offset = index * 4;
+    // At the very outside of a soft shoulder, rounding decoder variation
+    // can alter an original ink dot by one shade even on intact artwork.
+    if (!weights && weight < 0.25 && !stencil[index]) {
+      const delta = Math.max(
+        ...[0, 1, 2].map((c) =>
+          Math.abs(prediction[offset + c] - source[offset + c]),
+        ),
+      );
+      if (weight * delta <= 3) return;
+    }
+    for (let channel = 0; channel < 3; channel++) {
+      const p = offset + channel;
+      result[p] = Math.round(source[p] + weight * (prediction[p] - source[p]));
+    }
+  });
+
+  return alpha;
 }

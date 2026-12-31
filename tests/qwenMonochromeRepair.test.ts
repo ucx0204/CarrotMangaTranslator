@@ -1,3 +1,4 @@
+import { uniformPrint } from "./uniformScreen.fixture";
 import { makeControlCrop, controlLaunch } from "./qwenControlCrop.fixture";
 import {
   measuredDialoguePeerInk,
@@ -34,30 +35,6 @@ function bounds(stencil: Uint8Array) {
 }
 function uniform(source: Buffer, stencil: Uint8Array, w: number, h: number) {
   return restoreUniformQwenScreen(source, stencil, w, h, bounds(stencil));
-}
-function print() {
-  const original = Buffer.alloc(width * height * 4, 255),
-    stencil = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      const tone = [58, 168, 244, 252][(x + 2 * y) % 4];
-      original.fill(tone, 4 * i, 4 * i + 3);
-      if (y >= 48 && y < 140 && x >= 52 && x < 91 && (x - 52) % 16 < 6)
-        stencil[i] = 1;
-    }
-  const guide = Buffer.from(original);
-  stencil.forEach((v, i) => {
-    if (v) original.fill(i % 3 ? 255 : 0, 4 * i, 4 * i + 3);
-  });
-  return {
-    width,
-    height,
-    original,
-    stencil,
-    guide,
-    inkBounds: bounds(stencil),
-  };
 }
 
 it("clears a short sound on white stock and rejects ambiguous artwork or coloured ink", () => {
@@ -212,14 +189,14 @@ it("protects the neighboring text while allowing the shallow tip of a measured l
 });
 
 it("recovers the original print exactly from its neighbours when dark type covers a screen", () => {
-  const { original, stencil, guide } = print();
+  const { original, stencil, guide } = uniformPrint();
   const saved = Buffer.from(original);
   expect(uniform(original, stencil, width, height)?.equals(guide)).toBe(true);
   expect(original.equals(saved)).toBe(true);
 });
 
 it("declines coloured ink, transparency, broken print at the collar, missing borders and untextured paper", () => {
-  const { original, stencil } = print();
+  const { original, stencil } = uniformPrint();
   for (const channel of [1, 3]) {
     const data = Buffer.from(original);
     data[4 * (48 * width + 52) + channel] = 33;
@@ -243,7 +220,7 @@ it("declines coloured ink, transparency, broken print at the collar, missing bor
 });
 
 it("requires a blind and textured match before retaining a narrow effect's guide", async () => {
-  const input = print(),
+  const input = uniformPrint(),
     condition = dilateBinaryMaskDisk(input.stencil, width, height, 4);
   const guide = await restoreScreenedQwenGuide(input, input.guide, condition);
   expect(guide?.equals(input.guide)).toBe(true);
@@ -264,7 +241,7 @@ it("requires a blind and textured match before retaining a narrow effect's guide
 });
 
 it("requests a graded print solver only when exposed tiles show a screened bank", () => {
-  const input = print(),
+  const input = uniformPrint(),
     inkBounds = { x: 8, y: 6, w: 103, h: 178 };
   expect(couldContainGradedPrint({ ...input, inkBounds })).toBe(true);
   expect(couldContainGradedPrint(input)).toBe(false);
@@ -280,7 +257,7 @@ it("requests a graded print solver only when exposed tiles show a screened bank"
 it("writes confirmed print through the native and control pipelines and samples rejected lettering normally", async () => {
   const dir = await mkdtemp(join(tmpdir(), "qwen-screen-routing-"));
   const size = { width, height };
-  const input = print();
+  const input = uniformPrint();
   const source = nativeImage.createFromBitmap(input.original, size);
   const prior = nativeImage.createFromBitmap(input.guide, size);
   const condition = dilateBinaryMaskDisk(input.stencil, width, height, 4);

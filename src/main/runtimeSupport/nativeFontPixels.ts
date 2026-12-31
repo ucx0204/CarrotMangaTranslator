@@ -348,3 +348,39 @@ export function tryTextureCells(
     return disableRaster(error);
   }
 }
+
+// One pass copies a strided window and detects whether all three planes
+// are identical, so a grayscale page needs just one Lanczos pass.
+export function tryFontCrop(
+  input: Uint8Array,
+  stride: number,
+  rect: { x1: number; y1: number; x2: number; y2: number },
+  output: Uint8Array,
+  mask?: Uint8Array,
+) {
+  if (output.length < 3 * 256) return;
+  const lib = acquireRaster();
+  if (!lib?.cropBgra) return;
+  const { x1, y1, x2, y2 } = rect;
+  const bounds = Uint32Array.of(x1, y1, x2 - x1, y2 - y1);
+  const channels = mask
+    ? lib.cropGlyph?.(stride, input, mask, bounds, output)
+    : lib.cropBgra(stride, input, bounds, output);
+  return channels === 1 || channels === 3 ? channels : undefined;
+}
+
+export function trySampleFont(
+  image: Image,
+  output: Float32Array,
+  width: number,
+  height: number,
+  channels: 1 | 3,
+  coefficients: () => Float64Array,
+) {
+  if (!eligible(image) || Math.max(image.width, image.height) > 65535)
+    return false;
+  const sample = acquireRaster()?.fontSamples;
+  if (!sample) return false;
+  const layout = Uint32Array.of(width, height, channels);
+  return sample(image.width, image.data, layout, coefficients(), output) === 1;
+}

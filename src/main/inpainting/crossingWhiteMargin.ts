@@ -1,3 +1,4 @@
+import { tryCrossingMargin } from "../runtimeSupport/nativePrint";
 import type { TranslationBlock } from "../../shared/textTypes";
 import { registeredPrint } from "./crossingDialogueInk";
 import type { InpaintingWindowMask as Mask } from "./inpaintingEngine";
@@ -96,6 +97,14 @@ function fill(
     }
 }
 function extend(field: Field) {
+  const native = tryCrossingMargin(
+    field.gray,
+    field.edge.data,
+    field.edge.bounds,
+    field.peers,
+  );
+  if (native !== undefined)
+    return native ? { ...field.edge, data: native } : undefined;
   const found = measure(field);
   if (!found) return;
   const data = field.edge.data.slice();

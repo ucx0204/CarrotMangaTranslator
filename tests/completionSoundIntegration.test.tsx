@@ -114,7 +114,7 @@ function harness(openErrorReport = vi.fn()) {
         pushStatus: status,
         setJobState,
       },
-      { warn: noop, error: noop, success: noop, info: noop },
+      { warn: toast.warn, error: noop, success: noop, info: noop },
     );
     return { ui, sound, jobState, run, setJobState };
   });
@@ -213,6 +213,49 @@ describe("completion sound event integration", () => {
     h.emit(event("standalone", "completed"));
     h.emit(event("standalone", "completed"));
     flushFrames();
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it("shows one warning for a multi-page erasure across both job and request completion", async () => {
+    const warn = vi.spyOn(toast, "warn").mockReturnValue("warning");
+    const issues = Array.from({ length: 10 }, (_, i) => ({
+      chapterId: "chapter-1",
+      pageId: String(i),
+      stage: "erase" as const,
+      message: "원문이 남았습니다.",
+      incompleteBlockCount: i === 7 ? 2 : 1,
+    }));
+    vi.stubGlobal(
+      "mangaApi",
+      createTestMangaGatewayStub({
+        startPageWorkflow: async () => ({
+          runId: "run",
+          status: "partial",
+          issues,
+          chapters: [],
+        }),
+      }),
+    );
+    const h = harness();
+    h.emit(event("run", "running"));
+    flushFrames();
+    h.emit({
+      ...event("run", "partial"),
+      workflowProgress: { pageCount: 114, stageCount: 7 },
+    });
+    flushFrames();
+    await act(() =>
+      h.result.current.run({
+        plan: createPageWorkflowPlan(["erase"]),
+        selection: [
+          { chapterId: "chapter-1", pageIds: issues.map((i) => i.pageId) },
+        ],
+      }),
+    );
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      "10개 페이지에서 원문 11개를 지우지 못했습니다.",
+    );
     expect(play).toHaveBeenCalledOnce();
   });
 

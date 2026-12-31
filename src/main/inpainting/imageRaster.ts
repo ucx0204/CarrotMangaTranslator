@@ -1,5 +1,7 @@
+import { tryFrameMask } from "../runtimeSupport/nativeModelFrame";
 import { tryBlendPatch } from "../runtimeSupport/nativeComposite";
 import {
+  tryWindowCrop,
   tryMaskBounds,
   tryProjectMask,
   trySquareDilation,
@@ -15,6 +17,7 @@ export function cropBitmapFromPage(
   rect: PixelRect,
 ): Buffer {
   const output = Buffer.alloc(rect.w * rect.h * 4);
+  if (tryWindowCrop(bitmap, pageWidth, rect, output, "bitmap")) return output;
   for (let y = 0; y < rect.h; y += 1) {
     const sourceStart = ((rect.y + y) * pageWidth + rect.x) * 4;
     const sourceEnd = sourceStart + rect.w * 4;
@@ -63,26 +66,27 @@ export async function nativeImageFromMask(
   processSize: { width: number; height: number },
 ) {
   const bitmap = Buffer.alloc(processSize.width * processSize.height * 4);
-  for (let y = 0; y < processSize.height; y += 1) {
-    const sourceY = clamp(
-      Math.floor(((y + 0.5) * height) / processSize.height),
-      0,
-      height - 1,
-    );
-    for (let x = 0; x < processSize.width; x += 1) {
-      const sourceX = clamp(
-        Math.floor(((x + 0.5) * width) / processSize.width),
+  if (!tryFrameMask(mask, width, height, processSize, bitmap))
+    for (let y = 0; y < processSize.height; y += 1) {
+      const sourceY = clamp(
+        Math.floor(((y + 0.5) * height) / processSize.height),
         0,
-        width - 1,
+        height - 1,
       );
-      const value = mask[sourceY * width + sourceX] ? 255 : 0;
-      const offset = (y * processSize.width + x) * 4;
-      bitmap[offset] = value;
-      bitmap[offset + 1] = value;
-      bitmap[offset + 2] = value;
-      bitmap[offset + 3] = 255;
+      for (let x = 0; x < processSize.width; x += 1) {
+        const sourceX = clamp(
+          Math.floor(((x + 0.5) * width) / processSize.width),
+          0,
+          width - 1,
+        );
+        const value = mask[sourceY * width + sourceX] ? 255 : 0;
+        const offset = (y * processSize.width + x) * 4;
+        bitmap[offset] = value;
+        bitmap[offset + 1] = value;
+        bitmap[offset + 2] = value;
+        bitmap[offset + 3] = 255;
+      }
     }
-  }
   const { nativeImage } = await import("electron");
   const size = { width: processSize.width, height: processSize.height };
   const image = nativeImage.createFromBitmap(bitmap, size);
@@ -290,6 +294,8 @@ export function isolateMaskToWindow(
   window: PixelRect,
 ): Uint8Array {
   const isolated = new Uint8Array(mask.length);
+  if (tryWindowCrop(mask, pageWidth, window, isolated, "isolate"))
+    return isolated;
   for (let y = window.y; y < window.y + window.h; y += 1) {
     const start = y * pageWidth + window.x;
     isolated.set(mask.subarray(start, start + window.w), start);

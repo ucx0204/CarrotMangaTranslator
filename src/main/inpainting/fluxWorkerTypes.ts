@@ -22,7 +22,7 @@ export type IllustratedTitleHint =
   | `jacket-strap:${string}`
   | `cover-title:${string}`;
 
-export type IdeogramPrint = "keyline" | "glow" | "framed-title";
+export type IdeogramPrint = "keyline" | "glow" | "framed-title" | "balloon";
 
 export type FluxWorkerRequest = {
   input: string;

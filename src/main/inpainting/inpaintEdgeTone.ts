@@ -1,3 +1,9 @@
+import {
+  tryInnerRim,
+  tryEdgeQuality,
+  tryEdgeChannels,
+  tryEdgeMix,
+} from "../runtimeSupport/nativeEdgeTone";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import {
   createPoissonDomain,
@@ -82,6 +88,19 @@ function edgeDistances({ width, height, stencil, softComposite }: Frame) {
 }
 
 function edgePixels(frame: Frame) {
+  const { decoded, pixels } = frame;
+  const native = tryInnerRim(
+    frame,
+    decoded,
+    pixels,
+    frame.softComposite ? 0 : depth,
+    0,
+    MAX_EDGE_TONE_PIXELS,
+  );
+  if (native !== undefined) return native ?? undefined;
+  return collectEdgePixels(frame);
+}
+function collectEdgePixels(frame: Frame) {
   const { width, stencil, original, decoded, pixels } = frame;
   const distance = edgeDistances(frame);
   const active: number[] = [];
@@ -139,6 +158,8 @@ function compare(
   q.strong += Number(gap > 12);
 }
 function measure(frame: Frame, active: Int32Array, pixels: Buffer) {
+  const native = tryEdgeQuality(frame, active, pixels, maximumShift);
+  if (native) return native;
   const q = { samples: 0, total: 0, visible: 0, strong: 0 };
   const steps = [-1, 1, -frame.width, frame.width];
   for (const i of active)
@@ -169,13 +190,24 @@ function mix(
 
 function correct(frame: Frame, active: Int32Array, signal?: AbortSignal) {
   const domain = createPoissonDomain(active, frame.width);
+  const prepared = tryEdgeChannels(
+    frame,
+    active,
+    domain.neighbors,
+    maximumShift,
+  );
   const pixels = Buffer.from(frame.pixels);
   const check = () => signal?.throwIfAborted();
   for (let c = 0; c < 3; c++) {
     check();
     const boundary = (i: number) =>
       supported(frame, i) ? residual(frame, i, c) / 255 : 0;
-    const shifts = solvePoissonChannel(domain, boundary, check);
+    const shifts = solvePoissonChannel(
+      domain,
+      prepared?.(c) ?? boundary,
+      check,
+    );
+    if (tryEdgeMix(frame, active, shifts, c, maximumShift, pixels)) continue;
     for (let i = 0; i < active.length; i++)
       mix(frame, pixels, active[i], c, shifts[i]);
   }

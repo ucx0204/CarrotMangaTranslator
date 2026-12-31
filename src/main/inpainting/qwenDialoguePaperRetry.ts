@@ -1,9 +1,11 @@
+import { tryPaperShadow, tryLostPaperInk } from "../runtimeSupport/nativePaper";
 import { measureIdeogramRubyPaper } from "./ideogramRubyPaper";
 import { measureGrainDialoguePaper } from "./grainDialoguePaper";
 import { measureQwenRimPaper } from "./qwenRimDialoguePaper";
 import { probeCaptionRules } from "./framedDialoguePaper";
 import {
   automaticQwenDialogue,
+  wholeUneditedPage,
   originalQwenPage,
   type PaperSelection,
   type Reading,
@@ -142,39 +144,6 @@ export function hasNeighbor({ page }: Options, id: string, word: Rect) {
   );
 }
 
-function darkenedPixels(
-  { bounds, pixels }: Gradient,
-  { bitmap, width }: Options,
-  word: PixelRect,
-) {
-  let white = 0,
-    grey = 0;
-  for (let y = word.y; y < word.y + word.h; y++) {
-    let at = 4 * (y * width + word.x);
-    let i = 3 * ((y - bounds.y) * bounds.w + word.x - bounds.x);
-    for (let x = 0; x < word.w; x++, at += 4, i += 3) {
-      if (bitmap[at + 3] !== 255) return -1;
-      if (Math.min(bitmap[at], bitmap[at + 1], bitmap[at + 2]) < 248) continue;
-      white++;
-      if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) < 236) grey++;
-    }
-  }
-  return white > 0.5 * word.w * word.h ? grey : -1;
-}
-
-function losesInk(wide: Gradient, near: Gradient, { bitmap, width }: Options) {
-  const r = near.bounds;
-  return wide.data.some((on, i) => {
-    if (!on) return false;
-    const x = wide.bounds.x + (i % wide.bounds.w);
-    const y = wide.bounds.y + Math.floor(i / wide.bounds.w);
-    if (pointInRect({ x, y }, r) && near.data[(y - r.y) * r.w + x - r.x])
-      return false;
-    const p = 4 * (y * width + x);
-    return Math.min(bitmap[p], bitmap[p + 1], bitmap[p + 2]) < 245;
-  });
-}
-
 function verifiedWhitePaper(
   wide: Gradient,
   near: Gradient,
@@ -255,23 +224,8 @@ type Field = Reading & {
 
 function original(o: PaperSelection, b: TranslationBlock, r: Rect) {
   const { page } = o;
-  if (page.inpaintedImagePath || page.inpaintMaskPath || page.maskProvenance)
-    return false;
-
-  const ids = o.blockIds;
-  if (
-    ids &&
-    (ids.length !== page.blocks.length ||
-      page.blocks.some((k) => !ids.includes(k.id)))
-  )
-    return false;
-  if (
-    page.blocks.some(
-      (k) => k.inpaintExcluded || k.bubbleLayout?.origin === "manual",
-    )
-  )
-    return false;
   return (
+    wholeUneditedPage(o) &&
     !hasNeighbor(o, b.id, r) &&
     (!automaticQwenDialogue(o, b) || originalQwenPage(page)) &&
     b.workflowOrigin?.geometryKey === workflowRegionKey(page, b)
@@ -421,4 +375,43 @@ export function registerDialoguePaperInk(
     owns: (x: number, y: number) => owned(field, x, y),
     near: (x: number, y: number) => near(field, x, y),
   };
+}
+
+export function darkenedPixels(
+  { bounds, pixels }: Gradient,
+  { bitmap, width }: Pick<Options, "bitmap" | "width">,
+  word: PixelRect,
+) {
+  const native = tryPaperShadow(bitmap, width, bounds, pixels, word);
+  if (native !== undefined) return native;
+  let white = 0,
+    grey = 0;
+  for (let y = word.y; y < word.y + word.h; y++) {
+    let at = 4 * (y * width + word.x);
+    let i = 3 * ((y - bounds.y) * bounds.w + word.x - bounds.x);
+    for (let x = 0; x < word.w; x++, at += 4, i += 3) {
+      if (bitmap[at + 3] !== 255) return -1;
+      if (Math.min(bitmap[at], bitmap[at + 1], bitmap[at + 2]) < 248) continue;
+      white++;
+      if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) < 236) grey++;
+    }
+  }
+  return white > 0.5 * word.w * word.h ? grey : -1;
+}
+
+export function losesInk(
+  wide: InpaintingWindowMask,
+  near: InpaintingWindowMask,
+  { bitmap, width }: Pick<Options, "bitmap" | "width">,
+) {
+  const native = tryLostPaperInk(bitmap, width, wide, near);
+  if (native !== undefined) return native;
+  return wide.data.some((on, i) => {
+    if (!on) return false;
+    const x = wide.bounds.x + (i % wide.bounds.w);
+    const y = wide.bounds.y + Math.floor(i / wide.bounds.w);
+    if (has(near, x, y)) return false;
+    const p = 4 * (y * width + x);
+    return Math.min(bitmap[p], bitmap[p + 1], bitmap[p + 2]) < 245;
+  });
 }

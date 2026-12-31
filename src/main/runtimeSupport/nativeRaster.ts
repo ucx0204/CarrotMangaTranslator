@@ -1,3 +1,4 @@
+import type { Stages } from "./nativeRasterStages";
 import type { PixelRect } from "../../shared/region";
 import {
   acquireRaster as binding,
@@ -200,6 +201,7 @@ export function nativeBitmapView(
   bitmap: Uint8Array,
   width: number,
   box: PixelRect,
+  minimumPixels = 1024,
 ) {
   const { x, y, w, h } = box;
   if (rasterDisabled() || !(bitmap instanceof Uint8Array) || !local(bitmap))
@@ -212,7 +214,7 @@ export function nativeBitmapView(
     (y + h) * width * 4 > bitmap.length
   )
     return;
-  if (w * h < 1024 || w * h * 4 > 0x7fffffff) return;
+  if (w * h < minimumPixels || w * h * 4 > 0x7fffffff) return;
   return bitmap.subarray(
     4 * (y * width + x),
     4 * ((y + h - 1) * width + x + w),
@@ -396,4 +398,22 @@ export function tryChapterBlockRanges(source: Buffer) {
   } catch (error) {
     disableChapterScan(raster, error);
   }
+}
+
+export function isRasterRect({ x, y, w, h }: PixelRect) {
+  return (
+    [x, y, w, h].every(Number.isSafeInteger) &&
+    x >= 0 &&
+    y >= 0 &&
+    w > 0 &&
+    h > 0 &&
+    x + w <= 0x7fffffff &&
+    y + h <= 0x7fffffff
+  );
+}
+
+/** ABI 10 callers can depend on a typed stage without depending on the library loader. */
+export function rasterStage<K extends keyof Stages>(key: K) {
+  const stages: Partial<Stages> | null | undefined = binding();
+  return stages?.[key];
 }

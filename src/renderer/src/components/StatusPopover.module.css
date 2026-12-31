@@ -65,3 +65,41 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+
+.emptyLog {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+/* Below the dock's full width, keep a separate line for the scope even
+   before the ETA is known. Its arrival must not resize the card. */
+@media (max-width: 452px) {
+  .progress:global(.progress-card) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto repeat(2, calc(var(--font-sm) * 1.45));
+    row-gap: var(--sp-1);
+  }
+
+  .progress :global(.progress-detail) {
+    grid-column: 1 / -1;
+  }
+
+  .progress :global(.progress-meta) strong {
+    grid-area: 3 / 1;
+    margin-left: 0;
+  }
+
+  .progress :global(.progress-eta) {
+    grid-area: 3 / 2;
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+  }
+
+  .progress > [role="progressbar"] {
+    grid-row: 4;
+  }
+}

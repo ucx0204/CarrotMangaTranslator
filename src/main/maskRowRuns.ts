@@ -1,4 +1,8 @@
-import { tryVisitComponents } from "./runtimeSupport/nativeMaskComponents";
+import { tryWindowCrop } from "./runtimeSupport/nativeWindows";
+import {
+  tryCropMaskRuns,
+  tryVisitComponents,
+} from "./runtimeSupport/nativeMaskComponents";
 import type { PixelRect } from "../shared/region";
 
 /** Read a mask without changing it. The callback borrows its runs for one visit. */
@@ -97,6 +101,8 @@ export function cropMaskRuns(
   width: number,
   rect: PixelRect,
 ) {
+  const native = tryCropMaskRuns(runs, width, rect);
+  if (native) return native;
   const data = new Uint8Array(rect.w * rect.h);
   for (let i = 0; i < runs.length; i += 2) {
     const start = runs[i],
@@ -106,4 +112,14 @@ export function cropMaskRuns(
     data.fill(1, local, local + length);
   }
   return data;
+}
+export function copyMaskCrop(mask: Uint8Array, width: number, rect: PixelRect) {
+  const { x, y, w, h } = rect;
+  const out = new Uint8Array(w * h);
+  if (tryWindowCrop(mask, width, rect, out, "mask")) return out;
+  for (let row = 0; row < h; row++) {
+    const start = (y + row) * width + x;
+    out.set(mask.subarray(start, start + w), row * w);
+  }
+  return out;
 }

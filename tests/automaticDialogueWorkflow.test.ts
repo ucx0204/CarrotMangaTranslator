@@ -13,7 +13,11 @@ import {
 } from "../src/main/inpainting/qwenAutomaticDialogue";
 import * as pattern from "../src/main/inpainting/patternPage";
 import { createPageWorkflowPlan } from "../src/shared/pageWorkflowTypes";
-import { workflowRegionKey } from "../src/shared/pageWorkflowPolicy";
+import {
+  workflowErasureSource,
+  workflowRegionKey,
+} from "../src/shared/pageWorkflowPolicy";
+import { emptySoundEffectReview } from "../src/shared/soundEffectReview";
 import { makePage } from "./koharuTypographyMask.fixture";
 
 vi.mock("electron", () => ({ app: { isPackaged: false } }));
@@ -85,6 +89,89 @@ function fixture() {
 }
 
 type Sample = ReturnType<typeof fixture>;
+
+function completedPage({ page, b, receipt }: Sample) {
+  return completeWorkflowReceipt(
+    receipt,
+    page,
+    {
+      ...page,
+      inpaintedImagePath: "completed.png",
+      inpaintMaskPath: "actual.png",
+      maskProvenance: "actual-mask",
+      erasedWorkflowRegions: { [b.id]: workflowRegionKey(page, b) },
+    },
+    "erase",
+  );
+}
+
+it("uses the scan only for explicit replacement of a verified, fully automatic background", () => {
+  const f = fixture(),
+    prior = completedPage(f),
+    plan = f.context.plan;
+  expect(workflowErasureSource(prior, plan)).toBe(prior);
+  plan.overwrite = ["erase"];
+  const source = workflowErasureSource(prior, plan);
+  expect(source).not.toBe(prior);
+  expect(source.inpaintedImagePath).toBeUndefined();
+  expect(source.inpaintMaskPath).toBeUndefined();
+  expect(source.erasedWorkflowRegions).toBeUndefined();
+  expect(source.maskProvenance).toBeUndefined();
+  expect(source.blocks).toBe(prior.blocks);
+  expect(prior.inpaintedImagePath).toBe("completed.png");
+  expect(
+    workflowErasureSource(prior, { ...plan, erasureEngine: "codex" }),
+  ).toBe(prior);
+});
+
+it.each([
+  "retouch",
+  "custom",
+  "mixed",
+  "changed",
+  "partial",
+  "other-layer",
+  "moved",
+  "masked",
+  "stale",
+] as const)("does not replace a %s page with an unedited scan", (kind) => {
+  const f = fixture(),
+    prior = completedPage(f);
+  f.context.plan.overwrite = ["erase"];
+  if (kind === "retouch") prior.maskProvenance = "retouch-updated";
+  if (kind === "custom")
+    prior.soundEffectReview = {
+      ...emptySoundEffectReview(),
+      manualRegions: [
+        {
+          id: "sfx",
+          bbox: f.b.bbox,
+          detectorConfidence: 1,
+          createdAt: prior.createdAt,
+        },
+      ],
+    };
+  if (kind === "mixed") prior.blocks.push({ ...f.b, id: "other" });
+  if (kind === "changed") prior.inpaintedImagePath = "newer-edit.png";
+  if (kind === "partial") delete prior.erasedWorkflowRegions?.[f.b.id];
+  if (kind === "other-layer") {
+    const before = { ...f.page, inpaintedImagePath: "other.png" };
+    prior.pageWorkflow = completeWorkflowReceipt(
+      f.receipt,
+      before,
+      prior,
+      "erase",
+    ).pageWorkflow;
+  }
+  if (kind === "moved")
+    prior.blocks[0].bbox = {
+      ...prior.blocks[0].bbox,
+      x: prior.blocks[0].bbox.x + 1,
+    };
+  if (kind === "masked") prior.blocks[0].inpaintExcluded = true;
+  if (kind === "stale") delete prior.pageWorkflow;
+  expect(workflowErasureSource(prior, f.context.plan)).toBe(prior);
+});
 function rejected(edits: ((f: Sample) => void)[]) {
   for (const edit of edits) {
     const f = fixture();
@@ -231,7 +318,8 @@ it("does not infer a workflow from all ids, a stale marker or missing ids", () =
 it.each(["qwen-image-2.1", "ideogram-4.6-q4", "flux-klein"] as const)(
   "passes explicit ids and the internal marker together only on first %s erasure",
   async (model) => {
-    const { context, ids, page } = fixture();
+    const sample = fixture();
+    const { context, ids, page } = sample;
     const inpaint = vi
       .spyOn(pattern, "inpaintPatternPage")
       .mockImplementation(async (page) => ({
@@ -284,6 +372,28 @@ it.each(["qwen-image-2.1", "ideogram-4.6-q4", "flux-klein"] as const)(
     delete context.initialErasurePages;
     await erase();
     expect(release).toHaveBeenCalledTimes(4);
+    inpaint.mockResolvedValueOnce({ page, blocksErased: 0 });
+    await expect(images.erase(page)).rejects.toMatchObject({
+      name: "PageWorkflowPartialFailure",
+      incompleteBlockCount: ids.length,
+      page: { erasedWorkflowRegions: {} },
+    });
+    expect(release).toHaveBeenCalledTimes(5);
+    context.plan.overwrite = ["erase"];
+    const prior = completedPage(sample);
+    inpaint.mockResolvedValueOnce({
+      page,
+      blocksErased: 0,
+      incompleteBlockIds: ids,
+      blocksIncomplete: ids.length,
+    });
+    await expect(images.erase(prior)).rejects.toMatchObject({
+      name: "PageWorkflowPartialFailure",
+      page: prior,
+      incompleteBlockCount: ids.length,
+    });
+    expect(inpaint.mock.lastCall?.[0].inpaintedImagePath).toBeUndefined();
+    expect(inpaint.mock.lastCall?.[1]?.requireCompleteOutput).toBe(true);
     await images.dispose();
   },
 );

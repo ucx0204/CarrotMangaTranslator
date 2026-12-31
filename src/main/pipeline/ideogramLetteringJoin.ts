@@ -1,3 +1,4 @@
+import { tryJoinedLetters } from "../runtimeSupport/nativeLettering";
 import { supported as supportedInk } from "./ideogramLetteringCoverage";
 import type { PNG } from "pngjs";
 import { visitLetteringCounters } from "./ideogramLetteringStroke";
@@ -113,6 +114,8 @@ export function joinedLetteringStrokes(
   expected = 0,
 ) {
   if (!guide || expected < 4 || expected > 32) return false;
+  const native = tryJoinedLetters(guide, layer, expected, scratch.length);
+  if (native !== undefined) return native;
   const grid = sample(guide, layer, scratch);
   if (!grid) return false;
   const { ink, queue, cols, ids } = grid,

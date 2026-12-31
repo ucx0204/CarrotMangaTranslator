@@ -1,3 +1,4 @@
+import { clippedCaptionColumn } from "./fixtures/outlinedPages";
 import { completeOutlinedWhitePrint } from "../src/main/inpainting/qwenCaptionEnvelope";
 import { describeStackedEdition } from "../src/main/inpainting/qwenPrintedReference";
 import {
@@ -649,25 +650,7 @@ it("follows a gradual printed white shoulder up to the exposed background", () =
 });
 
 it("recovers a clipped final column from matching strokes and preserves a passing panel rule", () => {
-  const width = 148,
-    height = 168,
-    bounds = { x: 0, y: 0, w: width, h: height },
-    original = Buffer.alloc(width * height * 4, 255),
-    stencil = new Uint8Array(width * height);
-  const glyph = (x: number, y: number, owned: number) => {
-    for (let dy = 0; dy < 15; dy++)
-      for (let dx = 0; dx < 14; dx++) {
-        if (dx > 2 && (dy < 4 || dy > 6)) continue;
-        const i = (y + dy) * width + x + dx;
-        original.fill(20, 4 * i, 4 * i + 3);
-        stencil[i] = Number(dy < owned);
-      }
-  };
-  for (const x of [55, 80, 103]) for (const y of [19, 43, 67]) glyph(x, y, 15);
-  glyph(31, 90, 3);
-  glyph(30, 109, 0);
-  for (let y = 0; y < height; y++)
-    original.fill(8, 4 * (y * width + 22), 4 * (y * width + 22) + 3);
+  const { width, height, bounds, original, stencil } = clippedCaptionColumn();
   const selected = trimWindowMask({ bounds, data: stencil });
   const box = { x: 19, y: 8, w: 103, h: 137 };
   const repaired = completeSelectedCaptionColumn(

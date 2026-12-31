@@ -4,7 +4,7 @@ import { retainTerminalPanelRule } from "./qwenTerminalPanelRule";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import { smoothPrintTone } from "./qwenPrintTone";
 
-const directions = Array.from({ length: 24 }, (_, i) => {
+export const penDirections = Array.from({ length: 24 }, (_, i) => {
   const angle = (Math.PI * i) / 12;
   return { dx: Math.cos(angle), dy: Math.sin(angle) };
 });
@@ -116,7 +116,7 @@ export function stockCrossingPen(gray: Uint8Array, bounds: PixelRect) {
     )
       return false;
     const length = Math.hypot(ox, oy);
-    for (const { dx, dy } of directions) {
+    for (const { dx, dy } of penDirections) {
       if (dx * ox + dy * oy < 0.45 * length) continue;
       if (
         profiles.some(({ shift, width }) =>

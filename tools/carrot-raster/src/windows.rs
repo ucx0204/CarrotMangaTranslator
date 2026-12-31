@@ -39,12 +39,12 @@ impl Rect {
         self.y..self.y + self.h
     }
 
-    fn row(self, y: usize, section: Self) -> Range<usize> {
+    pub(crate) fn row(self, y: usize, section: Self) -> Range<usize> {
         let start = (y - self.y) * self.w + (section.x - self.x);
         start..start + section.w
     }
 
-    fn intersection(self, b: Self) -> Option<Self> {
+    pub(crate) fn intersection(self, b: Self) -> Option<Self> {
         let x = self.x.max(b.x);
         let y = self.y.max(b.y);
         let right = (self.x + self.w).min(b.x + b.w);
@@ -85,6 +85,15 @@ pub fn project_mask(source: &[u8], bounds: Rect, target: Rect, dest: &mut [u8]) 
 /// Find the tight extent of all non-zero bytes within a page crop.
 /// None indicates malformed input. Some(None) is an empty crop.
 pub fn mask_bounds(source: &[u8], width: usize, crop: Rect) -> Option<Option<Rect>> {
+    selected_bounds(source, width, crop, |&v| v != 0)
+}
+
+pub(crate) fn selected_bounds(
+    source: &[u8],
+    width: usize,
+    crop: Rect,
+    include: impl Fn(&u8) -> bool,
+) -> Option<Option<Rect>> {
     if width == 0
         || !source.len().is_multiple_of(width)
         || !crop.inside(width, source.len() / width)
@@ -98,11 +107,11 @@ pub fn mask_bounds(source: &[u8], width: usize, crop: Rect) -> Option<Option<Rec
     for y in crop.rows() {
         let start = y * width + crop.x;
         let row = &source[start..start + crop.w];
-        let Some(x) = row.iter().position(|&v| v != 0) else {
+        let Some(x) = row.iter().position(&include) else {
             continue;
         };
         left = left.min(x);
-        if let Some(end) = row[right..].iter().rposition(|&v| v != 0) {
+        if let Some(end) = row[right..].iter().rposition(&include) {
             right += end + 1;
         }
         top = top.min(y);

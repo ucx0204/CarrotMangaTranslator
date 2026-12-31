@@ -392,9 +392,9 @@ function unionWindowMasks(
 ): InpaintingWindowMask {
   const bounds = unionRects(left.bounds, right.bounds);
   const data = projectWindowMask(left, bounds);
-  projectWindowMask(right, bounds).forEach((on, i) => {
-    if (on) data[i] = 1;
-  });
+  projectWindowMask(right, bounds, data);
+  if (left.ideogramPrint === "balloon" || right.ideogramPrint === "balloon")
+    return { bounds, data, ideogramPrint: "balloon" };
   return { bounds, data };
 }
 

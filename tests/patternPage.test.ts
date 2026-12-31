@@ -595,46 +595,60 @@ describe("pattern page inpainting result validation", () => {
     expect(nativeImageMocks.createFromBitmap).toHaveBeenCalledTimes(1);
   });
 
-  it("excludes previously committed targets while retrying incomplete blocks", async () => {
-    const inpaint = vi.fn<InpaintingEngine["inpaint"]>(async (bitmap) => {
-      const offset = (2 * 32 + 2) * 4;
-      bitmap[offset] = 0;
-      bitmap[offset + 1] = 0;
-      bitmap[offset + 2] = 0;
-    });
-    const engine: InpaintingEngine = {
-      model: "lama-manga",
-      runtimePath: "C:\\runtime\\inpaint.exe",
-      backend: "cpu",
-      runRootDir: "C:\\runtime\\runs",
-      inpaint,
-      dispose: vi.fn(async () => undefined),
-    };
-    const page = makePage();
-    const firstBlock = page.blocks[0];
-    if (!firstBlock) throw new Error("expected block");
-    page.blocks.push({
-      ...structuredClone(firstBlock),
-      id: "block-2",
-      bbox: { x: 0, y: 0, w: 180, h: 180 },
-    });
-    const { inpaintPatternPage } =
-      await import("../src/main/inpainting/patternPage");
+  it.each([false, true])(
+    "preserves previous targets on a partial retry or a whole-page replacement (%s)",
+    async (replace) => {
+      const inpaint = vi.fn<InpaintingEngine["inpaint"]>(async (bitmap) => {
+        const offset = (2 * 32 + 2) * 4;
+        bitmap[offset] = 0;
+        bitmap[offset + 1] = 0;
+        bitmap[offset + 2] = 0;
+      });
+      const engine: InpaintingEngine = {
+        model: "lama-manga",
+        runtimePath: "C:\\runtime\\inpaint.exe",
+        backend: "cpu",
+        runRootDir: "C:\\runtime\\runs",
+        inpaint,
+        dispose: vi.fn(async () => undefined),
+      };
+      const page = makePage();
+      const firstBlock = page.blocks[0];
+      if (!firstBlock) throw new Error("expected block");
+      page.blocks.push({
+        ...structuredClone(firstBlock),
+        id: "block-2",
+        bbox: { x: 0, y: 0, w: 180, h: 180 },
+      });
+      const { inpaintPatternPage } =
+        await import("../src/main/inpainting/patternPage");
 
-    const result = await inpaintPatternPage(page, {
-      excludedBlockIds: ["block-1"],
-      inpaintingEngine: engine,
-    });
+      const result = await inpaintPatternPage(page, {
+        excludedBlockIds: replace ? undefined : ["block-1"],
+        inpaintingEngine: engine,
+        requireCompleteOutput: replace,
+      });
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        blocksErased: 1,
-        blocksIncomplete: 0,
-        erasedBlockIds: ["block-2"],
-        incompleteBlockIds: [],
-      }),
-    );
-  });
+      if (replace) {
+        expect(result).toEqual({
+          page,
+          blocksErased: 0,
+          blocksIncomplete: 1,
+          incompleteBlockIds: ["block-1"],
+        });
+        expect(nativeImageMocks.createFromBitmap).not.toHaveBeenCalled();
+        return;
+      }
+      expect(result).toEqual(
+        expect.objectContaining({
+          blocksErased: 1,
+          blocksIncomplete: 0,
+          erasedBlockIds: ["block-2"],
+          incompleteBlockIds: [],
+        }),
+      );
+    },
+  );
 });
 
 function makePage(): MangaPage {

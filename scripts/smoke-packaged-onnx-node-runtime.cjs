@@ -147,6 +147,34 @@ function smokePackagedRaster(modulePath) {
   verifyPackagedBytePlanes(modulePath);
   verifyPackagedChapterIndex(modulePath);
   verifyPackagedRegions(dirname(modulePath));
+  verifyPackagedPrint(dirname(modulePath));
+}
+
+/** @param {string} directory */
+function verifyPackagedPrint(directory) {
+  const print = require(resolve(directory, "nativePrint.js"));
+  const frame = { x: 2, y: 1, w: 64, h: 60 };
+  const bitmap = Buffer.alloc(68 * 64 * 4);
+  bitmap.fill(Buffer.from([17, 63, 251, 127]));
+  const tone = print.tryPrintTone(bitmap, 68, frame);
+  const level = (29 * 17 + 150 * 63 + 77 * 251) / 256;
+  if (
+    !tone ||
+    tone.length !== 64 * 60 ||
+    tone[0] !== level ||
+    tone[tone.length - 1] !== level
+  )
+    throw new Error("Packaged native tone crop failed");
+  tone.fill(0);
+  tone[16 * 64 + 10] = 144;
+  const blurred = print.trySmoothTone(tone, frame);
+  if (
+    !blurred ||
+    blurred[16 * 64 + 10] !== 16 ||
+    blurred[18 * 64 + 11] !== 3 ||
+    tone[16 * 64 + 10] !== 144
+  )
+    throw new Error("Packaged native print filter failed");
 }
 
 /** @param {string} directory */

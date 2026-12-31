@@ -1,3 +1,4 @@
+import { tryDisplayInk } from "../runtimeSupport/nativePrint";
 import type { NativeImage } from "electron";
 import { maskBoundsInRect } from "./imageRaster";
 import { fillEnclosedMaskHoles } from "../bubbleLayout/bubbleMaskComponents";
@@ -30,8 +31,11 @@ export function completeOutlinedColumns(
     return;
   const bounds = expandRect(selected, size.width, size.height, 30);
   const owned = projectWindowMask(instance, bounds);
+  const tone = nativeLuminance(bitmap, size.width, bounds);
+  const native = tryDisplayInk(tone, owned, bounds, selected, "columnInk");
+  if (native) return native.mask;
   const field = {
-    tone: nativeLuminance(bitmap, size.width, bounds),
+    tone,
     distance: distanceToMask(owned, bounds.w, bounds.h),
     w: bounds.w,
     h: bounds.h,
@@ -268,14 +272,7 @@ export function completeLayeredDisplayTitle(
   instance: InpaintingWindowMask,
   selected: PixelRect,
 ): InpaintingWindowMask | undefined {
-  if (
-    selected.w < 360 ||
-    selected.h < 125 ||
-    selected.w < 1.5 * selected.h ||
-    selected.w > 5.8 * selected.h ||
-    selected.w * selected.h > 850_000
-  )
-    return;
+  if (!layeredShape(selected)) return;
   const bounds = expandRect(selected, size.width, size.height, 24);
   const owned = projectWindowMask(instance, bounds);
   if (owned.reduce((sum, value) => sum + Number(!!value), 0) < 14_500) return;
@@ -286,8 +283,11 @@ export function completeLayeredDisplayTitle(
     h: bounds.h,
   });
   if (!original) return;
+  const tone = nativeLuminance(bitmap, size.width, bounds);
+  const native = tryDisplayInk(tone, owned, bounds, selected, "layeredInk");
+  if (native) return native.mask;
   const field = {
-    tone: nativeLuminance(bitmap, size.width, bounds),
+    tone,
     distance: distanceToMask(owned, bounds.w, bounds.h),
     w: bounds.w,
     h: bounds.h,
@@ -324,6 +324,11 @@ export function completeLayeredDisplayTitle(
   };
 }
 
+function layeredShape({ w, h }: PixelRect) {
+  return (
+    w >= 360 && h >= 125 && w >= 1.5 * h && w <= 5.8 * h && w * h <= 850_000
+  );
+}
 function layeredGlyphSizes(f: Field, height: number, light: boolean) {
   const ink = f.tone.map((v) => Number(light ? v > 221 : v < 105));
   const sizes: number[] = [];

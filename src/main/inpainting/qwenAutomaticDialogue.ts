@@ -12,6 +12,7 @@ import type { protectUnselectedFluxPlan } from "./patternBlockEligibility";
 
 export type DialogueSource = {
   page: MangaPage;
+  signal?: AbortSignal;
   bitmap: Buffer;
   width: number;
   height: number;
@@ -28,6 +29,7 @@ export type DialogueSelection = Parameters<
   measureIdeogramOutline?: boolean;
   measureQwenBrush?: boolean;
   workflowDialogueRunId?: string;
+  workflowPrintBlockIds?: readonly string[];
   selectedDialogue?: ReadonlySet<string>;
   bubbleLayoutConstraintBlockIds?: readonly string[];
   sharedInpaintGroupIdsByBlock?: Readonly<Record<string, readonly string[]>>;
@@ -360,4 +362,25 @@ export function translatedQwenPage(o: PaperSelection, project: Project) {
     }) => rest,
   );
   return expected === workflowStageKey({ ...page, blocks }, "typography");
+}
+
+export function wholeUneditedPage(o: PaperSelection) {
+  const { page } = o;
+  if (page.inpaintedImagePath || page.inpaintMaskPath || page.maskProvenance)
+    return false;
+
+  const ids = o.blockIds;
+  if (
+    ids &&
+    (ids.length !== page.blocks.length ||
+      page.blocks.some((k) => !ids.includes(k.id)))
+  )
+    return false;
+  if (
+    page.blocks.some(
+      (k) => k.inpaintExcluded || k.bubbleLayout?.origin === "manual",
+    )
+  )
+    return false;
+  return true;
 }

@@ -2,7 +2,7 @@
 //! printed title. All groups have equal voting weight, regardless of area.
 use crate::{
     components::{Component, Neighbors, Run, plane, scan},
-    mask_distances,
+    masks::distances,
 };
 
 const TERMS: usize = 10;
@@ -210,13 +210,6 @@ fn shared_curve(groups: &[&Group], width: usize) -> Option<Option<Curve>> {
         }
     }
     Some(Some(chosen))
-}
-
-fn distances(mask: &[u8], width: usize) -> Option<Vec<f32>> {
-    let mut out = Vec::new();
-    out.try_reserve_exact(mask.len()).ok()?;
-    out.resize(mask.len(), 0.);
-    mask_distances(mask, width, &mut out).then_some(out)
 }
 
 fn away_from_edge(c: Component, width: usize, height: usize) -> bool {

@@ -29,6 +29,8 @@ export type PatternPageInpaintingOptions = InpaintingBlockConstraints & {
   blockIds?: readonly string[];
   /** Job-local proof of the first full automatic translation and erasure. */
   workflowDialogueRunId?: string;
+  /** Original detector boxes selected by the workflow, including unfinished retries. */
+  workflowPrintBlockIds?: readonly string[];
   /** Text independently confirmed on two crops before the layout prepass. */
   workflowDialogueSides?: readonly WorkflowDialogueSide[];
   signal?: AbortSignal;
@@ -41,6 +43,8 @@ export type PatternPageInpaintingOptions = InpaintingBlockConstraints & {
   sourceEvidenceMode?: "disabled" | "required";
   /** Add this pass to the currently stored cleaned page instead of restarting. */
   preserveExistingInpainting?: boolean;
+  /** Do not publish a replacement background if any requested region failed. */
+  requireCompleteOutput?: boolean;
   /** Nonzero pixels retain the pre-edit bitmap, including previous erasures. */
   protectedMask?: Uint8Array;
 };

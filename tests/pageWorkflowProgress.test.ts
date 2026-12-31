@@ -5,8 +5,47 @@ import {
 } from "../src/main/jobs/pageWorkflowProgress";
 import type { JobEvent } from "../src/shared/jobTypes";
 import { makePage, makeChapter } from "./helpers/workspacePointerFixtures";
+import { summarizePageWorkflowIssues } from "../src/shared/pageWorkflowPolicy";
 
 describe("page workflow progress ownership", () => {
+  it("reports distinct erasure regions instead of the first failed page", () => {
+    const events: JobEvent[] = [];
+    const first = {
+      chapterId: "a",
+      pageId: "1",
+      stage: "erase" as const,
+      message: "one",
+      incompleteBlockCount: 1,
+    };
+    const issues = [
+      first,
+      first,
+      { ...first, chapterId: "b", incompleteBlockCount: 2 },
+    ];
+    emitWorkflowCompletion(
+      (e) => events.push(e),
+      "run",
+      { runId: "run", status: "partial", issues, chapters: [] },
+      12,
+    );
+    expect(events[0].progressText).toBe(
+      "2개 페이지에서 원문 3개를 지우지 못했습니다.",
+    );
+    expect(issues).toHaveLength(3);
+    const text = (message: string) => ({ chapterId: "a", message });
+    expect(
+      summarizePageWorkflowIssues([
+        first,
+        text("OCR"),
+        text(" OCR "),
+        text("번역"),
+      ]),
+    ).toBe("원문 1개를 지우지 못했습니다. · OCR · 외 1건");
+    expect(
+      summarizePageWorkflowIssues([text(" "), text("오류"), text("오류")]),
+    ).toBe("오류");
+  });
+
   it.each(["cancelled", "failed", "partial", "completed"] as const)(
     "emits truthful %s progress",
     (status) => {

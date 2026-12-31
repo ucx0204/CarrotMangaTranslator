@@ -282,7 +282,7 @@ struct Shape {
     ry: f64,
 }
 
-fn length(x: f64, y: f64) -> f64 {
+pub(crate) fn length(x: f64, y: f64) -> f64 {
     let k = x.abs().max(y.abs());
     if k == 0. {
         return 0.;

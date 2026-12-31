@@ -1,3 +1,5 @@
+import { isRasterRect } from "./nativeRaster";
+import type { BubbleLayout } from "../../shared/bubbleLayout";
 import type { PixelRect } from "../../shared/region";
 import type { KoharuInstanceMask } from "../bubbleLayout/contracts";
 import {
@@ -13,18 +15,6 @@ export function isRasterSize(width: number, height: number, max = 65535) {
     Number.isSafeInteger(height) &&
     Math.min(width, height) > 0 &&
     Math.max(width, height) <= max
-  );
-}
-
-export function isRasterRect({ x, y, w, h }: PixelRect) {
-  return (
-    [x, y, w, h].every(Number.isSafeInteger) &&
-    x >= 0 &&
-    y >= 0 &&
-    w > 0 &&
-    h > 0 &&
-    x + w <= 0x7fffffff &&
-    y + h <= 0x7fffffff
   );
 }
 
@@ -52,16 +42,7 @@ export function tryProjectMask(
     return false;
   const project = acquireRaster()?.projectMask;
   if (!project) return false;
-  const frames = Uint32Array.of(
-    bounds.x,
-    bounds.y,
-    bounds.w,
-    bounds.h,
-    target.x,
-    target.y,
-    target.w,
-    target.h,
-  );
+  const frames = pairFrames(bounds, target);
   try {
     return (
       project(
@@ -223,4 +204,104 @@ export function trySquareDilation(
   } catch (error) {
     disableRaster(error);
   }
+}
+
+export type Window = { bounds: PixelRect; data: Uint8Array };
+
+export function pairFrames(a: PixelRect, b: PixelRect) {
+  return Uint32Array.of(a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h);
+}
+
+export function tryWindowCrop(
+  source: Uint8Array,
+  stride: number,
+  rect: PixelRect,
+  dst: Uint8Array,
+  mode: "isolate" | "mask" | "bitmap",
+) {
+  if (rect.h < 8 || rect.w * rect.h < 1024 || !isRasterRect(rect)) return false;
+  const channels = mode === "isolate" ? 0 : mode === "bitmap" ? 4 : 1;
+  const params = Uint32Array.of(rect.x, rect.y, rect.w, rect.h, channels);
+  return acquireRaster()?.windowCrop?.(stride, source, params, dst) === 1;
+}
+
+export function tryWindowIntersection(left: Window, right: Window) {
+  const bounds = left.bounds;
+  if (
+    left.data.length < 1024 ||
+    !isBytePlane(left.data, bounds) ||
+    !isBytePlane(right.data, right.bounds)
+  )
+    return;
+  const intersect = acquireRaster()?.windowIntersection;
+  if (!intersect) return;
+  const data = new Uint8Array(left.data.length);
+  const status = intersect(
+    bounds.w,
+    left.data,
+    right.data,
+    pairFrames(bounds, right.bounds),
+    data,
+  );
+  if (status !== undefined) return { bounds, data };
+}
+
+export function tryWindowUnion(left: Window, right: Window, box: PixelRect) {
+  const n = box.w * box.h;
+  if (
+    n < 1024 ||
+    n > 4_000_000 ||
+    !isBytePlane(left.data, left.bounds) ||
+    !isBytePlane(right.data, right.bounds)
+  )
+    return;
+  const combine = acquireRaster()?.windowUnion;
+  if (!combine) return;
+  const data = new Uint8Array(n),
+    words = new Uint32Array(4);
+  const status = combine(
+    box.w,
+    left.data,
+    right.data,
+    pairFrames(left.bounds, right.bounds),
+    data,
+    words,
+  );
+  if (status !== 1) return;
+  const [x, y, w, h] = words;
+  const bounds = { x, y, w, h };
+  if (!isRasterRect(bounds) || w * h > n) return;
+  return { bounds, data: w * h === n ? data : data.slice(0, w * h) };
+}
+
+export function tryBubbleSpans(
+  layout: BubbleLayout,
+  bounds: PixelRect,
+  box: PixelRect,
+  data: Uint8Array,
+) {
+  if (data.length < 1024 || !isRasterRect(bounds)) return;
+  const fill = acquireRaster()?.windowSpans;
+  if (!fill) return;
+  const count = layout.regions.reduce((sum, r) => sum + r.spans.length, 0);
+  const spans = new Float64Array(count * 4);
+  let offset = 0;
+  for (const region of layout.regions) {
+    for (const span of region.spans) {
+      spans[offset++] = span.blockStart;
+      spans[offset++] = span.blockEnd;
+      spans[offset++] = span.inlineStart;
+      spans[offset++] = span.inlineEnd;
+    }
+  }
+  const args = Uint32Array.of(
+    bounds.x,
+    bounds.y,
+    bounds.w,
+    bounds.h,
+    Number(layout.direction === "horizontal"),
+  );
+  const render = Float64Array.of(box.x, box.y, box.w, box.h);
+  const status = fill(bounds.w, args, render, spans, data);
+  if (status !== undefined) return status === 1;
 }

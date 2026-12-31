@@ -1,14 +1,23 @@
-import { tryPaperFit } from "../runtimeSupport/nativePaper";
+import { tryOpaqueMask } from "../runtimeSupport/nativePrintNoise";
+import {
+  tryClipPaper,
+  tryPastePaper,
+  tryPaperFit,
+} from "../runtimeSupport/nativePaper";
 import { readWindowMaskPixel } from "./koharuTypographyMask";
 import { dottedColumn } from "./dottedDialoguePaper";
-import { type ReviewInk, cleanPrintDust } from "./dialogueRingingEvidence";
+import {
+  type ReviewInk,
+  cleanPrintDust,
+  gradientStrokes,
+  paperBrushes,
+  insideReading,
+} from "./dialogueRingingEvidence";
 import { clippedBalloonPrint } from "./clippedBalloonPrint";
 import { preserveBalloonAccents } from "./balloonAccents";
 import { measureShadedDialogue } from "./shadedDialoguePaper";
 import { measureRuledDisplay } from "./ruledDisplayPaper";
 import type { PixelRect, bboxToPixelRect } from "./maskGeometry";
-import { maskComponents } from "./rasterMasks";
-import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { measureDetachedDialogue } from "./detachedDialoguePaper";
 import { ideogramRinging } from "./ideogramPaperRinging";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -24,7 +33,6 @@ import {
   includePaperRinging,
   measureFlatDialoguePaper,
   preservePaperMarks,
-  repeatedPaperMarks,
 } from "./flatDialoguePaper";
 
 export type MeasuredPaperPatch = InpaintingWindowMask & {
@@ -161,7 +169,7 @@ function measureFit(
         Math.abs(G - original[at + 1]),
         Math.abs(R - original[at + 2]),
       );
-      if (!inside(word, x, y)) continue;
+      if (!insideReading(word, x, y)) continue;
       matched += Number(residual[i] <= 9);
       contrast += Number(residual[i] > 53);
       coloured += Number(Math.max(B, G, R) - Math.min(B, G, R) > 105);
@@ -201,10 +209,6 @@ function bestPaperFit(field: PaperField) {
   return fits.sort((a, b) => b.score - a.score)[0];
 }
 
-function inside(r: PixelRect, x: number, y: number) {
-  return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
-}
-
 function measureInk(
   field: PaperField,
   fit: Pick<InkSample, "pixels" | "residual">,
@@ -212,49 +216,9 @@ function measureInk(
   complete: ReviewInk,
 ) {
   const { bounds, word } = field;
-  const { w, h } = bounds;
-  const ink = new Uint8Array(w * h);
-  let captured = 0,
-    rejected = 0;
-  const parts = maskComponents(
-    fit.residual.map((v) => Number(v > 14)),
-    w,
-    h,
-    1,
-  );
-  const protectedMarks = repeatedPaperMarks(parts);
-  for (const part of parts) {
-    if (protectedMarks?.has(part)) continue;
-    const r = part.rect;
-    let inWord = 0,
-      dark = 0,
-      selectedDark = 0;
-    part.data.forEach((on, i) => {
-      if (!on) return;
-      const x = r.x + (i % r.w),
-        y = r.y + Math.floor(i / r.w);
-      const bold = Number(fit.residual[y * w + x] > 50);
-      dark += bold;
-      if (inside(word, x, y)) {
-        inWord++;
-        selectedDark += bold;
-      }
-    });
-    if (!inWord || dark < 2) continue;
-    if (
-      Math.min(r.x, r.y, w - r.x - r.w, h - r.y - r.h) <= 1 ||
-      inWord < 0.72 * part.area
-    ) {
-      rejected += selectedDark;
-      continue;
-    }
-    captured += dark;
-    part.data.forEach((on, i) => {
-      if (on) ink[(r.y + Math.floor(i / r.w)) * w + r.x + (i % r.w)] = 1;
-    });
-  }
-  if (captured < 12 || rejected > Math.max(8, 0.045 * captured)) return;
-  const data = dilateBinaryMaskDisk(ink, w, h, 3);
+  const strokes = gradientStrokes(bounds, word, fit.residual);
+  if (!strokes) return;
+  const { data, ink, protectedMarks } = strokes;
   complete({ bounds, ink, data, ...fit }, protectedMarks);
   if (protectedMarks) preservePaperMarks(protectedMarks, field, data);
   else if (selection)
@@ -288,6 +252,16 @@ export function measureQwenPaperGradient(
     measureInk(field, best, cleanRinging ? selection : undefined, complete);
   // A measured BGR colour would exceed the premultiplied limit here.
   if (!patch) return;
+  return opaquePatch(original, stride, patch);
+}
+function opaquePatch(
+  original: Buffer,
+  stride: number,
+  patch: InpaintingWindowMask & { pixels: Uint8Array },
+) {
+  const { bounds } = patch;
+  const opaque = tryOpaqueMask(original, stride, patch);
+  if (opaque !== undefined) return opaque ? patch : undefined;
   for (let i = 0; i < patch.data.length; i++)
     if (patch.data[i] && original[pageOffset(bounds, stride, i) + 3] !== 255)
       return;
@@ -315,6 +289,7 @@ export function pasteQwenPaperGradient(
   bitmap: Buffer,
   stride: number,
 ) {
+  if (tryPastePaper(patch, bitmap, stride)) return;
   const { bounds, data, pixels } = patch;
   for (let y = 0, i = 0; y < bounds.h; y++) {
     let at = ((bounds.y + y) * stride + bounds.x) * 4;
@@ -327,7 +302,6 @@ export function pasteQwenPaperGradient(
 }
 
 type Block = PaperSelection["page"]["blocks"][number];
-const brushes = { parts: maskComponents, dilate: dilateBinaryMaskDisk };
 
 export function selectedPaperGradient(
   options: PaperSelection,
@@ -336,7 +310,7 @@ export function selectedPaperGradient(
   bounds: PixelRect,
   project?: typeof bboxToPixelRect,
 ) {
-  const display = measureRuledDisplay(options, block, project, brushes);
+  const display = measureRuledDisplay(options, block, project, paperBrushes);
   if (!display && !canMeasurePaper(options, block)) return;
   const { bitmap, width, height } = options;
   const finish = ideogramRinging(options, block, selection, bounds);
@@ -377,13 +351,6 @@ export function selectedPaperGradient(
   protectUnselectedFluxPlan(plan, options, bitmap);
   const data = plan.compositeMask.data;
   if (!clipPaperOwnership(patch, data, boundary, options)) return;
-  // Do not finish a word when peer protection would leave a selected stroke intact.
-  if (
-    patch.data.some(
-      (on, i) => on && !data[i] && isBoldChange(patch, bitmap, width, i),
-    )
-  )
-    return;
   const clipped: MeasuredPaperPatch = { ...patch, data };
   remeasure?.(clipped);
   preserveBalloonAccents(options, block, selection, clipped);
@@ -412,7 +379,27 @@ function clipPaperOwnership(
   boundary: InpaintingWindowMask | undefined,
   options: PaperSelection,
 ) {
-  if (!boundary) return true;
+  const fast = tryClipPaper(
+    patch,
+    data,
+    boundary,
+    options.bitmap,
+    options.width,
+  );
+  if (fast !== undefined) return fast;
+  if (boundary && !clipToBoundary(patch, data, boundary, options)) return false;
+  // Do not finish a word when peer protection would leave a selected stroke intact.
+  return !patch.data.some(
+    (on, i) =>
+      on && !data[i] && isBoldChange(patch, options.bitmap, options.width, i),
+  );
+}
+function clipToBoundary(
+  patch: MeasuredPaperPatch,
+  data: Uint8Array,
+  boundary: InpaintingWindowMask,
+  options: PaperSelection,
+) {
   for (let i = 0; i < data.length; i++) {
     if (!data[i]) continue;
     const x = patch.bounds.x + (i % patch.bounds.w),

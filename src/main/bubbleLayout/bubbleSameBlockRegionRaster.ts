@@ -1,3 +1,8 @@
+import {
+  tryLargestBubble,
+  tryBubbleExtents,
+} from "../runtimeSupport/nativeOwnership";
+import { copyMaskCrop } from "../maskRowRuns";
 import type { RefinedBubbleRegion } from "./bubbleMaskTypes";
 
 export function retainLargestMaskComponent(
@@ -5,6 +10,8 @@ export function retainLargestMaskComponent(
   width: number,
   height: number,
 ): Uint8Array {
+  const native = tryLargestBubble(mask, width, height);
+  if (native) return native;
   const visited = new Uint8Array(mask.length);
   let largest: number[] = [];
   for (let start = 0; start < mask.length; start += 1) {
@@ -31,14 +38,12 @@ export function tightenBubbleRegion(
   if (!extents) return null;
   const width = extents.maxX - extents.minX + 1;
   const height = extents.maxY - extents.minY + 1;
-  const tightenedMask = copyMaskCrop(
-    mask,
-    source.width,
-    extents.minX,
-    extents.minY,
-    width,
-    height,
-  );
+  const tightenedMask = copyMaskCrop(mask, source.width, {
+    x: extents.minX,
+    y: extents.minY,
+    w: width,
+    h: height,
+  });
   return {
     bounds: {
       x: source.bounds.x + extents.minX,
@@ -105,6 +110,8 @@ function measureMaskExtents(
   maxX: number;
   maxY: number;
 } | null {
+  const native = tryBubbleExtents(mask, width, height);
+  if (native !== undefined) return native;
   let area = 0;
   let minX = width;
   let minY = height;
@@ -121,22 +128,4 @@ function measureMaskExtents(
     }
   }
   return area > 0 ? { area, minX, minY, maxX, maxY } : null;
-}
-
-function copyMaskCrop(
-  mask: Uint8Array,
-  sourceWidth: number,
-  sourceX: number,
-  sourceY: number,
-  width: number,
-  height: number,
-): Uint8Array {
-  const output = new Uint8Array(width * height);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      output[y * width + x] =
-        mask[(sourceY + y) * sourceWidth + sourceX + x] ?? 0;
-    }
-  }
-  return output;
 }

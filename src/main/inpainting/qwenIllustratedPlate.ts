@@ -1,3 +1,9 @@
+import {
+  tryCoverInk,
+  tryCoverMask,
+  tryPlateEnvelope,
+} from "../runtimeSupport/nativeArtwork";
+import { hasWhitePrintRim } from "./qwenIllustrationTone";
 import type { IllustratedTitleHint } from "./fluxWorkerTypes";
 import type { PrintSelection } from "./qwenSelectedPlan";
 import type { TranslationBlock } from "../../shared/textTypes";
@@ -23,11 +29,13 @@ export function illustratedPlateEnvelope(
   radius: number,
 ) {
   const core = projectWindowMask(mask, bounds);
-  const distance = distanceToMask(core, bounds.w, bounds.h);
-  return trimWindowMask({
-    bounds,
-    data: selectMaskPixels(distance, (v) => v < radius),
-  });
+  const data =
+    tryPlateEnvelope(bounds.w, core, radius) ??
+    selectMaskPixels(
+      distanceToMask(core, bounds.w, bounds.h),
+      (v) => v < radius,
+    );
+  return trimWindowMask({ bounds, data });
 }
 
 /** Display lettering printed as a single white knockout can include a
@@ -42,6 +50,12 @@ export function measuredIllustratedPlate(
   const { w, h } = bounds;
   if (w * h > 1_300_000 || Math.min(w, h) < 64) return;
   const core = projectWindowMask(mask, bounds);
+  const radius = Math.min(
+    11,
+    Math.max(5, Math.round(0.025 * Math.min(mask.bounds.w, mask.bounds.h))),
+  );
+  const native = tryCoverMask(bitmap, pageWidth, bounds, core, radius);
+  if (native !== undefined) return native ? trimWindowMask(native) : undefined;
   const distance = distanceToMask(core, w, h);
   const gray = Uint8Array.from(core, (_, i) => {
     const p =
@@ -49,10 +63,6 @@ export function measuredIllustratedPlate(
     return Math.min(bitmap[p], bitmap[p + 1], bitmap[p + 2]);
   });
   if (!hasWhitePrintRim(gray, distance)) return;
-  const radius = Math.min(
-    11,
-    Math.max(5, Math.round(0.025 * Math.min(mask.bounds.w, mask.bounds.h))),
-  );
   const outside = Uint8Array.from(distance, (d) => Number(d > radius));
   const enclosed = distanceToMask(outside, w, h);
   const paper = core.map((_, i) =>
@@ -66,37 +76,6 @@ export function measuredIllustratedPlate(
   }
   if (!measured.some((v, i) => v && !core[i])) return;
   return trimWindowMask({ bounds, data: measured });
-}
-
-function hasWhitePrintRim(gray: Uint8Array, distance: Float32Array) {
-  let inside = 0,
-    ink = 0,
-    white = 0,
-    near = 0,
-    nearWhite = 0,
-    far = 0,
-    farWhite = 0;
-  for (let i = 0; i < gray.length; i++) {
-    const d = distance[i],
-      v = gray[i];
-    if (d === 0) {
-      inside++;
-      ink += Number(v < 130);
-      white += Number(v >= 245);
-    } else if (d < 3.1) {
-      near++;
-      nearWhite += Number(v >= 245);
-    } else if (d > 10 && d < 17) {
-      far++;
-      farWhite += Number(v >= 245);
-    }
-  }
-  if (near < 50 || far < 50 || inside < 400) return false;
-  return (
-    ink > inside * 0.06 &&
-    white > inside * 0.23 &&
-    nearWhite / near > farWhite / far + 0.055
-  );
 }
 
 function mastheadGroups(blockId: string, reading?: string) {
@@ -289,6 +268,8 @@ export function completeMagazineLine(
   const bounds = expandRect(mask.bounds, width, height, 8);
   if (bounds.w * bounds.h > 1_300_000) return mask;
   const core = projectWindowMask(mask, bounds);
+  const native = tryCoverMask(bitmap, width, bounds, core);
+  if (native !== undefined) return native ? trimWindowMask(native) : mask;
   const paper = core.map((_, i) => {
     const p =
       4 *
@@ -328,6 +309,8 @@ function printedEdition(
     Math.min(mask.bounds.w, mask.bounds.h) < 48
   )
     return;
+  const native = tryCoverInk("editionInk", bitmap, stride, mask);
+  if (native !== undefined) return native ? reading : undefined;
   const pigment = new Uint32Array(4096);
   let samples = 0,
     dominant = 0;
@@ -403,6 +386,11 @@ function crossesDrawnContours(
     32,
   );
   const stencil = projectWindowMask(mask, bounds);
+  const native = tryCoverInk("coverContours", options.bitmap, options.width, {
+    bounds,
+    data: stencil,
+  });
+  if (native !== undefined) return native;
   const distance = distanceToMask(stencil, bounds.w, bounds.h);
   const gray = nativeLuminance(options.bitmap, options.width, bounds);
   const ink = gray.map((v, i) => Number(v < 150 && distance[i] > 2));

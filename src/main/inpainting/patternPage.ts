@@ -75,6 +75,8 @@ export async function inpaintPatternPage(
     maskContext,
     ...size,
   });
+  const declined = declinedReplacement(page, options, patternBlockIds, changes);
+  if (declined) return declined;
   const diagnostics = {
     afterBitmap: bitmap,
     maskContext,
@@ -113,6 +115,39 @@ export async function inpaintPatternPage(
     ...diagnostics,
     output,
   });
+}
+
+// A target with no usable mask can be absent from both result lists.
+export function confirmedPatternTargets(
+  targets: readonly string[],
+  result: Pick<
+    PatternPageInpaintingResult,
+    "erasedBlockIds" | "incompleteBlockIds"
+  >,
+) {
+  const erased = new Set(result.erasedBlockIds);
+  for (const id of result.incompleteBlockIds ?? []) erased.delete(id);
+  return { erased, missing: targets.filter((id) => !erased.has(id)) };
+}
+
+function declinedReplacement(
+  page: MangaPage,
+  options: PatternPageInpaintingOptions,
+  blockIds: string[],
+  changes: ReturnType<typeof finishPatternChanges>,
+): PatternPageInpaintingResult | undefined {
+  if (!options.requireCompleteOutput) return;
+  const { missing } = confirmedPatternTargets(
+    options.blockIds ?? blockIds,
+    changes,
+  );
+  if (missing.length)
+    return {
+      page,
+      blocksErased: 0,
+      blocksIncomplete: missing.length,
+      incompleteBlockIds: missing,
+    };
 }
 
 function assertProtectionDimensions(
@@ -193,6 +228,7 @@ function planPageMasks(
     blockId: options.blockId,
     blockIds: options.blockIds,
     ...(workflowDialogueRunId && { workflowDialogueRunId }),
+    workflowPrintBlockIds: options.workflowPrintBlockIds,
     page,
     bitmap,
     ...(options.protectedMask && { hasProtectedMask: true }),

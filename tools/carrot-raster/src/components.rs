@@ -214,9 +214,79 @@ pub fn mask_components(
     Some(records.used)
 }
 
+/// Extract independent bounding-box masks in scan order. Return None when
+/// sparse nested parts exceed the bounded staging area. Callers can then
+/// request row runs with the existing visitor API without losing any parts.
+pub fn cropped_masks(
+    width: usize,
+    source: &[u8],
+    options: &[u32],
+    metadata: &mut [u32],
+    pixels: &mut [u8],
+) -> Option<usize> {
+    let &[minimum] = options else { return None };
+    if source.len() > MAX_PIXELS || minimum == 0 {
+        return None;
+    }
+    let mut work = plane(source.len())?;
+    work.copy_from_slice(source);
+    let mut offset = 0usize;
+    let mut count = 0usize;
+    scan(
+        &mut work,
+        width,
+        Neighbors::Eight,
+        minimum as usize,
+        |p, runs| {
+            let row = metadata.get_mut(5 * count..5 * count + 5)?;
+            let r = p.rect();
+            let end = offset.checked_add(r.pixels()?)?;
+            let dst = pixels.get_mut(offset..end)?;
+            dst.fill(0);
+            r.paint_runs(runs, width, dst)?;
+            row.copy_from_slice(&[
+                r.x as u32,
+                r.y as u32,
+                r.w as u32,
+                r.h as u32,
+                p.area as u32,
+            ]);
+            offset = end;
+            count += 1;
+            Some(())
+        },
+    )?;
+    Some(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cropped_masks_respect_capacity_and_clear_reused_bytes() {
+        let src = [1, 0, 0, 9, 0, 1, 0, 1, 1, 0, 0, 0];
+        let mut headers = [0; 10];
+        let mut bytes = [88; 8];
+        assert_eq!(
+            cropped_masks(4, &src, &[1], &mut headers, &mut bytes),
+            Some(2)
+        );
+        assert_eq!(headers, [0, 0, 2, 3, 3, 3, 0, 1, 2, 2]);
+        assert_eq!(bytes, [1, 0, 0, 1, 1, 0, 1, 1]);
+        assert_eq!(
+            cropped_masks(4, &src, &[1], &mut headers[..9], &mut bytes),
+            None
+        );
+        assert_eq!(
+            cropped_masks(4, &src, &[1], &mut headers, &mut bytes[..7]),
+            None
+        );
+        assert_eq!(
+            cropped_masks(4, &src, &[1], &mut headers, &mut bytes),
+            Some(2)
+        );
+    }
 
     #[test]
     fn scan_order_reaches_back_up_and_does_not_wrap_at_row_edges() {

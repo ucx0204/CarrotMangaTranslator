@@ -136,7 +136,7 @@ impl Field<'_> {
             let small = p.width().min(p.height());
             let large = p.width().max(p.height());
             letters += usize::from(small >= 3 && large >= 7 && p.area >= 18);
-            if p.area <= 32 && small <= 4 && 4 * p.area >= 3 * p.width() * p.height() {
+            if compact(p) {
                 marks.push(p);
             }
             if self.word.h > self.word.w
@@ -169,6 +169,15 @@ fn repeated(marks: &[Component]) -> bool {
     if marks.len() < 4 {
         return false;
     }
+    let aligned = alignment(marks);
+    marks.iter().copied().any(aligned)
+}
+
+pub(crate) fn compact(p: Component) -> bool {
+    p.area <= 32 && p.width().min(p.height()) <= 4 && 4 * p.area >= 3 * p.width() * p.height()
+}
+
+pub(crate) fn alignment(marks: &[Component]) -> impl Fn(Component) -> bool + use<> {
     let keys = |p: Component| {
         [
             (true, p.top, p.width(), p.height()),
@@ -181,10 +190,10 @@ fn repeated(marks: &[Component]) -> bool {
             *counts.entry(key).or_insert(0usize) += 1;
         }
     }
-    marks.iter().any(|&p| {
-        let [across, down] = keys(p).map(|k| counts[&k] >= 4);
+    move |p| {
+        let [across, down] = keys(p).map(|k| counts.get(&k).is_some_and(|&n| n >= 4));
         (p.width() < p.height() || across) && (p.width() > p.height() || down)
-    })
+    }
 }
 
 impl Field<'_> {
@@ -234,10 +243,16 @@ impl Field<'_> {
                 return false;
             }
         }
-        (y - 5..=y + 5).any(|v| {
-            (x - 5..=x + 5)
-                .any(|u| ink[v * w + u] != 0 && pixels[4 * (v * self.stride + u) + 1] < 188)
-        })
+        let dark =
+            |u: usize, v: usize| ink[v * w + u] != 0 && pixels[4 * (v * self.stride + u) + 1] < 188;
+        if (y - 5..=y + 5).any(|v| (x - 5..=x + 5).any(|u| dark(u, v))) {
+            return true;
+        }
+        // Only the gradient path can visit an occupied JPEG cell.
+        // The 8px inset above proves the complete page-aligned cell is local.
+        let x0 = x - ((self.bounds.x + x) % 8);
+        let y0 = y - ((self.bounds.y + y) % 8);
+        (y0..y0 + 8).any(|v| (x0..x0 + 8).any(|u| dark(u, v)))
     }
 
     fn support(&self, ink: &[u8], color: [u8; 3], out: &mut [u8]) -> bool {
@@ -353,6 +368,57 @@ pub fn flat_dialogue(
     }
     color.copy_from_slice(&paper);
     Some(true)
+}
+
+/// A completion callback can supply an extra support test. The host
+/// retains that case; this path handles unrestricted ringing only.
+pub fn ringing(
+    stride: usize,
+    bitmap: &[u8],
+    ink: &[u8],
+    pixels: &[u8],
+    frames: &[u32],
+    out: &mut [u8],
+) -> Option<usize> {
+    let bounds = Rect::read(frames)?;
+    let word = Rect::read(frames.get(4..)?)?;
+    let n = bounds.pixels()?;
+    if n > 260_000
+        || frames.len() != 8
+        || !word.inside(bounds.w, bounds.h)
+        || bounds.x + bounds.w > stride
+        || out.len() != n
+        || ink.len() != n
+        || (pixels.len() != 3 && pixels.len() != 3 * n)
+    {
+        return None;
+    }
+    crate::pattern::rows(bitmap, stride, bounds.w, n)?;
+    let field = Field {
+        bitmap,
+        stride,
+        bounds,
+        word,
+        chroma: 4,
+    };
+    for y in word.rows() {
+        for x in word.x..word.x + word.w {
+            let i = y * bounds.w + x;
+            if out[i] != 0 {
+                continue;
+            }
+            let offset = if pixels.len() == 3 { 0 } else { 3 * i };
+            if field.fringe(
+                ink,
+                x,
+                y,
+                [pixels[offset], pixels[offset + 1], pixels[offset + 2]],
+            ) {
+                out[i] = 1;
+            }
+        }
+    }
+    Some(1)
 }
 
 #[cfg(test)]

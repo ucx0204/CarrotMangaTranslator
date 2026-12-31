@@ -29,6 +29,15 @@ it("keeps the native block-mask authority identical for pixel and normalized sou
       allowAssetDownloads: true,
       protectedAreas: [],
     };
+    const invalid = {
+      ...page,
+      blocks: page.blocks.map((b) =>
+        b.id === "b" ? { ...b, bbox: { ...b.bbox, w: 0 } } : b,
+      ),
+    };
+    expect(() => buildMcpImageEditMasks(invalid, command, bitmap)).toThrow(
+      /source geometry is invalid/,
+    );
     const actual = buildMcpImageEditMasks(page, command, bitmap);
     expect(actual.mask).toEqual(
       buildMcpImageEditMasks(normalized, command, bitmap).mask,

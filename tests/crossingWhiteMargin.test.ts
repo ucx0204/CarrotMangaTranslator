@@ -1,73 +1,8 @@
 import { expect, it } from "vitest";
-import { measureCrossingDialogue } from "../src/main/inpainting/crossingDialogueInk";
-import { DialoguePrintMargins } from "../src/main/inpainting/dialoguePrintMargins";
+import { crossing } from "./fixtures/dialoguePaper";
 import { readWindowMaskPixel as read } from "../src/main/inpainting/koharuTypographyMask";
-import {
-  appendPatternValidationBinding,
-  createEmptyPatternMaskContext,
-} from "../src/main/inpainting/patternMaskContext";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
-import { paperScene, plane, received } from "./fixtures/dialoguePaper";
 
-function crossing(radius = 7, count = 4) {
-  const s = paperScene({ x: 150, y: 74, w: 48, h: 184 }, 42);
-  const {
-    b,
-    page,
-    word,
-    width,
-    height,
-    bitmap,
-    detect,
-    paint,
-    selection,
-    layout,
-    segmentation,
-  } = s;
-  const bounds = { x: 78, y: 175, w: 200, h: 145 };
-  const owner = plane(bounds);
-  selection.workflowDialogueRunId = received(page);
-  selection.bubbleLayoutConstraintBlockIds = [b.id];
-  selection.sharedInpaintGroupIdsByBlock = { [b.id]: ["joined"] };
-  selection.blockIds = [b.id];
-  b.bubbleLayout = {
-    ...layout,
-    regions: [
-      { spans: [{ blockStart: 0, blockEnd: 1, inlineStart: 0, inlineEnd: 1 }] },
-    ],
-    sourceImageRevision: "original",
-    modelId: "balloons",
-  };
-  detect("text", word);
-  // The first strokes are printed over a midtone. The last one crosses
-  // into the white balloon. A hairline and a neighbouring aside sit close.
-  paint(120, 50, 100, 192, 217);
-  for (let j = 0; j < count; j++) {
-    const y = 84 + 44 * j;
-    paint(160 - radius, y - radius, 26 + 2 * radius, 19 + 2 * radius, 255);
-    paint(160, y, 26, 19, 11);
-  }
-  paint(146, 78, 1, 35, 28);
-  detect("text", { x: 189, y: 84, w: 18, h: 24 });
-  const edge = measureCrossingDialogue(
-    { page, bitmap, word, owner, peers: [], reading: b.sourceText },
-    segmentation,
-  );
-  if (!edge) throw Error("Fixture must produce registered detached print");
-  selection.sourceEraseConstraintsByBlock = {
-    [b.id]: { ...owner, outlinedReading: edge },
-  };
-  const context = createEmptyPatternMaskContext(width, height);
-  context.inpaintWindowMasks.push(edge);
-  context.inpaintWindowConstraints.push(edge);
-  context.inpaintCompositeMasks.push(edge);
-  appendPatternValidationBinding(context, b.id, edge, undefined);
-  const apply = () => {
-    new DialoguePrintMargins(page.blocks, true).apply(selection, context);
-    return context.inpaintCompositeMasks[0];
-  };
-  return { ...s, edge, context, apply };
-}
 it("reveals the recovered art only in the measured white margin", () => {
   const { selection, bitmap, width } = crossing();
   const copy = Buffer.from(bitmap);

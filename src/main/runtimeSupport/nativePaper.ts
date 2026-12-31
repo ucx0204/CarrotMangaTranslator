@@ -1,6 +1,6 @@
-import { isBytePlane, isRasterRect, isRasterSize } from "./nativeWindows";
+import { isBytePlane, isRasterSize } from "./nativeWindows";
 import type { PixelRect } from "../../shared/region";
-import { nativeBitmapView } from "./nativeRaster";
+import { nativeBitmapView, isRasterRect } from "./nativeRaster";
 import {
   acquireRaster,
   disableRaster,
@@ -165,4 +165,228 @@ export function tryPrintedKeyline(
   } catch (error) {
     disableRaster(error);
   }
+}
+
+type PaperMask = { bounds: PixelRect; data: Uint8Array };
+type PaperPatch = PaperMask & {
+  pixels: Uint8Array;
+  repeat?: "rows" | "columns";
+};
+
+function rectWords({ x, y, w, h }: PixelRect) {
+  return [x, y, w, h];
+}
+export function tryGradientInk(
+  residual: Uint8Array,
+  box: PixelRect,
+  word: PixelRect,
+) {
+  if (
+    !isBytePlane(residual, box) ||
+    !isRasterRect(word) ||
+    residual.length < 1024 ||
+    residual.length > 260_000
+  )
+    return;
+  const recover = acquireRaster()?.gradientInk;
+  if (!recover) return;
+  const ink = new Uint8Array(residual.length);
+  const data = new Uint8Array(ink.length);
+  const marks = new Uint8Array(ink.length);
+  const status = recover(
+    box.w,
+    residual,
+    Uint32Array.from(rectWords(word)),
+    ink,
+    data,
+    marks,
+  );
+  if (status === 0) return null;
+  if (status === 1 || status === 2)
+    return { ink, data, marks: status === 2 ? marks : undefined };
+}
+
+export function tryPaperRinging(
+  sample: PaperPatch & { ink: Uint8Array; original: Buffer; stride: number },
+  word: PixelRect,
+) {
+  const { bounds, original, stride, ink, pixels, data } = sample;
+  if (!isRasterRect(word) || word.x < bounds.x || word.y < bounds.y)
+    return false;
+  const page = nativeBitmapView(original, stride, bounds);
+  if (!page) return false;
+  const ring = acquireRaster()?.paperRinging;
+  if (!ring) return false;
+  const frames = Uint32Array.of(
+    ...rectWords(bounds),
+    word.x - bounds.x,
+    word.y - bounds.y,
+    word.w,
+    word.h,
+  );
+  return ring(stride, page, ink, pixels, frames, data) === 1;
+}
+function patchWords({ bounds, repeat }: PaperPatch, owner?: PixelRect) {
+  return Uint32Array.of(
+    ...rectWords(bounds),
+    repeat === "columns" ? 2 : repeat === "rows" ? 1 : 0,
+    ...(owner ? rectWords(owner) : []),
+  );
+}
+export function tryPastePaper(
+  patch: PaperPatch,
+  bitmap: Buffer,
+  stride: number,
+) {
+  const page = nativeBitmapView(bitmap, stride, patch.bounds);
+  if (!page) return false;
+  return (
+    acquireRaster()?.pastePaper?.(
+      stride,
+      patch.data,
+      patch.pixels,
+      patchWords(patch),
+      page,
+    ) === 1
+  );
+}
+
+const unbounded = new Uint8Array(1);
+export function tryClipPaper(
+  patch: PaperPatch,
+  data: Uint8Array,
+  boundary: PaperMask | undefined,
+  bitmap: Buffer,
+  stride: number,
+) {
+  const page = nativeBitmapView(bitmap, stride, patch.bounds);
+  if (!page || (boundary && !isBytePlane(boundary.data, boundary.bounds)))
+    return;
+  const clip = acquireRaster()?.clipPaper;
+  if (!clip) return;
+  const status = clip(
+    stride,
+    page,
+    patch.data,
+    patch.pixels,
+    patchWords(patch, boundary?.bounds),
+    boundary?.data ?? unbounded,
+    data,
+  );
+  if (status === 0 || status === 1) return status === 1;
+}
+
+function paperWindow(
+  bitmap: Buffer,
+  stride: number,
+  bounds: PixelRect,
+  word: PixelRect,
+) {
+  const page = nativeBitmapView(bitmap, stride, bounds);
+  if (page && isRasterRect(word))
+    return {
+      page,
+      layout: Uint32Array.of(...rectWords(bounds), ...rectWords(word)),
+    };
+}
+
+export function tryDuotone(
+  bitmap: Buffer,
+  stride: number,
+  bounds: PixelRect,
+  word: PixelRect,
+) {
+  const measure = acquireRaster()?.duotone;
+  if (!measure) return;
+  const window = paperWindow(bitmap, stride, bounds, word);
+  if (!window) return;
+  const data = new Uint8Array(bounds.w * bounds.h);
+  const status = measure(stride, window.page, window.layout, data);
+  if (status === 0) return null;
+  if (status === 1) return { bounds, data };
+}
+
+export function tryPaperLettering(
+  bitmap: Buffer,
+  stride: number,
+  bounds: PixelRect,
+  word: PixelRect,
+) {
+  const measure = acquireRaster()?.paperLettering;
+  if (!measure) return;
+  const window = paperWindow(bitmap, stride, bounds, word);
+  if (!window) return;
+  const data = new Uint8Array(bounds.w * bounds.h);
+  const pixels = new Uint8Array(data.length * 3);
+  const status = measure(stride, window.page, window.layout, data, pixels);
+  if (status === 0) return null;
+  if (status === 1) return { bounds, data, pixels };
+}
+
+export function tryFinishLetters(
+  patch: PaperMask & { pixels: Uint8Array },
+  bitmap: Buffer,
+  stride: number,
+) {
+  const page = nativeBitmapView(bitmap, stride, patch.bounds);
+  if (!page || !isBytePlane(patch.data, patch.bounds)) return false;
+  return (
+    acquireRaster()?.finishLetters?.(
+      patch.bounds.w,
+      patch.data,
+      patch.pixels,
+      Uint32Array.of(stride),
+      page,
+    ) === 1
+  );
+}
+
+export function tryNeutralCrop(
+  bitmap: Uint8Array,
+  width: number,
+  bounds: PixelRect,
+  spread: 0 | 4 = 0,
+) {
+  const page = nativeBitmapView(bitmap, width, bounds);
+  if (!page) return;
+  const crop = acquireRaster()?.neutralCrop;
+  if (!crop) return;
+  const gray = new Uint8Array(bounds.w * bounds.h);
+  const status = crop(bounds.w, page, Uint32Array.of(width, spread), gray);
+  if (status === 0) return null;
+  if (status === 1) return gray;
+}
+export function tryPaperShadow(
+  bitmap: Buffer,
+  width: number,
+  bounds: PixelRect,
+  pixels: Uint8Array,
+  word: PixelRect,
+) {
+  const view = paperWindow(bitmap, width, bounds, word);
+  if (!view) return;
+  const status = acquireRaster()?.paperShadow?.(
+    width,
+    view.page,
+    pixels,
+    view.layout,
+  );
+  if (status !== undefined) return status - 1;
+}
+export function tryLostPaperInk(
+  bitmap: Buffer,
+  width: number,
+  wide: PaperMask,
+  near: PaperMask,
+) {
+  const view = paperWindow(bitmap, width, wide.bounds, near.bounds);
+  if (!view) return;
+  const status = acquireRaster()?.lostPaperInk?.(
+    width,
+    view.page,
+    wide.data,
+    near.data,
+    view.layout,
+  );
+  if (status === 0 || status === 1) return status === 1;
 }

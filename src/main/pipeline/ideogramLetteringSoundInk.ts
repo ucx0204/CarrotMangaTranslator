@@ -1,3 +1,4 @@
+import { tryStrokeHistogram } from "../runtimeSupport/nativeSound";
 import {
   trackedSoundCells,
   type SpeechGuards,
@@ -21,11 +22,15 @@ type Style = ReturnType<typeof estimateLetteringStyle>["stats"];
 type Size = { width: number; height: number };
 type Guide = (raw: PNG, style: Style, follow: boolean) => PNG;
 
-export function printWidths(mask: Uint8Array, w: number) {
+function collectWidths(mask: Uint8Array, w: number) {
   const d = letteringDistances(mask, w, undefined, true);
   const widths = new Uint32Array(768);
   for (let i = 0; i < d.length; i++)
     if (mask[i] === 255) widths[Math.min(767, d[i])]++;
+  return widths;
+}
+export function printWidths(mask: Uint8Array, w: number) {
+  const widths = tryStrokeHistogram(mask, w) ?? collectWidths(mask, w);
   return (quantile: number) => percentile(widths, quantile) / 6;
 }
 

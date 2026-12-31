@@ -1,3 +1,4 @@
+import { tryInkBands, tryInkCast } from "../runtimeSupport/nativeArtwork";
 function tone(b: number, g: number, r: number) {
   return (29 * b + 150 * g + 77 * r + 128) >> 8;
 }
@@ -18,6 +19,24 @@ type Palette = "grey" | InkBand[];
 /** Slightly warm scanned ink still has a narrow chroma distribution at each
  * brightness. Coloured artwork and mixed inks do not have this property. */
 export function measurePrintChroma(source: Buffer): Palette | undefined {
+  const native = tryInkBands(source);
+  const bands = native === undefined ? readBands(source) : native;
+  if (!bands || bands === "grey") return bands ?? undefined;
+  const supported = bands.filter((v) => v.n >= 32);
+  if (supported.length < 2 || !supported.every(consistentInk)) return;
+  // Use the nearest measured ink for a brightness absent from a bilevel print.
+  return bands.map((band, i) =>
+    band.n >= 32
+      ? band
+      : supported.reduce((a, b) =>
+          Math.abs(bands.indexOf(a) - i) <= Math.abs(bands.indexOf(b) - i)
+            ? a
+            : b,
+        ),
+  );
+}
+
+function readBands(source: Buffer) {
   let grey = true;
   for (let i = 0; i < source.length; i += 4) {
     const b = source[i],
@@ -45,18 +64,7 @@ export function measurePrintChroma(source: Buffer): Palette | undefined {
     bound(band, 1, red);
     bound(band, 2, red - blue);
   }
-  const supported = bands.filter((v) => v.n >= 32);
-  if (supported.length < 2 || !supported.every(consistentInk)) return;
-  // Use the nearest measured ink for a brightness absent from a bilevel print.
-  return bands.map((band, i) =>
-    band.n >= 32
-      ? band
-      : supported.reduce((a, b) =>
-          Math.abs(bands.indexOf(a) - i) <= Math.abs(bands.indexOf(b) - i)
-            ? a
-            : b,
-        ),
-  );
+  return bands;
 }
 
 function bound(band: InkBand, index: number, value: number) {
@@ -81,6 +89,8 @@ export function constrainPrintChroma(
   pixels: Buffer,
   palette: Palette,
 ) {
+  const native = tryInkCast(original, pixels, palette);
+  if (native !== undefined) return native;
   let adjusted = false;
   for (let i = 0; i < pixels.length; i += 4) {
     const b = pixels[i],

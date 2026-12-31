@@ -1,3 +1,10 @@
+import {
+  tryPrintDistances,
+  tryPrintAttenuation,
+} from "../runtimeSupport/nativePrintNoise";
+import { tryGradientInk } from "../runtimeSupport/nativePaper";
+import { maskComponents } from "./rasterMasks";
+import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type {
   InkSample,
@@ -6,10 +13,7 @@ import type {
 } from "./qwenAutomaticDialogue";
 import { paleDialogueOutline } from "./paleDialogueOutline";
 import { registerDialoguePaperInk } from "./qwenDialoguePaperRetry";
-import {
-  type repeatedPaperMarks,
-  includePaperRinging,
-} from "./flatDialoguePaper";
+import { repeatedPaperMarks, includePaperRinging } from "./flatDialoguePaper";
 import { freshBalloon } from "./sharedBalloonPaper";
 import { within, inset } from "./ideogramPaperMargin";
 import { readWindowMaskPixel } from "./koharuTypographyMask";
@@ -20,6 +24,7 @@ export type ReviewInk = (sample: InkSample, marks?: Marks) => void;
 // Reuse the discarded fit residual for Chebyshev distance through blank paper.
 // Saturation at eight keeps the unread frame outside the tested radius.
 export function distances({ data, residual: d, bounds: { w } }: InkSample) {
+  if (tryPrintDistances(data, w, d)) return;
   for (let i = 0; i < d.length; i++) d[i] = data[i] ? 0 : 8;
   for (let i = w + 1; i < d.length - w - 1; i++)
     if (d[i])
@@ -41,7 +46,20 @@ function band(r: Rect, x: number, y: number, distance: number) {
 }
 // The rate of pale ringing must fall with distance in separate parts of
 // the paragraph. A disconnected or shaded bank vetoes the whole repair.
-export function attenuated(
+export function attenuated(raw: Reading, whiteOnly?: boolean) {
+  const { width, bitmap, word, sample } = raw;
+  const native = tryPrintAttenuation(
+    bitmap,
+    width,
+    word,
+    sample.bounds,
+    sample.residual,
+    whiteOnly,
+  );
+  if (native !== undefined) return native ?? undefined;
+  return attenuation(raw, whiteOnly);
+}
+function attenuation(
   { bitmap, width, word: r, sample: { bounds: b, residual: d } }: Reading,
   whiteOnly?: boolean,
 ) {
@@ -181,4 +199,79 @@ export function cleanPrintDust(
       );
     },
   );
+}
+
+// Keep the review hook's original, ordered components. On ordinary pages
+// the native pass can skip the component masks entirely.
+export function insideReading(r: Rect, x: number, y: number) {
+  return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+}
+
+export const paperBrushes = {
+  parts: maskComponents,
+  dilate: dilateBinaryMaskDisk,
+};
+
+export function gradientStrokes(
+  bounds: Rect,
+  word: Rect,
+  residual: Uint8Array,
+) {
+  const native = tryGradientInk(residual, bounds, word);
+  if (native === null) return;
+  if (native) {
+    const { ink, data, marks } = native;
+    const protectedMarks = marks
+      ? new Set(paperBrushes.parts(marks, bounds.w, bounds.h, 1))
+      : undefined;
+    return { ink, data, protectedMarks };
+  }
+  return detectStrokes(bounds, word, residual);
+}
+
+function detectStrokes(bounds: Rect, word: Rect, residual: Uint8Array) {
+  const { w, h } = bounds;
+  const ink = new Uint8Array(w * h);
+  let captured = 0,
+    rejected = 0;
+  const parts = paperBrushes.parts(
+    residual.map((v) => Number(v > 14)),
+    w,
+    h,
+    1,
+  );
+  const protectedMarks = repeatedPaperMarks(parts);
+  for (const part of parts) {
+    if (protectedMarks?.has(part)) continue;
+    const r = part.rect;
+    let inWord = 0,
+      dark = 0,
+      selectedDark = 0;
+    part.data.forEach((on, i) => {
+      if (!on) return;
+      const x = r.x + (i % r.w),
+        y = r.y + Math.floor(i / r.w);
+      const bold = Number(residual[y * w + x] > 50);
+      dark += bold;
+      if (insideReading(word, x, y)) {
+        inWord++;
+        selectedDark += bold;
+      }
+    });
+    if (!inWord || dark < 2) continue;
+    if (
+      Math.min(r.x, r.y, w - r.x - r.w, h - r.y - r.h) <= 1 ||
+      inWord < 0.72 * part.area
+    ) {
+      rejected += selectedDark;
+      continue;
+    }
+    captured += dark;
+    part.data.forEach((on, i) => {
+      if (on) ink[(r.y + Math.floor(i / r.w)) * w + r.x + (i % r.w)] = 1;
+    });
+  }
+  if (captured < 12 || rejected > Math.max(8, 0.045 * captured)) return;
+  const data = paperBrushes.dilate(ink, w, h, 3);
+  return { ink, data, protectedMarks };
 }

@@ -11,8 +11,6 @@ import {
   hasUsableBbox,
 } from "../inpainting/maskGeometry";
 import {
-  applyRetouchEllipse,
-  applyRetouchRectangle,
   buildMaskFromStrokes,
   maskComponents,
   sanitizeMaskStrokes,
@@ -187,33 +185,18 @@ function rasterizeGeometry(
 ) {
   const strokes = geometries.filter((item) => item.kind === "stroke");
   // Avoid native sanitizer truncation across multiple protected/erase groups.
-  const mask = new Uint8Array(page.width * page.height);
+  const cleaned = [];
   for (let offset = 0; offset < strokes.length; offset += 200) {
-    const part = buildMaskFromStrokes(
-      sanitizeMaskStrokes(
+    cleaned.push(
+      ...sanitizeMaskStrokes(
         strokes.slice(offset, offset + 200),
         page.width,
         page.height,
       ),
-      page.width,
-      page.height,
     );
-    for (let i = 0; i < mask.length; i++) if (part[i]) mask[i] = 1;
   }
   const shapes = geometries.filter((item) => item.kind !== "stroke");
-  if (!shapes.length) return mask;
-  const bitmap = Buffer.alloc(mask.length * 4);
-  for (const shape of shapes) {
-    const apply =
-      shape.kind === "ellipse" ? applyRetouchEllipse : applyRetouchRectangle;
-    apply(bitmap, bitmap, page.width, page.height, shape, "paint", {
-      r: 255,
-      g: 255,
-      b: 255,
-    });
-  }
-  for (let i = 0; i < mask.length; i++) if (bitmap[i * 4]) mask[i] = 1;
-  return mask;
+  return buildMaskFromStrokes(cleaned, page.width, page.height, shapes);
 }
 function countPixels(mask: Uint8Array) {
   return mask.reduce((total, value) => total + (value ? 1 : 0), 0);

@@ -15,7 +15,10 @@ import { withNativeCropStencil } from "../src/main/inpainting/fluxCropIO";
 import { inpaintIdeogramCrop } from "../src/main/inpainting/ideogramCrop";
 import { prepareIdeogramFrame } from "../src/main/inpainting/ideogramFrame";
 import { expect, it, vi } from "vitest";
-import { retainedCaption } from "../src/main/inpainting/ideogramCaptionResidue";
+import {
+  retainedCaption,
+  retainedRim,
+} from "../src/main/inpainting/ideogramCaptionResidue";
 
 vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
@@ -277,3 +280,25 @@ it.each(["cleared", "residual", "copied", "guide", "abort"] as const)(
     }
   },
 );
+
+it("does not mistake opposite crop edges for lettering outside the balloon", () => {
+  const width = 92,
+    height = 100;
+  const original = Buffer.alloc(width * height * 4, 255);
+  const owner = new Uint8Array(width * height);
+  const stencil = new Uint8Array(width * height);
+  const crop = { width, height, original, stencil };
+  for (let i = 0; i < owner.length; i++) {
+    const x = i % width;
+    if (x < 3) original.fill(0, i * 4, i * 4 + 3);
+    if (x < 3 || x >= width - 3) owner[i] = 1;
+  }
+  expect(retainedRim(crop, owner, original)).toBe(false);
+  owner.fill(1);
+  expect(retainedRim(crop, owner, original)).toBe(true);
+  const partial = Buffer.from(original);
+  partial.fill(255, 0, width * 30 * 4);
+  expect(retainedRim(crop, owner, partial)).toBe(false);
+  stencil.fill(1);
+  expect(retainedRim(crop, owner, original)).toBe(false);
+});

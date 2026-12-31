@@ -18,9 +18,11 @@ import {
   type StatusCenterFrame,
 } from "../hooks/useStatusCenterTasks";
 import { ControlTooltip } from "./ui/ControlTooltip";
+import styles from "./StatusPopover.module.css";
 
 const STATUS_LOG_BATCH_SIZE = 16;
 const STATUS_LOG_BOTTOM_THRESHOLD_PX = 8;
+const STATUS_LOG_ROWS = 5;
 
 export type StatusFailedPage = {
   id: string;
@@ -123,11 +125,7 @@ export function StatusPopover({
       />
       <FailedPageList pages={failedPages} onRetryPage={onRetryPage} />
       <StatusJobHistory entries={jobHistory} />
-      <StatusPopoverLog
-        entries={
-          isDedicatedResearchProgress(display.jobState) ? [] : statusEntries
-        }
-      />
+      <StatusPopoverLog {...statusLogProps(display.jobState, statusEntries)} />
     </section>
   );
 }
@@ -142,12 +140,11 @@ function removeCurrentStatusEntry(
   return index < 0 ? entries : entries.filter((_, i) => i !== index);
 }
 
-function isDedicatedResearchProgress(jobState: JobState): boolean {
-  return (
-    jobState.kind === "internet-research" &&
-    Boolean(jobState.research) &&
-    ["starting", "running", "cancelling"].includes(jobState.status)
-  );
+function statusLogProps(job: JobState, entries: StatusLogEntry[]) {
+  const active = ["starting", "running", "cancelling"].includes(job.status);
+  if (active && job.kind === "internet-research" && job.research)
+    return { entries: [], workflowActive: false };
+  return { entries, workflowActive: active && Boolean(job.workflowProgress) };
 }
 
 function StatusPopoverHeader({
@@ -258,21 +255,29 @@ function FailedPageList({
 
 const StatusPopoverLog = React.memo(function StatusPopoverLog({
   entries,
+  workflowActive,
 }: {
   entries: StatusLogEntry[];
+  workflowActive: boolean;
 }): React.JSX.Element | null {
   const { t } = useTranslation("components");
   const [visibleCount, setVisibleCount] = React.useState(STATUS_LOG_BATCH_SIZE);
+  // This popover grows upwards. Keep the initial viewport during a page run
+  // so the first log entries cannot move the progress or cancel controls.
+  const [openingRows] = React.useState(() =>
+    Math.min(STATUS_LOG_ROWS, Math.max(3, entries.length)),
+  );
+  const rows = workflowActive ? openingRows : STATUS_LOG_ROWS;
   React.useEffect(() => {
     if (entries.length === 0) {
       setVisibleCount(STATUS_LOG_BATCH_SIZE);
     }
   }, [entries.length]);
-  if (entries.length === 0) return null;
+  if (!workflowActive && entries.length === 0) return null;
   const visibleEntries = entries.slice(0, visibleCount);
   const occurrences = new Map<string, number>();
   const hasOlderLines = visibleCount < entries.length;
-  const scrollable = visibleEntries.length > 5;
+  const scrollable = visibleEntries.length > rows;
   const loadOlderLinesAtBottom = (event: React.UIEvent<HTMLDivElement>) => {
     const log = event.currentTarget;
     const distanceFromBottom =
@@ -294,12 +299,20 @@ const StatusPopoverLog = React.memo(function StatusPopoverLog({
       </div>
       <div
         className={`status-popover-log ${scrollable ? "scrollable" : ""}`}
+        style={
+          workflowActive
+            ? { height: `calc(var(--status-log-row-height) * ${rows})` }
+            : undefined
+        }
         role="log"
         aria-live="off"
-        data-visible-limit="5"
+        data-visible-limit={rows}
         data-loaded-count={visibleEntries.length}
         onScroll={loadOlderLinesAtBottom}
       >
+        {visibleEntries.length === 0 && (
+          <span className={styles.emptyLog}>{t("status.empty")}</span>
+        )}
         {visibleEntries.map((entry) => {
           const key = JSON.stringify([entry.context?.chapterId, entry.message]);
           const occurrence = occurrences.get(key) ?? 0;

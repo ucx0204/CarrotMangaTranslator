@@ -11,6 +11,13 @@ fn distance(here: f32, side: f32, diagonal: f32) -> f32 {
         .min((f64::from(diagonal) + DIAGONAL) as f32)
 }
 
+pub(crate) fn distances(mask: &[u8], width: usize) -> Option<Vec<f32>> {
+    let mut out = Vec::new();
+    out.try_reserve_exact(mask.len()).ok()?;
+    out.resize(mask.len(), 0.);
+    mask_distances(mask, width, &mut out).then_some(out)
+}
+
 fn first_row(row: &mut [f32], reverse: bool) {
     if reverse {
         for x in (0..row.len() - 1).rev() {

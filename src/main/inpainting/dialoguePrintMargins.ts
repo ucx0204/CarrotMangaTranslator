@@ -1,3 +1,4 @@
+import { tryMarginPrint } from "../runtimeSupport/nativePrintNoise";
 import { completeCrossingWhiteMargin } from "./crossingWhiteMargin";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -9,7 +10,7 @@ import {
   protectFollowingColour,
 } from "./ideogramColourStock";
 import { completeSharedDialoguePrint } from "./sharedDialoguePrint";
-import { completeRepeatedRow } from "./repeatedDialogueRow";
+import { completeRepeatedRow, pairedCorner } from "./repeatedDialogueRow";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { maskComponents } from "./rasterMasks";
 import {
@@ -20,7 +21,7 @@ import {
   type PixelRect as Rect,
 } from "./maskGeometry";
 import { isTerminalKanaHook } from "./qwenTerminalKana";
-import { shapeAgreement } from "./qwenRepeatedGlyphs";
+
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { trimWindowMask, unionWindowMasks } from "./koharuTypographyMask";
 import type { FluxPlan } from "./qwenSelectedPlan";
@@ -46,7 +47,13 @@ function independentDialoguePrint(
   );
 }
 
-function printField(o: PaperSelection, frame: Rect, plan: Plan, em: number) {
+function printField(
+  o: PaperSelection,
+  frame: Rect,
+  mask: Uint8Array,
+  core: Uint8Array,
+  em: number,
+) {
   const { w, h } = frame;
   const gray = new Uint8Array(w * h);
   for (let i = 0; i < gray.length; i++) {
@@ -60,8 +67,6 @@ function printField(o: PaperSelection, frame: Rect, plan: Plan, em: number) {
       return;
     gray[i] = c;
   }
-  const mask = projectWindowMask(plan.modelMask, frame);
-  const core = projectWindowMask(plan.compositeMask, frame);
   const parts: Part[] = [];
   for (const piece of maskComponents(
     gray.map((v) => Number(v < 143)),
@@ -93,35 +98,6 @@ function printField(o: PaperSelection, frame: Rect, plan: Plan, em: number) {
 }
 type Field = NonNullable<ReturnType<typeof printField>>;
 
-function rounded(p: Part, radius: number) {
-  return {
-    bounds: p.rect,
-    data: dilateBinaryMaskDisk(p.data, p.rect.w, p.rect.h, radius),
-  };
-}
-function pairedCorner(a: Part, b: Part, em: number) {
-  const r = a.rect,
-    s = b.rect;
-  if (
-    b.detected < 0.55 * b.area ||
-    s.y - r.y < 1.4 * em ||
-    Math.abs(r.x - s.x) > 0.42 * em ||
-    Math.abs(r.w - s.w) > 0.24 * em ||
-    Math.abs(r.h - s.h) > 0.24 * em ||
-    Math.min(a.area, b.area) < 0.62 * Math.max(a.area, b.area)
-  )
-    return false;
-  // Hand-drawn Japanese corner brackets tilt and bend. Compare the two
-  // silhouettes after a half turn, allowing small changes in pen weight.
-  const radius = Math.max(1, Math.round(0.05 * em));
-  const left = rounded(a, radius),
-    right = rounded(b, radius);
-  const rotated = shapeAgreement(left, {
-    bounds: right.bounds,
-    data: right.data.slice().reverse(),
-  });
-  return rotated > 0.6 && rotated > shapeAgreement(left, right) + 0.1;
-}
 function leadingQuote(f: Field, word: Rect) {
   const list = f.parts.filter((p) => {
     const r = p.rect;
@@ -240,7 +216,12 @@ function overPaper(f: Field, p: Part) {
   return light > n * 190;
 }
 
-function completeKnockout(f: Field, word: Rect, text: string) {
+function completeKnockout(
+  f: Field,
+  word: Rect,
+  open: boolean,
+  trailing: boolean,
+) {
   const clipped = f.parts.filter(
     (p) =>
       p.detected >= p.area * 0.45 &&
@@ -248,8 +229,8 @@ function completeKnockout(f: Field, word: Rect, text: string) {
       p.covered < p.area &&
       p.area > 0.075 * f.em * f.em,
   );
-  const quote = /[」』]/u.test(text) && leadingQuote(f, word);
-  const hook = /っ[!！?？…。.]*$/u.test(text) && terminalHook(f, word);
+  const quote = open && leadingQuote(f, word);
+  const hook = trailing && terminalHook(f, word);
   if (!quote && !hook) return;
   const { w, h } = f.frame;
   const data = new Uint8Array(w * h);
@@ -306,17 +287,33 @@ function markMargin(o: PaperSelection, b: TranslationBlock, plan: Plan) {
   const selected = candidate(o, b);
   if (!selected) return;
   const { em, text, frame, box } = selected;
-  const f = printField(o, frame, plan, em);
-  if (!f) return;
+  const quote = /[」』]/u.test(text),
+    hook = /っ[!！?？…。.]*$/u.test(text);
+  if (!quote && !hook) return;
   const word = { ...box, x: box.x - frame.x, y: box.y - frame.y };
-  const mark = completeKnockout(f, word, text);
+  const mask = projectWindowMask(plan.modelMask, frame),
+    core = projectWindowMask(plan.compositeMask, frame);
+  const native = tryMarginPrint(o.bitmap, o.width, frame, mask, core, {
+    word,
+    em,
+    quote,
+    hook,
+  });
+  if (native === null) return;
+  let mark;
+  if (native) mark = trimWindowMask({ bounds: frame, data: native });
+  else {
+    const f = printField(o, frame, mask, core, em);
+    if (!f) return;
+    mark = completeKnockout(f, word, quote, hook);
+  }
   if (!mark) return;
   // Retain the same visible white keyline in a new workflow and when
   // reopening the same dialogue with a wider stored typography margin.
   const outline = {
     bounds: frame,
     data: dilateBinaryMaskDisk(
-      projectWindowMask(plan.modelMask, frame),
+      mask,
       frame.w,
       frame.h,
       Math.min(16, Math.round(em * 0.42)),

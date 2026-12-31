@@ -828,3 +828,76 @@ it.each(["scan", "unexpected", "loader"] as const)(
     );
   },
 );
+
+it("uses the portable stage when loading the earlier raster library", async () => {
+  version.mockReturnValue(9);
+  const { tryPrintTone } =
+    await import("../src/main/runtimeSupport/nativePrint");
+  expect(
+    tryPrintTone(Buffer.alloc(64 * 64 * 4), 64, { x: 0, y: 0, w: 64, h: 64 }),
+  ).toBeUndefined();
+  expect(load).toHaveBeenCalledOnce();
+  expect(change).not.toHaveBeenCalled();
+});
+
+it("rejects malformed or shared stage planes and passes typed subarray extents", async () => {
+  version.mockReturnValue(10);
+  const { acquireRaster } =
+    await import("../src/main/runtimeSupport/nativeRasterBinding");
+  const run = acquireRaster()?.smoothTone;
+  expect(run).toBeTypeOf("function");
+  const source = new Float32Array(132).subarray(4);
+  const weights = Float64Array.of(0),
+    result = new Float32Array(128);
+  for (const w of [0, 0.5, 0x80000000])
+    expect(run?.(w, source, weights, result)).toBeUndefined();
+  expect(run?.(16, new Float32Array(), weights, result)).toBeUndefined();
+  expect(
+    run?.(16, source, weights, new Float32Array(new SharedArrayBuffer(512))),
+  ).toBeUndefined();
+  expect(
+    run?.(
+      16,
+      source,
+      weights,
+      new Float32Array(
+        Reflect.construct(ArrayBuffer, [
+          512,
+          { maxByteLength: 1024 },
+        ]) as ArrayBuffer,
+      ),
+    ),
+  ).toBeUndefined();
+  expect(change).not.toHaveBeenCalled();
+  change.mockReturnValueOnce(-1).mockReturnValueOnce(128);
+  expect(run?.(16, source, weights, result)).toBeUndefined();
+  expect(run?.(16, source, weights, result)).toBe(128);
+  expect(change).toHaveBeenLastCalledWith(
+    16,
+    source,
+    128,
+    weights,
+    1,
+    result,
+    128,
+  );
+});
+
+it("discards an incomplete print result and stops invoking a failing module", async () => {
+  version.mockReturnValue(10);
+  const warn = vi
+    .spyOn(process, "emitWarning")
+    .mockImplementation(() => undefined);
+  const { trySmoothTone } =
+    await import("../src/main/runtimeSupport/nativePrint");
+  const tone = new Float32Array(1024);
+  const filter = () => trySmoothTone(tone, { x: 0, y: 0, w: 32, h: 32 });
+  change.mockReturnValueOnce(1023).mockImplementationOnce(() => {
+    throw new Error("stage failed");
+  });
+  expect(filter()).toBeUndefined();
+  expect(filter()).toBeUndefined();
+  expect(filter()).toBeUndefined();
+  expect(change).toHaveBeenCalledTimes(2);
+  expect(warn).toHaveBeenCalledOnce();
+});

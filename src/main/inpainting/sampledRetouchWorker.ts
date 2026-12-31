@@ -13,6 +13,7 @@ import {
 } from "../runtimeSupport/rasterPng";
 import {
   applyRetouchPatch,
+  retouchPatchChanged,
   rasterSampledRetouch,
   updateRetouchDifferenceMask,
 } from "./sampledRetouchRaster";
@@ -87,13 +88,7 @@ async function execute(
     request.mode,
     check,
   );
-  let changed = false;
-  for (let i = 0; i < patch.positions.length; i++) {
-    const p = patch.positions[i] * 4;
-    for (let c = 0; c < 4; c++)
-      if (cache.current[p + c] !== patch.pixels[i * 4 + c]) changed = true;
-  }
-  if (!changed)
+  if (!retouchPatchChanged(cache.current, patch))
     return { ok: true, changed: false, elapsedMs: performance.now() - started };
   applyRetouchPatch(cache.current, patch);
   updateRetouchDifferenceMask(

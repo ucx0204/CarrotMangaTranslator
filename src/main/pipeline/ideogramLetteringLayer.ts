@@ -1,3 +1,7 @@
+import {
+  tryLetterMatte,
+  trySeparateLetters,
+} from "../runtimeSupport/nativeLettering";
 import type { TranslationBlock } from "../../shared/textTypes";
 import { restoreLetteringGrain } from "./ideogramLetteringGrain";
 import { alignLetteringStrokes } from "./ideogramLetteringAlignment";
@@ -32,6 +36,8 @@ export function restorePlainLettering(
 }
 
 function matte(img: PNG) {
+  const native = tryLetterMatte(img);
+  if (native) return native;
   const { width, height, data } = img;
   const { paper, noise } = border(img);
   const green = paper[1] - Math.max(paper[0], paper[2]);
@@ -81,6 +87,8 @@ function separateInk(
   invert: boolean,
 ) {
   const layer = new PNG({ width: img.width, height: img.height });
+  const result = trySeparateLetters(img, sample, invert, layer.data);
+  if (result !== undefined) return { layer, issue: result ?? undefined };
   for (let i = 0; i < sample.distances.length; i++) {
     const opacity = inkOpacity(img, sample, i);
     if (!opacity) continue;
@@ -93,7 +101,7 @@ function separateInk(
     }
     layer.data[k + 3] = Math.round(255 * opacity);
   }
-  return layer;
+  return { layer, issue: validateCoverage(layer, sample.chroma) };
 }
 
 function nearInk(layer: PNG, x: number, y: number) {
@@ -142,8 +150,7 @@ export function extractIdeogramLetteringLayer(
     (!sample.chroma && Math.min(...sample.paper) <= 218)
   )
     return { issue: "matte" as const };
-  const layer = separateInk(img, sample, expected.invert);
-  const issue = validateCoverage(layer, sample.chroma);
+  const { layer, issue } = separateInk(img, sample, expected.invert);
   if (issue) return { issue };
   if (
     guide &&

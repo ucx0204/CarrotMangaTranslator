@@ -1,3 +1,4 @@
+import { separateSoundInk } from "../src/main/pipeline/ideogramLetteringSeparation";
 import { PNG } from "pngjs";
 import { soundPhrase } from "../src/main/pipeline/ideogramLetteringSoundPhrase";
 import { planSoundComposition } from "../src/main/pipeline/ideogramLetteringSoundPlan";
@@ -5,10 +6,7 @@ import { makeBlock, makePage } from "./unifiedInpaintingUiFixtures";
 import { generatedScreen } from "../src/main/pipeline/ideogramLetteringScreen";
 import { interiorScreen } from "../src/main/pipeline/ideogramLetteringScreenPaper";
 import { assert, expect, it } from "vitest";
-import {
-  screenedEffect,
-  separateSoundInk,
-} from "../src/main/pipeline/ideogramLetteringHalftone";
+import { screenedEffect } from "../src/main/pipeline/ideogramLetteringHalftone";
 import { solidBrushInk } from "../src/main/pipeline/ideogramLetteringSoundInk";
 
 function screen(vertical = false, rates = [0.22, 0.22], side = 96) {

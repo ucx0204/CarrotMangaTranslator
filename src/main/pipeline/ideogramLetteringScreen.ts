@@ -1,3 +1,7 @@
+import {
+  tryHarmonics,
+  tryGeneratedScreen,
+} from "../runtimeSupport/nativePrintWave";
 import type { TitleIsland } from "./ideogramLetteringNumeralShape";
 import type { Engraving } from "./ideogramLetteringRelief";
 import type { Brush, PenBox } from "./ideogramLetteringPen";
@@ -52,10 +56,10 @@ export function screenFrequency(
   let best = 0,
     wave:
       { rate: number; ph1: number; ph2: number; strength: number } | undefined;
+  const samples = tryHarmonics(a, b, lower, upper);
   for (let i = lower; i <= upper; i++) {
     const rate = i / 1000;
-    const u = harmonic(a, rate),
-      v = harmonic(b, rate);
+    const [u, v] = samples?.(i) ?? [harmonic(a, rate), harmonic(b, rate)];
     const low = Math.min(u.strong, v.strong);
     if (low > best) {
       best = low;
@@ -73,7 +77,7 @@ export function screenFrequency(
 // Some monochrome generations have colored subpixel fringes. Store the
 // screen only after verifying substantial paper, dark dots and local texture
 // well inside the accepted strokes. A flat white hole fails these tests.
-export function generatedScreen(guide: PNG, raw: PNG) {
+function detectScreen(guide: PNG, raw: PNG) {
   const { width, height, data } = raw;
   const mask = new Uint8Array(width * height);
   let chroma = 0;
@@ -109,6 +113,11 @@ export function generatedScreen(guide: PNG, raw: PNG) {
     variation < area * 20
   )
     return;
+  return true;
+}
+export function generatedScreen(guide: PNG, raw: PNG) {
+  if (!(tryGeneratedScreen(guide, raw) ?? detectScreen(guide, raw))) return;
+  const { width, height, data } = raw;
   const original = new PNG({ width, height });
   data.copy(original.data);
   for (let i = 0; i < data.length; i += 4) data[i] = data[i + 2] = data[i + 1];

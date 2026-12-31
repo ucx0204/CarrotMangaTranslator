@@ -1,3 +1,4 @@
+import * as paper from "../runtimeSupport/nativeSourcePaper";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import type { PixelRect } from "./maskGeometry";
 
@@ -133,12 +134,14 @@ function fill(crop: Crop, active: number[], predict: Predict) {
 export function sampleMaskedBoundary(crop: Crop, radius = 3) {
   const box = crop.inkBounds;
   if (!box || box.w * box.h > 240_000) return;
-  const wide = dilateBinaryMaskDisk(
-    crop.stencil,
-    crop.width,
-    crop.height,
-    radius,
-  );
+  const { stencil, width, height } = crop;
+  const wide = dilateBinaryMaskDisk(stencil, width, height, radius);
+  const native = paper.trySourceSamples(crop, box, wide, radius);
+  if (native !== undefined) return native ?? undefined;
+  return collectSamples(crop, wide);
+}
+
+function collectSamples(crop: Crop, wide: Uint8Array) {
   const active: number[] = [],
     collar: number[] = [];
   for (let p = 0; p < wide.length; p++) {
@@ -160,6 +163,8 @@ export function restorePredictableQwenBackground(
   boundary = sampleMaskedBoundary(crop),
 ) {
   if (!boundary) return;
+  const native = paper.trySourceRepair(crop, boundary);
+  if (native !== undefined) return native ?? undefined;
   const { wide, probes, active } = boundary;
   for (const [dx, dy] of directions.slice(0, 2)) {
     const span = dx ? crop.width : crop.height;
@@ -207,6 +212,8 @@ export function verifiesQwenSubstrate(
   prior: Buffer,
   collar: number[],
 ) {
+  const native = paper.trySourceSubstrate(crop, prior, collar);
+  if (native !== undefined) return native;
   let total = 0,
     outliers = 0,
     edges = 0,
@@ -238,6 +245,8 @@ export function agreesAcrossMasks(
   second: Buffer,
   active: number[],
 ) {
+  const native = paper.trySourceAgreement(first, second, active);
+  if (native !== undefined) return native;
   let difference = 0;
   for (const p of active) {
     const offset = 4 * p;
@@ -368,6 +377,12 @@ function measurePatch(crop: Crop, pixels: Buffer, x: number, y: number) {
 export function unsupportedQwenPrediction(crop: Crop, pixels: Buffer) {
   const box = crop.inkBounds;
   if (!box) return false;
+  return (
+    paper.trySourceEvidence(crop, pixels, box) ??
+    rejectPatches(crop, pixels, box)
+  );
+}
+function rejectPatches(crop: Crop, pixels: Buffer, box: PixelRect) {
   let checked = 0,
     outliers = 0,
     unsupportedTone = 0,

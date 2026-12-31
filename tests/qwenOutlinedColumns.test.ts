@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { completePrintedCrossbars } from "../src/main/inpainting/qwenHollowSound";
-import {
-  completeLayeredDisplayTitle,
-  completeOutlinedColumns,
-  hasOutlinedColumns,
-} from "../src/main/inpainting/qwenOutlinedColumns";
+import { hasOutlinedColumns } from "../src/main/inpainting/qwenOutlinedColumns";
+import { printedPage, layeredPage } from "./fixtures/outlinedPages";
 import { nativeImage } from "electron";
 vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
@@ -56,38 +53,6 @@ it("completes partially selected crossbars only above other measured print on qu
   );
   expect(finished.some(Boolean)).toBe(false);
 });
-
-function printedPage() {
-  const width = 230,
-    height = 285;
-  const bitmap = Buffer.alloc(width * height * 4, 0);
-  const bounds = { x: 42, y: 48, w: 102, h: 175 };
-  const data = new Uint8Array(bounds.w * bounds.h);
-  function paint(x: number, y: number, w: number, h: number, tone: number) {
-    for (let row = y; row < y + h; row++) {
-      for (let col = x; col < x + w; col++) {
-        const p = (row * width + col) * 4;
-        bitmap.fill(tone, p, p + 3);
-        bitmap[p + 3] = 255;
-      }
-    }
-  }
-  function mark(x: number, y: number, w: number, h: number) {
-    for (let row = y; row < y + h; row++) {
-      const left = (row - bounds.y) * bounds.w + x - bounds.x;
-      data.fill(1, left, left + w);
-    }
-  }
-  paint(0, 0, width, height, 4);
-  for (const col of [43, 112]) {
-    paint(col, 50, 30, 167, 252);
-    for (let y = 58; y < 206; y += 22) paint(col + 6, y, 18, 10, 4);
-    mark(col + 3, 51, 20, 166);
-  }
-  const complete = () =>
-    completeOutlinedColumns(bitmap, { width, height }, { bounds, data });
-  return { bitmap, paint, mark, data, bounds, complete };
-}
 
 describe("native white outlines around printed title columns", () => {
   it("requires a selected area in the native scan and preserves unselected solid stock", () => {
@@ -161,38 +126,7 @@ describe("native white outlines around printed title columns", () => {
 });
 
 it("recovers the shadow of separately outlined light and dark lettering on the same title", () => {
-  const width = 540,
-    height = 250;
-  const bitmap = Buffer.alloc(width * height * 4, 177);
-  const bounds = { x: 20, y: 24, w: 490, h: 195 };
-  const data = new Uint8Array(width * height);
-  function paint(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    tone: number,
-    selected = false,
-  ) {
-    for (let row = y; row < y + h; row++) {
-      for (let col = x; col < x + w; col++) {
-        const i = row * width + col;
-        bitmap.fill(tone, i * 4, i * 4 + 3);
-        if (selected) data[i] = 1;
-      }
-    }
-  }
-  const layer = (x: number, y: number, ink: number) => {
-    paint(x - 3, y - 3, 54, 69, 255 - ink);
-    paint(x, y, 48, 63, ink, true);
-  };
-  const detect = () =>
-    completeLayeredDisplayTitle(
-      bitmap,
-      { width, height },
-      { bounds: { x: 0, y: 0, w: width, h: height }, data },
-      bounds,
-    );
+  const { layer, paint, data, detect } = layeredPage();
   expect(detect()).toBeUndefined();
   data.fill(1);
   expect(detect()).toBeUndefined();

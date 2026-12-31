@@ -1,3 +1,4 @@
+import { recoverCaptionEdge } from "./qwenVerticalCaptionStock";
 import {
   measureLargeSoundInk,
   measuredSoundKeyline,
@@ -9,7 +10,6 @@ import {
   recoverQwenIsolatedMark,
 } from "./qwenPrintedKeyline";
 import { enclosedParts, measureSmallSelectedSound } from "./qwenSmallSound";
-import { contractedKanaFaces } from "./qwenVocalStrokes";
 import { measureSelectedSignType } from "./qwenSignType";
 import { recoverQwenDisplayMask } from "./qwenUndetectedDisplay";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -20,7 +20,7 @@ import {
   intersectWindowMask,
   projectWindowMask,
 } from "./bubbleLayoutConstraintMask";
-import { trimWindowMask, unionWindowMasks } from "./koharuTypographyMask";
+import { unionWindowMasks } from "./koharuTypographyMask";
 
 /** Measure the selected print on the original when the local detector
  * supplies no instance. Prefer the specific reading and stock evidence. */
@@ -55,88 +55,7 @@ export function completeSelectedCaptionColumn(
   const bounds = expandRect(selection, size.width, size.height, 12);
   const gray = nativeLuminance(bitmap, size.width, bounds);
   const raw = projectWindowMask(instance, bounds);
-  const dark = gray.map((v) => Number(v < 146));
-  const parts = measureCaptionStrokes(dark, raw, bounds, selection);
-  const peers = parts.filter(
-    (p) => p.coverage >= 0.65 && Math.min(p.rect.w, p.rect.h) >= 6,
-  );
-  if (peers.length < 7) return;
-  const middle = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
-  const thickness = middle(peers.map((p) => p.thickness));
-  const span = middle(peers.map((p) => Math.max(p.rect.w, p.rect.h)));
-  if (span < 9 || thickness < 1.4) return;
-  const edge = parts.filter((p) => {
-    const cx = bounds.x + p.rect.x + p.rect.w / 2;
-    return (
-      cx < instance.bounds.x + 0.6 * span &&
-      p.coverage < 0.62 &&
-      Math.abs(p.thickness - thickness) <= Math.max(0.55, 0.24 * thickness) &&
-      Math.max(p.rect.w, p.rect.h) <= 1.8 * span &&
-      p.area >= 0.68 * span
-    );
-  });
-  const clipped = edge.filter(
-    (p) => p.coverage >= 0.08 && Math.min(p.rect.w, p.rect.h) >= 3,
-  );
-  if (!clipped.length) return;
-  const result = new Uint8Array(raw.length);
-  let added = false;
-  for (const p of edge) {
-    const linked = clipped.some((q) => {
-      if (q === p) return false;
-      const dx = Math.abs(p.rect.x + p.rect.w / 2 - q.rect.x - q.rect.w / 2);
-      const gap = Math.max(
-        q.rect.y - p.rect.y - p.rect.h,
-        p.rect.y - q.rect.y - q.rect.h,
-      );
-      return dx < 0.48 * span && gap <= 0.45 * span;
-    });
-    if (!linked) continue;
-    mergeMaskIntoPage(result, bounds.w, p.rect, p.data);
-    added = true;
-  }
-  if (added) return trimWindowMask({ bounds, data: result });
-}
-
-function measureCaptionStrokes(
-  dark: Uint8Array,
-  raw: Uint8Array,
-  bounds: PixelRect,
-  selection: PixelRect,
-) {
-  const grid = printMaskGrid(bounds.w, bounds.h);
-  const depth = grid.distance(dark.map((v) => 1 - v));
-  return grid
-    .components(dark, 20)
-    .filter(({ rect }) => {
-      const x = bounds.x + rect.x - selection.x,
-        y = bounds.y + rect.y - selection.y;
-      return (
-        x >= -2 &&
-        y >= -2 &&
-        x + rect.w <= selection.w + 2 &&
-        y + rect.h <= selection.h + 2 &&
-        Math.max(rect.w, rect.h) < 0.42 * selection.w
-      );
-    })
-    .map((part) => {
-      let hits = 0;
-      const widths: number[] = [];
-      const { rect } = part;
-      part.data.forEach((on, i) => {
-        if (!on) return;
-        const p =
-          (rect.y + Math.floor(i / rect.w)) * bounds.w + rect.x + (i % rect.w);
-        hits += Number(!!raw[p]);
-        widths.push(depth[p]);
-      });
-      widths.sort((a, b) => a - b);
-      return {
-        ...part,
-        coverage: hits / part.area,
-        thickness: widths[Math.floor(0.85 * widths.length)],
-      };
-    });
+  return recoverCaptionEdge(gray, raw, bounds, selection, instance.bounds.x);
 }
 
 /** Large vertical sound lettering can cover hair and clothing. The separate
@@ -231,6 +150,70 @@ export function completeKeylinedKana(
       ? intersectWindowMask(word, unionWindowMasks(constraint, supplement))
       : word;
   return { ...supplement, registered };
+}
+
+/** A voiced syllable, small yo, and small tsu form three separate rows. The
+ * middle character has three matching crossbars. Their measured faces, together
+ * with the terminal triplet, distinguish the ink from an overlapping panel. */
+function contractedKanaFaces(
+  parts: Part[],
+  field: Field,
+  confirmed: (p: Part) => boolean,
+) {
+  const { bounds, rect } = field;
+  const heads = parts.filter(
+    ({ rect: r, area }) =>
+      r.h >= 0.46 * rect.h &&
+      r.h <= 0.72 * rect.h &&
+      r.w >= 0.52 * rect.w &&
+      r.w <= 0.99 * rect.w &&
+      r.y + bounds.y <= rect.y + 0.14 * rect.h &&
+      area > 0.12 * r.w * r.h &&
+      area < 0.47 * r.w * r.h,
+  );
+  if (heads.length !== 1) return;
+  const head = heads[0].rect;
+  const middle = parts.filter(
+    (p) =>
+      p.rect.y >= head.y + 0.72 * head.h &&
+      p.rect.y <= head.y + 1.16 * head.h &&
+      p.rect.h >= 0.11 * rect.h &&
+      p.rect.h <= 0.25 * rect.h &&
+      p.rect.w >= 0.17 * rect.w &&
+      p.rect.w <= 0.45 * rect.w &&
+      threeCrossbars(p),
+  );
+  const accents = parts.filter(
+    ({ rect: r }) =>
+      r.x >= head.x + 0.72 * head.w &&
+      r.x <= head.x + 1.17 * head.w &&
+      r.y >= head.y - 0.12 * head.h &&
+      r.y <= head.y + 0.26 * head.h &&
+      r.h >= 0.36 * head.h &&
+      r.h <= 0.69 * head.h &&
+      r.w >= 0.16 * r.h &&
+      r.w <= 0.66 * r.h,
+  );
+  if (middle.length !== 1 || accents.length < 1 || accents.length > 2) return;
+  const faces = [...heads, ...accents, ...middle];
+  if (faces.every(confirmed)) return faces;
+}
+
+function threeCrossbars(p: Part) {
+  const { w, h } = p.rect;
+  return [0.35, 0.5, 0.6].every((fraction) => {
+    let starts = 0,
+      on = false,
+      filled = 0;
+    const x = Math.floor(w * fraction);
+    for (let y = 0; y < h; y++) {
+      const next = Boolean(p.data[y * w + x]);
+      if (next && !on) starts++;
+      if (next) filled++;
+      on = next;
+    }
+    return starts === 3 && filled >= 0.21 * h && filled <= 0.66 * h;
+  });
 }
 
 function registeredKanaWord(

@@ -127,7 +127,7 @@ function repairMask(
 // The OCR pair has already identified a terminal pause. Check all three
 // dots against the native instance and their pitch along the printed axis.
 // A tilted baseline can leave two of the dots only half inside the mask.
-function tiltedPause(parts: Part[]) {
+export function tiltedPause(parts: Part[]) {
   const [a, , c] = parts;
   const centerX = ({ rect: r }: Part) => r.x + r.w / 2;
   const centerY = ({ rect: r }: Part) => r.y + r.h / 2;

@@ -1,5 +1,6 @@
 import type { PixelRect } from "../../shared/region";
-import { nativeBitmapView } from "./nativeRaster";
+
+import { nativeBitmapView, isRasterRect } from "./nativeRaster";
 import {
   acquireRaster,
   disableRaster,
@@ -188,4 +189,91 @@ export function tryPrintedGlyphs(
       words.length,
     ),
   );
+}
+
+export function tryCropMaskRuns(
+  runs: readonly number[],
+  width: number,
+  rect: PixelRect,
+) {
+  if (runs.length < 128 || runs.length > 2 * 1024 * 1024 || !isRasterRect(rect))
+    return;
+  const crop = acquireRaster()?.cropRuns;
+  if (!crop) return;
+  const spans = new Uint32Array(runs);
+  for (let i = 0; i < runs.length; i++) if (spans[i] !== runs[i]) return;
+  const data = new Uint8Array(rect.w * rect.h);
+  const used = crop(
+    width,
+    spans,
+    Uint32Array.of(rect.x, rect.y, rect.w, rect.h),
+    data,
+  );
+  if (used !== undefined) return data;
+}
+
+let spareCrop: Uint8Array | undefined;
+const pooledBytes = 128 * 1024;
+
+function extractMasks(
+  words: Uint32Array,
+  bytes: Uint8Array,
+  count: number,
+  width: number,
+  height: number,
+) {
+  if (!Number.isInteger(count) || count < 0 || 5 * count > words.length) return;
+  const parts: { rect: PixelRect; area: number; data: Uint8Array }[] = [];
+  let offset = 0;
+  for (let p = 0; p < 5 * count; p += 5) {
+    const x = words[p],
+      y = words[p + 1],
+      w = words[p + 2],
+      h = words[p + 3],
+      area = words[p + 4];
+    const end = offset + w * h;
+    if (
+      !area ||
+      area > w * h ||
+      x + w > width ||
+      y + h > height ||
+      end > bytes.length
+    )
+      return;
+    parts.push({ rect: { x, y, w, h }, area, data: bytes.slice(offset, end) });
+    offset = end;
+  }
+  return parts.sort((a, b) => b.area - a.area);
+}
+
+export function tryCroppedMasks(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  minArea: number,
+) {
+  if (
+    !eligible(mask, width, height) ||
+    mask.length > 2_000_000 ||
+    !Number.isFinite(minArea)
+  )
+    return;
+  const collect = acquireRaster()?.croppedMasks;
+  if (!collect) return;
+  const minimum = Math.max(1, Math.min(mask.length + 1, Math.ceil(minArea)));
+  const pooled = mask.length <= pooledBytes;
+  const bytes = pooled
+    ? (spareCrop ?? new Uint8Array(pooledBytes))
+    : new Uint8Array(mask.length);
+  const words = spare ?? new Uint32Array(commonSize);
+  spare = undefined;
+  if (pooled) spareCrop = undefined;
+  try {
+    const count = collect(width, mask, Uint32Array.of(minimum), words, bytes);
+    if (count !== undefined)
+      return extractMasks(words, bytes, count, width, height);
+  } finally {
+    spare = words;
+    if (pooled) spareCrop = bytes;
+  }
 }

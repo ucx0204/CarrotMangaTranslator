@@ -1,3 +1,4 @@
+import { tryBurstPaper } from "../runtimeSupport/nativeSourcePaper";
 import {
   isPaperChecker,
   hasNeutralSoundBorder,
@@ -11,6 +12,7 @@ import { maskComponents } from "./rasterMasks";
 
 import {
   localWhitePaperBanks,
+  collectPrintedStroke,
   measuredBurstPaperBank,
   samplePaperColor,
 } from "./qwenPaperBank";
@@ -310,6 +312,30 @@ export function restoreFlatQwenText(
   if (!rect) return;
   if (allowCompressionFringe && Math.max(rect.w, rect.h) < 50) return;
   const crop = expandRect(rect, width, height, 12);
+  const native = tryBurstPaper(
+    { original: source, stencil: mask, width, height },
+    crop,
+    rect,
+    allowCompressionFringe,
+  );
+  if (native !== undefined) return native ?? undefined;
+  return restoreFlatCrop(
+    source,
+    mask,
+    width,
+    crop,
+    rect,
+    allowCompressionFringe,
+  );
+}
+function restoreFlatCrop(
+  source: Buffer,
+  mask: Uint8Array,
+  width: number,
+  crop: PixelRect,
+  rect: PixelRect,
+  allowCompressionFringe: boolean,
+) {
   const pageIndex = (i: number) =>
     (crop.y + Math.floor(i / crop.w)) * width + crop.x + (i % crop.w);
   const local = Uint8Array.from({ length: crop.w * crop.h }, (_, i) =>
@@ -366,58 +392,4 @@ export function restoreFlatQwenText(
     if (on) out.set(paper, pageIndex(i) * 4);
   });
   return out;
-}
-
-function collectPrintedStroke(
-  part: Ink,
-  {
-    w,
-    h,
-    rect,
-    local,
-    allowed,
-    surrounding,
-    lum,
-    paperNeighborhood,
-  }: {
-    w: number;
-    h: number;
-    rect: PixelRect;
-    local: Uint8Array;
-    allowed: Uint8Array;
-    surrounding: Uint8Array;
-    lum: Uint8Array;
-    paperNeighborhood: Uint8Array;
-  },
-): boolean {
-  const cells: number[] = [];
-  let owned = 0,
-    near = 0;
-  part.data.forEach((on, i) => {
-    if (!on) return;
-    const p =
-      (part.rect.y + Math.floor(i / part.rect.w)) * w +
-      part.rect.x +
-      (i % part.rect.w);
-    cells.push(p);
-    owned += local[p];
-    near += surrounding[p];
-  });
-  if (!owned) return true;
-  const { x, y, w: dw, h: dh } = part.rect;
-  if (x === 0 || y === 0 || x + dw === w || y + dh === h) return false;
-  // JPEG ringing can join to a glyph beyond the close ownership margin.
-  // A darker continuation or one escaping the measured neighbourhood still
-  // belongs to the illustration.
-  if (
-    near < 0.98 * part.area &&
-    cells.some(
-      (p) => !surrounding[p] && (lum[p] < 235 || !paperNeighborhood[p]),
-    )
-  )
-    return false;
-  if (Math.min(dw, dh) >= 0.65 * Math.max(rect.w, rect.h)) return false;
-  if (part.area >= 0.38 * rect.w * rect.h) return false;
-  for (const p of cells) allowed[p] = 1;
-  return true;
 }

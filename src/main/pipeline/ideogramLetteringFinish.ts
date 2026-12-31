@@ -1,3 +1,4 @@
+import { tryPrintFinish } from "../runtimeSupport/nativeSound";
 import { prepareTitleInk, type LetteringInk } from "./ideogramLetteringPigment";
 import { printScreen, type screenedBrush } from "./ideogramLetteringScreen";
 import { titleNumeral, printNumeral } from "./ideogramLetteringNumeral";
@@ -15,12 +16,12 @@ import type { measureLetteringTrim } from "./ideogramLetteringTrim";
 import type { LetteringPalette } from "./ideogramLetteringPalette";
 import type { PNG } from "pngjs";
 import {
+  mapTones,
   measureLetteringFinish,
   type LetteringFinish as Finish,
 } from "./ideogramLetteringSurface";
 import { fraction, type InkFrame } from "./ideogramLetteringEdges";
 import { letteringDistances } from "./ideogramLetteringEffects";
-import { percentile } from "./ideogramLetteringPixels";
 
 function fibers(i: number, w: number, s: Finish, rim = false) {
   const x = i % w,
@@ -59,9 +60,8 @@ function edging(
 ) {
   const s = style.wire;
   if (!s) return;
-  const radius = s.radius,
-    r = d[i] / 12,
-    t = radius - r;
+  const r = d[i] / 12,
+    t = s.radius - r;
   const grain =
     t > 0 && style.rim ? fibers(i, w, style, true) * style.rim * 0.78 : 0;
   const span = style.base ? 4 : 2;
@@ -84,33 +84,6 @@ function edging(
     const tinted = rim + (halo - rim) * enamel;
     p[k + j] = byte(tinted + shade * (s.shadow[j] * 0.65 - tinted));
   }
-}
-// Remap the neutral fill by matching percentiles inside opaque strokes.
-// A change in glyph coverage must not move the midtone through its outline.
-function mapTones(img: PNG, mask: Uint8Array, style: Finish) {
-  if (!style.luma) return;
-  const hist = new Uint32Array(256),
-    dst = new Float32Array(256);
-  const p = img.data;
-  for (let i = 0; i < mask.length; i++) {
-    if (mask[i] < 214) continue;
-    const k = 4 * i;
-    hist[Math.round((p[k] * 2 + p[k + 1] * 5 + p[k + 2]) * 0.125)]++;
-  }
-  let x = 0,
-    y = 0;
-  for (let i = 0; i <= 12; i++) {
-    const q = (i + 0.125) / 12.25;
-    const u = percentile(hist, q),
-      v = percentile(style.luma, q);
-    if (u <= x) continue;
-    for (let t = x; t <= u; t++) dst[t] = y + ((v - y) * (t - x)) / (u - x) - t;
-    x = u;
-    y = v;
-  }
-  for (let t = x + 1; t < 256; t++)
-    dst[t] = y + ((255 - y) * (t - x)) / (255 - x) - t;
-  return dst;
 }
 function volume(
   layer: PNG,
@@ -175,6 +148,7 @@ export function printLetteringFinish(
   const style = paint.finish;
   if (paint.screen) return printScreen(layer, mask, w, f, paint.screen);
   if (!style) return printWear(layer, mask, w, f, paint.wear);
+  if (tryPrintFinish(layer.data, mask, w, f, style, d)) return;
   if (style.wire) addEdge(layer, mask, w, f, style, d);
   if (!style.fill) return;
   const map = mapTones(layer, mask, style);

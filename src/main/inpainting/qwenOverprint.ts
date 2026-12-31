@@ -1,3 +1,4 @@
+import { tryDuotone } from "../runtimeSupport/nativePaper";
 import { expandRect, type PixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
@@ -12,6 +13,8 @@ export function measureDuotoneOverprint(
   const area = word.w * word.h;
   if (area < 1200 || area > 220000 || word.h < word.w) return;
   const bounds = expandRect(word, page.width, page.height, 21);
+  const native = tryDuotone(bitmap, page.width, bounds, word);
+  if (native !== undefined) return native ?? undefined;
   const { ink, red, gold, rim, neutral } = measurePigments(
     bitmap,
     page.width,

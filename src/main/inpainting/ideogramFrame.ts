@@ -1,3 +1,9 @@
+import {
+  inspectFrame,
+  tryFrameReference,
+  tryFramePad,
+  tryFrameGlow,
+} from "../runtimeSupport/nativeModelFrame";
 import { nativeImage, type NativeImage } from "electron";
 import { resolveFluxProcessSize } from "./maskGeometry";
 import type { readNativeCropInputs } from "./fluxCropIO";
@@ -55,6 +61,24 @@ export function fitIdeogramFrame(w: number, h: number, budget: number) {
   return { frame, crop };
 }
 
+const transparentReference =
+  "투명한 영역이 포함되어 원문을 안전하게 지울 수 없습니다.";
+const missingReference = "원문 주변에 복원할 그림을 확인할 수 없습니다.";
+
+function referenceBuilder(inputs: Crop) {
+  const state = inspectFrame(inputs);
+  if (state === "transparent") throw new Error(transparentReference);
+  if (state === "missing") throw new Error(missingReference);
+  return (mark: boolean) => {
+    if (state === "opaque" && !mark) return inputs.source;
+    const copy = state && tryFrameReference(inputs, mark);
+    if (!copy) return opaqueSource(inputs, mark);
+    return nativeImage.createFromBitmap(copy, {
+      width: inputs.width,
+      height: inputs.height,
+    });
+  };
+}
 function opaqueSource(
   { original, stencil, source, width, height }: Crop,
   mark: boolean,
@@ -65,10 +89,7 @@ function opaqueSource(
     const p = i * 4;
     const alpha = original[p + 3];
     if (stencil[i]) {
-      if (alpha !== 255)
-        throw new Error(
-          "투명한 영역이 포함되어 원문을 안전하게 지울 수 없습니다.",
-        );
+      if (alpha !== 255) throw new Error(transparentReference);
       if (mark) {
         copy ??= Buffer.from(original);
         copy.writeUInt32LE(0xff00ff00, p);
@@ -78,8 +99,7 @@ function opaqueSource(
       flattenReference(copy, p, alpha);
     } else known++;
   }
-  if (known < 128 || !stencil.some(Boolean))
-    throw new Error("원문 주변에 복원할 그림을 확인할 수 없습니다.");
+  if (known < 128 || !stencil.some(Boolean)) throw new Error(missingReference);
   return copy ? nativeImage.createFromBitmap(copy, { width, height }) : source;
 }
 
@@ -105,6 +125,8 @@ function pad(
   if (frame.width === crop.width && frame.height === crop.height) return inner;
   const pixels = inner.toBitmap(),
     output = Buffer.alloc(frame.width * frame.height * 4);
+  if (tryFramePad(pixels, output, frame.width, crop))
+    return nativeImage.createFromBitmap(output, frame);
   for (let y = 0; y < frame.height; y++) {
     const row = Math.max(0, Math.min(crop.height - 1, y - crop.y)) * crop.width;
     for (let x = 0; x < frame.width; x++) {
@@ -125,8 +147,9 @@ export function prepareIdeogramFrame(
 ) {
   const geometry = fitIdeogramFrame(inputs.width, inputs.height, budget);
   const { frame, crop } = geometry;
-  const refs = [pad(opaqueSource(inputs, false), geometry).toPNG()];
-  if (guide) refs.push(pad(opaqueSource(inputs, true), geometry).toPNG());
+  const source = referenceBuilder(inputs);
+  const refs = [pad(source(false), geometry).toPNG()];
+  if (guide) refs.push(pad(source(true), geometry).toPNG());
   return {
     ...frame,
     refs,
@@ -196,8 +219,9 @@ function glowWindow(inputs: Crop, budget: number) {
     width * rows > budget
   )
     return;
-  const centre = glowCentre(inputs, b.h);
-  if (centre === undefined) return;
+  const native = tryFrameGlow(inputs, b.h);
+  const centre = native === undefined ? glowCentre(inputs, b.h) : native;
+  if (centre == null) return;
   const preferred = Math.round(centre - rows / 2);
   const top = Math.max(0, Math.min(height - rows, preferred));
   if (

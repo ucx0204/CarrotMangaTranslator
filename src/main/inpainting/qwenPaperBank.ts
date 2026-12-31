@@ -1,6 +1,7 @@
+import type { maskComponents } from "./rasterMasks";
+import { tryIsolatedType } from "../runtimeSupport/nativeCaptions";
 import type { PixelRect } from "./maskGeometry";
 import { printMaskGrid } from "./qwenPrintedPigment";
-import { distanceToMask } from "./pageMaskComposite";
 import {
   createPoissonDomain,
   PoissonConvergenceError,
@@ -154,7 +155,8 @@ export function measuredBurstPaperBank(
   h: number,
 ) {
   const other = ink.map((v, i) => Number(v && !letters[i]));
-  const toOther = distanceToMask(other, w, h);
+  const grid = printMaskGrid(w, h);
+  const toOther = grid.distance(other);
   const bank = neighborhood.map((v, i) => Number(v && toOther[i] > 3.3));
   let total = 0,
     independent = 0,
@@ -167,7 +169,7 @@ export function measuredBurstPaperBank(
   }
   if (independent < 90 || independent < 0.65 * total || light < 0.9 * total)
     return;
-  const toLetters = distanceToMask(letters, w, h);
+  const toLetters = grid.distance(letters);
   for (let i = 0; i < fill.length; i++)
     if (toOther[i] <= toLetters[i] + 0.7) fill[i] = 0;
   return bank;
@@ -197,6 +199,19 @@ export function samplePaperColor(
 }
 
 export function isIsolatedBalloonType(
+  bitmap: Buffer,
+  width: number,
+  rect: PixelRect,
+  detected: Uint8Array,
+  owned: Uint8Array,
+  reach: Float32Array,
+) {
+  const native = tryIsolatedType(bitmap, width, rect, detected, owned, reach);
+  if (native !== undefined) return native;
+  return readBalloonType(bitmap, width, rect, detected, owned, reach);
+}
+
+function readBalloonType(
   bitmap: Buffer,
   width: number,
   rect: PixelRect,
@@ -340,4 +355,58 @@ export function enclosedTypeFaces(
     for (const i of pixels) ink[i] = 1;
   }
   return ink;
+}
+
+export function collectPrintedStroke(
+  part: ReturnType<typeof maskComponents>[number],
+  {
+    w,
+    h,
+    rect,
+    local,
+    allowed,
+    surrounding,
+    lum,
+    paperNeighborhood,
+  }: {
+    w: number;
+    h: number;
+    rect: PixelRect;
+    local: Uint8Array;
+    allowed: Uint8Array;
+    surrounding: Uint8Array;
+    lum: Uint8Array;
+    paperNeighborhood: Uint8Array;
+  },
+): boolean {
+  const cells: number[] = [];
+  let owned = 0,
+    near = 0;
+  part.data.forEach((on, i) => {
+    if (!on) return;
+    const p =
+      (part.rect.y + Math.floor(i / part.rect.w)) * w +
+      part.rect.x +
+      (i % part.rect.w);
+    cells.push(p);
+    owned += local[p];
+    near += surrounding[p];
+  });
+  if (!owned) return true;
+  const { x, y, w: dw, h: dh } = part.rect;
+  if (x === 0 || y === 0 || x + dw === w || y + dh === h) return false;
+  // JPEG ringing can join to a glyph beyond the close ownership margin.
+  // A darker continuation or one escaping the measured neighbourhood still
+  // belongs to the illustration.
+  if (
+    near < 0.98 * part.area &&
+    cells.some(
+      (p) => !surrounding[p] && (lum[p] < 235 || !paperNeighborhood[p]),
+    )
+  )
+    return false;
+  if (Math.min(dw, dh) >= 0.65 * Math.max(rect.w, rect.h)) return false;
+  if (part.area >= 0.38 * rect.w * rect.h) return false;
+  for (const p of cells) allowed[p] = 1;
+  return true;
 }

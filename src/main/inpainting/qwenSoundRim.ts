@@ -365,3 +365,20 @@ function brushRay(
     }
   }
 }
+
+export function isFlatDisplayInk(
+  histogram: Uint32Array,
+  interior: number,
+  near: number,
+) {
+  const modes = new Uint32Array(256);
+  for (let v = 0; v < 142; v++) {
+    for (let n = Math.max(0, v - 4); n <= v + 4; n++) modes[v] += histogram[n];
+  }
+  const dominant = Math.max(...modes);
+  if (dominant >= 0.78 * interior) return true;
+  if (dominant < 0.46 * interior || near < 0.82) return false;
+  const peak = modes.indexOf(dominant);
+  modes.fill(0, Math.max(0, peak - 13), peak + 14);
+  return dominant + Math.max(...modes) >= 0.94 * interior;
+}

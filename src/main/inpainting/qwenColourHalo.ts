@@ -1,3 +1,4 @@
+import { tryColourHalo } from "../runtimeSupport/nativePrint";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import type { PixelRect } from "./maskGeometry";
 
@@ -117,6 +118,8 @@ export function printedColourHalo(
   ink: Uint8Array,
 ) {
   const { w, h } = bounds;
+  const native = tryColourHalo(bitmap, stride, bounds, ink);
+  if (native !== undefined) return native ?? undefined;
   const grid = printMaskGrid(w, h),
     d = grid.distance(ink);
   const colours = new Uint8Array(ink.length);
@@ -163,4 +166,60 @@ export function printedColourHalo(
   );
   const edge = grid.distance(attached);
   return Uint8Array.from(edge, (v) => Number(v <= 4.5));
+}
+
+/** A title stroke can change from dark ink to gold or pink well before its
+ * tapered end. Follow the connected colour while white print borders both
+ * sides. A similarly coloured patch of artwork has only one such edge. */
+export function* colouredTerminals(
+  shoulders: Uint8Array,
+  field: NonNullable<ReturnType<typeof darkTitleColour>>,
+  w: number,
+  h: number,
+) {
+  const grid = printMaskGrid(w, h);
+  const distance = grid.distance(shoulders);
+  const colour = field.colour.map((v, i) =>
+    Number(v && field.region[i] && field.toWhite[i] < 8 && distance[i] < 112),
+  );
+  for (const { rect, data, area } of grid.components(colour, 18)) {
+    let attached = 0,
+      beyond = 0,
+      bordered = 0;
+    data.forEach((on, i) => {
+      if (!on) return;
+      const x = rect.x + (i % rect.w),
+        y = rect.y + Math.floor(i / rect.w);
+      const at = y * w + x;
+      attached += Number(distance[at] < 4);
+      beyond += Number(distance[at] > 10);
+      bordered += Number(hasOppositeWhiteEdges(field.pale, x, y, w, h));
+    });
+    if (attached >= 5 && beyond >= 8 && bordered > 0.52 * area)
+      yield { rect, data };
+  }
+}
+
+function hasOppositeWhiteEdges(
+  pale: Uint8Array,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  for (const step of [3, 5, 8, 11, 14]) {
+    for (const [dx, dy] of [
+      [step, 0],
+      [0, step],
+      [step, step],
+      [step, -step],
+    ]) {
+      if (x < dx || x + dx >= w || Math.min(y, h - 1 - y) < Math.abs(dy))
+        continue;
+      const at = y * w + x,
+        offset = dy * w + dx;
+      if (pale[at - offset] && pale[at + offset]) return true;
+    }
+  }
+  return false;
 }

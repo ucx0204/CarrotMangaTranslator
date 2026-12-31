@@ -1,4 +1,5 @@
 import type { MangaPage, ChapterSnapshot } from "../../shared/libraryTypes";
+import { workflowErasureSource } from "../../shared/pageWorkflowPolicy";
 import { PageWorkflowPartialFailure } from "./pageWorkflowPartialFailure";
 import {
   workflowReceipt,
@@ -279,6 +280,8 @@ async function executeAndSaveWorkflowPage(
   receipt: ReturnType<typeof workflowReceipt>,
 ): Promise<PageWorkflowIssue | undefined> {
   let after: MangaPage;
+  const source =
+    stage === "erase" ? workflowErasureSource(before, input.plan) : before;
   try {
     after = await port.execute(stage, current, before);
     input.signal.throwIfAborted();
@@ -287,20 +290,32 @@ async function executeAndSaveWorkflowPage(
     if (input.signal.aborted || port.isFatal(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
     const partial =
-      error instanceof PageWorkflowPartialFailure ? error.page : before;
+      error instanceof PageWorkflowPartialFailure ? error : undefined;
     await port.save(
       chapterId,
       before,
-      failWorkflowReceipt(receipt, before, partial, stage, message),
+      failWorkflowReceipt(
+        receipt,
+        source,
+        partial?.page ?? before,
+        stage,
+        message,
+      ),
     );
-    return { chapterId, pageId: before.id, stage, message };
+    return {
+      chapterId,
+      pageId: before.id,
+      stage,
+      message,
+      incompleteBlockCount: partial?.incompleteBlockCount,
+    };
   }
   await port.save(
     chapterId,
     before,
     completeWorkflowReceipt(
       receipt,
-      before,
+      source,
       after,
       stage,
       input.configurationKeys?.[stage],

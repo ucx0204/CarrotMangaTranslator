@@ -1,9 +1,13 @@
+import {
+  tryDiamondPlate,
+  tryPlateBacking,
+} from "../runtimeSupport/nativePrint";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { expandRect, type PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import { nativeLuminance } from "./qwenOutlinedLettering";
-import { stockCrossingPen } from "./qwenStockCrossing";
+import { penDirections, stockCrossingPen } from "./qwenStockCrossing";
 import { maskComponents } from "./rasterMasks";
 
 type Diamond = { x: number; y: number; radius: number; score: number };
@@ -215,6 +219,33 @@ export function measureDiamondCaption(
     width: bounds.w,
     height: bounds.h,
   };
+  const native = tryDiamondPlate(
+    bitmap,
+    stride,
+    bounds,
+    rect,
+    field.gray,
+    field.marked,
+  );
+  const measured =
+    native === undefined
+      ? measurePrint(field, rect, bounds, bitmap, stride)
+      : native;
+  if (!measured) return;
+  const { plates, data, levels, level } = measured;
+  const backing = includeBacking
+    ? diamondBacking(plates, bounds, measureEdges ? field : undefined)
+    : undefined;
+  return { bounds, data, levels, level, ...(backing ? { backing } : {}) };
+}
+
+function measurePrint(
+  field: Field,
+  rect: PixelRect,
+  bounds: PixelRect,
+  bitmap: Buffer,
+  stride: number,
+) {
   const plates = locatePlates(field, rect);
   if (!fitsSelection(plates, rect)) return;
   const data = new Uint8Array(field.gray.length),
@@ -236,16 +267,7 @@ export function measureDiamondCaption(
       return;
   }
   const stock = levels.filter((_, i) => Boolean(data[i])).sort();
-  const backing = includeBacking
-    ? diamondBacking(plates, bounds, measureEdges ? field : undefined)
-    : undefined;
-  return {
-    bounds,
-    data,
-    levels,
-    level: stock[stock.length >> 1],
-    ...(backing ? { backing } : {}),
-  };
+  return { plates, data, levels, level: stock[stock.length >> 1] };
 }
 
 function measuredRail(field: Field, plate: Diamond, sx: number, sy: number) {
@@ -280,6 +302,10 @@ function measuredRail(field: Field, plate: Diamond, sx: number, sy: number) {
 
 function diamondBacking(plates: Diamond[], bounds: PixelRect, field?: Field) {
   if (plates.length < 2) return;
+  if (field) {
+    const native = tryPlateBacking(field.gray, bounds, plates, penDirections);
+    if (native) return native;
+  }
 
   // When the whole illustrated title is reconstructed, the lettering and
   // its printed diamonds must leave together, including their antialiasing.

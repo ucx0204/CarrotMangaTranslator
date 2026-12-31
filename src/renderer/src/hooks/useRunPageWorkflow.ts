@@ -6,7 +6,10 @@ import { pageWorkflowGateway } from "../api/pageWorkflowGateway";
 import type { UseTranslationActionsOptions } from "./translationActionTypes";
 import type { NotificationPort } from "../lib/notificationPort";
 import { formatTranslationActionError } from "./translationActionUtils";
-import { pageWorkflowNeedsExclusiveModel } from "../../../shared/pageWorkflowPolicy";
+import {
+  pageWorkflowNeedsExclusiveModel,
+  summarizePageWorkflowIssues,
+} from "../../../shared/pageWorkflowPolicy";
 
 /**
  * API/Codex plans run beside other shared jobs; local Gemma or local erasure
@@ -95,10 +98,8 @@ export function useRunPageWorkflow(
         adoptWorkflowResult(options, request, result, before);
         await options.refreshLibrary();
         options.setShowBlockChrome(true);
-        if (result.issues.length)
-          notifications.warn(
-            result.issues.map((issue) => issue.message).join("\n"),
-          );
+        const summary = summarizePageWorkflowIssues(result.issues);
+        if (summary) notifications.warn(summary);
         options.pushStatus(
           result.status === "completed"
             ? "페이지 작업 완료"

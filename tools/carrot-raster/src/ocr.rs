@@ -2,7 +2,7 @@
 //! from the page coordinate system and from the overlap policy.
 use crate::{Rect, components::MAX_PIXELS};
 
-fn shape(n: usize, width: usize) -> Option<usize> {
+pub(crate) fn shape(n: usize, width: usize) -> Option<usize> {
     if n == 0
         || n > MAX_PIXELS
         || width == 0
@@ -21,14 +21,14 @@ pub struct RegionMask {
     pub area: usize,
 }
 
-struct Projection {
-    columns: Vec<usize>,
-    rows: Vec<usize>,
-    size: usize,
+pub(crate) struct Projection {
+    pub columns: Vec<usize>,
+    pub rows: Vec<usize>,
+    pub size: usize,
 }
 
 impl Projection {
-    fn new(width: usize, height: usize) -> Self {
+    pub(crate) fn new(width: usize, height: usize) -> Self {
         Self {
             columns: vec![0; width],
             rows: vec![0; height],
@@ -36,13 +36,13 @@ impl Projection {
         }
     }
 
-    fn add(&mut self, x: usize, y: usize) {
+    pub(crate) fn add(&mut self, x: usize, y: usize) {
         self.columns[x] += 1;
         self.rows[y] += 1;
         self.size += 1;
     }
 
-    fn bounds(&self, tail: f64) -> Option<Rect> {
+    pub(crate) fn bounds(&self, tail: f64) -> Option<Rect> {
         if self.size == 0 {
             return None;
         }

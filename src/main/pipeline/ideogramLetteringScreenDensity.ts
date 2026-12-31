@@ -1,3 +1,10 @@
+import {
+  tryPrintProjections,
+  tryPrintPose,
+  tryScreenMoments,
+  tryPrintLattice,
+  tryPrintBands,
+} from "../runtimeSupport/nativePrintWave";
 import { PNG } from "pngjs";
 import { letteringDistances } from "./ideogramLetteringEffects";
 import { titleIslands } from "./ideogramLetteringNumeralShape";
@@ -102,14 +109,25 @@ function pitch({ width: w, height: h, data }: PNG, clean: PNG, body: Body) {
     changed < dark * 0.65
   )
     return;
-  return screenFrequency(a, b, inside * 1.5, 353, 31);
+  return { body, a, b, light: inside * 1.5 };
+}
+
+function printedPattern(src: PNG, clean: PNG) {
+  let sample = tryPrintProjections(src, clean);
+  if (sample === undefined) {
+    const body = printedBody(src, clean);
+    if (body) sample = pitch(src, clean, body);
+  }
+  if (!sample) return;
+  const { a, b, body, light } = sample;
+  return { body, wave: screenFrequency(a, b, light, 353, 31) };
 }
 
 const bands = 8;
 // Confirm the same lattice well inside the outlines. Estimate dot area
 // further in, away from the black border and the thin white inset.
 function readLevels(
-  { width: w, height: h, data }: PNG,
+  src: PNG,
   clean: PNG,
   body: Body,
   depth: Uint16Array,
@@ -117,6 +135,9 @@ function readLevels(
   width: number,
 ) {
   const { x0, y0, x1, y1 } = body;
+  const found = tryPrintBands(src, clean, body, depth, wave, width);
+  if (found !== undefined) return found ? fillLevels(found) : undefined;
+  const { width: w, height: h, data } = src;
   const step = Math.min(15, Math.max(3, Math.round(0.59 / wave.rate))) * 12;
   const inner = Math.max(0.74 / wave.rate, width * 1.56) * 12;
   const k = 2 * Math.PI * wave.rate;
@@ -199,6 +220,9 @@ type Pattern = {
 function applyScreen(layer: PNG, pattern: Pattern, model?: PNG) {
   const { wave, levels, width, reference } = pattern;
   const { width: w, height: h, data } = layer;
+  // Keep the guide alpha intact. The final print can reuse this same sheet.
+  const result = new PNG({ width: w, height: h });
+  if (tryPrintLattice(layer, pattern, model, result)) return result;
   const alpha = new Uint8Array(w * h);
   let top = h,
     end = 0;
@@ -220,8 +244,6 @@ function applyScreen(layer: PNG, pattern: Pattern, model?: PNG) {
   );
   const inset =
     levels[0] > 0.68 && levels.every((n) => n === levels[0]) ? 1.4 : 0.72;
-  // Keep the guide alpha intact. The final print can reuse this same sheet.
-  const result = new PNG({ width: w, height: h });
   for (let y = 0; y < h; y++) {
     const p = Math.max(
         0,
@@ -275,27 +297,24 @@ function screenCells(depth: Uint16Array, src: PNG, count: number, top: number) {
   const vertical = h > w * 1.16,
     step = (vertical ? h : w) / count,
     minor = vertical ? w : h;
-  const moments = Array.from({ length: count }, () => ({
-    area: 0,
-    x: 0,
-    y: 0,
-    xy: 0,
-    yy: 0,
-  }));
-  for (let i = 0; i < depth.length; i++) {
-    if (!depth[i]) continue;
-    const u = i % w,
-      v = (i - u) / w;
-    const a = vertical ? u : v,
-      b = vertical ? v : u,
-      k = Math.min(1, depth[i] / 144);
-    const m = moments[Math.floor(b / step)];
-    m.area += k;
-    m.x += a * k;
-    m.y += b * k;
-    m.yy += b * b * k;
-    m.xy += a * b * k;
-  }
+  const measured = tryScreenMoments(depth, w, count);
+  const empty = () => ({ area: 0, x: 0, y: 0, xy: 0, yy: 0 });
+  const moments = measured ?? Array.from({ length: count }, empty);
+  if (!measured)
+    for (let i = 0; i < depth.length; i++) {
+      if (!depth[i]) continue;
+      const u = i % w,
+        v = (i - u) / w;
+      const a = vertical ? u : v,
+        b = vertical ? v : u,
+        k = Math.min(1, depth[i] / 144);
+      const m = moments[Math.floor(b / step)];
+      m.area += k;
+      m.x += a * k;
+      m.y += b * k;
+      m.yy += b * b * k;
+      m.xy += a * b * k;
+    }
   const cells = moments.map(({ area, x, y, xy, yy }, j) => {
     const middle = (j + 0.5) * step;
     const slope = (area * xy - x * y) / Math.max(1, area * yy - y * y);
@@ -368,10 +387,9 @@ export function printedScreenRun(
   background?: PNG,
 ): SoundComposition | undefined {
   if (!clean || !/^[가-힣]{1,5}$/u.test(text)) return;
-  const body = printedBody(src, clean);
-  if (!body) return;
-  const wave = pitch(src, clean, body);
-  if (!wave) return;
+  const sample = printedPattern(src, clean);
+  if (!sample?.wave) return;
+  const { body, wave } = sample;
   const width = printWidths(body.mask, src.width)(0.8);
   const depth = letteringDistances(body.shell, src.width, undefined, true);
   const levels = readLevels(src, clean, body, depth, wave, width);
@@ -394,8 +412,10 @@ export function printedScreenRun(
   };
 }
 function localStrokes(local: PNG, background?: PNG) {
+  if (!background) return new Uint16Array(local.width * local.height);
+  const pose = tryPrintPose(local, background);
+  if (pose) return pose;
   const ink = new Uint8Array(local.width * local.height);
-  if (!background) return new Uint16Array(ink.length);
   for (let i = 0; i < ink.length; i++) {
     const k = i * 4 + 1;
     if (local.data[k] < 120 && background.data[k] - local.data[k] > 45)

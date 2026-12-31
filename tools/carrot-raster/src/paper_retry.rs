@@ -1,0 +1,109 @@
+//! Read-only checks for balloon retries. Compare projected patches with
+//! the original pixel grid so a smaller crop cannot lose selected ink.
+use crate::{Rect, pattern::Frame, stroke::frames};
+
+pub fn neutral(width: usize, page: &[u8], config: &[u32], gray: &mut [u8]) -> Option<usize> {
+    let (stride, spread) = match *config {
+        [stride] => (stride, 0),
+        [stride, spread] => (stride, u8::try_from(spread).ok()?),
+        _ => return None,
+    };
+    let frame = Frame::view(page, stride as usize, width, gray.len())?;
+    for (value, &[b, g, r, a]) in gray.iter_mut().zip(frame.lines().flatten()) {
+        let low = b.min(g).min(r);
+        if a != 255 || b.max(g).max(r) - low > spread {
+            return Some(0);
+        }
+        *value = low;
+    }
+    Some(1)
+}
+
+fn local(outer: Rect, inner: Rect) -> Option<Rect> {
+    let word = Rect {
+        x: inner.x.checked_sub(outer.x)?,
+        y: inner.y.checked_sub(outer.y)?,
+        ..inner
+    };
+    word.inside(outer.w, outer.h).then_some(word)
+}
+
+/// Zero means the original does not have enough white paper. Otherwise
+/// return one plus the count so a clean patch can be distinguished.
+pub fn shadow(stride: usize, page: &[u8], colors: &[u8], words: &[u32]) -> Option<usize> {
+    let region = Rect::read(words)?;
+    let selected = local(region, Rect::read(words.get(4..)?)?)?;
+    let n = region.pixels()?;
+    if n > 16 << 20 || colors.len() != 3 * n {
+        return None;
+    }
+    let frame = Frame::view(page, stride, region.w, n)?;
+    let channels = colors.as_chunks::<3>().0;
+    let (mut white, mut darkened) = (0, 0);
+    for y in selected.rows() {
+        let begin = y * frame.w + selected.x;
+        for (dx, &[b, g, r]) in channels[begin..begin + selected.w].iter().enumerate() {
+            let &[blue, green, red, alpha] = frame.pixel(selected.x + dx, y);
+            if alpha != 255 {
+                return Some(0);
+            }
+            if blue.min(green).min(red) < 248 {
+                continue;
+            }
+            white += 1;
+            darkened += usize::from(b.max(g).max(r) < 236);
+        }
+    }
+    Some(if white * 2 > selected.pixels()? {
+        darkened + 1
+    } else {
+        0
+    })
+}
+
+pub fn loses_ink(
+    stride: usize,
+    page: &[u8],
+    wide: &[u8],
+    near: &[u8],
+    words: &[u32],
+) -> Option<usize> {
+    let (bounds, r) = frames(*words.get(2)? as usize, wide.len(), words)?;
+    if r.pixels()? != near.len() {
+        return None;
+    }
+    let frame = Frame::view(page, stride, bounds.w, wide.len())?;
+    for (i, &on) in wide.iter().enumerate() {
+        if on == 0 {
+            continue;
+        }
+        let x = bounds.x + i % bounds.w;
+        let y = bounds.y + i / bounds.w;
+        if r.contains(x, y, 0) && near[(y - r.y) * r.w + x - r.x] != 0 {
+            continue;
+        }
+        let &[b, g, red, _] = frame.at(i);
+        if b.min(g).min(red) < 245 {
+            return Some(1);
+        }
+    }
+    Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shadow_counts_only_inside_the_reading() {
+        let mut page = vec![255; 4 * (11 * 31 + 22)];
+        let mut ink = vec![245; 3 * 22 * 12];
+        let word = [8, 19, 22, 12, 10, 23, 8, 7];
+        ink[0..3].fill(0);
+        assert_eq!(shadow(31, &page, &ink, &word), Some(1));
+        ink[(4 * 22 + 4) * 3..(4 * 22 + 5) * 3].fill(0);
+        assert_eq!(shadow(31, &page, &ink, &word), Some(2));
+        page[(4 * 31 + 4) * 4 + 3] = 254;
+        assert_eq!(shadow(31, &page, &ink, &word), Some(0));
+        assert_eq!(shadow(31, &page, &ink, &[0, 0, 22, 12, 19, 5, 6, 6]), None);
+    }
+}

@@ -5,6 +5,7 @@ export class PageWorkflowPartialFailure extends Error {
   constructor(
     message: string,
     readonly page: MangaPage,
+    readonly incompleteBlockCount?: number,
   ) {
     super(message);
     this.name = "PageWorkflowPartialFailure";

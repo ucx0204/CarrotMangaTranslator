@@ -1,3 +1,5 @@
+import { captionStrip } from "./fixtures/printedScreen";
+import { pairedCaptionStrips } from "./fixtures/outlinedPages";
 import { inlineCreatorCredit } from "../src/main/inpainting/qwenCreatorCaption";
 import { measuredCaptionEnvelope } from "../src/main/inpainting/qwenCaptionEnvelope";
 import { pixelsToBbox } from "../src/shared/geometry";
@@ -251,43 +253,8 @@ it("recovers the selected lettering on joined black diamonds and keeps their tip
     ).toBeUndefined();
   }
 });
-function captionInk(x: number, y: number, row: boolean, col: number) {
-  const letter =
-    row &&
-    x >= 70 &&
-    x < 348 &&
-    y >= 44 &&
-    y < 60 &&
-    col >= 0 &&
-    col < 15 &&
-    (col < 4 || y < 48 || (y >= 52 && y < 55));
-  const dash =
-    (y === 52 || y === 53) && ((x >= 54 && x <= 62) || (x >= 357 && x <= 365));
-  return { letter, dash };
-}
 function strip(inverse: boolean) {
-  const source = Buffer.alloc(width * height * 4, 255),
-    predicted = Buffer.from(source);
-  const mask = new Uint8Array(width * height),
-    truth = Buffer.from(source);
-  for (let i = 0; i < mask.length; i++) {
-    const x = i % width,
-      y = Math.floor(i / width),
-      row = y >= 39 && y < 65;
-    const col = (x - 70) % 27;
-    const { letter, dash } = captionInk(x, y, row, col);
-    const stock = row ? 4 : 133 + (x % 45);
-    const level = (v: number) => (inverse ? 255 - v : v);
-    source.fill(level(letter || dash ? 248 : stock), 4 * i, 4 * i + 3);
-    truth.fill(level(stock), 4 * i, 4 * i + 3);
-    predicted.fill(
-      level(row && y >= 51 && y < 54 ? 110 : stock),
-      4 * i,
-      4 * i + 3,
-    );
-    mask[i] = Number(letter);
-  }
-  return { source, predicted, mask, truth };
+  return captionStrip(inverse, width, height);
 }
 
 describe("Qwen opaque caption strips", () => {
@@ -349,25 +316,7 @@ describe("Qwen opaque caption strips", () => {
     expect(selected[66 * width + 95]).toBe(0);
   });
   it("recovers terminal print on a selected vertical strip and preserves its unselected neighbour", () => {
-    const width = 160,
-      height = 230,
-      source = Buffer.alloc(width * height * 4, 255);
-    const mask = new Uint8Array(width * height);
-    for (const x0 of [32, 70]) {
-      for (let y = 16; y < 216; y++)
-        for (let x = x0; x < x0 + 28; x++) {
-          const p = y * width + x;
-          source.fill((x + 3 * y) % 9, 4 * p, 4 * p + 3);
-          const ry = (y - 25) % 14;
-          if (y < 25 || y > 202 || x < x0 + 7 || x > x0 + 19 || ry > 7)
-            continue;
-          if (ry < 2 || x === x0 + 9 || x === x0 + 17) {
-            source.fill(247, 4 * p, 4 * p + 3);
-            mask[p] = Number(x0 === 32 && y < 190);
-          }
-        }
-    }
-    const bounds = { x: 0, y: 0, w: width, h: height };
+    const { width, height, source, mask, bounds } = pairedCaptionStrips();
     const stock = measureQwenCaptionStock(
       source,
       { width, height },

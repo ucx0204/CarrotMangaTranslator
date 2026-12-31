@@ -1,3 +1,4 @@
+import { isRasterRect } from "./nativeRaster";
 import type { PixelRect } from "../../shared/region";
 import type {
   Raster,
@@ -9,7 +10,7 @@ import {
   disableRaster,
   isPrivateView,
 } from "./nativeRasterBinding";
-import { isRasterSize, isRasterRect } from "./nativeWindows";
+import { isRasterSize } from "./nativeWindows";
 
 function privateCrop(image: GrayRaster | Raster, channels: number) {
   const { width, height, data } = image;

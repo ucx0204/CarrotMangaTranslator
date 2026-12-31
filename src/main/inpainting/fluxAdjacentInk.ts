@@ -1,3 +1,4 @@
+import { tryFluxProtection } from "../runtimeSupport/nativeArtwork";
 import type { PixelRect } from "./maskGeometry";
 
 type Edit = {
@@ -398,6 +399,7 @@ export function protectFluxAdjacentInk(edit: Edit) {
   )
     return;
   if (!validCrop(edit)) return;
+  if (tryFluxProtection(edit)) return;
   if (!opaque(edit)) return;
   const { x, y, w, h } = b;
   const size = (Math.min(30, edit.feather) * 2 + 1) * Math.max(w, h);

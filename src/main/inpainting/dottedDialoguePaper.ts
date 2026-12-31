@@ -1,3 +1,4 @@
+import { tryDotMargins, tryDotRestore } from "../runtimeSupport/nativeScreen";
 import { detection, hasNeighbor } from "./qwenDialoguePaperRetry";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask as Mask } from "./inpaintingEngine";
@@ -217,6 +218,28 @@ function restore(f: Field, { prediction }: Screen) {
   if (adequate(ink, dark, holes)) return { bounds: r, data, pixels };
 }
 
+function dottedMargins(o: PaperSelection, word: Rect, patch: Patch) {
+  const { bounds: r } = patch;
+  return (
+    tryDotMargins(o.bitmap, o.width, word, patch) ??
+    (margin(o, r, 0, word) &&
+      margin(o, r, r.w - 8, word) &&
+      !patch.pixels.some((v) => v < 238))
+  );
+}
+function ownedColumnInk(text: Mask, patch: Mask) {
+  const r = patch.bounds;
+  // Reject an unowned stroke as soon as it is projected onto the patch.
+  const core = new Uint8Array(r.w * r.h);
+  for (let y = 0, i = 0; y < r.h; y++)
+    for (let x = 0; x < r.w; x++, i++) {
+      if (!has(text, r.x + x, r.y + y)) continue;
+      if (!patch.data[i]) return;
+      core[i] = 1;
+    }
+  return core;
+}
+
 function matchingColumn(
   o: PaperSelection,
   b: TranslationBlock,
@@ -225,25 +248,21 @@ function matchingColumn(
 ) {
   if (!eligible(o, b, word, patch)) return;
   const r = patch.bounds;
-  if (
-    !margin(o, r, 0, word) ||
-    !margin(o, r, r.w - 8, word) ||
-    patch.pixels.some((v) => v < 238)
-  )
-    return;
+  if (!dottedMargins(o, word, patch)) return;
   const proof = permission(o, b, word, r);
   if (!proof) return;
   const gray = neutralCrop(o, r);
   if (!gray) return;
-  const core = gray.map((_, i) =>
-    has(proof.text, r.x + (i % r.w), r.y + Math.floor(i / r.w)),
-  );
-  if (core.some((v, i) => v && !patch.data[i])) return;
+  const core = ownedColumnInk(proof.text, patch);
+  if (!core) return;
   const distance = printMaskGrid(r.w, r.h).distance(core),
     radius = resolveKoharuTypographyCoreDilationPx(b, o.page);
   const f = { ...proof, gray, patch, distance, radius, word };
   const screen = lattice(f);
-  if (screen && agrees(f, screen)) return restore(f, screen);
+  if (!screen) return;
+  const native = tryDotRestore(f, screen);
+  if (native !== undefined) return native ?? undefined;
+  if (agrees(f, screen)) return restore(f, screen);
 }
 export function dottedColumn(
   o: PaperSelection,

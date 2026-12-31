@@ -1,3 +1,8 @@
+import {
+  tryCaptionColumn,
+  tryCaptionStrips,
+  tryCaptionRings,
+} from "../runtimeSupport/nativeCaptions";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import type { PixelRect } from "./maskGeometry";
@@ -41,11 +46,30 @@ export function measureVerticalCaptions(
     selected.h > 1600
   )
     return;
+  const marked = projectWindowMask(instance, bounds);
+  const stripsNative = tryCaptionStrips(
+    bitmap,
+    size.width,
+    bounds,
+    selected,
+    marked,
+  );
+  if (stripsNative !== undefined) return stripsNative ?? undefined;
   const field = {
     bounds,
     gray: nativeLuminance(bitmap, size.width, bounds),
-    marked: projectWindowMask(instance, bounds),
+    marked,
   };
+  return measureCaptionStrips(bitmap, size.width, field, selected);
+}
+
+function measureCaptionStrips(
+  bitmap: Buffer,
+  stride: number,
+  field: Field,
+  selected: PixelRect,
+) {
+  const { bounds } = field;
   const top = selected.y - bounds.y + Math.floor(selected.h / 5);
   const end = selected.y - bounds.y + selected.h - Math.floor(selected.h / 5);
   const darkColumns = Uint8Array.from({ length: bounds.w }, (_, x) => {
@@ -64,7 +88,7 @@ export function measureVerticalCaptions(
   const data = new Uint8Array(field.gray.length),
     levels = new Uint8Array(data.length);
   for (const strip of strips.filter((s) => s.selected)) {
-    if (!neutralCaption(bitmap, size.width, bounds, strip)) return;
+    if (!neutralCaption(bitmap, stride, bounds, strip)) return;
     if (!restoreStrip(field, strip, data, levels)) return;
   }
   const stock = levels.filter((_, i) => Boolean(data[i])).sort();
@@ -229,6 +253,8 @@ export function measureSceneCaptionRings(
   selected: PixelRect,
 ) {
   const { w, h } = bounds;
+  const native = tryCaptionRings(gray, mask, bounds, selected);
+  if (native !== undefined) return native ? trimWindowMask(native) : undefined;
   const core = mask.map((v, i) => Number(v && gray[i] < 90));
   const distance = distanceToMask(core, w, h);
   const { band, paper, banks, midtone, faces } = captionRings(
@@ -281,4 +307,111 @@ function captionRings(
     }
   }
   return { band, paper, banks, midtone, faces };
+}
+function measureCaptionStrokes(
+  dark: Uint8Array,
+  raw: Uint8Array,
+  bounds: PixelRect,
+  selection: PixelRect,
+) {
+  const { w, h } = bounds;
+  const depth = distanceToMask(
+    dark.map((v) => 1 - v),
+    w,
+    h,
+  );
+  return maskComponents(dark, w, h, 20)
+    .filter(({ rect }) => {
+      const x = bounds.x + rect.x - selection.x,
+        y = bounds.y + rect.y - selection.y;
+      return (
+        x >= -2 &&
+        y >= -2 &&
+        x + rect.w <= selection.w + 2 &&
+        y + rect.h <= selection.h + 2 &&
+        Math.max(rect.w, rect.h) < 0.42 * selection.w
+      );
+    })
+    .map((part) => {
+      let hits = 0;
+      const widths: number[] = [];
+      const { rect } = part;
+      part.data.forEach((on, i) => {
+        if (!on) return;
+        const p =
+          (rect.y + Math.floor(i / rect.w)) * bounds.w + rect.x + (i % rect.w);
+        hits += Number(!!raw[p]);
+        widths.push(depth[p]);
+      });
+      widths.sort((a, b) => a - b);
+      return {
+        ...part,
+        coverage: hits / part.area,
+        thickness: widths[Math.floor(0.85 * widths.length)],
+      };
+    });
+}
+
+export function recoverCaptionEdge(
+  gray: Uint8Array,
+  raw: Uint8Array,
+  bounds: PixelRect,
+  selection: PixelRect,
+  left: number,
+) {
+  const native = tryCaptionColumn(gray, raw, bounds, selection, left);
+  if (native !== undefined) return native ? trimWindowMask(native) : undefined;
+  const dark = gray.map((v) => Number(v < 146));
+  const parts = measureCaptionStrokes(dark, raw, bounds, selection);
+  return recoverColumn(parts, bounds, left);
+}
+
+function recoverColumn(
+  parts: ReturnType<typeof measureCaptionStrokes>,
+  bounds: PixelRect,
+  left: number,
+) {
+  const peers = parts.filter(
+    (p) => p.coverage >= 0.65 && Math.min(p.rect.w, p.rect.h) >= 6,
+  );
+  if (peers.length < 7) return;
+  const middle = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+  const thickness = middle(peers.map((p) => p.thickness));
+  const span = middle(peers.map((p) => Math.max(p.rect.w, p.rect.h)));
+  if (span < 9 || thickness < 1.4) return;
+  const edge = parts.filter((p) => {
+    const cx = bounds.x + p.rect.x + p.rect.w / 2;
+    return (
+      cx < left + 0.6 * span &&
+      p.coverage < 0.62 &&
+      Math.abs(p.thickness - thickness) <= Math.max(0.55, 0.24 * thickness) &&
+      Math.max(p.rect.w, p.rect.h) <= 1.8 * span &&
+      p.area >= 0.68 * span
+    );
+  });
+  const clipped = edge.filter(
+    (p) => p.coverage >= 0.08 && Math.min(p.rect.w, p.rect.h) >= 3,
+  );
+  if (!clipped.length) return;
+  const result = new Uint8Array(bounds.w * bounds.h);
+  let added = false;
+  for (const p of edge) {
+    const linked = clipped.some((q) => {
+      if (q === p) return false;
+      const dx = Math.abs(p.rect.x + p.rect.w / 2 - q.rect.x - q.rect.w / 2);
+      const gap = Math.max(
+        q.rect.y - p.rect.y - p.rect.h,
+        p.rect.y - q.rect.y - q.rect.h,
+      );
+      return dx < 0.48 * span && gap <= 0.45 * span;
+    });
+    if (!linked) continue;
+    projectWindowMask(
+      { bounds: p.rect, data: p.data },
+      { x: 0, y: 0, w: bounds.w, h: bounds.h },
+      result,
+    );
+    added = true;
+  }
+  if (added) return trimWindowMask({ bounds, data: result });
 }

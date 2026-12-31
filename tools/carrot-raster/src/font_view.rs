@@ -188,43 +188,95 @@ fn sample_across(line: &[[u8; 3]], columns: &[Kernel<'_>], channel: usize, out: 
     }
 }
 
-struct RowCache {
-    tags: Vec<usize>,
-    samples: Vec<f32>,
-}
+// Every row shares the horizontal filter. Keep the individual accumulators
+// independent and round each addition to f32, just as the model expects.
+const LANES: usize = 8;
 
-impl RowCache {
-    fn new(width: usize, rows: &[Kernel<'_>]) -> Option<Self> {
-        let capacity = rows.iter().map(|row| row.taps.len()).max()?;
-        let len = capacity.checked_mul(width)?;
+fn sample_rows(
+    source: &[[u8; 3]],
+    stride: usize,
+    columns: &[Kernel<'_>],
+    channel: usize,
+    out: &mut [f32],
+) {
+    let lines: [&[[u8; 3]]; LANES] = std::array::from_fn(|n| &source[n * stride..(n + 1) * stride]);
+    for (x, kernel) in columns.iter().enumerate() {
+        let mut sums = [0f32; LANES];
+        for (j, &tap) in kernel.taps.iter().enumerate() {
+            let index = kernel.first + j;
+            for lane in 0..LANES {
+                sums[lane] =
+                    (f64::from(sums[lane]) + f64::from(lines[lane][index][channel]) * tap) as f32;
+            }
+        }
+        for (row, sum) in out.chunks_exact_mut(columns.len()).zip(sums) {
+            row[x] = sum;
+        }
+    }
+}
+struct RowCache<'a> {
+    tags: Vec<usize>,
+    samples: &'a mut [f32],
+}
+impl<'a> RowCache<'a> {
+    fn new(
+        width: usize,
+        rows: &[Kernel<'_>],
+        spare: &'a mut [f32],
+        scratch: &'a mut Vec<f32>,
+    ) -> Option<Self> {
+        let groups = rows
+            .iter()
+            .map(|row| {
+                let end = row.first + row.taps.len();
+                end.div_ceil(LANES) - row.first / LANES
+            })
+            .max()?;
+        let len = groups.checked_mul(LANES * width)?;
         if len > 4 * 1024 * 1024 {
             return None;
         }
+        let samples = if len <= spare.len() {
+            &mut spare[..len]
+        } else {
+            scratch.try_reserve_exact(len).ok()?;
+            scratch.resize(len, 0.);
+            scratch.as_mut_slice()
+        };
         Some(Self {
-            tags: vec![usize::MAX; capacity],
-            samples: vec![0.; len],
+            tags: vec![usize::MAX; groups],
+            samples,
         })
     }
     fn row(
         &mut self,
         index: usize,
-        line: &[[u8; 3]],
+        source: &[[u8; 3]],
+        stride: usize,
         columns: &[Kernel<'_>],
         channel: usize,
     ) -> &[f32] {
-        let slot = index % self.tags.len();
-        let at = slot * columns.len();
-        let target = &mut self.samples[at..at + columns.len()];
-        if self.tags[slot] != index {
-            sample_across(line, columns, channel, target);
-            self.tags[slot] = index;
+        let block = index / LANES;
+        let slot = block % self.tags.len();
+        let w = columns.len();
+        let base = slot * LANES * w;
+        if self.tags[slot] != block {
+            let lines = &source[block * LANES * stride..];
+            let target = &mut self.samples[base..base + LANES * w];
+            if lines.len() >= LANES * stride {
+                sample_rows(lines, stride, columns, channel, target);
+            } else {
+                for (line, dst) in lines.chunks_exact(stride).zip(target.chunks_exact_mut(w)) {
+                    sample_across(line, columns, channel, dst);
+                }
+            }
+            self.tags[slot] = block;
         }
-        target
+        let start = base + index % LANES * w;
+        &self.samples[start..start + w]
     }
 }
 
-/// Write one centered, white-padded RGB view. Only the source rows needed
-/// for one vertical footprint are cached. Identical RGB channels share a pass.
 pub fn font_view(rgb: &[u8], width: usize, mut packed: &[f64], output: &mut [f32]) -> bool {
     let Some(height) = crop_shape(rgb.len(), width) else {
         return false;
@@ -249,27 +301,41 @@ pub fn font_view(rgb: &[u8], width: usize, mut packed: &[f64], output: &mut [f32
     if !packed.is_empty() {
         return false;
     }
-    let Some(mut cache) = RowCache::new(w, &rows) else {
+    render(rgb, width, &columns, &rows, count, output)
+}
+
+fn render(
+    rgb: &[u8],
+    width: usize,
+    columns: &[Kernel<'_>],
+    rows: &[Kernel<'_>],
+    count: usize,
+    output: &mut [f32],
+) -> bool {
+    let (w, h) = (columns.len(), rows.len());
+    // For mono input the other planes are available until the final copy.
+    let (active, spare) = output.split_at_mut(count * PLANE);
+    let mut scratch = Vec::new();
+    let Some(mut cache) = RowCache::new(w, rows, spare, &mut scratch) else {
         return false;
     };
     let source = rgb.as_chunks::<3>().0;
     let margin = ((SIDE - h) / 2) * SIDE + (SIDE - w) / 2;
     let mut sums = [0f32; SIDE];
-    output[..count * PLANE].fill(1.);
+    active.fill(1.);
     for channel in 0..count {
         cache.tags.fill(usize::MAX);
         for (y, filter) in rows.iter().enumerate() {
             sums[..w].fill(0.);
             for (offset, &weight) in filter.taps.iter().enumerate() {
                 let index = filter.first + offset;
-                let line = &source[index * width..][..width];
-                let values = cache.row(index, line, &columns, channel);
+                let values = cache.row(index, source, width, columns, channel);
                 for (sum, &v) in sums.iter_mut().zip(values) {
                     *sum = (f64::from(*sum) + f64::from(v) * weight) as f32;
                 }
             }
             let start = channel * PLANE + margin + y * SIDE;
-            for (dst, &v) in output[start..start + w].iter_mut().zip(&sums) {
+            for (dst, &v) in active[start..start + w].iter_mut().zip(&sums) {
                 *dst = (f64::from(v) / 127.5 - 1.).clamp(-1., 1.) as f32;
             }
         }
@@ -279,6 +345,126 @@ pub fn font_view(rgb: &[u8], width: usize, mut packed: &[f64], output: &mut [f32
         output.copy_within(..PLANE, 2 * PLANE);
     }
     true
+}
+
+// V8 evaluates the sine terms once into a compact stream. Fold out-of-
+// bounds coefficients onto each endpoint *before* normalizing, then reuse
+// the same row cache and the same f32 rounding as the legacy packed ABI.
+struct Axis {
+    weights: Vec<f64>,
+    spans: Vec<(usize, std::ops::Range<usize>)>,
+}
+
+impl Axis {
+    fn build(input: usize, output: usize, raw: &mut &[f64]) -> Option<Self> {
+        let scale = input as f64 / output as f64;
+        let radius = 3. * scale.max(1.);
+        let mut weights = Vec::with_capacity((7 * output).max(6 * input + output));
+        let mut spans = Vec::with_capacity(output);
+        for i in 0..output {
+            let center = (i as f64 + 0.5) * scale - 0.5;
+            let first = (center - radius).ceil() as isize;
+            let last = (center + radius).floor() as isize;
+            let pixel = |j: isize| j.clamp(0, input as isize - 1) as usize;
+            let start = pixel(first);
+            let count = pixel(last) - start + 1;
+            let from = weights.len();
+            let (values, rest) = raw.split_at_checked((last - first + 1) as usize)?;
+            *raw = rest;
+            weights.resize(from + count, 0.);
+            let taps = &mut weights[from..];
+            for (j, &v) in (first..=last).zip(values) {
+                if !v.is_finite() {
+                    return None;
+                }
+                taps[pixel(j) - start] += v;
+            }
+            let sum = taps.iter().fold(0., |total, &v| total + v);
+            if !sum.is_finite() {
+                return None;
+            }
+            if sum == 0. {
+                taps.fill(0.);
+            } else {
+                for v in taps {
+                    *v /= sum;
+                }
+            }
+            spans.push((start, from..from + count));
+        }
+        Some(Self { weights, spans })
+    }
+    fn kernels(&mut self) -> Vec<Kernel<'_>> {
+        std::mem::take(&mut self.spans)
+            .into_iter()
+            .map(|(first, span)| Kernel {
+                first,
+                taps: &self.weights[span],
+            })
+            .collect()
+    }
+}
+
+fn direct(rgb: &[u8], w: usize, h: usize, channels: usize, out: &mut [f32]) {
+    out.fill(1.);
+    let offset = (SIDE - h) / 2 * SIDE + (SIDE - w) / 2;
+    let pixels = rgb.as_chunks::<3>().0;
+    for c in 0..channels {
+        for (y, row) in pixels.chunks_exact(w).enumerate() {
+            let start = c * PLANE + offset + y * SIDE;
+            for (p, v) in row.iter().zip(&mut out[start..start + w]) {
+                *v = (f64::from(p[c]) / 127.5 - 1.) as f32;
+            }
+        }
+    }
+    if channels == 1 {
+        out.copy_within(..PLANE, PLANE);
+        out.copy_within(..PLANE, 2 * PLANE);
+    }
+}
+
+pub fn samples(
+    width: usize,
+    rgb: &[u8],
+    layout: &[u32],
+    mut raw: &[f64],
+    out: &mut [f32],
+) -> Option<usize> {
+    let height = crop_shape(rgb.len(), width)?;
+    let &[w, h, channels] = layout else {
+        return None;
+    };
+    let (w, h, channels) = (w as usize, h as usize, channels as usize);
+    if w == 0
+        || h == 0
+        || w.max(h) > SIDE
+        || width.max(height) > 65535
+        || !matches!(channels, 1 | 3)
+        || out.len() != 3 * PLANE
+    {
+        return None;
+    }
+    if width == w && height == h {
+        if raw != [0.] {
+            return None;
+        }
+        direct(rgb, w, h, channels, out);
+        return Some(1);
+    }
+    let mut horizontal = Axis::build(width, w, &mut raw)?;
+    let mut vertical = Axis::build(height, h, &mut raw)?;
+    if !raw.is_empty() {
+        return None;
+    }
+    render(
+        rgb,
+        width,
+        &horizontal.kernels(),
+        &vertical.kernels(),
+        channels,
+        out,
+    )
+    .then_some(1)
 }
 
 #[cfg(test)]
@@ -321,5 +507,51 @@ mod tests {
         partial[4] = f64::NAN;
         assert!(!font_view(&[0; 6], 2, &partial, &mut out));
         assert_eq!(out[at], 0.);
+    }
+    #[test]
+    fn interleaved_rows_match_scalar_at_block_and_crop_boundaries() {
+        let taps = [-0.0003, 0.063, 0.83111, -0.37, 0.82, 0.01333];
+        let columns: Vec<_> = (0..17)
+            .map(|x| Kernel {
+                first: x,
+                taps: &taps[..1 + x % 6],
+            })
+            .collect();
+        for height in [1, 3, 7, 8, 9, 15, 16, 17, 23, 24, 25, 47] {
+            let stride = 22;
+            let rgb: Vec<_> = (0..stride * height)
+                .map(|i| [(i * 47 + 31) as u8, (i * 17) as u8, (i * 23 + 5) as u8])
+                .collect();
+            let vertical = [0.; 11];
+            let rows: Vec<_> = (0..height)
+                .map(|first| Kernel {
+                    first,
+                    taps: &vertical[..(height - first).min(11)],
+                })
+                .collect();
+            for spare_len in [0, 2 * PLANE] {
+                let mut spare = vec![f32::NAN; spare_len];
+                let mut scratch = Vec::new();
+                let mut cache =
+                    RowCache::new(columns.len(), &rows, &mut spare, &mut scratch).unwrap();
+                let mut scalar = vec![0f32; columns.len()];
+                for channel in 0..3 {
+                    cache.tags.fill(usize::MAX);
+                    for row in &rows {
+                        for y in (row.first..row.first + row.taps.len()).rev() {
+                            let actual = cache.row(y, &rgb, stride, &columns, channel);
+                            sample_across(
+                                &rgb[y * stride..(y + 1) * stride],
+                                &columns,
+                                channel,
+                                &mut scalar,
+                            );
+                            assert_eq!(actual, scalar);
+                        }
+                    }
+                }
+                assert_eq!(scratch.is_empty(), spare_len != 0);
+            }
+        }
     }
 }

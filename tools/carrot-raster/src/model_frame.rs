@@ -1,0 +1,230 @@
+//! Model input pixels only. Encoding, colour profiles and high quality
+//! resampling stay with the host. All coordinates here are integer pixels.
+use crate::{
+    Rect,
+    rgba::{Image, Pixel},
+    white_halo::range,
+};
+
+fn pixels(n: usize, src: &[u8]) -> Option<&[Pixel]> {
+    let (p, tail) = src.as_chunks::<4>();
+    (n > 0 && n == p.len() && tail.is_empty()).then_some(p)
+}
+pub fn opaque(n: usize, src: &[u8]) -> Option<usize> {
+    let p = pixels(n, src)?;
+    Some(usize::from(p.iter().all(|v| v[3] == 255)))
+}
+
+pub fn convert(n: usize, mode: &[u32], scratch: &mut [u8]) -> Option<usize> {
+    let &[gray @ 0..=1] = mode else { return None };
+    let src = pixels(n, scratch)?;
+    if src
+        .iter()
+        .any(|&[b, g, r, a]| a != 255 || (gray == 1 && (b != g || b != r)))
+    {
+        return Some(0);
+    }
+    if gray == 0 {
+        for p in scratch.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+    }
+    Some(1)
+}
+
+pub fn stencil(width: usize, src: &[u8], mask: &mut [u8]) -> Option<usize> {
+    if width == 0 || !mask.len().is_multiple_of(width) {
+        return None;
+    }
+    let src = pixels(mask.len(), src)?;
+    for (pixel, bit) in src.iter().zip(mask) {
+        *bit = if pixel[0] > 127 { 255 } else { 0 };
+    }
+    Some(1)
+}
+
+// No allocation is necessary for a plain opaque reference. Keep the
+// original NativeImage including its colour profile in this case.
+pub fn inspect(width: usize, src: &[u8], mask: &[u8]) -> Option<usize> {
+    if width == 0 || !mask.len().is_multiple_of(width) {
+        return None;
+    }
+    let input = pixels(mask.len(), src)?;
+    let (mut selected, mut flatten, mut known) = (false, false, 0);
+    for (p, &bit) in input.iter().zip(mask) {
+        if bit != 0 {
+            if p[3] != 255 {
+                return Some(3);
+            }
+            selected = true;
+        } else if p[3] != 255 {
+            flatten = true;
+        } else {
+            known += 1;
+        }
+    }
+    if !selected || known < 128 {
+        return Some(0);
+    }
+    Some(1 + usize::from(flatten))
+}
+
+pub fn guide(
+    width: usize,
+    src: &[u8],
+    mask: &[u8],
+    mode: &[u32],
+    output: &mut [u8],
+) -> Option<usize> {
+    let &[mark @ 0..=1] = mode else { return None };
+    if width == 0 || !mask.len().is_multiple_of(width) || output.len() != src.len() {
+        return None;
+    }
+    let input = pixels(mask.len(), src)?;
+    let dest = output.as_chunks_mut::<4>().0;
+    for ((orig, &bit), out) in input.iter().zip(mask).zip(dest) {
+        if mark == 1 && bit != 0 {
+            *out = [0, 255, 0, 255];
+        } else {
+            // Electron delivers premultiplied BGRA. Flatten onto white without
+            // re-multiplying the colour channels or dividing by a zero alpha.
+            let white = 255 - orig[3];
+            *out = orig.map(|v| v.saturating_add(white));
+        }
+    }
+    Some(1)
+}
+
+pub fn pad(width: usize, src: &[u8], params: &[u32], dest: &mut [u8]) -> Option<usize> {
+    let crop = Rect::read(params)?;
+    let output = Image::new(width, dest)?;
+    if params.len() != 4 || !crop.inside(width, output.height) {
+        return None;
+    }
+    let input = pixels(crop.w * crop.h, src)?;
+    let rows = dest.as_chunks_mut::<4>().0.chunks_exact_mut(width);
+    for (y, row) in rows.enumerate() {
+        let j = y.saturating_sub(crop.y).min(crop.h - 1) * crop.w;
+        let (left, rest) = row.split_at_mut(crop.x);
+        let (line, right) = rest.split_at_mut(crop.w);
+        left.fill(input[j]);
+        line.copy_from_slice(&input[j..j + crop.w]);
+        right.fill(input[j + crop.w - 1]);
+    }
+    Some(1)
+}
+
+#[derive(Default)]
+struct Span {
+    first: usize,
+    last: usize,
+    n: usize,
+}
+impl Span {
+    fn add(&mut self, y: usize) {
+        if self.n == 0 {
+            self.first = y;
+        }
+        self.last = y;
+        self.n += 1;
+    }
+    fn matches(&self, min_count: f64, min_extent: f64) -> bool {
+        self.n != 0 && self.n as f64 >= min_count && (self.last - self.first) as f64 >= min_extent
+    }
+}
+
+/// Return four times the centre, including the pixel centre correction.
+/// Zero means that the scan provides insufficient evidence for trimming.
+pub fn glow(width: usize, src: &[u8], mask: &[u8], params: &[u32]) -> Option<usize> {
+    let &[height] = params else { return None };
+    let frame = Image::new(width, src)?;
+    if mask.len() != frame.pixels.len() || height == 0 || height as usize > frame.height {
+        return None;
+    }
+    let (mut light, mut color) = (Span::default(), Span::default());
+    let mut area = 0;
+    for (i, &bit) in mask.iter().enumerate() {
+        if bit == 0 {
+            continue;
+        }
+        area += 1;
+        let (lo, hi) = range(&frame.pixels[i]);
+        if lo >= 160 {
+            light.add(i / width);
+        }
+        if lo < 92 && hi > 210 {
+            color.add(i / width);
+        }
+    }
+    let extent = 0.55 * f64::from(height);
+    if !light.matches(0.04 * f64::from(area), extent)
+        || !color.matches(0.1 * f64::from(area), extent)
+    {
+        return Some(0);
+    }
+    Some(light.first + light.last + color.first + color.last + 2)
+}
+
+// Nearest pixel at each destination centre, including noninteger scaling.
+// Widths are bounded to 16 bits, so the exact integer fraction gives the
+// same floor as the host's half-pixel calculation.
+fn source_pixel(i: usize, from: usize, to: usize) -> usize {
+    ((2 * i + 1) * from) / (2 * to)
+}
+
+pub fn render_mask(width: usize, bits: &[u8], params: &[u32], output: &mut [u8]) -> Option<usize> {
+    let &[target_width, target_height] = params else {
+        return None;
+    };
+    let (w, h) = (target_width as usize, target_height as usize);
+    if width == 0
+        || w == 0
+        || h == 0
+        || w.max(h).max(width) > 65535
+        || bits.is_empty()
+        || !bits.len().is_multiple_of(width)
+        || bits.len() / width > 65535
+        || output.len() != 4 * w * h
+    {
+        return None;
+    }
+    let height = bits.len() / width;
+    let target = output.as_chunks_mut::<4>().0;
+    let pixel = |v: u8| if v == 0 { [0, 0, 0, 255] } else { [255; 4] };
+    if width == w && height == h {
+        for (p, &bit) in target.iter_mut().zip(bits) {
+            *p = pixel(bit)
+        }
+        return Some(1);
+    }
+    let columns: Vec<_> = (0..w).map(|x| source_pixel(x, width, w)).collect();
+    for (y, row) in target.chunks_exact_mut(w).enumerate() {
+        let start = source_pixel(y, height, h) * width;
+        for (p, &x) in row.iter_mut().zip(&columns) {
+            *p = pixel(bits[start + x]);
+        }
+    }
+    Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn protected_input_has_precedence_over_a_small_surround() {
+        let mut src = [255; 16];
+        let mask = [0, 0, 1, 0];
+        assert_eq!(inspect(2, &src, &mask), Some(0));
+        src[11] = 254;
+        assert_eq!(inspect(2, &src, &mask), Some(3));
+    }
+    #[test]
+    fn preserves_bytes_on_invalid_layout_or_unverified_conversion() {
+        let mut p = [44, 51, 23, 255, 10, 13, 7, 250];
+        let original = p;
+        assert_eq!(convert(2, &[0], &mut p), Some(0));
+        assert_eq!(convert(2, &[1], &mut p), Some(0));
+        assert_eq!(pad(2, &original, &[0, 0, 3, 1], &mut p), None);
+        assert_eq!(p, original);
+    }
+}

@@ -1,3 +1,4 @@
+import { tryScreenOffsets } from "../runtimeSupport/nativeScreen";
 import { median } from "./qwenSoundRim";
 
 export type ScreenScan = {
@@ -64,6 +65,14 @@ export function screenRepeatOffsets(
 ) {
   const stride = Math.max(1, Math.floor(positions.length / 1300)),
     points = positions.filter((_, i) => i % stride === 0);
+  const offsets = tryScreenOffsets(
+    scan.width,
+    scan.levels,
+    bank,
+    points,
+    center,
+  );
+  if (offsets) return offsets;
   const candidates: Shift[] = [];
   const add = (dx: number, dy: number) => {
     const length = Math.hypot(dx, dy);

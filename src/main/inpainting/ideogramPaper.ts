@@ -1,3 +1,8 @@
+import {
+  tryPaintPrediction,
+  tryPaperCalibration,
+  trySolidStock,
+} from "../runtimeSupport/nativeEdgeTone";
 import { type Ink as Crop, inkMargin } from "./ideogramInk";
 import {
   restorePredictableQwenBackground,
@@ -50,6 +55,8 @@ function inkCoverage(crop: Crop, paper: number, inverse: boolean) {
 
 // Broad single-colour paper with a clear margin and only one polarity of ink.
 export function restoreSolidPaper(crop: Crop) {
+  const native = trySolidStock(crop);
+  if (native !== undefined) return native ?? undefined;
   const { original, stencil } = crop;
   const inverse = Math.max(original[0], original[1], original[2]) <= 90;
   if (
@@ -174,7 +181,10 @@ function restore(crop: Crop, decoded: Buffer, pixels: Buffer) {
     if (!mask[i]) continue;
     selected++;
     const c = sample(i);
-    if (c === undefined) continue;
+    if (c === undefined) {
+      pixels[4 * i + 3] = 0;
+      continue;
+    }
     const diff = delta(decoded, i, c);
     if (diff >= 56) miss++;
     predicted++;
@@ -186,8 +196,10 @@ function restore(crop: Crop, decoded: Buffer, pixels: Buffer) {
     predicted < 0.93 * selected ||
     residual > 14 * predicted ||
     miss > 0.025 * predicted
-  )
-    return;
+  ) {
+    crop.original.copy(pixels);
+    return false;
+  }
   return true;
 }
 // Fit only against known, unselected source pixels. Generated pixels supply hidden line geometry.
@@ -256,22 +268,28 @@ function fillPrediction(
   crop: Crop,
   pixels: Buffer,
   decoded: Buffer,
-  guessed: Buffer | undefined,
+  repeat: boolean,
   { grey, offsets }: ReturnType<typeof colorCorrection>,
 ) {
   const { stencil: mask } = crop;
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue;
     const p = 4 * i;
-    if (guessed && guessed[p + 3]) {
-      pixels.writeUInt32LE(guessed.readUInt32LE(p), p);
-      continue;
-    }
+    if (repeat && pixels[p + 3]) continue;
     for (let c = 0; c < 3; c++)
       pixels[p + c] = Math.min(255, Math.max(0, decoded[p + c] + offsets[c]));
     if (grey) pixels.fill(screenLuma(pixels, p), p, p + 3);
     pixels[p + 3] = 255;
   }
+}
+
+function preparePaper(crop: Crop, decoded: Buffer, pixels: Buffer) {
+  const native = tryPaperCalibration(crop, decoded, pixels);
+  if (native) return native;
+  const correction = colorCorrection(crop, decoded);
+  const repeat = restore(crop, decoded, pixels);
+  if (repeat) fillPrediction(crop, pixels, decoded, true, correction);
+  return { ...correction, repeat, coloured: undefined };
 }
 
 export function calibrateIdeogramCrop(
@@ -280,26 +298,18 @@ export function calibrateIdeogramCrop(
   owner?: Uint8Array,
   edgeTone?: { signal: AbortSignal },
 ) {
-  const correction = colorCorrection(crop, decoded);
-  const { grey, checkScreen, offsets } = correction;
   const pixels = Buffer.from(crop.original);
-  const guessed = Buffer.alloc(crop.original.length);
-  const repeat = restore(crop, decoded, guessed);
-  if (!repeat && checkScreen && transferScreen(crop, decoded, pixels))
-    return pixels;
-  fillPrediction(
-    crop,
-    pixels,
-    decoded,
-    repeat ? guessed : undefined,
-    correction,
-  );
+  const correction = preparePaper(crop, decoded, pixels);
+  const { grey, offsets, checkScreen, repeat, coloured } = correction;
   if (repeat) return pixels;
+  if (checkScreen && transferScreen(crop, decoded, pixels)) return pixels;
+  if (!tryPaintPrediction(crop, decoded, pixels, offsets, grey))
+    fillPrediction(crop, pixels, decoded, false, correction);
   if (owner) {
     restorePaperTone(crop, pixels, owner);
     return pixels;
   }
-  if (edgeTone && !grey && colouredPrint(crop))
+  if (edgeTone && !grey && (coloured ?? colouredPrint(crop)))
     return (
       matchInpaintEdgeTone(crop, decoded, pixels, {
         offsets,

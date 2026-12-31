@@ -1,5 +1,9 @@
+import {
+  tryNibDirections,
+  tryNibOutline,
+} from "../runtimeSupport/nativeSoundLayout";
 import type { PNG } from "pngjs";
-import { selectClearedStrokes } from "./ideogramLetteringHalftone";
+import { selectClearedStrokes } from "./ideogramLetteringSeparation";
 import { printWidths } from "./ideogramLetteringSoundInk";
 import type { Brush } from "./ideogramLetteringPen";
 import type { Letter } from "./ideogramLetteringHangul";
@@ -80,8 +84,16 @@ export function directionError(
   pen: number,
 ) {
   if (!profile) return 0;
-  const { width: w, height: h, data } = src;
   const r = clamp(Math.round(pen * 0.23), 3, 9);
+  const hist = tryNibOutline(src, r) ?? outlineHistogram(src, r);
+  const a = spectrum(hist);
+  let error = 0;
+  for (let i = 0; i < a.length; i++)
+    error += Math.abs(a[i] - profile[i]) * (i < 36 ? 0.19 : 0.31);
+  return error;
+}
+function outlineHistogram(src: PNG, r: number) {
+  const { width: w, height: h, data } = src;
   const hist = new Float64Array(36);
   for (let y = r; y < h - r; y++)
     for (let x = r; x < w - r; x++) {
@@ -96,11 +108,7 @@ export function directionError(
       const edge = tangent(src, i, r, 3);
       if (edge) record(hist, edge);
     }
-  const a = spectrum(hist);
-  let error = 0;
-  for (let i = 0; i < a.length; i++)
-    error += Math.abs(a[i] - profile[i]) * (i < 36 ? 0.19 : 0.31);
-  return error;
+  return hist;
 }
 const bins = 7;
 function trackEdge(tiles: Float64Array, x: number, y: number, e: Edge) {
@@ -153,11 +161,8 @@ export function strokeSlant(
       (1 - 0.55 * heavy)
   );
 }
-function directions(src: PNG, clean: PNG, field: Field, soft = false) {
+function scanDirections(src: PNG, clean: PNG, r: number, soft: boolean) {
   const { data, width: w, height: h } = src;
-  const r = soft
-    ? Math.min(14, Math.ceil(Math.min(w, h) * 0.031))
-    : clamp(Math.round(field.pen * Math.sqrt(w * h) * 0.23), 3, 9);
   const step = soft ? 4 * r : 4;
   const tiles = new Float64Array(bins * bins * 3),
     hist = new Float64Array(36);
@@ -186,6 +191,17 @@ function directions(src: PNG, clean: PNG, field: Field, soft = false) {
       (edge.horizontal ? cross : stem)[edge.angle + 45] += edge.strength;
       if (Math.abs(edge.angle) > 20) steep += edge.strength;
     }
+
+  return { cross, stem, hist, tiles, steep };
+}
+function directions(src: PNG, clean: PNG, field: Field, soft = false) {
+  const { width: w, height: h } = src;
+  const r = soft
+    ? Math.min(14, Math.ceil(Math.min(w, h) * 0.031))
+    : clamp(Math.round(field.pen * Math.sqrt(w * h) * 0.23), 3, 9);
+  const { cross, stem, hist, tiles, steep } =
+    tryNibDirections(src, clean, r, soft) ??
+    scanDirections(src, clean, r, soft);
   const a = direction(cross),
     b = direction(stem);
   return {

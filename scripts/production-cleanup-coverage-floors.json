@@ -524,6 +524,50 @@
         "pct": 83.33
       }
     },
+    "src/main/bubbleLayout/bubbleSameBlockRegionPartition.ts": {
+      "lines": {
+        "covered": 122,
+        "total": 123,
+        "pct": 99.18
+      },
+      "statements": {
+        "covered": 144,
+        "total": 146,
+        "pct": 98.63
+      },
+      "functions": {
+        "covered": 19,
+        "total": 19,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 70,
+        "total": 76,
+        "pct": 92.1
+      }
+    },
+    "src/main/bubbleLayout/bubbleSameBlockRegionRaster.ts": {
+      "lines": {
+        "covered": 49,
+        "total": 49,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 25,
+        "total": 27,
+        "pct": 92.59
+      }
+    },
     "src/main/bubbleLayout/bubbleShapeProfileBuilder.ts": {
       "lines": {
         "covered": 97,
@@ -29016,6 +29060,28 @@
         "pct": 85.07
       }
     },
+    "src/main/inpainting/ideogramClippedLight.ts": {
+      "lines": {
+        "covered": 65,
+        "total": 65,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 90,
+        "total": 90,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 60,
+        "total": 60,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/ideogramColourStock.ts": {
       "lines": {
         "covered": 139,
@@ -32162,6 +32228,28 @@
         "pct": 79.8
       }
     },
+    "src/main/inpainting/qwenIllustrationTone.ts": {
+      "lines": {
+        "covered": 90,
+        "total": 91,
+        "pct": 98.9
+      },
+      "statements": {
+        "covered": 98,
+        "total": 100,
+        "pct": 98
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 63,
+        "total": 65,
+        "pct": 96.92
+      }
+    },
     "src/main/inpainting/qwenImageAssets.ts": {
       "lines": {
         "covered": 4,
@@ -32886,6 +32974,28 @@
         "covered": 43,
         "total": 122,
         "pct": 35.24
+      }
+    },
+    "src/main/inpainting/qwenPrintedColumns.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 62,
+        "pct": 98.38
+      },
+      "statements": {
+        "covered": 76,
+        "total": 78,
+        "pct": 97.43
+      },
+      "functions": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 73,
+        "total": 74,
+        "pct": 98.64
       }
     },
     "src/main/inpainting/qwenPrintedContours.ts": {
@@ -34646,6 +34756,94 @@
         "covered": 102,
         "total": 111,
         "pct": 91.89
+      }
+    },
+    "src/main/inpainting/workflowPrintDetail.ts": {
+      "lines": {
+        "covered": 111,
+        "total": 113,
+        "pct": 98.23
+      },
+      "statements": {
+        "covered": 131,
+        "total": 143,
+        "pct": 91.6
+      },
+      "functions": {
+        "covered": 12,
+        "total": 13,
+        "pct": 92.3
+      },
+      "branches": {
+        "covered": 86,
+        "total": 98,
+        "pct": 87.75
+      }
+    },
+    "src/main/inpainting/workflowPrintOutline.ts": {
+      "lines": {
+        "covered": 157,
+        "total": 159,
+        "pct": 98.74
+      },
+      "statements": {
+        "covered": 200,
+        "total": 207,
+        "pct": 96.61
+      },
+      "functions": {
+        "covered": 31,
+        "total": 31,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 152,
+        "total": 164,
+        "pct": 92.68
+      }
+    },
+    "src/main/inpainting/workflowPrintPaper.ts": {
+      "lines": {
+        "covered": 156,
+        "total": 160,
+        "pct": 97.5
+      },
+      "statements": {
+        "covered": 193,
+        "total": 206,
+        "pct": 93.68
+      },
+      "functions": {
+        "covered": 34,
+        "total": 37,
+        "pct": 91.89
+      },
+      "branches": {
+        "covered": 197,
+        "total": 219,
+        "pct": 89.95
+      }
+    },
+    "src/main/inpainting/workflowPrintSurface.ts": {
+      "lines": {
+        "covered": 224,
+        "total": 227,
+        "pct": 98.67
+      },
+      "statements": {
+        "covered": 292,
+        "total": 309,
+        "pct": 94.49
+      },
+      "functions": {
+        "covered": 46,
+        "total": 46,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 199,
+        "total": 227,
+        "pct": 87.66
       }
     },
     "src/main/inpainting/workflowSideInk.ts": {
@@ -48046,6 +48244,28 @@
         "pct": 92.72
       }
     },
+    "src/main/pipeline/ideogramLetteringSeparation.ts": {
+      "lines": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 73,
+        "total": 73,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 37,
+        "total": 37,
+        "pct": 100
+      }
+    },
     "src/main/pipeline/ideogramLetteringSerif.ts": {
       "lines": {
         "covered": 154,
@@ -50928,6 +51148,28 @@
         "pct": 87.5
       }
     },
+    "src/main/runtimeSupport/nativeArtwork.ts": {
+      "lines": {
+        "covered": 114,
+        "total": 116,
+        "pct": 98.27
+      },
+      "statements": {
+        "covered": 141,
+        "total": 155,
+        "pct": 90.96
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 127,
+        "total": 151,
+        "pct": 84.1
+      }
+    },
     "src/main/runtimeSupport/nativeBalloon.ts": {
       "lines": {
         "covered": 45,
@@ -50948,6 +51190,28 @@
         "covered": 40,
         "total": 40,
         "pct": 100
+      }
+    },
+    "src/main/runtimeSupport/nativeCaptions.ts": {
+      "lines": {
+        "covered": 101,
+        "total": 102,
+        "pct": 99.01
+      },
+      "statements": {
+        "covered": 122,
+        "total": 132,
+        "pct": 92.42
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 124,
+        "total": 145,
+        "pct": 85.51
       }
     },
     "src/main/runtimeSupport/nativeComposite.ts": {
@@ -50992,6 +51256,28 @@
         "covered": 19,
         "total": 19,
         "pct": 100
+      }
+    },
+    "src/main/runtimeSupport/nativeEdgeTone.ts": {
+      "lines": {
+        "covered": 49,
+        "total": 50,
+        "pct": 98
+      },
+      "statements": {
+        "covered": 56,
+        "total": 62,
+        "pct": 90.32
+      },
+      "functions": {
+        "covered": 14,
+        "total": 14,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 42,
+        "total": 51,
+        "pct": 82.35
       }
     },
     "src/main/runtimeSupport/nativeFontPixels.ts": {
@@ -51170,6 +51456,28 @@
         "pct": 96.96
       }
     },
+    "src/main/runtimeSupport/nativeModelFrame.ts": {
+      "lines": {
+        "covered": 31,
+        "total": 33,
+        "pct": 93.93
+      },
+      "statements": {
+        "covered": 37,
+        "total": 42,
+        "pct": 88.09
+      },
+      "functions": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 43,
+        "total": 49,
+        "pct": 87.75
+      }
+    },
     "src/main/runtimeSupport/nativeOcrRegions.ts": {
       "lines": {
         "covered": 61,
@@ -51278,6 +51586,72 @@
         "covered": 41,
         "total": 41,
         "pct": 100
+      }
+    },
+    "src/main/runtimeSupport/nativePrint.ts": {
+      "lines": {
+        "covered": 147,
+        "total": 149,
+        "pct": 98.65
+      },
+      "statements": {
+        "covered": 187,
+        "total": 199,
+        "pct": 93.96
+      },
+      "functions": {
+        "covered": 27,
+        "total": 27,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 132,
+        "total": 157,
+        "pct": 84.07
+      }
+    },
+    "src/main/runtimeSupport/nativePrintNoise.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 92,
+        "pct": 96.73
+      },
+      "statements": {
+        "covered": 106,
+        "total": 122,
+        "pct": 86.88
+      },
+      "functions": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 80,
+        "total": 102,
+        "pct": 78.43
+      }
+    },
+    "src/main/runtimeSupport/nativePrintWave.ts": {
+      "lines": {
+        "covered": 54,
+        "total": 55,
+        "pct": 98.18
+      },
+      "statements": {
+        "covered": 63,
+        "total": 71,
+        "pct": 88.73
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 45,
+        "total": 56,
+        "pct": 80.35
       }
     },
     "src/main/runtimeSupport/nativeRaster.ts": {
@@ -51390,6 +51764,28 @@
         "pct": 100
       }
     },
+    "src/main/runtimeSupport/nativeRasterStages.ts": {
+      "lines": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 24,
+        "total": 24,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      }
+    },
     "src/main/runtimeSupport/nativeRegistration.ts": {
       "lines": {
         "covered": 50,
@@ -51412,6 +51808,28 @@
         "pct": 100
       }
     },
+    "src/main/runtimeSupport/nativeRetouch.ts": {
+      "lines": {
+        "covered": 59,
+        "total": 62,
+        "pct": 95.16
+      },
+      "statements": {
+        "covered": 64,
+        "total": 73,
+        "pct": 87.67
+      },
+      "functions": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 50,
+        "total": 60,
+        "pct": 83.33
+      }
+    },
     "src/main/runtimeSupport/nativeRuntimeDigest.ts": {
       "lines": {
         "covered": 45,
@@ -51432,6 +51850,94 @@
         "covered": 36,
         "total": 38,
         "pct": 94.73
+      }
+    },
+    "src/main/runtimeSupport/nativeScreen.ts": {
+      "lines": {
+        "covered": 117,
+        "total": 119,
+        "pct": 98.31
+      },
+      "statements": {
+        "covered": 146,
+        "total": 160,
+        "pct": 91.25
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 130,
+        "total": 157,
+        "pct": 82.8
+      }
+    },
+    "src/main/runtimeSupport/nativeSound.ts": {
+      "lines": {
+        "covered": 54,
+        "total": 54,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 60,
+        "total": 65,
+        "pct": 92.3
+      },
+      "functions": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 45,
+        "total": 53,
+        "pct": 84.9
+      }
+    },
+    "src/main/runtimeSupport/nativeSoundLayout.ts": {
+      "lines": {
+        "covered": 83,
+        "total": 84,
+        "pct": 98.8
+      },
+      "statements": {
+        "covered": 96,
+        "total": 112,
+        "pct": 85.71
+      },
+      "functions": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 74,
+        "total": 92,
+        "pct": 80.43
+      }
+    },
+    "src/main/runtimeSupport/nativeSourcePaper.ts": {
+      "lines": {
+        "covered": 90,
+        "total": 90,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 108,
+        "total": 121,
+        "pct": 89.25
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 77,
+        "total": 95,
+        "pct": 81.05
       }
     },
     "src/main/runtimeSupport/nativeWindows.ts": {

@@ -1,4 +1,5 @@
 import { completeCaptionReading } from "./supplementaryCaptionReading";
+import { completeWorkflowRim } from "./workflowPrintPaper";
 import { completeTitlePigment } from "./ideogramTitlePigment";
 import { recoverScreenedSound } from "./ideogramScreenedPeer";
 import type { MangaPage } from "../../shared/libraryTypes";
@@ -17,7 +18,10 @@ import {
   unionRects,
   type PixelRect,
 } from "./maskGeometry";
-import type { InpaintingWindowMask } from "./inpaintingEngine";
+import type {
+  InpaintingBlockConstraints,
+  InpaintingWindowMask,
+} from "./inpaintingEngine";
 import {
   resolveEligiblePatternBlocks,
   resolveFluxBubbleConstraint,
@@ -55,10 +59,11 @@ import {
 
 export type { PatternMaskContext } from "./patternMaskContext";
 
-type Options = {
+type Options = InpaintingBlockConstraints & {
   blockId?: string;
   blockIds?: readonly string[];
   workflowDialogueRunId?: string;
+  workflowPrintBlockIds?: readonly string[];
   page: MangaPage;
   bitmap: Buffer;
   /** Immutable decoded original used only for diagnostic source evidence. */
@@ -72,18 +77,8 @@ type Options = {
   hasProtectedMask?: boolean;
   measureIdeogramOutline?: boolean;
   measureQwenBrush?: boolean;
-  /**
-   * Only a job-local, zero-padding bubble prepass may enable this. Persisted
-   * layout geometry can include user-configured text padding and is not an
-   * inpainting boundary.
-   */
-  bubbleLayoutConstraintBlockIds?: readonly string[];
   excludedBlockIds?: readonly string[];
-  sharedInpaintGroupIdsByBlock?: Readonly<Record<string, readonly string[]>>;
   typographySegmentation?: KoharuTypographySegmentation;
-  sourceEraseConstraintsByBlock?: Readonly<
-    Record<string, InpaintingWindowMask>
-  >;
   signal?: AbortSignal;
 };
 export function buildPatternPageMask(o: Options) {
@@ -214,6 +209,7 @@ function resolvePageSelection(o: PatternMaskOptions, input: Selection) {
   completeCaptionReading(o, block, plan);
   const pen =
     bounds && completeIdeogramBrush(o, block, bounds, plan, penGeometry);
+  if (!pen) completeWorkflowRim(o, block, input.sourceRect, plan);
   return { plan, pen };
 }
 

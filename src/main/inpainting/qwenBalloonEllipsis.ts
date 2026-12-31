@@ -156,7 +156,8 @@ function confirmedRun(first: InkPart, vertical: boolean, strokes: Strokes) {
     ? run
     : [];
 }
-function similarDot(a: InkPart, b: InkPart) {
+type Dot = Pick<InkPart, "rect" | "area">;
+function similarDot(a: Dot, b: Dot) {
   return (
     Math.abs(a.rect.w - b.rect.w) <= 2 &&
     Math.abs(a.rect.h - b.rect.h) <= 2 &&
@@ -166,7 +167,7 @@ function similarDot(a: InkPart, b: InkPart) {
 
 /** A standalone typeset pause can be the only ink selected in a blank panel.
  * Check the entire run, including its pitch, before attempting to sample paper. */
-export function isStandaloneEllipsis(parts: InkPart[]) {
+export function isStandaloneEllipsis(parts: Dot[]) {
   if (
     parts.length < 3 ||
     parts.length > 12 ||
@@ -176,7 +177,7 @@ export function isStandaloneEllipsis(parts: InkPart[]) {
     return false;
   return regularPausePitch(parts);
 }
-export function regularPausePitch(parts: InkPart[]) {
+export function regularPausePitch(parts: Dot[]) {
   const centers = parts.map(({ rect: r }) => [r.x + r.w / 2, r.y + r.h / 2]);
   const span = (axis: number) => {
     const values = centers.map((p) => p[axis]);
@@ -235,7 +236,7 @@ function isPaperDot(
   return light >= 0.9 * shell;
 }
 
-function smallRoundInk(p: InkPart) {
+function smallRoundInk(p: Dot) {
   const { w, h } = p.rect;
   return (
     Math.min(w, h) >= 2 &&

@@ -1,8 +1,42 @@
+import { verifyFrameStages } from "./nativeFrameParity.fixture";
+import { verifySourceStages } from "./nativeSourceParity.fixture";
+import { verifySurfaceStages } from "./nativeSurfaceParity.fixture";
+import { verifyClearanceStages } from "./nativeClearanceParity.fixture";
+import { verifyWaveStages } from "./nativeWaveParity.fixture";
+import { verifyWindowStages } from "./nativeWindowParity.fixture";
+import { verifyLetteringStages } from "./nativeLetteringParity.fixture";
+import { verifyArtworkStages } from "./nativeArtworkParity.fixture";
+import { verifyScreenStages } from "./nativeScreenParity.fixture";
+import { verifyCaptionStages } from "./nativeCaptionParity.fixture";
+import {
+  rasterSampledRetouch,
+  retouchPatchChanged,
+  applyRetouchPatch,
+  updateRetouchDifferenceMask,
+} from "../src/main/inpainting/sampledRetouchRaster";
+import {
+  applyRetouchEllipse,
+  applyRetouchRectangle,
+  applyRetouchStroke,
+  buildMaskFromStrokes,
+} from "../src/main/inpainting/rasterMasks";
+import {
+  compare,
+  width,
+  height,
+  size,
+  n,
+  frame,
+  word,
+  ink,
+  raster,
+} from "./nativeRasterCompare.fixture";
+import { verifyPaperStages } from "./nativePaperParity.fixture";
 import { deepStrictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { PNG } from "pngjs";
-import { assert, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as binding from "../src/main/runtimeSupport/nativeRasterBinding";
 import {
   erodeBinaryMask,
@@ -13,7 +47,7 @@ import { refineBubbleSafeMask } from "../src/main/bubbleLayout/bubbleMaskRefinem
 import { createBubbleMaskOwnershipResolver } from "../src/main/bubbleLayout/bubbleMaskOwnership";
 import { clipRegionsToOwnershipPartition } from "../src/main/bubbleLayout/bubbleRegionPartition";
 import { refineKoharuBubbleMask } from "../src/main/bubbleLayout/koharuMaskRefinement";
-import { visitMaskRuns } from "../src/main/maskRowRuns";
+import { visitMaskRuns, cropMaskRuns } from "../src/main/maskRowRuns";
 import { prepareFontMatchingBlockViews } from "../src/main/pipeline/fontMatchingPagePixelPreprocessing";
 import { prepareFontExpressionSupport } from "../src/main/pipeline/fontMatchingExpressionSupport";
 import { prepareFontTextureSupport } from "../src/main/pipeline/fontMatchingTextureSupport";
@@ -52,6 +86,9 @@ import {
 
 // Redirect only the development binary lookup. Keep the production Koffi
 // signatures and all application paths intact, even in a clean test shard.
+vi.mock("electron", async () => ({
+  nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
+}));
 vi.mock("node:path", async (original) => {
   const path = await original<typeof import("node:path")>();
   return {
@@ -65,61 +102,6 @@ vi.mock("node:path", async (original) => {
   };
 });
 
-type Kernel = keyof NonNullable<ReturnType<typeof binding.acquireRaster>>;
-function compare<T>(kernels: Kernel[], run: () => T) {
-  const lib = binding.acquireRaster();
-  assert(lib);
-  const use = vi.spyOn(binding, "acquireRaster");
-  try {
-    use.mockReturnValue(null);
-    const portable = run();
-    const used = new Set<string>();
-    use.mockReturnValue(
-      new Proxy(lib, {
-        get(target, key, receiver) {
-          const method = Reflect.get(target, key, receiver);
-          if (typeof method !== "function") return method;
-          return (...args: unknown[]) => {
-            const status = method(...args);
-            if (status !== -1) used.add(String(key));
-            return status;
-          };
-        },
-      }),
-    );
-    const result = run();
-    for (const k of kernels) expect(used.has(k), k).toBe(true);
-    deepStrictEqual(result, portable);
-    return result;
-  } finally {
-    use.mockRestore();
-  }
-}
-
-const width = 128,
-  height = 128,
-  size = { width, height },
-  n = width * height;
-const frame = { x: 0, y: 0, w: width, h: height };
-const word = { x: 24, y: 24, w: 80, h: 80 };
-const ink = Uint8Array.from({ length: n }, (_, i) => {
-  const x = i % width,
-    y = Math.floor(i / width);
-  return Number(
-    x >= 30 &&
-      x < 99 &&
-      y >= 30 &&
-      y < 99 &&
-      x % 24 < 17 &&
-      y % 24 < 18 &&
-      (x % 24 < 6 || y % 24 < 6 || y % 24 > 13),
-  );
-});
-function raster() {
-  const bgra = Buffer.alloc(n * 4 + 3, 255).subarray(3);
-  for (let i = 0; i < n; i++) if (ink[i]) bgra.fill(17, i * 4, i * 4 + 3);
-  return bgra;
-}
 const box = { x: 125, y: 125, w: 750, h: 750 };
 const supported =
   (process.platform === "win32" && process.arch === "x64") ||
@@ -147,6 +129,218 @@ describe.runIf(supported)(
       expect(binding.acquireRaster()?.maskComponents).toBeTypeOf("function");
     }, 120000);
 
+    it("crops unsorted component spans in page coordinates without spilling across rows", () => {
+      const rect = { x: 13, y: 11, w: 80, h: 88 };
+      const runs = Array.from({ length: 88 }, (_, i) => {
+        const row = (98 - i) * width;
+        return [row + 13 + (i % 9), row + 93 - (i % 5)];
+      }).flat();
+      const result = compare(["cropRuns"], () =>
+        cropMaskRuns(runs, width, rect),
+      );
+      expect(result.reduce((sum, v) => sum + v, 0)).toBe(
+        runs.reduce((sum, v, i) => sum + (i % 2 ? v : -v), 0),
+      );
+    });
+
+    it("keeps exact model planes on a non-square colour crop, including the context at a page edge", () => {
+      const bgra = raster();
+      for (let i = 0; i < n; i++) if (ink[i]) bgra[4 * i + 2] = 51;
+      const page = { ...size, bgra };
+      expect(
+        compare(["cropBgra", "cropGlyph", "fontSamples"], () =>
+          prepareFontMatchingBlockViews(page, { x: 0, y: 20, w: 902, h: 975 }),
+        ),
+      ).not.toBeNull();
+    });
+
+    it("keeps the existing font resampler when a runtime lacks the newer sampling method", () => {
+      const lib = binding.acquireRaster();
+      if (!lib || !lib.fontView) throw Error("Missing font view kernel");
+      const page = { ...size, bgra: raster() };
+      const expected = prepareFontMatchingBlockViews(page, box);
+      expect(expected).not.toBeNull();
+      const fontView = vi.fn(lib.fontView);
+      const legacy = { ...lib, fontView };
+      delete legacy.fontSamples;
+      const use = vi.spyOn(binding, "acquireRaster").mockReturnValue(legacy);
+      try {
+        deepStrictEqual(prepareFontMatchingBlockViews(page, box), expected);
+        expect(fontView).toHaveBeenCalled();
+      } finally {
+        use.mockRestore();
+      }
+    });
+    verifyPaperStages();
+    verifyFrameStages();
+    verifySourceStages();
+    verifySurfaceStages();
+    verifyClearanceStages();
+    verifyWaveStages();
+    verifyWindowStages();
+    verifyLetteringStages();
+    verifyArtworkStages();
+    verifyScreenStages();
+    verifyCaptionStages();
+
+    it("shares the same geometry for manual masks, MCP shapes, painting and restoration", () => {
+      const points = [
+        { x: 0, y: 0 },
+        { x: 63, y: 111 },
+        { x: 64, y: 11 },
+        { x: 121, y: 11 },
+        { x: 121, y: 11 },
+      ];
+      const ellipse = {
+        kind: "ellipse" as const,
+        start: { x: 126.5, y: 90 },
+        end: { x: 83.3, y: 77.5 },
+      };
+      const rectangle = {
+        kind: "rectangle" as const,
+        start: { x: -4, y: 77 },
+        end: { x: 14.5, y: 144 },
+      };
+      const paint = { r: 116, g: 38, b: 94 };
+      for (const radius of [2, 7, 35, 180]) {
+        const mask = compare(["drawMask"], () =>
+          buildMaskFromStrokes([{ points, radiusPx: radius }], width, height, [
+            ellipse,
+            rectangle,
+          ]),
+        );
+        const image = compare(["retouch"], () => {
+          const bitmap = Buffer.alloc(n * 4);
+          applyRetouchStroke(
+            bitmap,
+            bitmap,
+            width,
+            height,
+            points,
+            radius,
+            "paint",
+            paint,
+          );
+          applyRetouchEllipse(
+            bitmap,
+            bitmap,
+            width,
+            height,
+            ellipse,
+            "paint",
+            paint,
+          );
+          applyRetouchRectangle(
+            bitmap,
+            bitmap,
+            width,
+            height,
+            rectangle,
+            "paint",
+            paint,
+          );
+          return bitmap;
+        });
+        deepStrictEqual(
+          mask,
+          Uint8Array.from(mask, (_, i) => Number(image[i * 4 + 2] === 116)),
+        );
+        compare(["retouch"], () => {
+          const restored = Buffer.from(image),
+            source = Buffer.from(image);
+          for (let i = 0; i < source.length; i++) source[i] = (i * 27) % 251;
+          applyRetouchStroke(
+            restored,
+            source,
+            width,
+            height,
+            points,
+            radius,
+            "restore",
+            null,
+          );
+          applyRetouchEllipse(
+            restored,
+            source,
+            width,
+            height,
+            ellipse,
+            "restore",
+            null,
+          );
+          return restored;
+        });
+      }
+    });
+
+    it("preserves clone and heal strokes across tile seams on partially transparent art", () => {
+      const w = 323,
+        h = 285;
+      const raw = Uint8Array.from(
+        { length: w * h * 4 },
+        (_, i) => ((i * 1301 + Math.floor(i / 7)) % 263) & 255,
+      );
+      const current = Uint8Array.from(
+        raw,
+        (v, i) => v ^ (i % 4 === 3 ? 0 : 23),
+      );
+      const stroke = {
+        radiusPx: 8,
+        points: [
+          { x: 208, y: 252 },
+          { x: 260.25, y: 255.6 },
+          { x: 274.7, y: 259.6 },
+          { x: 210, y: 252.1 },
+        ],
+      };
+      for (const mode of ["clone", "heal"] as const) {
+        const settings = {
+          source: "current" as const,
+          offset: { x: 14, y: -16 },
+          opacity: 0.713,
+          hardness: 0.52,
+        };
+        const run = () => {
+          const dst = current.slice();
+          const src = mode === "clone" ? dst : raw;
+          let checks = 0;
+          const patch = rasterSampledRetouch(
+            dst,
+            src,
+            w,
+            h,
+            stroke,
+            settings,
+            mode,
+            () => {
+              checks++;
+            },
+          );
+          expect(retouchPatchChanged(dst, patch)).toBe(true);
+          applyRetouchPatch(dst, patch);
+          expect(retouchPatchChanged(dst, patch)).toBe(false);
+          const mask = new Uint8Array(w * h),
+            full = mask.slice();
+          updateRetouchDifferenceMask(current, dst, mask, patch.positions, 255);
+          updateRetouchDifferenceMask(current, dst, full, undefined, 255);
+          deepStrictEqual(mask, full);
+          // Poisson checks cancellation between native batches and between
+          // portable iterations. Both paths must poll throughout this stroke.
+          expect(checks).toBeGreaterThan(70);
+          return { patch, dst, mask };
+        };
+        compare(
+          [
+            "sampleTile",
+            "sampleBlend",
+            "sampleApply",
+            "sampleChanged",
+            "sampleDifference",
+          ],
+          run,
+        );
+      }
+    });
     it("preserves row visitation, diagonal connectivity and balloon ownership", () => {
       const m = Uint8Array.from(ink, (_, i) =>
         Number(Math.hypot((i % width) - 65, Math.floor(i / width) - 63) < 55),
@@ -239,11 +433,13 @@ describe.runIf(supported)(
       const page = { ...size, bgra: raster() };
       const data = compare(
         [
+          "cropBgra",
+          "cropGlyph",
           "fontCore",
           "fontMorphology",
           "fontInk",
           "fontForeground",
-          "fontView",
+          "fontSamples",
           "expressionCells",
           "textureCells",
           "glyphSupport",

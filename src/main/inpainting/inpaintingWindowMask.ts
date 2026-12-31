@@ -1,3 +1,4 @@
+import { tryExclusiveWindows } from "../runtimeSupport/nativeComposite";
 import type {
   InpaintRunOptions,
   InpaintingWindowMask,
@@ -88,6 +89,24 @@ export function buildExclusivePaddedWindowMasks(
     validateWindowMask(windowMask, pageWidth, pageHeight);
   }
   const ownerIds = windowMasks.map((_, i) => (containingOwners?.[i] ?? i) + 1);
+  // Both projections return their own planes. For zero padding we can
+  // borrow the original as read-only input for the entire ownership pass.
+  const padding = Math.max(0, Math.round(paddingPx));
+  const paddedMasks =
+    padding === 0
+      ? windowMasks
+      : windowMasks.map((windowMask) =>
+          padWindowMask(windowMask, pageWidth, pageHeight, padding),
+        );
+  const native = tryExclusiveWindows(
+    pageWidth,
+    pageHeight,
+    windowMasks,
+    priorityMasks,
+    paddedMasks,
+    ownerIds,
+  );
+  if (native) return native;
   const owners = new Uint16Array(pageWidth * pageHeight);
   // Reserve actual write cores before broad model-conditioning masks. A
   // previous context rectangle must not steal a later block's source glyphs.
@@ -97,14 +116,6 @@ export function buildExclusivePaddedWindowMasks(
   for (const [index, windowMask] of windowMasks.entries()) {
     assignUnownedPixels(owners, windowMask, pageWidth, ownerIds[index]);
   }
-  const paddedMasks = windowMasks.map((windowMask) =>
-    padWindowMask(
-      windowMask,
-      pageWidth,
-      pageHeight,
-      Math.max(0, Math.round(paddingPx)),
-    ),
-  );
   for (const [index, windowMask] of paddedMasks.entries()) {
     assignUnownedPixels(owners, windowMask, pageWidth, ownerIds[index]);
   }
@@ -151,9 +162,6 @@ function padWindowMask(
   pageHeight: number,
   paddingPx: number,
 ): InpaintingWindowMask {
-  if (paddingPx === 0) {
-    return { bounds: { ...windowMask.bounds }, data: windowMask.data.slice() };
-  }
   const bounds = expandRect(
     windowMask.bounds,
     pageWidth,

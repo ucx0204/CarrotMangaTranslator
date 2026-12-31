@@ -94,6 +94,103 @@ const bad = () =>
     )
     .toPNG();
 
+it.each(["gradient", "crossing", "rim"] as const)(
+  "preserves paper and original ownership on %s dialogue",
+  async (kind) => {
+    await withExample(async ({ inputs, owner, request, clean, prior }) => {
+      const calls: IdeogramEdit[] = [];
+      const saved = owner.slice();
+      const run = inpaintIdeogramCrop(async (job) => {
+        calls.push(job);
+        expect((await readFile(request.output)).equals(prior)).toBe(true);
+        if (kind !== "rim" && calls.length === 1) return bad();
+        return nativeImage
+          .createFromBitmap(clean, { width: 256, height: 256 })
+          .toPNG();
+      }, inputs);
+      await run({
+        ...request,
+        speechBubble: kind !== "crossing",
+        illustratedTitle:
+          kind === "crossing" ? "balloon-edge-reading" : undefined,
+        ideogramPrint: kind === "rim" ? "balloon" : undefined,
+      });
+      expect(calls.map((c) => c.seed)).toEqual(
+        kind === "rim" ? [43] : [42, 43],
+      );
+      const last = calls.at(-1);
+      expect(last?.refs).toHaveLength(1);
+      expect(JSON.stringify(last?.prompt)).toContain(
+        kind === "rim" ? "thin black outlines" : "gradient or pattern",
+      );
+      expect(owner).toEqual(saved);
+      const out = nativeImage
+        .createFromBuffer(await readFile(request.output))
+        .toBitmap();
+      expect(out.equals(inputs.original)).toBe(false);
+      expect(
+        owner.every(
+          (v, i) =>
+            v ||
+            out.readUInt32LE(i * 4) === inputs.original.readUInt32LE(i * 4),
+        ),
+      ).toBe(true);
+    });
+  },
+);
+
+it.each([true, false])(
+  "rechecks a copied outside edge and publishes only a clean retry (clean=%s)",
+  async (cleanRetry) => {
+    await withExample(async ({ inputs, owner, request, clean, prior }) => {
+      const calls: IdeogramEdit[] = [];
+      const saved = inputs.stencil.slice();
+      const run = inpaintIdeogramCrop(async (job) => {
+        calls.push(job);
+        expect((await readFile(request.output)).equals(prior)).toBe(true);
+        if (calls.length === 1 || !cleanRetry) return prior;
+        return nativeImage
+          .createFromBitmap(clean, { width: 256, height: 256 })
+          .toPNG();
+      }, inputs);
+      const result = run({
+        ...request,
+        speechBubble: true,
+        ideogramPrint: "balloon",
+        illustratedTitle: undefined,
+      });
+      if (cleanRetry) await result;
+      else await expect(result).rejects.toBeInstanceOf(UnverifiedQwenCropError);
+      expect(calls.map((c) => c.refs.length)).toEqual([1, 2]);
+      expect(Buffer.from(saved).equals(inputs.stencil)).toBe(true);
+      const after = await readFile(request.output);
+      expect(after.equals(prior)).toBe(!cleanRetry);
+      const out = nativeImage.createFromBuffer(after).toBitmap();
+      expect(
+        owner.every(
+          (v, i) =>
+            v ||
+            out.readUInt32LE(4 * i) === inputs.original.readUInt32LE(4 * i),
+        ),
+      ).toBe(true);
+    });
+  },
+);
+
+it("refuses a second invalid balloon without publishing it or retrying forever", async () => {
+  await withExample(async ({ inputs, request, prior }) => {
+    const edit = vi.fn(async () => bad());
+    await expect(
+      inpaintIdeogramCrop(
+        edit,
+        inputs,
+      )({ ...request, speechBubble: true, illustratedTitle: undefined }),
+    ).rejects.toBeInstanceOf(UnverifiedQwenCropError);
+    expect(edit).toHaveBeenCalledTimes(2);
+    expect(await readFile(request.output)).toEqual(prior);
+  });
+});
+
 it.each(["brush", "sound:ぽん"] as const)(
   "retries rejected %s with only the owned area marked and verifies before publishing",
   async (illustratedTitle) => {

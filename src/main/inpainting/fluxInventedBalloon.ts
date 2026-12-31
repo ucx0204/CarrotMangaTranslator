@@ -1,3 +1,4 @@
+import { tryOutlineGuard } from "../runtimeSupport/nativeArtwork";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { cropBitmapFromPage } from "./imageRaster";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -199,12 +200,23 @@ export function suppressInventedFluxBalloon(input: {
   if (right - left < 18 || bottom - top < 18) return generated;
   const local = { x: left, y: top, w: right - left, h: bottom - top };
   const page = { ...local, x: crop.x + left, y: crop.y + top };
+  const owned = projectWindowMask(core, page);
+  const native = tryOutlineGuard(
+    input.source,
+    input.width,
+    page,
+    generated,
+    crop.w,
+    local,
+    owned,
+  );
+  if (native) return native;
   const sample: PaperSample = {
     width: local.w,
     height: local.h,
     source: cropBitmapFromPage(input.source, input.width, page),
     generated: cropBitmapFromPage(generated, crop.w, local),
-    owned: projectWindowMask(core, page),
+    owned,
   };
   const white = Uint8Array.from(sample.owned, (_, p) =>
     Number(darkestChannel(sample.generated, p) >= 218),

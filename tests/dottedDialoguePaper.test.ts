@@ -1,81 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
-import { pixelsToBbox } from "../src/shared/bboxNormalization";
-import { expandRect, pointInRect } from "../src/main/inpainting/maskGeometry";
-import { dilateBinaryMaskDisk } from "../src/main/inpainting/patternMaskMorphology";
-import { dottedColumn } from "../src/main/inpainting/dottedDialoguePaper";
+import { pointInRect } from "../src/main/inpainting/maskGeometry";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { pasteMeasuredPaper } from "../src/main/inpainting/patternMaskContext";
-import { paperScene, plane, received } from "./fixtures/dialoguePaper";
-import { lattice } from "./screenedDialoguePaper.fixture";
-
-function column(pitch = 9.7, angle = Math.PI / 4, pad = 14) {
-  const s = paperScene({ x: 144, y: 70, w: 49, h: 219 }, 32);
-  const { b, word, selection, page, width, height, detect, paint, bitmap } = s;
-  const bounds = expandRect(word, width, height, pad);
-  const owner = plane(expandRect(word, width, height, 36));
-  selection.workflowDialogueRunId = received(page);
-  selection.blockIds = [b.id];
-  selection.bubbleLayoutConstraintBlockIds = [b.id];
-  selection.sourceEraseConstraintsByBlock = { [b.id]: owner };
-  b.bubbleLayout = {
-    ...s.layout,
-    regions: [
-      { spans: [{ blockStart: 0, blockEnd: 1, inlineStart: 0, inlineEnd: 1 }] },
-    ],
-    sourceImageRevision: "original",
-    modelId: "balloons",
-  };
-  b.renderBbox = pixelsToBbox(owner.bounds, width, height);
-  b.renderBboxSpace = "normalized_1000";
-  const bubble = detect("bubble", owner.bounds),
-    text = detect("text", word, false);
-  const at = (x: number, y: number) => y * width + x;
-  const data = plane(bounds, 0).data;
-  const shade = lattice({ pitch, angle });
-  const left = word.x - bounds.x,
-    top = word.y - bounds.y;
-  for (let i = 0; i < data.length; i++) {
-    const x = i % bounds.w,
-      y = Math.floor(i / bounds.w);
-    paint(
-      x + bounds.x,
-      y + bounds.y,
-      1,
-      1,
-      255 - Math.round(246 * ((255 - shade(x, y)) / 228) ** 1.7),
-    );
-    const dx = x - left,
-      dy = y - top - 7,
-      n = Math.floor(dy / 37),
-      t = dy % 37;
-    if (dx < 9 || dx > 39 || n < 0 || n > 5 || t >= 26) continue;
-    if (
-      n >= 4 ? dx >= 21 && dx <= 26 : t < 5 || t >= 21 || (dx >= 21 && dx <= 26)
-    ) {
-      data[i] = 1;
-      text[at(x + bounds.x, y + bounds.y)] = 10;
-    }
-  }
-  const paper = Buffer.from(bitmap);
-  const keyline = dilateBinaryMaskDisk(data, bounds.w, bounds.h, 3);
-  for (let i = 0; i < data.length; i++)
-    if (keyline[i])
-      paint(
-        bounds.x + (i % bounds.w),
-        bounds.y + Math.floor(i / bounds.w),
-        1,
-        1,
-        data[i] ? 5 : 255,
-      );
-  const patch = {
-    bounds,
-    data: keyline,
-    pixels: new Uint8Array(data.length * 3).fill(255),
-  };
-  const run = () => dottedColumn(selection, b, word, patch);
-  return { ...s, bubble, text, bounds, at, owner, paper, patch, run, data };
-}
+import { plane } from "./fixtures/dialoguePaper";
+import { dottedPaperColumn as column } from "./screenedDialoguePaper.fixture";
 
 it.each([8.9, 9.1, 9.7])(
   "keeps a dot screen at pitch %s when a narrow bank measured blank paper",

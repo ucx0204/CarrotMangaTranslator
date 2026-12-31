@@ -173,6 +173,15 @@ it("keeps verified native paper and removes a generated oval that never existed 
     });
     expect(registered.generated).toEqual(registered.contextGenerated);
     expect(registered.generated[4 * (48 * 96 + 68)]).toBe(15);
+    const crossing = await readFluxCropCandidates(file, {
+      ...options,
+      speechBubble: true,
+      crossesBalloon: true,
+      constraint: core,
+    });
+    // The model has reconnected the rim. The white interior should not
+    // override the outline or the outside of the balloon.
+    expect(crossing.generated.equals(raw)).toBe(true);
     const mask = join(dir, "invalid-size.png");
     await writeFile(
       mask,

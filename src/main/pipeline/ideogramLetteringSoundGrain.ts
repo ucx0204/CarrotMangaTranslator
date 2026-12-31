@@ -1,3 +1,7 @@
+import {
+  tryDryGrain,
+  tryGrainPrint,
+} from "../runtimeSupport/nativeSoundLayout";
 import type { PNG } from "pngjs";
 import { noise } from "./ideogramLetteringWear";
 import { checkedPen } from "./ideogramLetteringSoundPen";
@@ -95,6 +99,8 @@ function repeat(strip: Float32Array, length: number, at: number) {
 // Preserve the spacing of the fibres and the rows where the pen runs
 // dry. Keep no source pixels or contours in the Korean layer.
 export function dryGrain(src: PNG): Grain | undefined {
+  const native = tryDryGrain(src);
+  if (native !== undefined) return native ?? undefined;
   const brush = bristles(src);
   if (!brush) return;
   const { vertical, hits } = brush;
@@ -195,12 +201,9 @@ function grainOffset(mask: PNG, { vertical, strip, length }: Grain) {
   };
 }
 
-export function dryPrint(
-  layer: PNG,
-  mask: PNG,
-  { vertical, strip, length }: Grain,
-  model?: PNG,
-) {
+export function dryPrint(layer: PNG, mask: PNG, grain: Grain, model?: PNG) {
+  if (tryGrainPrint(layer, mask, grain, model)) return layer;
+  const { vertical, strip, length } = grain;
   const sample = modelGrain(mask, model);
   const offset = grainOffset(mask, { vertical, strip, length });
   const fibre = (u: number, v: number) =>

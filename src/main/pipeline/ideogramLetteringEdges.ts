@@ -1,3 +1,4 @@
+import { tryLetterEdges } from "../runtimeSupport/nativeLettering";
 import type { PNG } from "pngjs";
 import { border, percentile, type RGB } from "./ideogramLetteringPixels";
 
@@ -340,6 +341,17 @@ export function sampleLetteringEdges(
   vertical?: boolean,
   subtitle = false,
   cleared = false,
+) {
+  const native = tryLetterEdges(img, vertical, subtitle, cleared);
+  if (native !== undefined) return native ?? undefined;
+  return scanEdges(img, vertical, subtitle, cleared);
+}
+
+function scanEdges(
+  img: PNG,
+  vertical: boolean | undefined,
+  subtitle: boolean,
+  cleared: boolean,
 ) {
   const frame = originalFrame(img);
   if (Math.min(frame.w, frame.h) < 24) return;

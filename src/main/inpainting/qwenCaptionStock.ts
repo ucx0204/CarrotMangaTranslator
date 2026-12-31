@@ -1,3 +1,8 @@
+import {
+  tryPublisherRibbon,
+  tryCaptionBand,
+  tryRefineCaption,
+} from "../runtimeSupport/nativeCaptions";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { maskBoundsInRect } from "./imageRaster";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -35,6 +40,8 @@ export function measurePublisherRibbon(
   );
   const local = { ...rect, x: rect.x - bounds.x, y: rect.y - bounds.y };
   const gray = nativeLuminance(bitmap, size.width, bounds);
+  const native = tryPublisherRibbon(gray, bounds, local);
+  if (native !== undefined) return native ?? undefined;
   const band = findCaptionBand(gray, bounds.w, local);
   if (band) return publisherRibbonBacking(gray, bounds, local, band);
 }
@@ -273,6 +280,9 @@ export function measureQwenCaptionStock(
   return measureCaptionBand(bitmap, size, selected, instance);
 }
 
+function isHorizontalCaption({ w, h }: PixelRect) {
+  return h >= 7 && h <= 75 && w >= Math.max(74, 5 * h);
+}
 function measureCaptionBand(
   bitmap: Buffer,
   size: { width: number; height: number },
@@ -287,7 +297,7 @@ function measureCaptionBand(
       instance,
       expandRect(box, size.width, size.height, 85),
     );
-  if (box.h < 7 || box.w < Math.max(74, 5 * box.h)) return;
+  if (!isHorizontalCaption(box)) return;
   const bounds = expandRect(
     box,
     size.width,
@@ -297,6 +307,8 @@ function measureCaptionBand(
   const rect = { ...box, x: box.x - bounds.x, y: box.y - bounds.y };
   const gray = nativeLuminance(bitmap, size.width, bounds),
     local = projectWindowMask(instance, bounds);
+  const native = tryCaptionBand(bitmap, size.width, bounds, box, gray, local);
+  if (native !== undefined) return native ?? undefined;
   for (const inverse of [false, true]) {
     const tone = inverse ? gray.map((v) => 255 - v) : gray;
     const band = findCaptionBand(tone, bounds.w, rect);
@@ -353,6 +365,8 @@ export function refineQwenCaptionStock(
     { data: stencil, bounds: { x: 0, y: 0, w: width, h: height } },
   );
   if (!caption) return;
+  const native = tryRefineCaption(source, prediction, width, caption);
+  if (native !== undefined) return native ?? undefined;
   const checked = verifyDecodedCaption(source, prediction, width, caption);
   if (!checked) return;
   const { pixels, restorePlate } = checked;
@@ -386,7 +400,7 @@ export function measureSelectedCaption(
   const rect = options.sourceRect;
   // Padding for model context can cross both long edges of a reverse-printed
   // subtitle. Measure the exposed stock relative to the selected lettering.
-  if (rect.h >= 7 && rect.h <= 75 && rect.w >= Math.max(74, 5 * rect.h)) {
+  if (isHorizontalCaption(rect)) {
     const caption = measureQwenCaptionStock(bitmap, options, {
       bounds: rect,
       data: projectWindowMask(options.regionMask, rect),

@@ -1,3 +1,4 @@
+import { bindRasterStages } from "./nativeRasterStages";
 import type { NativeRasterBase } from "./nativeRasterBase";
 import type { NativeRasterKernels } from "./nativeRasterKernels";
 import type { NativeRasterExtended } from "./nativeRasterExtended";
@@ -7,7 +8,8 @@ import { loadRuntimeModuleFromDirectory } from "../runtimeModuleLoader";
 
 type NativeRaster = NativeRasterBase &
   NativeRasterExtended &
-  NativeRasterKernels;
+  NativeRasterKernels &
+  Partial<ReturnType<typeof bindRasterStages>>;
 type NativeFfi = typeof import("koffi", {
   with: { "resolution-mode": "import" },
 });
@@ -191,10 +193,11 @@ function connectNativeRaster(): NativeRaster | null {
   const lib = ffi.load(file);
   try {
     const abi = lib.func("uint32_t carrot_raster_abi(void)")();
-    if (![7, 8, 9].includes(abi))
+    if (![7, 8, 9, 10].includes(abi))
       throw new Error("Unsupported Carrot raster ABI");
     return {
-      ...(abi === 9 ? { ...extendedRaster(lib), ...analysisRaster(lib) } : {}),
+      ...(abi >= 10 ? bindRasterStages(lib, disableRaster, isPrivateView) : {}),
+      ...(abi >= 9 ? { ...extendedRaster(lib), ...analysisRaster(lib) } : {}),
       // ABI 7 has the same pixel kernels, but no chapter indexer.
       chapterBlocks:
         abi >= 8
@@ -245,7 +248,13 @@ function connectNativeRaster(): NativeRaster | null {
 // Koffi calls are synchronous. Never give Rust an aliased, resizable or
 // concurrently writable view. All operations fill preallocated JS memory.
 export function isPrivateView(
-  view: Float64Array | Int32Array | Uint8Array | Uint16Array | Float32Array,
+  view:
+    | Float64Array
+    | Int32Array
+    | Uint32Array
+    | Uint8Array
+    | Uint16Array
+    | Float32Array,
 ) {
   const memory = view.buffer;
   return (

@@ -1,3 +1,4 @@
+import { tryJpegGrid, tryJpegTrial } from "../runtimeSupport/nativePrintNoise";
 import type { Reading } from "./qwenAutomaticDialogue";
 
 // Recover a consistent luminance JPEG lattice from repeated samples on the
@@ -30,6 +31,10 @@ const integer = Float64Array.from(basis, (_, i) => {
     u = i & 7;
   return half[4 * u + Math.min(k, 7 - k)] * (k > 3 && u % 2 ? -1 : 1);
 });
+const tables = new Float64Array(128);
+tables.set(basis);
+tables.set(integer, 64);
+const jpegLuma = Uint8Array.from(luminance);
 // This inner product runs on both axes for each candidate lattice.
 function pass(
   src: Float64Array,
@@ -127,6 +132,8 @@ function residual(d: Float64Array, temp: Float64Array, quant: Uint8Array) {
     pass(temp, a, transpose);
   }
   return {
+    weight,
+    level,
     tune(fine: boolean) {
       const min = Math.min(...quant);
       for (let i = 0; i < 64; i++)
@@ -158,6 +165,27 @@ function balanced(d: Float64Array, n: number, step: number) {
   }
   return sum <= 2 * step;
 }
+function findGrid(
+  cells: Uint32Array,
+  refine: boolean,
+  quant: Uint8Array,
+  read: (at: number) => void,
+  fit: ReturnType<typeof restore>["fit"],
+) {
+  for (let q = refine ? 61 : 20; q <= 96; q++) {
+    const scale = q < 50 ? Math.trunc(5000 / q) : 200 - 2 * q;
+    for (let j = 0; j < 64; j++)
+      quant[j] = Math.min(255, Math.round((luminance[j] * scale) / 100));
+    let score = 0;
+    for (let z = 0; z < 6 && z - score <= 2; z++) {
+      read(cells[Math.trunc(((z + 0.5) * cells.length) / 6)]);
+      if (fit(Math.min(5, quant[0] / 2), refine)) score++;
+    }
+    if (score >= 4) return q;
+  }
+  return 0;
+}
+
 export function jpegRingingProbe(
   bitmap: Buffer,
   width: number,
@@ -168,7 +196,8 @@ export function jpegRingingProbe(
   const measured = vector(),
     quant = new Uint8Array(64);
   const { d, fit, temp } = restore(measured, quant);
-  const { tune, estimate } = residual(d, temp, quant);
+  const { tune, estimate, weight, level } = residual(d, temp, quant);
+  const probe = { tables, measured, quant, weight, d, level };
   let fine = false;
   function read(at: number, plain = false) {
     for (let j = 0; j < 64; j++) {
@@ -180,21 +209,13 @@ export function jpegRingingProbe(
   // table. Both paths must exactly reproduce four of six spaced samples.
   function select(cells: Uint32Array, refine = false) {
     if (cells.length < (refine ? 64 : 8)) return false;
-    for (let q = refine ? 61 : 20; q <= 96; q++) {
-      const scale = q < 50 ? Math.trunc(5000 / q) : 200 - 2 * q;
-      for (let j = 0; j < 64; j++)
-        quant[j] = Math.min(255, Math.round((luminance[j] * scale) / 100));
-      let score = 0;
-      for (let z = 0; z < 6 && z - score <= 2; z++) {
-        read(cells[Math.trunc(((z + 0.5) * cells.length) / 6)]);
-        if (fit(Math.min(5, quant[0] / 2), refine)) score++;
-      }
-      if (score < 4) continue;
-      fine = q > 60;
-      tune(fine);
-      return true;
-    }
-    return false;
+    const quality =
+      tryJpegGrid(probe, jpegLuma, cells, read, refine) ??
+      findGrid(cells, refine, quant, read, fit);
+    if (!quality) return false;
+    fine = quality > 60;
+    tune(fine);
+    return true;
   }
   function recovered(refine: boolean) {
     const step = quant[0];
@@ -205,16 +226,24 @@ export function jpegRingingProbe(
     read(at);
     // For grained paper require a byte-exact match across the whole cell,
     // including dark strokes and the original clipped background.
-    if (channel === "luminance") return recovered(true);
-    if (fit(0) || fit(2)) return true;
+    if (channel === "luminance")
+      return tryJpegTrial(probe, "luminance", fine) ?? recovered(true);
+    if (tryJpegTrial(probe, "edge", fine) ?? (fit(0) || fit(2))) return true;
     if (!sample) return false;
     read(at, true);
-    return measured.every((t) => t === 127) && fit(0);
+    return (
+      measured.every((t) => t === 127) &&
+      (tryJpegTrial(probe, "plain", fine) ?? fit(0))
+    );
   }
   function test(at: number, inside: (n: number) => boolean, refine = false) {
     read(at);
-    if (!recovered(refine)) return;
-    const level = estimate(fine);
+    const native = tryJpegTrial(probe, refine ? "refined" : "normal", fine);
+    if (native === false) return;
+    if (native === undefined) {
+      if (!recovered(refine)) return;
+      estimate(fine);
+    }
     const limit = fine ? 10 : 32;
     if (level.some((v, i) => v > limit && !inside(i))) return;
     // On a busy edge the fluctuation must dominate a darker local mean.

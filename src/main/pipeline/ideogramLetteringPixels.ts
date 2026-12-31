@@ -1,4 +1,10 @@
-import { tryGrowAlpha } from "../runtimeSupport/nativeLettering";
+import { trySetLetterAlpha } from "../runtimeSupport/nativeSound";
+import {
+  tryGrowAlpha,
+  tryLetterBorder,
+  tryLetterBounds,
+  tryLetterAlpha,
+} from "../runtimeSupport/nativeLettering";
 import { PNG } from "pngjs";
 
 export type RGB = [number, number, number];
@@ -17,6 +23,8 @@ function channelHist() {
   return new Uint32Array(256);
 }
 export function border(img: PNG) {
+  const native = tryLetterBorder(img);
+  if (native) return native;
   const { width: w, height: h, data: a } = img;
   const n = Math.max(1, Math.floor(Math.min(w, h) / 30));
   const bins = [channelHist(), channelHist(), channelHist()];
@@ -41,6 +49,9 @@ export function spread(buf: Uint8Array, k: number, [r, g, b]: RGB) {
   );
 }
 export function bounds(a: Uint8Array, w: number, h: number, t = 90): Rect {
+  const native = tryLetterBounds(a, w, h, t);
+  if (native === null) throw new Error("Empty lettering");
+  if (native) return native;
   let x0 = w,
     y0 = h,
     x1 = -1,
@@ -56,7 +67,13 @@ export function bounds(a: Uint8Array, w: number, h: number, t = 90): Rect {
   if (x1 < x0) throw new Error("Empty lettering");
   return { x: x0, y: y0, w: x1 + 1 - x0, h: y1 + 1 - y0 };
 }
+export function setLetterAlpha(img: PNG, mask: Uint8Array) {
+  if (trySetLetterAlpha(mask, img.width, img.data)) return;
+  for (let i = 0; i < mask.length; i++) img.data[i * 4 + 3] = mask[i];
+}
 export function alpha(img: PNG) {
+  const native = tryLetterAlpha(img);
+  if (native) return native;
   const a = new Uint8Array(img.width * img.height);
   for (let i = 0; i < a.length; i++) a[i] = img.data[4 * i + 3];
   return a;

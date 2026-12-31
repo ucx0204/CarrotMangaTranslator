@@ -12,6 +12,7 @@ import {
   resolveDialogueSides,
 } from "./workflowSideReadings";
 import {
+  workflowErasureSource,
   workflowRegionKey,
   workflowTargetBlocks,
 } from "../../shared/pageWorkflowPolicy";
@@ -20,7 +21,10 @@ import {
   erasureRuntimeProgress,
 } from "../inpainting/inpaintingEnginePool";
 import { acquireCodexInpaintingEngine } from "../inpainting/codexInpaintingEngine";
-import { inpaintPatternPage } from "../inpainting/patternPage";
+import {
+  confirmedPatternTargets,
+  inpaintPatternPage,
+} from "../inpainting/patternPage";
 import { createProductionBubbleLayoutRunner } from "../bubbleLayout/bubbleLayoutFacade";
 import { layoutWorkflowCaptionColumns } from "./pageWorkflowCaptionColumns";
 import { createWorkflowLayout } from "./pageWorkflowLayout";
@@ -148,6 +152,7 @@ async function eraseWorkflowPage(
 ): Promise<MangaPage> {
   const targets = workflowTargetBlocks(page, "erase", context.plan);
   if (!targets.length) return page;
+  const source = workflowErasureSource(page, context.plan);
   const lease = await acquireWorkflowErasure(context, runtime);
   try {
     const blockIds = targets.map((block) => block.id);
@@ -160,7 +165,7 @@ async function eraseWorkflowPage(
     const prepass = usesRegionInpainting(lease.engine.model)
       ? await runBubbleLayoutMaskPrepass({
           model: lease.engine.model,
-          page,
+          page: source,
           blockIds,
           config: { policy: "balanced", overwriteManual: false },
           runner,
@@ -168,20 +173,28 @@ async function eraseWorkflowPage(
         })
       : undefined;
     const {
-      page: maskPage = page,
+      page: maskPage = source,
       restoreLayout,
       ...maskOptions
     } = prepass ?? {};
     const result = await inpaintPatternPage(maskPage, {
       ...maskOptions,
       ...proof,
+      workflowPrintBlockIds: targets
+        .filter(
+          (b) => b.workflowOrigin?.geometryKey === workflowRegionKey(page, b),
+        )
+        .map((b) => b.id),
       blockIds,
       signal: context.signal,
       inpaintingEngine: lease.engine,
       decodeFallback: context.decodeImage,
       preserveExistingInpainting: true,
+      requireCompleteOutput: source !== page,
     });
-    const erased = new Set(result.erasedBlockIds);
+    const { erased, missing } = confirmedPatternTargets(blockIds, result);
+    if (source !== page && missing.length)
+      throw replacementFailure(page, result.blocksIncomplete || missing.length);
     const output = restoreLayout
       ? applyInpaintingLayoutStates(result.page, restoreLayout)
       : result.page;
@@ -201,15 +214,24 @@ async function eraseWorkflowPage(
         ),
       },
     };
-    if (result.incompleteBlockIds?.length)
+    if (missing.length)
       throw new PageWorkflowPartialFailure(
-        `${result.incompleteBlockIds.length}개 영역에서 원문을 지우지 못했습니다.`,
+        `${missing.length}개 영역에서 원문을 지우지 못했습니다.`,
         committed,
+        missing.length,
       );
     return committed;
   } finally {
     await lease.release();
   }
+}
+
+function replacementFailure(page: MangaPage, count: number) {
+  return new PageWorkflowPartialFailure(
+    `${count}개 영역을 지우지 못해 기존 배경을 유지했습니다.`,
+    page,
+    count,
+  );
 }
 
 async function layoutWorkflowPage(

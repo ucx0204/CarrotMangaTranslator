@@ -20,7 +20,7 @@ export type InpaintingRuntimeProgress = {
 export type InpaintingWindowMask = {
   bounds: PixelRect;
   data: Uint8Array;
-  /** Measured white outline or halo on an independent Ideogram print row. */
+  /** Image conditioning for verified Ideogram lettering and balloon edges. */
   ideogramPrint?: IdeogramPrint;
   /** A verified two-column title. The outer blend also owns image samples. */
   slantedHalo?: true;

@@ -71,6 +71,90 @@ pub fn plan_alpha(width: usize, height: usize, frames: &[u32], rows: &mut [u32])
     Some(count as usize)
 }
 
+// Window ownership follows the same row plan as alpha compositing. The
+// caller discards both scratch and projections if a later row is invalid.
+fn owner_rows(
+    width: usize,
+    plan: &[u32],
+    request: &[u32],
+    pixels: usize,
+    capacity: usize,
+    mut visit: impl FnMut(u16, Range<usize>, Range<usize>),
+) -> Option<usize> {
+    let rect = Rect::read(request)?;
+    let owner = u16::try_from(*request.get(4)?).ok()?;
+    let (rows, tail) = plan.as_chunks::<3>();
+    if request.len() != 5
+        || owner == 0
+        || !tail.is_empty()
+        || !valid_size(width, rows.len())
+        || !rect.inside(width, rows.len())
+        || rect.pixels()? != pixels
+    {
+        return None;
+    }
+    for (y, row) in rows[rect.rows()].iter().enumerate() {
+        let span = Span::read(row, width, capacity)?.slice(rect)?;
+        let start = y * rect.w;
+        visit(owner, start..start + rect.w, span);
+    }
+    Some(1)
+}
+
+/// Earlier claims win. A containing title may reserve pixels for another window.
+pub(crate) fn claim_window(
+    width: usize,
+    plan: &[u32],
+    request: &[u32],
+    mask: &[u8],
+    owners: &mut [u16],
+) -> Option<usize> {
+    owner_rows(
+        width,
+        plan,
+        request,
+        mask.len(),
+        owners.len(),
+        |id, local, span| {
+            for (&v, dst) in mask[local].iter().zip(&mut owners[span]) {
+                if v != 0 && *dst == 0 {
+                    *dst = id;
+                }
+            }
+        },
+    )
+}
+
+/// Keep only active pixels still owned by this window, normalized to 0/1.
+pub(crate) fn owned_window(
+    width: usize,
+    plan: &[u32],
+    request: &[u32],
+    mask: &[u8],
+    owners: &[u16],
+    dst: &mut [u8],
+) -> Option<usize> {
+    if mask.len() != dst.len() {
+        return None;
+    }
+    owner_rows(
+        width,
+        plan,
+        request,
+        mask.len(),
+        owners.len(),
+        |id, local, span| {
+            for ((&v, &owner), out) in mask[local.clone()]
+                .iter()
+                .zip(&owners[span])
+                .zip(&mut dst[local])
+            {
+                *out = u8::from(v != 0 && owner == id);
+            }
+        },
+    )
+}
+
 /// A local, possibly clipped instance. Only permitted core pixels can
 /// seed a distance transform. Allowed pixels outside the source crop may
 /// receive a feather from those seeds.
@@ -265,6 +349,55 @@ pub fn blend_binary(bitmap: &mut [u8], generated: &[u8], mask: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claims_share_only_the_overlapping_columns_and_preserve_priority() {
+        let mut plan = [0; 24];
+        let mut owners = [0; 8];
+        assert_eq!(
+            plan_alpha(4096, 8, &[13, 1, 3, 2, 14, 2, 2, 1, 11, 7, 2, 1], &mut plan),
+            Some(8)
+        );
+        assert_eq!(
+            claim_window(4096, &plan, &[14, 2, 2, 1, 2], &[128, 0], &mut owners),
+            Some(1)
+        );
+        let first = [13, 1, 3, 2, 1];
+        let core = [1, 0, 255, 1, 1, 1];
+        assert_eq!(
+            claim_window(4096, &plan, &first, &core, &mut owners),
+            Some(1)
+        );
+        assert_eq!(owners, [1, 0, 1, 1, 2, 1, 0, 0]);
+        let mut out = [9; 6];
+        assert_eq!(
+            owned_window(4096, &plan, &first, &core, &owners, &mut out),
+            Some(1)
+        );
+        assert_eq!(out, [1, 0, 1, 1, 0, 1]);
+        for invalid in [
+            [12, 1, 3, 2, 1],
+            [13, 1, 4, 2, 1],
+            [13, 7, 3, 2, 1],
+            [13, 1, 3, 2, 0],
+            [13, 1, 3, 2, 65536],
+        ] {
+            assert_eq!(
+                claim_window(4096, &plan, &invalid, &core, &mut owners),
+                None
+            );
+        }
+        assert_eq!(
+            owned_window(4096, &plan, &first, &core, &owners, &mut out[..5]),
+            None
+        );
+        assert_eq!(
+            claim_window(4096, &plan[1..], &first, &core, &mut owners),
+            None
+        );
+        plan[5] = u32::MAX;
+        assert_eq!(claim_window(4096, &plan, &first, &core, &mut owners), None);
+    }
 
     #[test]
     fn disjoint_and_overlapping_coverage_use_only_active_row_extents() {

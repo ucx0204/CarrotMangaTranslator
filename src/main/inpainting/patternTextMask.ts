@@ -1,3 +1,4 @@
+import { tryDetectPrint } from "../runtimeSupport/nativePrint";
 import { clamp } from "../../shared/geometry";
 import {
   tryPatternSamples,
@@ -31,6 +32,14 @@ export function buildPatternTextMask(
   dilationRadius: number,
   options: PatternTextMaskOptions = {},
 ): PatternTextMaskResult {
+  const native = tryDetectPrint(
+    bitmap,
+    width,
+    rect,
+    dilationRadius,
+    options.focusRect,
+  );
+  if (native) return native;
   const sample = collectPatternTextSamples(bitmap, width, rect);
   if (sample.luminanceSamples.length < 8) {
     return emptyPatternMask(sample.pixelCount);

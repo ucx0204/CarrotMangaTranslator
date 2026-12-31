@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { isDownloadPhase } from "../../../shared/jobContracts";
 import { Button } from "./ui/Button";
 import { OverflowTooltipText } from "./ui/OverflowTooltipText";
 import styles from "./StatusPopover.module.css";
@@ -12,6 +13,9 @@ import { resolveProgressSnapshot, formatJobLabel } from "../lib/jobProgress";
 import { formatAppOperationActivity } from "../lib/appOperationPresentation";
 import { toastNotificationPort } from "../lib/notificationPort";
 
+const SLOW_SAVE_MS = 1_000;
+const TaskContent = React.memo(CurrentStatusContent);
+
 export function ConcurrentTaskStatus(
   props: React.ComponentProps<typeof CurrentStatusContent> & {
     taskController: ReturnType<typeof useStatusCenterTasks>;
@@ -23,7 +27,6 @@ export function ConcurrentTaskStatus(
   const { hideIdle, taskController, ...content } = props;
   const { tasks, selected, select, idle } = taskController;
   const job = selected.job ?? props.jobState;
-  if (hideIdle && idle) return <PageHandoffStatus jobId={selected.id} />;
   return (
     <>
       {tasks.length > 1 ? (
@@ -56,8 +59,10 @@ export function ConcurrentTaskStatus(
           })}
         </div>
       ) : null}
-      <CurrentStatusContent
+      <TaskWithPageHandoffs
         {...content}
+        jobId={selected.id}
+        hideContent={Boolean(hideIdle && idle)}
         jobState={job}
         operationActivity={selected.operation ?? null}
         progressSnapshot={
@@ -81,22 +86,46 @@ export function ConcurrentTaskStatus(
             : run(() => appGateway.cancelAppOperation(selected.id))
         }
       />
-      <PageHandoffStatus jobId={selected.id} />
     </>
   );
 }
 
-function PageHandoffStatus({ jobId }: { jobId: string }): React.JSX.Element {
+function TaskWithPageHandoffs({
+  jobId,
+  hideContent,
+  jobState,
+  ...content
+}: React.ComponentProps<typeof CurrentStatusContent> & {
+  jobId: string;
+  hideContent: boolean;
+}): React.JSX.Element {
   const activities = useAppActivities();
   const { t: rendererT } = useTranslation("renderer");
+  const saving = activities?.pages.find(
+    (page) => page.jobId === jobId && page.phase === "finishing-edits",
+  );
+  const slowSave = useSlowPageSave(saving?.requestId);
+  const showSaving =
+    slowSave &&
+    !isDownloadPhase(jobState.phase) &&
+    (jobState.status === "starting" || jobState.status === "running");
   return (
     <>
+      {!hideContent && (
+        <TaskContent
+          {...content}
+          jobState={
+            showSaving
+              ? {
+                  ...jobState,
+                  progressText: rendererT("statusDock.finishingEdits"),
+                }
+              : jobState
+          }
+        />
+      )}
       {activities?.pages
-        .filter(
-          (page) =>
-            page.jobId === jobId &&
-            (page.phase === "waiting" || page.phase === "finishing-edits"),
-        )
+        .filter((page) => page.jobId === jobId && page.phase === "waiting")
         .map((page) => (
           <div
             className="status-task-handoff"
@@ -105,7 +134,7 @@ function PageHandoffStatus({ jobId }: { jobId: string }): React.JSX.Element {
             <p role="status">
               {page.reason ?? rendererT("statusDock.finishingEdits")}
             </p>
-            {page.phase === "waiting" && page.requestId ? (
+            {page.requestId ? (
               <Button
                 size="sm"
                 onClick={() =>
@@ -123,6 +152,18 @@ function PageHandoffStatus({ jobId }: { jobId: string }): React.JSX.Element {
         ))}
     </>
   );
+}
+
+// A batch checks out pages one by one. Only a single slow request deserves a
+// hint, in the existing headline. An actionable wait always has its own row.
+function useSlowPageSave(requestId: string | undefined): boolean {
+  const [slowId, setSlowId] = React.useState<string>();
+  React.useEffect(() => {
+    if (!requestId) return;
+    const timer = window.setTimeout(() => setSlowId(requestId), SLOW_SAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [requestId]);
+  return Boolean(requestId && slowId === requestId);
 }
 
 function run(action: () => Promise<unknown>): void {

@@ -1,3 +1,4 @@
+import { tryMaskedChange } from "../runtimeSupport/nativeArtwork";
 export type MaskedRegionChangeStats = {
   maskedPixels: number;
   changedPixels: number;
@@ -24,6 +25,8 @@ export function measureMaskedRegionChange(
   mask: Uint8Array,
   includeAlpha = false,
 ): MaskedRegionChangeStats {
+  const native = tryMaskedChange(before, after, mask, includeAlpha);
+  if (native) return summarize(native[0], native[1], native[2]);
   let maskedPixels = 0;
   let changedPixels = 0;
   let totalDelta = 0;
@@ -44,12 +47,7 @@ export function measureMaskedRegionChange(
       changedPixels += 1;
     }
   }
-  return {
-    maskedPixels,
-    changedPixels,
-    changedRatio: maskedPixels > 0 ? changedPixels / maskedPixels : 0,
-    meanDelta: maskedPixels > 0 ? totalDelta / maskedPixels : 0,
-  };
+  return summarize(maskedPixels, changedPixels, totalDelta);
 }
 
 export function measureWindowMaskedRegionChange(
@@ -63,6 +61,15 @@ export function measureWindowMaskedRegionChange(
   includeAlpha = false,
 ): MaskedRegionChangeStats {
   const { bounds, data } = windowMask;
+  const native = tryMaskedChange(
+    before,
+    after,
+    data,
+    includeAlpha,
+    pageWidth,
+    bounds,
+  );
+  if (native) return summarize(native[0], native[1], native[2]);
   const pageHeight = Math.floor(
     Math.min(before.length, after.length) / 4 / pageWidth,
   );
@@ -84,11 +91,20 @@ export function measureWindowMaskedRegionChange(
       if (delta >= 8) changedPixels += 1;
     }
   }
+  return summarize(maskedPixels, changedPixels, totalDelta);
+}
+
+function summarize(
+  maskedPixels: number,
+  changedPixels: number,
+  totalDelta: number,
+): MaskedRegionChangeStats {
+  const divisor = maskedPixels || 1;
   return {
     maskedPixels,
     changedPixels,
-    changedRatio: maskedPixels > 0 ? changedPixels / maskedPixels : 0,
-    meanDelta: maskedPixels > 0 ? totalDelta / maskedPixels : 0,
+    changedRatio: changedPixels / divisor,
+    meanDelta: totalDelta / divisor,
   };
 }
 

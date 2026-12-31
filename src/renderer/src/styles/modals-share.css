@@ -199,14 +199,15 @@
 }
 
 .toast-viewport {
+  --toast-right: calc(var(--quick-rail-width) + 2 * var(--quick-rail-inset));
   position: fixed;
-  right: 18px;
+  right: var(--toast-right);
   bottom: 18px;
   z-index: var(--layer-toast);
   display: flex;
   flex-direction: column-reverse;
   gap: 10px;
-  width: min(380px, calc(100vw - 36px));
+  width: min(380px, calc(100vw - var(--toast-right) - 18px));
   pointer-events: none;
 }
 

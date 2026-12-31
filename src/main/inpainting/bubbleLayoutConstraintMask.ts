@@ -1,4 +1,8 @@
-import { tryProjectMask } from "../runtimeSupport/nativeWindows";
+import {
+  tryProjectMask,
+  tryWindowIntersection,
+  tryBubbleSpans,
+} from "../runtimeSupport/nativeWindows";
 import {
   isUsableBubbleLayout,
   type BubbleLayout,
@@ -42,7 +46,12 @@ export function buildBubbleLayoutConstraintMask(
             ? renderBbox.w
             : renderBbox.h,
       }) ?? block.bubbleLayout);
+  return spanMask(layout, bounds, renderBbox);
+}
+function spanMask(layout: BubbleLayout, bounds: PixelRect, renderBbox: BBox) {
   const data = new Uint8Array(bounds.w * bounds.h);
+  const filled = tryBubbleSpans(layout, bounds, renderBbox, data);
+  if (filled !== undefined) return filled ? { bounds, data } : null;
   for (const region of layout.regions) {
     for (const span of region.spans) {
       fillSpan(data, bounds, renderBbox, layout.direction, span);
@@ -122,6 +131,8 @@ export function intersectWindowMask(
   mask: InpaintingWindowMask,
   constraint: InpaintingWindowMask,
 ): InpaintingWindowMask {
+  const native = tryWindowIntersection(mask, constraint);
+  if (native) return native;
   const data = projectWindowMask(constraint, mask.bounds);
   for (let index = 0; index < data.length; index += 1) {
     if (!mask.data[index]) data[index] = 0;

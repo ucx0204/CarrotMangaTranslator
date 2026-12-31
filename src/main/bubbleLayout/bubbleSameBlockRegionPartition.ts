@@ -1,3 +1,4 @@
+import { tryBubbleGutter } from "../runtimeSupport/nativeOwnership";
 import type { BBox } from "../../shared/textTypes";
 import type { RefinedBubbleRegion } from "./bubbleMaskTypes";
 import {
@@ -70,6 +71,8 @@ function separatePair(
 ): void {
   const left = regions[leftIndex];
   const right = regions[rightIndex];
+  if (boxEdgeDistance(left.source.bounds, right.source.bounds) >= gapPx) return;
+  if (tryBubbleGutter(left, right, gapPx)) return;
   if (!masksNeedGutter(left, right, gapPx)) return;
 
   const leftGeometry = measureMaskGeometry(left);
@@ -120,9 +123,6 @@ function masksNeedGutter(
   right: WorkingRegion,
   gapPx: number,
 ): boolean {
-  if (boxEdgeDistance(left.source.bounds, right.source.bounds) >= gapPx) {
-    return false;
-  }
   const searchRadius = Math.ceil(gapPx) + 1;
   const leftOriginX = Math.round(left.source.bounds.x);
   const leftOriginY = Math.round(left.source.bounds.y);

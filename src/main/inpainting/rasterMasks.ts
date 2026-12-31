@@ -1,3 +1,5 @@
+import { tryCroppedMasks } from "../runtimeSupport/nativeMaskComponents";
+import { tryDrawMask, tryRetouch } from "../runtimeSupport/nativeRetouch";
 import { visitMaskRuns, cropMaskRuns } from "../maskRowRuns";
 import { clamp } from "../../shared/geometry";
 import type {
@@ -31,8 +33,10 @@ export function buildMaskFromStrokes(
   strokes: InpaintingMaskStroke[],
   width: number,
   height: number,
+  shapes: InpaintingRetouchShapeGeometry[] = [],
 ): Uint8Array {
   const mask = new Uint8Array(width * height);
+  if (tryDrawMask(strokes, shapes, width, mask)) return mask;
   for (const stroke of strokes) {
     for (let index = 0; index < stroke.points.length; index += 1) {
       const previous = stroke.points[index - 1] ?? stroke.points[index];
@@ -46,6 +50,16 @@ export function buildMaskFromStrokes(
       }
     }
   }
+  for (const shape of shapes) {
+    const bounds = resolveRetouchShapeBounds(shape, width, height);
+    if (shape.kind === "ellipse")
+      visitEllipse(bounds, (x, y) => {
+        mask[y * width + x] = 1;
+      });
+    else
+      for (let y = bounds.top; y <= bounds.bottom; y++)
+        mask.fill(1, y * width + bounds.left, y * width + bounds.right + 1);
+  }
   return mask;
 }
 
@@ -55,6 +69,8 @@ export function maskComponents(
   height: number,
   minArea: number,
 ): Array<{ rect: PixelRect; area: number; data: Uint8Array }> {
+  const native = tryCroppedMasks(mask, width, height, minArea);
+  if (native) return native;
   const components: Array<{ area: number; data: Uint8Array; rect: PixelRect }> =
     [];
   visitMaskComponents(mask, width, height, minArea, (runs, area, rect) => {
@@ -92,6 +108,50 @@ export function readRgb(
     g: bitmap[offset + 1] ?? 0,
     r: bitmap[offset + 2] ?? 0,
   };
+}
+
+export function applyRetouchStroke(
+  bitmap: Buffer,
+  originalBitmap: Buffer,
+  width: number,
+  height: number,
+  points: Array<{ x: number; y: number }>,
+  radiusPx: number,
+  mode: "paint" | "restore",
+  paintColor: ReturnType<typeof parseHexColor> | null,
+): void {
+  const radius = clamp(Math.round(radiusPx), 2, 180);
+  if (
+    tryRetouch(
+      bitmap,
+      originalBitmap,
+      width,
+      height,
+      { kind: "stroke", points, radiusPx: radius },
+      mode === "paint" ? paintColor : null,
+    )
+  )
+    return;
+  for (let index = 0; index < points.length; index += 1) {
+    const previous = points[index - 1] ?? points[index];
+    const current = points[index];
+    for (const point of interpolatePoints(
+      previous,
+      current,
+      Math.max(1, radius * 0.35),
+    )) {
+      applyRetouchCircle(
+        bitmap,
+        originalBitmap,
+        width,
+        height,
+        point,
+        radius,
+        mode,
+        paintColor,
+      );
+    }
+  }
 }
 
 export function applyRetouchCircle(
@@ -135,6 +195,17 @@ export function applyRetouchRectangle(
   mode: "paint" | "restore",
   paintColor: Rgb | null,
 ): void {
+  if (
+    tryRetouch(
+      bitmap,
+      originalBitmap,
+      width,
+      height,
+      { ...geometry, kind: "rectangle" },
+      mode === "paint" ? paintColor : null,
+    )
+  )
+    return;
   const bounds = resolveRetouchShapeBounds(geometry, width, height);
   for (let y = bounds.top; y <= bounds.bottom; y += 1) {
     for (let x = bounds.left; x <= bounds.right; x += 1) {
@@ -152,7 +223,26 @@ export function applyRetouchEllipse(
   mode: "paint" | "restore",
   paintColor: Rgb | null,
 ): void {
+  if (
+    tryRetouch(
+      bitmap,
+      originalBitmap,
+      width,
+      height,
+      { ...geometry, kind: "ellipse" },
+      mode === "paint" ? paintColor : null,
+    )
+  )
+    return;
   const bounds = resolveRetouchShapeBounds(geometry, width, height);
+  visitEllipse(bounds, (x, y) =>
+    applyRetouchPixel(bitmap, originalBitmap, width, x, y, mode, paintColor),
+  );
+}
+function visitEllipse(
+  bounds: ReturnType<typeof resolveRetouchShapeBounds>,
+  draw: (x: number, y: number) => void,
+) {
   const centerX = (bounds.left + bounds.right + 1) / 2;
   const centerY = (bounds.top + bounds.bottom + 1) / 2;
   const radiusX = Math.max(0.5, (bounds.right - bounds.left + 1) / 2);
@@ -167,7 +257,7 @@ export function applyRetouchEllipse(
       ) {
         continue;
       }
-      applyRetouchPixel(bitmap, originalBitmap, width, x, y, mode, paintColor);
+      draw(x, y);
     }
   }
 }
@@ -207,7 +297,7 @@ export function sanitizePoints(
     .slice(0, 1200);
 }
 
-export function interpolatePoints(
+function interpolatePoints(
   from: InpaintingPoint,
   to: InpaintingPoint,
   step: number,

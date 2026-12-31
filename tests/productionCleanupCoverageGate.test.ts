@@ -611,7 +611,8 @@ describe("production cleanup coverage floor gate", () => {
     // Recover the original mask, typography polarity and queue gates from the signed-off baseline.
     // Balloon refinement and the mask ownership contract retain the original floors.
     // The work center uses the shared clipped-text tooltip for multi-line labels.
-    expect(scope.existing).toHaveLength(935);
+    // Same-block region partitioning uses the two original file baselines.
+    expect(scope.existing).toHaveLength(937);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -673,7 +674,9 @@ describe("production cleanup coverage floor gate", () => {
     // Dialogue marks and edges, sound contours, pixel decisions and native binding.
     // Includes contour recovery, verified OCR, title credits and layout measurement.
     // ABI 9 raster adapters and the shared layout projection.
-    expect(scope.added).toHaveLength(2226);
+    // ABI 10 image processing adapters and their portable print helpers.
+    // Automatic print selection, surface reconstruction and balloon detail.
+    expect(scope.added).toHaveLength(2247);
     expect(scope.deleted).toHaveLength(12);
   });
 });

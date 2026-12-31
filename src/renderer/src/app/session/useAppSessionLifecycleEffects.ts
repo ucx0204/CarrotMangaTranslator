@@ -212,9 +212,7 @@ function handleJobStatusChange({
     return;
   }
   if (next === "partial") {
-    onJobTerminal(jobState);
-    toast.warn(formatJobLabel(jobState, t) || t("job.notifications.partial"));
-    return;
+    return handlePartialJob(jobState, onJobTerminal, t);
   }
   if (next === "failed") {
     handleFailedJob({
@@ -229,6 +227,17 @@ function handleJobStatusChange({
   if (next === "cancelled") {
     toast.info(t("job.notifications.cancelled"));
   }
+}
+
+function handlePartialJob(
+  jobState: JobState,
+  onJobTerminal: (job: JobState) => void,
+  t: TFunction<"renderer">,
+) {
+  onJobTerminal(jobState);
+  // useRunPageWorkflow reports the combined result, even for concurrent runs.
+  if (!jobState.workflowProgress)
+    toast.warn(formatJobLabel(jobState, t) || t("job.notifications.partial"));
 }
 
 function handleCompletedJob(

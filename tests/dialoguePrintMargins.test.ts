@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { plane, paperScene } from "./fixtures/dialoguePaper";
+import { plane, paperScene, crossingPaper } from "./fixtures/dialoguePaper";
 import { createEmptyPatternMaskContext } from "../src/main/inpainting/patternMaskContext";
 import { DialoguePrintMargins } from "../src/main/inpainting/dialoguePrintMargins";
 import { readWindowMaskPixel as at } from "../src/main/inpainting/koharuTypographyMask";
@@ -76,25 +76,7 @@ it("preserves a double caption frame even when grouping replaces an adjacent tex
 });
 
 function crossingType() {
-  const s = paperScene({ x: 104, y: 89, w: 105, h: 209 }, 32);
-  s.b.sourceText = "戻れ」だってっ";
-  const { paint } = s;
-  // Paired rotated corners. The opening one escaped OCR.
-  paint(178, 69, 23, 3, 10);
-  paint(198, 69, 3, 18, 10);
-  paint(178, 175, 23, 3, 10);
-  paint(178, 160, 3, 18, 10);
-  paint(182, 90, 15, 21, 10);
-  paint(105, 254, 21, 16, 10);
-  // The detached final hook lies under an interrupted panel rule.
-  paint(129, 276, 12, 3, 10);
-  paint(138, 276, 3, 11, 10);
-  paint(0, 266, 99, 2, 10);
-  paint(158, 266, 160, 2, 10);
-  const core = plane({ x: 101, y: 90, w: 100, h: 181 });
-  for (let y = 118; y < core.bounds.h; y++)
-    core.data.fill(0, y * 100 + 25, (y + 1) * 100);
-  const envelope = plane({ x: 96, y: 86, w: 115, h: 191 });
+  const { s, core, envelope } = crossingPaper();
   const run = (grouped = false) => compose(s, core, core, envelope, grouped);
   return { ...s, run, core };
 }

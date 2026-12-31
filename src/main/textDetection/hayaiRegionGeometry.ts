@@ -5,6 +5,10 @@ import type {
 } from "../bubbleLayout/contracts";
 import {
   tryDetectionMask,
+  tryTextDetection,
+  tryTailOverlap,
+  tryRetainMaskSide,
+  type TextTails,
   tryMaskProfile,
   tryMaskIntersection,
   tryMaskUnion,
@@ -33,6 +37,7 @@ type MaskDetection = {
   pageWidth: number;
   pageHeight: number;
   maskArea: number;
+  tails?: TextTails;
   maskBox: PixelBox;
   centroid: [number, number];
 };
@@ -325,6 +330,7 @@ function isolateDisjointChildCompositeMasks(
     if (!gridBox) return subject;
     return {
       ...subject,
+      tails: undefined,
       mask,
       maskArea: countMaskPixels(mask),
       maskBox: gridBoxToPageBox(
@@ -364,40 +370,72 @@ function portableDetection(
     : { area, box: rawGridBox, mask };
 }
 
+const textMaskPolicy = [
+  TEXT_MASK_OUTLIER_TAIL_RATIO,
+  TEXT_MASK_OUTLIER_MIN_AREA_GAIN,
+  TEXT_UNSUPPORTED_TAIL_MIN_GAP_RATIO,
+  TEXT_UNSUPPORTED_TAIL_MAX_AREA_RATIO,
+  TEXT_UNSUPPORTED_TAIL_MIN_AREA_GAIN,
+  TEXT_UNSUPPORTED_TAIL_MIN_BODY_BOX_SUPPORT,
+  TEXT_UNSUPPORTED_TAIL_MAX_TAIL_BOX_SUPPORT,
+  TEXT_VERTICAL_STRIP_MIN_PAGE_HEIGHT,
+  TEXT_VERTICAL_STRIP_MIN_ASPECT_RATIO,
+  TEXT_VERTICAL_STRIP_TAIL_MIN_GAP_RATIO,
+  TEXT_VERTICAL_STRIP_TAIL_MAX_AREA_RATIO,
+  TEXT_BORROWED_TAIL_MIN_GAP_RATIO,
+  Math.max(
+    TEXT_BORROWED_TAIL_MAX_AREA_RATIO,
+    TEXT_DETECTOR_OWNED_TAIL_MAX_AREA_RATIO,
+  ),
+] as const;
+function prepareMask(
+  source: NonNullable<ComicPageDetection["mask"]>,
+  text: boolean,
+  detection: ComicPageDetection,
+  result: ComicPageDetectionResult,
+): { mask: Uint8Array; area: number; box: PixelBox } | null {
+  const native = tryDetectionMask(
+    source,
+    text ? TEXT_MASK_OUTLIER_TAIL_RATIO : 0,
+    TEXT_MASK_OUTLIER_MIN_AREA_GAIN,
+  );
+  const quantileRefined =
+    native === undefined ? portableDetection(source, text) : native;
+  if (!quantileRefined) return null;
+  const detectorRefined =
+    detection.label === "text"
+      ? trimDetectorUnsupportedTextMaskTail(
+          quantileRefined,
+          detection.box,
+          source.width,
+          source.height,
+          result.imageWidth,
+          result.imageHeight,
+        )
+      : quantileRefined;
+  return detection.label === "text"
+    ? trimPageSpanningVerticalTextTail(
+        detectorRefined,
+        source.width,
+        source.height,
+        result.imageWidth,
+        result.imageHeight,
+      )
+    : detectorRefined;
+}
 function prepareDetections(result: ComicPageDetectionResult): MaskDetection[] {
   return result.detections.flatMap((detection, index) => {
     const source = detection.mask;
     if (!source) return [];
     const text = detection.label === "text";
-    const native = tryDetectionMask(
-      source,
-      text ? TEXT_MASK_OUTLIER_TAIL_RATIO : 0,
-      TEXT_MASK_OUTLIER_MIN_AREA_GAIN,
-    );
-    const quantileRefined =
-      native === undefined ? portableDetection(source, text) : native;
-    if (!quantileRefined) return [];
-    const detectorRefined =
-      detection.label === "text"
-        ? trimDetectorUnsupportedTextMaskTail(
-            quantileRefined,
-            detection.box,
-            source.width,
-            source.height,
-            result.imageWidth,
-            result.imageHeight,
-          )
-        : quantileRefined;
+    const measured = text
+      ? tryTextDetection(source, detection.box, result, textMaskPolicy)
+      : undefined;
     const refined =
-      detection.label === "text"
-        ? trimPageSpanningVerticalTextTail(
-            detectorRefined,
-            source.width,
-            source.height,
-            result.imageWidth,
-            result.imageHeight,
-          )
-        : detectorRefined;
+      measured === undefined
+        ? prepareMask(source, text, detection, result)
+        : measured;
+    if (!refined) return [];
     const gridBox = refined.box;
     const area = refined.area;
     const prefix =
@@ -425,13 +463,16 @@ function prepareDetections(result: ComicPageDetectionResult): MaskDetection[] {
           result.imageWidth,
           result.imageHeight,
         ),
-        centroid: maskCentroid(
-          refined.mask,
-          source.width,
-          source.height,
-          result.imageWidth,
-          result.imageHeight,
-        ),
+        tails: measured?.tails,
+        centroid:
+          measured?.centroid ??
+          maskCentroid(
+            refined.mask,
+            source.width,
+            source.height,
+            result.imageWidth,
+            result.imageHeight,
+          ),
       },
     ];
   });
@@ -537,6 +578,7 @@ function trimBorrowedTextMaskTails(text: MaskDetection[]): MaskDetection[] {
       if (!gridBox) continue;
       current = {
         ...current,
+        tails: undefined,
         mask,
         maskArea: countMaskPixels(mask),
         maskBox: gridBoxToPageBox(
@@ -564,67 +606,10 @@ function findBorrowedTextMaskTail(
   text: MaskDetection[],
   axis: 0 | 1,
 ): { before: number; after: number; weakLow: boolean } | null {
-  const candidates = findMaskTailCandidates(
-    subject.mask,
-    subject.maskWidth,
-    subject.maskHeight,
-    axis,
-    TEXT_BORROWED_TAIL_MIN_GAP_RATIO,
-    Math.max(
-      TEXT_BORROWED_TAIL_MAX_AREA_RATIO,
-      TEXT_DETECTOR_OWNED_TAIL_MAX_AREA_RATIO,
-    ),
-  );
+  const candidates = subject.tails?.[axis] ?? supportedTails(subject, axis);
   for (const candidate of candidates) {
-    const bodyMask = keepMaskAxisSide(
-      subject.mask,
-      subject.maskWidth,
-      subject.maskHeight,
-      axis,
-      candidate.before,
-      candidate.after,
-      !candidate.weakLow,
-    );
-    const bodyBox = findMaskBox(
-      bodyMask,
-      subject.maskWidth,
-      subject.maskHeight,
-    );
-    const fullBox = findMaskBox(
-      subject.mask,
-      subject.maskWidth,
-      subject.maskHeight,
-    );
-    if (
-      !bodyBox ||
-      !fullBox ||
-      boxArea(fullBox) / Math.max(1, boxArea(bodyBox)) <
-        TEXT_MASK_OUTLIER_MIN_AREA_GAIN
-    ) {
-      continue;
-    }
+    const { weakInsideSubjectDetector, bodyInsideSubjectDetector } = candidate;
     const weakAreaRatio = candidate.weakArea / Math.max(1, subject.maskArea);
-    let weakInsideSubjectDetector = 0;
-    let bodyInsideSubjectDetector = 0;
-    for (let index = 0; index < subject.mask.length; index += 1) {
-      if (!subject.mask[index]) continue;
-      const coordinate =
-        axis === 0
-          ? index % subject.maskWidth
-          : Math.floor(index / subject.maskWidth);
-      const inWeakSide = candidate.weakLow
-        ? coordinate <= candidate.before
-        : coordinate >= candidate.after;
-      const x =
-        ((index % subject.maskWidth) + 0.5) *
-        (subject.pageWidth / subject.maskWidth);
-      const y =
-        (Math.floor(index / subject.maskWidth) + 0.5) *
-        (subject.pageHeight / subject.maskHeight);
-      if (!pointInBox(x, y, subject.detection.box)) continue;
-      if (inWeakSide) weakInsideSubjectDetector += 1;
-      else bodyInsideSubjectDetector += 1;
-    }
     for (const peer of text) {
       if (
         peer === subject ||
@@ -633,34 +618,14 @@ function findBorrowedTextMaskTail(
       ) {
         continue;
       }
-      let weakIntersection = 0;
-      let bodyIntersection = 0;
-      let weakInsidePeerDetector = 0;
-      for (let index = 0; index < subject.mask.length; index += 1) {
-        if (!subject.mask[index]) continue;
-        const coordinate =
-          axis === 0
-            ? index % subject.maskWidth
-            : Math.floor(index / subject.maskWidth);
-        const inWeakSide = candidate.weakLow
-          ? coordinate <= candidate.before
-          : coordinate >= candidate.after;
-        if (peer.mask[index]) {
-          if (inWeakSide) weakIntersection += 1;
-          else bodyIntersection += 1;
-        }
-        if (inWeakSide) {
-          const x =
-            ((index % subject.maskWidth) + 0.5) *
-            (subject.pageWidth / subject.maskWidth);
-          const y =
-            (Math.floor(index / subject.maskWidth) + 0.5) *
-            (subject.pageHeight / subject.maskHeight);
-          if (pointInBox(x, y, peer.detection.box)) {
-            weakInsidePeerDetector += 1;
-          }
-        }
-      }
+      const { weakIntersection, bodyIntersection, weakInsidePeerDetector } =
+        tryTailOverlap(
+          subject,
+          peer.mask,
+          peer.detection.box,
+          axis,
+          candidate,
+        ) ?? peerTailSupport(subject, peer, axis, candidate);
       const weakOwnership = weakIntersection / Math.max(1, candidate.weakArea);
       const bodyOverlap =
         bodyIntersection /
@@ -710,6 +675,113 @@ function findBorrowedTextMaskTail(
   return null;
 }
 
+function supportedTails(subject: MaskDetection, axis: 0 | 1) {
+  const candidates = findMaskTailCandidates(
+    subject.mask,
+    subject.maskWidth,
+    subject.maskHeight,
+    axis,
+    TEXT_BORROWED_TAIL_MIN_GAP_RATIO,
+    Math.max(
+      TEXT_BORROWED_TAIL_MAX_AREA_RATIO,
+      TEXT_DETECTOR_OWNED_TAIL_MAX_AREA_RATIO,
+    ),
+  );
+  const usable: TextTails[0] = [];
+  for (const candidate of candidates) {
+    const bodyMask = keepMaskAxisSide(
+      subject.mask,
+      subject.maskWidth,
+      subject.maskHeight,
+      axis,
+      candidate.before,
+      candidate.after,
+      !candidate.weakLow,
+    );
+    const bodyBox = findMaskBox(
+      bodyMask,
+      subject.maskWidth,
+      subject.maskHeight,
+    );
+    const fullBox = findMaskBox(
+      subject.mask,
+      subject.maskWidth,
+      subject.maskHeight,
+    );
+    if (
+      !bodyBox ||
+      !fullBox ||
+      boxArea(fullBox) / Math.max(1, boxArea(bodyBox)) <
+        TEXT_MASK_OUTLIER_MIN_AREA_GAIN
+    ) {
+      continue;
+    }
+    let weakInsideSubjectDetector = 0;
+    let bodyInsideSubjectDetector = 0;
+    for (let index = 0; index < subject.mask.length; index += 1) {
+      if (!subject.mask[index]) continue;
+      const coordinate =
+        axis === 0
+          ? index % subject.maskWidth
+          : Math.floor(index / subject.maskWidth);
+      const inWeakSide = candidate.weakLow
+        ? coordinate <= candidate.before
+        : coordinate >= candidate.after;
+      const x =
+        ((index % subject.maskWidth) + 0.5) *
+        (subject.pageWidth / subject.maskWidth);
+      const y =
+        (Math.floor(index / subject.maskWidth) + 0.5) *
+        (subject.pageHeight / subject.maskHeight);
+      if (!pointInBox(x, y, subject.detection.box)) continue;
+      if (inWeakSide) weakInsideSubjectDetector += 1;
+      else bodyInsideSubjectDetector += 1;
+    }
+    usable.push({
+      ...candidate,
+      weakInsideSubjectDetector,
+      bodyInsideSubjectDetector,
+    });
+  }
+  return usable;
+}
+function peerTailSupport(
+  subject: MaskDetection,
+  peer: MaskDetection,
+  axis: 0 | 1,
+  candidate: TextTails[0][number],
+) {
+  let weakIntersection = 0;
+  let bodyIntersection = 0;
+  let weakInsidePeerDetector = 0;
+  for (let index = 0; index < subject.mask.length; index += 1) {
+    if (!subject.mask[index]) continue;
+    const coordinate =
+      axis === 0
+        ? index % subject.maskWidth
+        : Math.floor(index / subject.maskWidth);
+    const inWeakSide = candidate.weakLow
+      ? coordinate <= candidate.before
+      : coordinate >= candidate.after;
+    if (peer.mask[index]) {
+      if (inWeakSide) weakIntersection += 1;
+      else bodyIntersection += 1;
+    }
+    if (inWeakSide) {
+      const x =
+        ((index % subject.maskWidth) + 0.5) *
+        (subject.pageWidth / subject.maskWidth);
+      const y =
+        (Math.floor(index / subject.maskWidth) + 0.5) *
+        (subject.pageHeight / subject.maskHeight);
+      if (pointInBox(x, y, peer.detection.box)) {
+        weakInsidePeerDetector += 1;
+      }
+    }
+  }
+
+  return { weakIntersection, bodyIntersection, weakInsidePeerDetector };
+}
 function findMaskTailCandidates(
   mask: Uint8Array,
   width: number,
@@ -785,12 +857,22 @@ function maskAxisAreas(
 function keepMaskAxisSide(
   mask: Uint8Array,
   width: number,
-  _height: number,
+  height: number,
   axis: 0 | 1,
   before: number,
   after: number,
   keepLow: boolean,
 ): Uint8Array {
+  const native = tryRetainMaskSide(
+    mask,
+    width,
+    height,
+    axis,
+    before,
+    after,
+    keepLow,
+  );
+  if (native) return native;
   const output = new Uint8Array(mask.length);
   for (let index = 0; index < mask.length; index += 1) {
     if (!mask[index]) continue;

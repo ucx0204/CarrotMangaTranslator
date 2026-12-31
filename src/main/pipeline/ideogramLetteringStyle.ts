@@ -1,3 +1,4 @@
+import { tryLetterStyle } from "../runtimeSupport/nativeLettering";
 import type { PNG } from "pngjs";
 import {
   border,
@@ -266,6 +267,8 @@ function flood(
 }
 
 export function estimateLetteringStyle(img: PNG) {
+  const native = tryLetterStyle(img);
+  if (native) return native;
   const { data: a, width: w, height: h } = img;
   const stats = sourceStats(img);
   const accent = colorPeak(img);

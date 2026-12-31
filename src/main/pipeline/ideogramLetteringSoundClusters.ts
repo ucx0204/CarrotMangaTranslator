@@ -1,3 +1,7 @@
+import {
+  trySoundField,
+  tryShadowLetters,
+} from "../runtimeSupport/nativeSoundLayout";
 import type { PNG } from "pngjs";
 import { visitPrintedInk } from "./ideogramLetteringStroke";
 import type { SoundCell } from "./ideogramLetteringSoundLayout";
@@ -33,7 +37,9 @@ function diffuse({ width: w, height: h, data }: PNG) {
   return ink > n * 0.021 && soft > Math.max(n * 0.018, hard * 2);
 }
 export function shadowLetters(src: PNG) {
-  if (!diffuse(src)) return false;
+  return tryShadowLetters(src) ?? (diffuse(src) && enclosedWhite(src));
+}
+function enclosedWhite(src: PNG) {
   const { width: w, height: h, data } = src,
     n = w * h;
   const bright = new Uint8Array(n);
@@ -86,22 +92,21 @@ function penWidth(src: PNG, clean: PNG) {
 // contours. Ignore isolated changes in hatching and the fitted paper border.
 export function clearedPoints(src: PNG, clean: PNG, target: Size) {
   if (clean.width !== src.width || clean.height !== src.height) return;
-  const { width: w, height: h, data } = src;
   const area = letteringReferenceFrame(src, target);
+  const native = trySoundField(src, clean, area);
+  if (native !== undefined) return native ?? undefined;
+  return samplePoints(src, clean, area);
+}
+function samplePoints(src: PNG, clean: PNG, area: BBox) {
+  const { width: w, height: h, data } = src;
   const points: SoundPoint[] = [];
   const step = Math.max(2, Math.round(Math.min(w, h) / 145));
   const radius = Math.max(1, Math.floor(step / 2)) * 4;
   let colored = 0;
-  for (
-    let y = Math.max(step, area.y);
-    y < Math.min(area.y + area.h, h - step);
-    y += step
-  )
-    for (
-      let x = Math.max(step, area.x);
-      x < Math.min(area.x + area.w, w - step);
-      x += step
-    ) {
+  const endX = Math.min(area.x + area.w, w - step),
+    endY = Math.min(area.y + area.h, h - step);
+  for (let y = Math.max(step, area.y); y < endY; y += step)
+    for (let x = Math.max(step, area.x); x < endX; x += step) {
       const k = 4 * (y * w + x) + 1,
         v = data[k];
       if (v >= 105 || clean.data[k] - v < 53) continue;

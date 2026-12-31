@@ -16,9 +16,11 @@ pub(crate) fn rows(
     (input.len() == length).then_some((height, pitch))
 }
 
+pub(crate) fn weighted_luma(p: &[u8; 4]) -> u16 {
+    29 * u16::from(p[0]) + 150 * u16::from(p[1]) + 77 * u16::from(p[2])
+}
 pub(crate) fn rounded_luma(p: &[u8; 4]) -> u8 {
-    let weighted = 29 * u16::from(p[0]) + 150 * u16::from(p[1]) + 77 * u16::from(p[2]);
-    ((weighted + 128) >> 8) as u8
+    ((weighted_luma(p) + 128) >> 8) as u8
 }
 
 /// Integer BGRA lightness used for printed lettering. The sum including
@@ -88,7 +90,7 @@ pub fn sample_pattern(
     true
 }
 
-fn crosses_edge(
+pub(crate) fn crosses_edge(
     grid: &[f32],
     width: usize,
     height: usize,
@@ -155,6 +157,44 @@ pub fn classify_pattern(
         }
     }
     Some(count)
+}
+
+/// A borrowed BGRA subwindow. Intervening rows keep the page pitch;
+/// the final row may end at the right edge of the crop.
+#[derive(Clone, Copy)]
+pub(crate) struct Frame<'a> {
+    pixels: &'a [[u8; 4]],
+    stride: usize,
+    pub w: usize,
+    pub h: usize,
+}
+impl<'a> Frame<'a> {
+    pub(crate) fn page(input: &'a [u8], width: usize) -> Option<Self> {
+        let frame = Self::view(input, width, width, input.len() / 4)?;
+        (width.max(frame.h) <= 65535).then_some(frame)
+    }
+    pub(crate) fn view(input: &'a [u8], stride: usize, width: usize, n: usize) -> Option<Self> {
+        let (h, _) = rows(input, stride, width, n)?;
+        Some(Self {
+            pixels: input.as_chunks::<4>().0,
+            stride,
+            w: width,
+            h,
+        })
+    }
+    #[inline]
+    pub(crate) fn pixel(self, x: usize, y: usize) -> &'a [u8; 4] {
+        &self.pixels[y * self.stride + x]
+    }
+    #[inline]
+    pub(crate) fn at(self, i: usize) -> &'a [u8; 4] {
+        self.pixel(i % self.w, i / self.w)
+    }
+    pub(crate) fn lines(self) -> impl Iterator<Item = &'a [[u8; 4]]> {
+        self.pixels
+            .chunks(self.stride)
+            .map(move |row| &row[..self.w])
+    }
 }
 
 #[cfg(test)]

@@ -1,10 +1,13 @@
 /* eslint-disable max-lines -- the three-view pixel recipe is kept in one auditable unit */
 import {
+  tryFontCrop,
   tryFontInk,
   tryFontMorphology,
   tryFontForeground,
   tryFontView,
+  trySampleFont,
 } from "../runtimeSupport/nativeFontPixels";
+import { tryMaskBounds } from "../runtimeSupport/nativeWindows";
 import type { BBox } from "../../shared/textTypes";
 
 export const FONT_MATCHING_PIXEL_INPUT_SIZE = 224;
@@ -57,6 +60,7 @@ type PixelRect = Readonly<{
 }>;
 
 type RgbImage = Readonly<{
+  channels?: 1 | 3;
   width: number;
   height: number;
   data: Uint8Array;
@@ -583,6 +587,8 @@ function cropBgraToRgb(
   const width = rect.x2 - rect.x1;
   const height = rect.y2 - rect.y1;
   const data = new Uint8Array(width * height * 3);
+  const channels = tryFontCrop(page.bgra, page.width, rect, data);
+  if (channels) return { width, height, data, channels };
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const source = ((rect.y1 + y) * page.width + rect.x1 + x) * 4;
@@ -758,6 +764,20 @@ function popcount4(value: number): number {
 }
 
 function maskBounds(mask: Uint8Array, width: number): PixelRect | null {
+  const bounds = tryMaskBounds(mask, width, {
+    x: 0,
+    y: 0,
+    w: width,
+    h: mask.length / width,
+  });
+  if (bounds)
+    return {
+      x1: bounds.x,
+      y1: bounds.y,
+      x2: bounds.x + bounds.w,
+      y2: bounds.y + bounds.h,
+    };
+  if (bounds === null) return null;
   let x1 = width;
   let y1 = Math.ceil(mask.length / width);
   let x2 = 0;
@@ -804,6 +824,8 @@ function whiteCompositeGlyph(
   const width = bounds.x2 - bounds.x1;
   const height = bounds.y2 - bounds.y1;
   const data = new Uint8Array(width * height * 3);
+  const channels = tryFontCrop(raw.data, raw.width, bounds, data, mask);
+  if (channels) return { width, height, data, channels };
   data.fill(255);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
@@ -844,7 +866,16 @@ function letterboxToSiglipChw(
   const height = Math.max(1, pythonRound(image.height * scale));
   const margin =
     Math.floor((size - height) / 2) * size + Math.floor((size - width) / 2);
-  const channels = isGrayscaleRgb(image.data) ? 1 : 3;
+  const channels = image.channels ?? (isGrayscaleRgb(image.data) ? 1 : 3);
+  const destination = output.subarray(outputOffset, outputOffset + plane * 3);
+  if (
+    trySampleFont(image, destination, width, height, channels, () =>
+      rawCoefficients(image, width, height),
+    )
+  ) {
+    throwIfAborted(signal);
+    return;
+  }
   output.fill(1, outputOffset, outputOffset + plane * channels);
   if (image.width === width && image.height === height) {
     for (let channel = 0; channel < channels; channel += 1) {
@@ -854,7 +885,6 @@ function letterboxToSiglipChw(
   } else {
     const across = buildResampleWeights(image.width, width);
     const down = buildResampleWeights(image.height, height);
-    const destination = output.subarray(outputOffset, outputOffset + plane * 3);
     if (tryFontView(image, destination, across, down, channels)) {
       throwIfAborted(signal);
       return;
@@ -951,6 +981,33 @@ function resampleDown(
 }
 
 type ResampleKernel = Readonly<{ first: number; taps: Float64Array }>;
+
+// Keep the reference JavaScript sine values. The native sampler folds
+// border weights and normalizes both axes without one JS object per row.
+function rawCoefficients(image: RgbImage, w: number, h: number) {
+  if (image.width === w && image.height === h) return Float64Array.of(0);
+  const capacity = (source: number, target: number) =>
+    2 * LANCZOS_RADIUS * Math.max(source, target) + target;
+  const values = new Float64Array(
+    capacity(image.width, w) + capacity(image.height, h),
+  );
+  let pos = 0;
+  for (const [input, output] of [
+    [image.width, w],
+    [image.height, h],
+  ]) {
+    const scale = input / output;
+    const stretch = Math.max(1, scale);
+    const radius = LANCZOS_RADIUS * stretch;
+    for (let i = 0; i < output; i++) {
+      const center = (i + 0.5) * scale - 0.5;
+      const end = Math.floor(center + radius);
+      for (let p = Math.ceil(center - radius); p <= end; p++)
+        values[pos++] = lanczos((center - p) / stretch);
+    }
+  }
+  return values.subarray(0, pos);
+}
 
 function buildResampleWeights(
   sourceSize: number,

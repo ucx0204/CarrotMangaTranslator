@@ -1,3 +1,4 @@
+import { tryUniformScreen } from "../runtimeSupport/nativeScreen";
 import type { PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 
@@ -67,10 +68,8 @@ export function restoreUniformQwenScreen(
   const top = mask.y - margin,
     bottom = mask.y + mask.h + margin;
   if (Math.min(left, top, width - right, height - bottom) < bank) return;
-  const at = (x: number, y: number) => original[4 * (y * width + x)];
   const frame = { left, right, top, bottom };
-  if (!hasScreenBank(original, width, at, frame)) return;
-  const prediction = predictScreen(at, frame);
+  const prediction = measureScreen(original, width, frame);
   if (!prediction) return;
   const w = right - left;
   const ink = dilateBinaryMaskDisk(stencil, width, height, 3);
@@ -83,6 +82,20 @@ export function restoreUniformQwenScreen(
         result.fill(prediction[(y - top) * w + x - left], 4 * i, 4 * i + 3);
     }
   return result;
+}
+
+function measureScreen(original: Buffer, width: number, frame: Frame) {
+  const { left: x, top: y, right, bottom } = frame;
+  const result = tryUniformScreen(original, width, {
+    x,
+    y,
+    w: right - x,
+    h: bottom - y,
+  });
+  if (result !== undefined) return result;
+  const at = (x: number, y: number) => original[4 * (y * width + x)];
+  if (hasScreenBank(original, width, at, frame))
+    return predictScreen(at, frame);
 }
 
 function hasScreenBank(

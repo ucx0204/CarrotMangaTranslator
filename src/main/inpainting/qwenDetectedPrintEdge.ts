@@ -1,10 +1,10 @@
+import { tryExtendPrint } from "../runtimeSupport/nativeCaptions";
 import { sharesDetectedBalloon } from "./qwenContextualTypography";
 import {
   isIsolatedBalloonType,
   enclosedTypeFaces,
   onLightPaper,
 } from "./qwenPaperBank";
-import { bboxOverlapRatio } from "../../shared/geometry";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { fillEnclosedMaskHoles } from "../bubbleLayout/bubbleMaskComponents";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
@@ -19,24 +19,22 @@ import {
   resolveBlockSourceBboxInPixels,
   expandRect,
   pointInRect,
-  unionRects,
   type PixelRect,
   resolveBlockRenderBboxInPixels,
 } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import { measureQwenPrintGlow } from "./qwenPrintGlow";
 import { continueDialogueColumn } from "./qwenDialogueContinuation";
-import { measureJointBalloonPrint } from "./sharedBubbleTextBridge";
+import {
+  measureJointBalloonPrint,
+  selectedDialoguePair,
+  hasAdjacentOwner,
+  peerPrintFilter,
+} from "./sharedBubbleTextBridge";
 import { registerBalloonDash } from "./qwenBalloonDash";
 import { terminalKanaInk } from "./qwenTerminalKana";
 
 import type { FluxPlanOptions } from "./qwenSelectedPlan";
-
-type Owner = {
-  block: MangaPage["blocks"][number];
-  source: InpaintingWindowMask["bounds"];
-  render: InpaintingWindowMask["bounds"];
-};
 
 export function balloonPrintOutline(
   options: FluxPlanOptions,
@@ -69,45 +67,14 @@ export function balloonPrintOutline(
   };
 }
 
-function samePrintedBox(
-  a: InpaintingWindowMask["bounds"],
-  b: InpaintingWindowMask["bounds"],
-) {
-  const small = Math.min(a.w * a.h, b.w * b.h),
-    large = Math.max(a.w * a.h, b.w * b.h);
-  return bboxOverlapRatio(a, b) * small >= 0.75 * large;
-}
-
 /** If a speech balloon overlaps an independently detected sound, use the
  * reviewed source boxes to keep each instance in its own model crop. */
 export function ownedPrintDetections(options: FluxPlanOptions) {
   const segments = options.segmentation;
   if (!segments || !options.conditionOnTypography) return segments;
-  const sound = options.block.textRole === "sound";
-  const others = options.page.blocks
-    .filter((block) => block.id !== options.block.id)
-    .map((block) => ({
-      differentRole: (block.textRole === "sound") !== sound,
-      rect: resolveBlockSourceBboxInPixels(block, options.page),
-    }));
-  if (!others.length) return segments;
-  const excludedLabel = sound ? "text" : "onomatopoeia";
-  const detections = segments.detections.filter((hit) => {
-    if (hit.label !== "text" && hit.label !== "onomatopoeia") return true;
-    const [x, y, right, bottom] = hit.box;
-    const bounds = { x, y, w: right - x, h: bottom - y };
-    if (samePrintedBox(options.sourceRect, bounds)) return true;
-    // A sliver of a neighboring credit can fall inside an undetected title.
-    // Its exact OCR owner is independent evidence that this is the wrong ink.
-    const sliver =
-      !options.fallbackConstraint &&
-      bboxOverlapRatio(options.sourceRect, bounds) < 0.2;
-    return !others.some(
-      (peer) =>
-        (sliver || (hit.label === excludedLabel && peer.differentRole)) &&
-        samePrintedBox(peer.rect, bounds),
-    );
-  });
+  const keep = peerPrintFilter(options);
+  if (!keep) return segments;
+  const detections = segments.detections.filter(keep);
   return detections.length === segments.detections.length
     ? segments
     : { ...segments, detections };
@@ -190,6 +157,17 @@ function completeTypeHole(
   if (bounds.w * bounds.h > 150000) return owner;
   const owned = projectWindowMask(owner, bounds),
     detected = projectWindowMask(instance, bounds);
+  const native = tryExtendPrint(
+    bitmap,
+    width,
+    bounds,
+    selected,
+    detected,
+    owned,
+    "holes",
+  );
+  if (native !== undefined)
+    return native ? unionWindowMasks(owner, native) : owner;
   if (!detected.some((on, i) => !!on && !owned[i])) return owner;
   const filled = fillEnclosedMaskHoles(owned, bounds.w, bounds.h);
   const holes = filled.map((on, i) => Number(!!on && !owned[i]));
@@ -232,29 +210,6 @@ function isFreshSelectedPrint(
   );
 }
 
-function hasAdjacentOwner(
-  owner: Owner,
-  owners: Owner[],
-  patch: BubbleLayoutBlockPatch,
-  patches: BubbleLayoutBlockPatch[],
-) {
-  // A one-block retry can omit group IDs even for a partitioned balloon.
-  return (
-    owners.some(
-      (other) =>
-        other !== owner &&
-        (bboxOverlapRatio(owner.source, other.source) > 0 ||
-          bboxOverlapRatio(owner.source, other.render) > 0),
-    ) ||
-    patches.some(
-      (other) =>
-        other !== patch &&
-        other.sourceEraseConstraint &&
-        bboxOverlapRatio(owner.source, other.sourceEraseConstraint.bounds) > 0,
-    )
-  );
-}
-
 /** Complete a freshly detected print outline before it becomes a write
  * constraint. Enclosed holes and the original artwork between glyphs survive. */
 function completeExterior(
@@ -266,6 +221,17 @@ function completeExterior(
 ): InpaintingWindowMask | undefined {
   const { bounds } = keyline;
   const region = projectWindowMask(detected, bounds);
+  const native = tryExtendPrint(
+    bitmap,
+    width,
+    bounds,
+    selected,
+    region,
+    keyline.data,
+    "exterior",
+  );
+  if (native !== undefined)
+    return native ? unionWindowMasks(detected, native) : undefined;
   const interior = fillEnclosedMaskHoles(region, bounds.w, bounds.h);
   const distance = distanceToMask(region, bounds.w, bounds.h);
   const added = new Uint8Array(region.length);
@@ -361,34 +327,6 @@ function containsRect(outer: PixelRect, inner: PixelRect) {
     inner.x + inner.w <= outer.x + outer.w &&
     inner.y + inner.h <= outer.y + outer.h
   );
-}
-function selectedDialoguePair(
-  options: FluxPlanOptions,
-  selected: ReadonlySet<string>,
-) {
-  const { block, page, sourceRect } = options;
-  const peers = page.blocks
-    .filter((b) => b.id !== block.id)
-    .map((b) => ({
-      block: b,
-      rect: resolveBlockSourceBboxInPixels(b, page),
-    }));
-  const members = peers.filter((p) => bboxOverlapRatio(sourceRect, p.rect) > 0);
-  if (members.length !== 1) return;
-  const partner = members[0];
-  if (
-    !selected.has(partner.block.id) ||
-    partner.block.bubbleLayout?.origin !== "detected"
-  )
-    return;
-  const joint = unionRects(sourceRect, partner.rect);
-  if (peers.some((p) => p !== partner && bboxOverlapRatio(joint, p.rect) > 0))
-    return;
-  return {
-    joint,
-    boxes: [sourceRect, partner.rect],
-    ids: [block.id, partner.block.id],
-  };
 }
 /** Coalesce two overlapping OCR selections only when the same detected balloon
  * contains them and the original pixels independently confirm their ink. */

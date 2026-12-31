@@ -1,4 +1,7 @@
-import { tryFlatDialogue } from "../runtimeSupport/nativePaper";
+import {
+  tryFlatDialogue,
+  tryPaperRinging,
+} from "../runtimeSupport/nativePaper";
 import type { PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { printMaskGrid } from "./qwenPrintedPigment";
@@ -391,6 +394,7 @@ export function includePaperRinging(
   word: PixelRect,
   support?: (i: number, x: number, y: number) => boolean,
 ) {
+  if (!support && tryPaperRinging(sample, word)) return;
   const { bounds, data } = sample;
   for (let y = word.y; y < word.y + word.h; y++)
     for (let x = word.x; x < word.x + word.w; x++) {

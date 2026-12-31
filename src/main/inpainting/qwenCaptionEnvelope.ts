@@ -1,4 +1,9 @@
 import {
+  tryCaptionEnvelope,
+  tryWhitePrint,
+  tryLayeredTitle,
+} from "../runtimeSupport/nativePrint";
+import {
   isVerticalDisplayCaption,
   measureSceneCaptionRings,
 } from "./qwenVerticalCaptionStock";
@@ -10,7 +15,11 @@ import { expandRect, mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import { nativeLuminance } from "./qwenOutlinedLettering";
 import { maskComponents } from "./rasterMasks";
-import { darkTitleColour, printedColourHalo } from "./qwenColourHalo";
+import {
+  darkTitleColour,
+  printedColourHalo,
+  colouredTerminals,
+} from "./qwenColourHalo";
 
 /** A dark caption knocked out in white on a midtone scene has two edges.
  * Leaving the outer edge in the conditioning image gives the model the
@@ -63,6 +72,8 @@ export function measureLayeredTitle(
 ) {
   const bounds = expandRect(selected, page.width, page.height, 36);
   if (bounds.w * bounds.h > 1_000_000) return;
+  const native = tryLayeredTitle(bitmap, page.width, bounds, selected);
+  if (native !== undefined) return native ?? undefined;
   const field = darkTitleColour(bitmap, page.width, bounds, selected);
   if (!field) return;
   const { w, h } = bounds,
@@ -93,7 +104,8 @@ export function measureLayeredTitle(
           field.toWhite[i] < 8.5),
     ),
   );
-  includeColouredTerminals(shoulders, field, w, h);
+  for (const { rect, data } of colouredTerminals(shoulders, field, w, h))
+    mergeMaskIntoPage(shoulders, w, rect, data);
   const extended = distanceToMask(shoulders, w, h);
   const paper = shoulders.map((v, i) =>
     Number(!!v || (extended[i] < 23 && field.pale[i])),
@@ -103,61 +115,6 @@ export function measureLayeredTitle(
     Number(g < 10 || (g < 37 && toPaper[i] < 8)),
   );
   return { bounds, data };
-}
-
-/** A title stroke can change from dark ink to gold or pink well before its
- * tapered end. Follow the connected colour while white print borders both
- * sides. A similarly coloured patch of artwork has only one such edge. */
-function includeColouredTerminals(
-  shoulders: Uint8Array,
-  field: NonNullable<ReturnType<typeof darkTitleColour>>,
-  w: number,
-  h: number,
-) {
-  const distance = distanceToMask(shoulders, w, h);
-  const colour = field.colour.map((v, i) =>
-    Number(v && field.region[i] && field.toWhite[i] < 8 && distance[i] < 112),
-  );
-  for (const { rect, data, area } of maskComponents(colour, w, h, 18)) {
-    let attached = 0,
-      beyond = 0,
-      bordered = 0;
-    data.forEach((on, i) => {
-      if (!on) return;
-      const x = rect.x + (i % rect.w),
-        y = rect.y + Math.floor(i / rect.w);
-      const at = y * w + x;
-      attached += Number(distance[at] < 4);
-      beyond += Number(distance[at] > 10);
-      bordered += Number(hasOppositeWhiteEdges(field.pale, x, y, w, h));
-    });
-    if (attached >= 5 && beyond >= 8 && bordered > 0.52 * area)
-      mergeMaskIntoPage(shoulders, w, rect, data);
-  }
-}
-
-function hasOppositeWhiteEdges(
-  pale: Uint8Array,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  for (const step of [3, 5, 8, 11, 14]) {
-    for (const [dx, dy] of [
-      [step, 0],
-      [0, step],
-      [step, step],
-      [step, -step],
-    ]) {
-      if (x < dx || x + dx >= w || Math.min(y, h - 1 - y) < Math.abs(dy))
-        continue;
-      const at = y * w + x,
-        offset = dy * w + dx;
-      if (pale[at - offset] && pale[at + offset]) return true;
-    }
-  }
-  return false;
 }
 
 export function measuredColouredCaption(
@@ -205,6 +162,8 @@ export function measuredCaptionEnvelope(
   const { w, h } = bounds;
   const gray = nativeLuminance(bitmap, page.width, bounds);
   const mask = projectWindowMask(instance, bounds);
+  const native = tryCaptionEnvelope(gray, mask, bounds);
+  if (native !== undefined) return native ?? undefined;
   const dark = gray.map((v) => Number(v < 153));
   const ink = captionInkOnPaleBorders(gray, dark, mask, w, h);
   if (!ink) return;
@@ -395,6 +354,9 @@ export function completeOutlinedWhitePrint(
     return instance;
   const field = nativeLuminance(bitmap, stride, bounds);
   const core = projectWindowMask(instance, bounds);
+  const native = tryWhitePrint(field, core, bounds);
+  if (native !== undefined)
+    return native ? unionWindowMasks(instance, native) : instance;
   const parts = [];
   for (const part of maskComponents(
     field.map((v) => Number(v >= 233)),

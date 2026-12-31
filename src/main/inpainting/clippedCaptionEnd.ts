@@ -1,5 +1,5 @@
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
-import { mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
+import type { PixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
 import { distanceToMask } from "./pageMaskComposite";
 import { nativeLuminance } from "./qwenOutlinedLettering";
@@ -121,7 +121,9 @@ function patch(s: Field, j: Piece[], height: number) {
     f: { w, h },
   } = s;
   const ink = new Uint8Array(w * h);
-  for (const { m } of j) mergeMaskIntoPage(ink, w, m.rect, m.data);
+  const local = { x: 0, y: 0, w, h };
+  for (const { m } of j)
+    projectWindowMask({ bounds: m.rect, data: m.data }, local, ink);
   const dist = distanceToMask(ink, w, h),
     extra = new Uint8Array(w * h);
   let pale = 0,

@@ -1,8 +1,21 @@
+import type { BubbleLayoutBlockPatch } from "./bubbleLayoutRunnerPatches";
+import type { FluxPlanOptions } from "./qwenSelectedPlan";
+import { bboxOverlapRatio } from "../../shared/geometry";
+import { tryNeutralCrop } from "../runtimeSupport/nativePaper";
+import {
+  tryPeerTips,
+  trySharedBalloon,
+} from "../runtimeSupport/nativeCaptions";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { buildLocalMask } from "./imageRaster";
-import type { PixelRect } from "./maskGeometry";
+import {
+  type PixelRect,
+  unionRects,
+  pointInRect,
+  resolveBlockSourceBboxInPixels,
+} from "./maskGeometry";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 
 /**
@@ -111,6 +124,8 @@ function framePoint(frame: PixelRect, i: number) {
   return { x: frame.x + (i % frame.w), y: frame.y + Math.floor(i / frame.w) };
 }
 function neutralTones(bitmap: Buffer, width: number, frame: PixelRect) {
+  const native = tryNeutralCrop(bitmap, width, frame, 4);
+  if (native !== undefined) return native ?? undefined;
   const tones = new Uint8Array(frame.w * frame.h);
   for (let i = 0; i < tones.length; i++) {
     const { x, y } = framePoint(frame, i),
@@ -181,6 +196,8 @@ export function measureJointBalloonPrint(
 ) {
   const tones = neutralTones(bitmap, width, frame);
   if (!tones) return;
+  const result = trySharedBalloon(tones, boxes, joint, frame, detected);
+  if (result !== undefined) return result ?? undefined;
   const active = Uint8Array.from(tones, (_, i) =>
     Number(boxes.some((b) => pointInRect(framePoint(frame, i), b))),
   );
@@ -229,6 +246,8 @@ export function measurePeerTips(
   peer: PixelRect,
   selected: Uint8Array,
 ) {
+  const native = tryPeerTips(tones, frame, peer, selected);
+  if (native) return native;
   const dark = tones.map((v) => Number(v < 180)),
     tips = new Uint8Array(dark.length);
   for (const part of printMaskGrid(frame.w, frame.h).components(dark, 12)) {
@@ -247,16 +266,94 @@ export function measurePeerTips(
   return tips;
 }
 
-function unionRects(left: PixelRect, right: PixelRect): PixelRect {
-  const x = Math.min(left.x, right.x);
-  const y = Math.min(left.y, right.y);
-  const rightEdge = Math.max(left.x + left.w, right.x + right.w);
-  const bottomEdge = Math.max(left.y + left.h, right.y + right.h);
-  return { x, y, w: rightEdge - x, h: bottomEdge - y };
+export function selectedDialoguePair(
+  options: FluxPlanOptions,
+  selected: ReadonlySet<string>,
+) {
+  const { block, page, sourceRect } = options;
+  const peers = page.blocks
+    .filter((b) => b.id !== block.id)
+    .map((b) => ({
+      block: b,
+      rect: resolveBlockSourceBboxInPixels(b, page),
+    }));
+  const members = peers.filter((p) => bboxOverlapRatio(sourceRect, p.rect) > 0);
+  if (members.length !== 1) return;
+  const partner = members[0];
+  if (
+    !selected.has(partner.block.id) ||
+    partner.block.bubbleLayout?.origin !== "detected"
+  )
+    return;
+  const joint = unionRects(sourceRect, partner.rect);
+  if (peers.some((p) => p !== partner && bboxOverlapRatio(joint, p.rect) > 0))
+    return;
+  return {
+    joint,
+    boxes: [sourceRect, partner.rect],
+    ids: [block.id, partner.block.id],
+  };
 }
 
-function pointInRect({ x, y }: { x: number; y: number }, rect: PixelRect) {
+function samePrintedBox(
+  a: InpaintingWindowMask["bounds"],
+  b: InpaintingWindowMask["bounds"],
+) {
+  const small = Math.min(a.w * a.h, b.w * b.h),
+    large = Math.max(a.w * a.h, b.w * b.h);
+  return bboxOverlapRatio(a, b) * small >= 0.75 * large;
+}
+
+export function peerPrintFilter(options: FluxPlanOptions) {
+  const sound = options.block.textRole === "sound";
+  const others = options.page.blocks
+    .filter((block) => block.id !== options.block.id)
+    .map((block) => ({
+      differentRole: (block.textRole === "sound") !== sound,
+      rect: resolveBlockSourceBboxInPixels(block, options.page),
+    }));
+  if (!others.length) return;
+  const excludedLabel = sound ? "text" : "onomatopoeia";
   return (
-    x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h
+    hit: NonNullable<FluxPlanOptions["segmentation"]>["detections"][number],
+  ) => {
+    if (hit.label !== "text" && hit.label !== "onomatopoeia") return true;
+    const [x, y, right, bottom] = hit.box;
+    const bounds = { x, y, w: right - x, h: bottom - y };
+    if (samePrintedBox(options.sourceRect, bounds)) return true;
+    // A sliver of a neighboring credit can fall inside an undetected title.
+    // Its exact OCR owner is independent evidence that this is the wrong ink.
+    const sliver =
+      !options.fallbackConstraint &&
+      bboxOverlapRatio(options.sourceRect, bounds) < 0.2;
+    return !others.some(
+      (peer) =>
+        (sliver || (hit.label === excludedLabel && peer.differentRole)) &&
+        samePrintedBox(peer.rect, bounds),
+    );
+  };
+}
+
+type Owner = { source: PixelRect; render: PixelRect };
+export function hasAdjacentOwner(
+  owner: Owner,
+  owners: Owner[],
+  patch: BubbleLayoutBlockPatch,
+  patches: BubbleLayoutBlockPatch[],
+) {
+  // A one-block retry can omit group IDs even for a partitioned balloon.
+  return (
+    owners.some(
+      (other) =>
+        other !== owner &&
+        (bboxOverlapRatio(owner.source, other.source) > 0 ||
+          bboxOverlapRatio(owner.source, other.render) > 0),
+    ) ||
+    patches.some(
+      (other) =>
+        other !== patch &&
+        other.sourceEraseConstraint &&
+        bboxOverlapRatio(owner.source, other.sourceEraseConstraint.bounds) > 0,
+    )
   );
 }

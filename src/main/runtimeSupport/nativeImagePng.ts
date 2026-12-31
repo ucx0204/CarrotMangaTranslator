@@ -1,3 +1,4 @@
+import { tryFrameSwap } from "./nativeModelFrame";
 import { nativeImage, type NativeImage } from "electron";
 import { PNG } from "pngjs";
 import { writeRgbaPng } from "./rasterPng";
@@ -45,6 +46,8 @@ export function plainCropColors(source: NativeImage) {
 }
 
 function convertOpaquePixels(pixels: Buffer, grayOnly: boolean) {
+  const native = tryFrameSwap(pixels, grayOnly);
+  if (native !== undefined) return native;
   for (let i = 0; i < pixels.length; i += 4) {
     if (pixels[i + 3] !== 255) return false;
     const blue = pixels[i];

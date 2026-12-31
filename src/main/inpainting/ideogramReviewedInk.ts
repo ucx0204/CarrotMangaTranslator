@@ -1,3 +1,4 @@
+import { tryTitleRows } from "../runtimeSupport/nativeArtwork";
 import {
   unchangedSoundSelection,
   usesReviewedSoundFrame,
@@ -247,7 +248,6 @@ function titleMask(
   rect: PixelRect,
 ) {
   const { w, h } = rect;
-  const distance = distanceToMask(title.ink, w, h);
   // A soft white glow is part of the print too. A tight coloured-only mask
   // otherwise punches the erased artwork back through the original glyphs.
   const reach = new Float32Array(h);
@@ -264,10 +264,12 @@ function titleMask(
     )
       reach[y] = Math.max(reach[y], radius);
   }
-  const data = selectMaskPixels(
-    distance,
-    (d, i) => d <= Math.max(reach[Math.floor(i / w)], 4),
-  );
+  const data =
+    tryTitleRows(w, title.ink, reach) ??
+    selectMaskPixels(
+      distanceToMask(title.ink, w, h),
+      (d, i) => d <= Math.max(reach[Math.floor(i / w)], 4),
+    );
   return selectedInkPlan({ bounds: rect, data });
 }
 

@@ -1,3 +1,4 @@
+import { tryBalloonDash } from "../runtimeSupport/nativePrint";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import type { PixelRect } from "./maskGeometry";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
@@ -21,6 +22,8 @@ export function registerBalloonDash(
     vertical ? v * box.w + u : u * box.w + v;
   const ink = projectWindowMask(instance, box);
   const owned = projectWindowMask(balloon, box);
+  const native = tryBalloonDash(bitmap, width, box, ink, owned);
+  if (native !== undefined) return native ?? undefined;
   const tone = Uint8Array.from(ink, (_, i) => {
     const offset =
       4 * ((box.y + Math.floor(i / box.w)) * width + box.x + (i % box.w));

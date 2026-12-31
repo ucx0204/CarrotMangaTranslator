@@ -1,3 +1,4 @@
+import { tryScreenPitch } from "../runtimeSupport/nativeScreen";
 import { printMaskGrid } from "./qwenPrintedPigment";
 import { repeatScore } from "./qwenDotPrint";
 import { boxAverage } from "./screenedSoundTexture";
@@ -85,6 +86,8 @@ function period(t: Scan) {
   } = t;
   const stride = Math.max(1, Math.floor(samples.length / 2400));
   const points = samples.filter((_, i) => i % stride === 0);
+  const pitch = tryScreenPitch(width, levels, known, points, level);
+  if (pitch !== undefined) return pitch;
   const score = (x: number, y: number) =>
     repeatScore({ width, levels }, known, points, x, y, level);
   let best = 0,

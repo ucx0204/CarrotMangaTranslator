@@ -349,3 +349,44 @@ export function retainedAside(c: Reading, owner: Uint8Array, pixels: Buffer) {
     return pixels;
   };
 }
+
+export const captionTone = 153;
+export function visibleGuide({ stencil }: Crop, pixels: Buffer) {
+  let marked = 0,
+    tint = 0,
+    flat = 0;
+  for (let i = 0; i < stencil.length; i++) {
+    if (!stencil[i]) continue;
+    const p = i * 4,
+      g = pixels[p + 1];
+    tint += Number(g - Math.max(pixels[p], pixels[p + 2]) > 45);
+    flat += Number(Math.abs(g - captionTone) < 7);
+    marked++;
+  }
+  return tint > marked * 0.01 || flat > marked * 0.55;
+}
+
+// A bubble may be empty even when the model traced the lettering just
+// outside the balloon. Count complete high-contrast edge pairs within
+// the writable margin. A few intact lines or dots are not enough.
+export function retainedRim(c: Crop, owner: Uint8Array, pixels: Buffer) {
+  const { stencil, width, original } = c,
+    steps = [-3, 3, -3 * width, 3 * width];
+  let edges = 0,
+    same = 0;
+  for (let i = 0; i < owner.length; i++) {
+    if (!owner[i] || stencil[i] || original[4 * i + 1] > 75) continue;
+    for (const step of steps) {
+      const j = i + step;
+      if (!owner[j] || original[4 * j + 1] < 218) continue;
+      if (
+        Math.abs(step) === 3 &&
+        Math.floor(i / width) !== Math.floor(j / width)
+      )
+        continue;
+      edges++;
+      same += Number(pixels[4 * i + 1] < 116 && pixels[4 * j + 1] > 182);
+    }
+  }
+  return same >= 160 && same >= 0.8 * edges;
+}

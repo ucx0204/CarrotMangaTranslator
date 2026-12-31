@@ -1,3 +1,4 @@
+import { tryNormalizedInk } from "../runtimeSupport/nativePrintNoise";
 import { tryPrintedGlyphs } from "../runtimeSupport/nativeMaskComponents";
 import { cropMaskRuns } from "../maskRowRuns";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
@@ -246,6 +247,7 @@ function normalizedInk(s: InkShape) {
   const side = 24,
     grid = new Float32Array(side * side),
     { w, h } = s.bounds;
+  if (tryNormalizedInk(s.data, w, h, grid)) return grid;
   s.data.forEach((set, i) => {
     if (!set) return;
     const left = ((i % w) * side) / w,

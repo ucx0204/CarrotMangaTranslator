@@ -1,3 +1,4 @@
+import { tryBalloonMark } from "../runtimeSupport/nativeOwnership";
 import { possibleClippedReading } from "./clippedReading";
 import { consumeMaskRuns } from "../maskRowRuns";
 import type { ComicPageDetection, ComicPageDetectionResult } from "./contracts";
@@ -289,6 +290,8 @@ function markInside(
     Math.max(w, h) > 0.085 * Math.min(width, height)
   )
     return false;
+  const native = tryBalloonMark(pixels, width, left, top, w, h);
+  if (native !== undefined) return native === 1;
   const ink = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -352,6 +355,27 @@ function readingOffset(
   const width = Math.round(w * 0.5),
     height = Math.round(w * 0.77),
     start = left + Math.floor((w - width) / 2);
+  const native = tryBalloonMark(
+    bitmap,
+    W,
+    start,
+    top,
+    width,
+    Math.round(w * 1.25),
+    w,
+  );
+  if (native !== undefined) return native || undefined;
+  return scanLeadingRays(bitmap, W, start, top, w, width, height);
+}
+function scanLeadingRays(
+  bitmap: Uint8Array,
+  W: number,
+  start: number,
+  top: number,
+  w: number,
+  width: number,
+  height: number,
+) {
   const ink = new Uint8Array(width * height);
   let next = -1,
     last = -1;

@@ -13,7 +13,7 @@ import {
   letteringReferenceFrame,
 } from "./ideogramLetteringTitleEvidence";
 import { restoreSoundInk } from "./ideogramLetteringSoundInk";
-import { separateSoundInk } from "./ideogramLetteringHalftone";
+import { separateSoundInk } from "./ideogramLetteringSeparation";
 import { ideogramLetteringPrompt } from "./ideogramLetteringGuide";
 import {
   placeLetteringAroundNeighbors,

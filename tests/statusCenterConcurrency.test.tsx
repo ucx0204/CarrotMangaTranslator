@@ -15,6 +15,10 @@ import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway
 import { useStatusCenterTasks } from "../src/renderer/src/hooks/useStatusCenterTasks";
 import { StatusDockButton } from "../src/renderer/src/components/StatusDockButton";
 import { loadStatusCenterHistory } from "../src/renderer/src/lib/statusCenterHistoryStore";
+import type {
+  AppActivityState,
+  PageProcessingActivity,
+} from "../src/shared/appActivityTypes";
 import type { JobEvent, JobState } from "../src/shared/jobTypes";
 import type { AppOperationActivityEvent } from "../src/shared/appOperationTypes";
 
@@ -302,6 +306,142 @@ function progressCenter(job: JobState, lines: string[], cancel = vi.fn()) {
     />
   );
 }
+
+const preparing: JobState = {
+  ...model,
+  status: "starting",
+  phase: "booting",
+  progressText: "페이지 작업 준비",
+  workflowProgress: { pageCount: 37, stageCount: 7 },
+};
+
+async function openPreparingCenter() {
+  vi.useFakeTimers();
+  let emit: (state: AppActivityState) => void = () => {};
+  let version = 0;
+  const retry = vi.fn(async () => true);
+  window.mangaApi = createTestMangaGatewayStub({
+    onAppActivities: (callback) => {
+      emit = callback;
+      return () => {};
+    },
+    retryPageEditHandoff: retry,
+  });
+  const view = render(progressCenter(preparing, [preparing.progressText]));
+  fireEvent.click(screen.getByRole("button", { name: "작업 센터 열기" }));
+  await act(async () => {});
+  const center = within(screen.getByRole("region", { name: "작업 센터" }));
+  const page = (
+    pageId: string,
+    phase: PageProcessingActivity["phase"],
+    reason?: string,
+  ) => {
+    act(() =>
+      emit({
+        version: ++version,
+        activities: [],
+        pages: [
+          {
+            jobId: preparing.id,
+            chapterId: "chapter",
+            pageId,
+            phase,
+            requestId: pageId,
+            reason,
+          },
+        ],
+      }),
+    );
+  };
+  return { center, page, retry, view };
+}
+
+it("keeps the same progress, log and cancel controls through the pre-detection page handoffs", async () => {
+  const { center, page, view } = await openPreparingCenter();
+  const bar = center.getByRole("progressbar");
+  const cancel = center.getByRole("button", { name: "현재 작업 취소" });
+  const log = center.getByRole("log");
+  const limit = log.dataset.visibleLimit;
+  expect(log.dataset.loadedCount).toBe("0");
+  expect(limit).toBe("3");
+  for (const [index, ms] of [
+    175, 51, 48, 49, 34, 31, 46, 30, 31, 44, 32, 45,
+  ].entries()) {
+    page(String(index), "finishing-edits");
+    act(() => vi.advanceTimersByTime(ms));
+    expect(center.queryByText(/입력을 마치고/)).toBeNull();
+    expect(bar.getAttribute("aria-label")).toBe(preparing.progressText);
+    page(String(index), "processing");
+    act(() => vi.advanceTimersByTime(1));
+  }
+  const lines = [preparing.progressText];
+  for (const progressText of ["블록 검출", "001.webp", "글자 인식 준비 중"]) {
+    lines.unshift(progressText);
+    view.rerender(
+      progressCenter({ ...preparing, status: "running", progressText }, [
+        ...lines,
+      ]),
+    );
+    act(() => vi.advanceTimersByTime(7));
+    expect(bar.getAttribute("aria-label")).toBe(preparing.progressText);
+  }
+  act(() => vi.advanceTimersByTime(600));
+  expect(bar.getAttribute("aria-label")).toBe("글자 인식 준비 중");
+  expect(center.getByRole("button", { name: "현재 작업 취소" })).toBe(cancel);
+  expect(center.getByRole("log")).toBe(log);
+  expect(log.dataset.visibleLimit).toBe(limit);
+  expect(within(log).getByText("블록 검출")).toBeTruthy();
+  expect(within(log).queryByText("글자 인식 준비 중")).toBeNull();
+});
+
+it("uses the progress headline for a slow save, with immediate recovery and retry on the right page", async () => {
+  const { center, page, retry } = await openPreparingCenter();
+  const bar = center.getByRole("progressbar");
+  page("A", "finishing-edits");
+  act(() => vi.advanceTimersByTime(1_550));
+  expect(bar.getAttribute("aria-label")).toContain("입력을 마치고");
+  expect(
+    center.queryByRole("button", { name: "저장 후 다시 시도" }),
+  ).toBeNull();
+  page("B", "finishing-edits");
+  expect(bar.getAttribute("aria-label")).toBe(preparing.progressText);
+  page("B", "waiting", "저장에 실패했습니다");
+  expect(center.getByText("저장에 실패했습니다")).toBeTruthy();
+  fireEvent.click(center.getByRole("button", { name: "저장 후 다시 시도" }));
+  expect(retry).toHaveBeenCalledWith("B");
+  page("B", "processing");
+  act(() => vi.advanceTimersByTime(1500));
+  expect(center.queryByText("저장에 실패했습니다")).toBeNull();
+  expect(bar.getAttribute("aria-label")).toBe(preparing.progressText);
+});
+
+it("does not accumulate short saves or mask a transfer or cancellation during startup", async () => {
+  const { center, page, view } = await openPreparingCenter();
+  const bar = center.getByRole("progressbar");
+  page("A", "finishing-edits");
+  act(() => vi.advanceTimersByTime(932));
+  page("B", "finishing-edits");
+  act(() => vi.advanceTimersByTime(599));
+  expect(bar.getAttribute("aria-label")).toBe(preparing.progressText);
+  const download = { ...preparing, ...transfer };
+  view.rerender(progressCenter(download, [download.progressText]));
+  expect(bar.getAttribute("aria-label")).toBe(transfer.progressText);
+  act(() => vi.advanceTimersByTime(900));
+  expect(bar.getAttribute("aria-label")).toBe(transfer.progressText);
+  view.rerender(
+    progressCenter(
+      { ...preparing, status: "cancelling", progressText: "취소 중" },
+      [],
+    ),
+  );
+  expect(bar.getAttribute("aria-label")).toBe("취소 중");
+  expect(center.getByRole("button", { name: "취소 요청 중…" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  view.rerender(progressCenter({ ...preparing, status: "cancelled" }, []));
+  expect(center.queryByRole("log")).toBeNull();
+});
 
 it("presents a page burst once with its count and history and keeps old rows mounted", async () => {
   vi.useFakeTimers();

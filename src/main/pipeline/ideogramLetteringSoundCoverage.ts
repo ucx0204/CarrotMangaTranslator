@@ -1,3 +1,10 @@
+import {
+  tryLetterCoverage,
+  tryPrintDetail,
+  trySoundOrientation,
+  trySoundReflect,
+  trySoundLabels,
+} from "../runtimeSupport/nativeLettering";
 import { PNG } from "pngjs";
 import {
   OUTPUT,
@@ -16,6 +23,8 @@ export function labelSoundInk(
   min: number,
   queue: Uint32Array,
 ) {
+  const native = trySoundLabels(mask, w, inside, min);
+  if (native) return native;
   const marked = new Uint8Array(mask.length);
   for (let i = 0; i < mask.length; i++)
     marked[i] = Number(mask[i] >= 128 !== inside);
@@ -71,6 +80,8 @@ export function rejectSoundLayer(
 ) {
   if (!cutout.layer) return false;
   if (hollow || cutout.mismatch) return true;
+  const native = tryLetterCoverage(guide, cutout.layer, chroma, "sound");
+  if (native !== undefined) return native;
   const grid = sampleLetteringInk(guide, cutout.layer, chroma);
   const missing = unsupportedFraction(grid, TEMPLATE, OUTPUT);
   const added = unsupportedFraction(grid, OUTPUT, TEMPLATE);
@@ -82,6 +93,8 @@ export function rejectSoundLayer(
 // A dense title uses the actual print as its style guide. The model may
 // reflow characters, so accept only locally measurable ink, never its text.
 export function printedDetail(guide: PNG, model: PNG) {
+  const native = tryPrintDetail(guide, model);
+  if (native !== undefined) return native;
   const { width: w, data } = guide;
   let strong = 0,
     paired = 0;
@@ -164,10 +177,11 @@ function registration(guide: PNG, model: PNG) {
 }
 
 export function alignSoundPrint(guide: PNG, model: PNG) {
-  const mode = registration(guide, model);
+  const mode = trySoundOrientation(guide, model) ?? registration(guide, model);
   if (!mode) return model;
   const { width: w, height: h, data } = model;
   const restored = new PNG({ width: w, height: h });
+  if (trySoundReflect(model, mode, restored)) return restored;
   for (let y = 0; y < h; y++) {
     const row = (mode & 2 ? h - y - 1 : y) * w;
     for (let x = 0; x < w; x++) {
@@ -177,4 +191,100 @@ export function alignSoundPrint(guide: PNG, model: PNG) {
     }
   }
   return restored;
+}
+
+type Labels = ReturnType<typeof labelSoundInk>;
+function paired(a: Labels, b: Labels) {
+  if (a.areas.length !== b.areas.length) return false;
+  const size = a.areas.length;
+  const hits = new Uint32Array(size),
+    other = hits.slice(),
+    used = hits.slice();
+  for (let i = 0; i < a.ids.length; i++) {
+    const j = a.ids[i],
+      k = b.ids[i];
+    if (!j || !k) continue;
+    if (other[j] && other[j] !== k) return false;
+    if (used[k] && used[k] !== j) return false;
+    other[j] = k;
+    used[k] = j;
+    hits[j]++;
+  }
+  for (let j = 1; j < size; j++) {
+    const k = other[j];
+    if (!k || hits[j] < Math.max(a.areas[j], b.areas[k]) * 0.28) return false;
+  }
+  return true;
+}
+
+export function soundTopology(mask: Uint8Array, w: number, pen: number) {
+  const queue = new Uint32Array(mask.length);
+  const min = Math.max(4, Math.min(58, Math.round(pen * pen * 0.041)));
+  const groups = labelSoundInk(mask, w, true, min, queue);
+  const holes = labelSoundInk(mask, w, false, min, queue);
+  return (other: Uint8Array) =>
+    paired(groups, labelSoundInk(other, w, true, min, queue)) &&
+    paired(holes, labelSoundInk(other, w, false, min, queue));
+}
+
+// Transfer complete strokes. Averaging two outlines locally leaves a
+// second spike at a pen lift and can break a sharply turning corner.
+function joins(a: Labels, b: Labels) {
+  const links = new Int32Array(a.areas.length);
+  const hits = new Uint32Array(links.length);
+  for (let i = 0; i < a.ids.length; i++) {
+    const j = a.ids[i],
+      k = b.ids[i];
+    if (!j || !k) continue;
+    if (links[j] && links[j] !== k) links[j] = -1;
+    else links[j] = k;
+    hits[j]++;
+  }
+  for (let j = 1; j < links.length; j++) {
+    if (hits[j] < a.areas[j] * 0.56 || links[j] < 0) links[j] = 0;
+  }
+  return links;
+}
+function nearby(ids: Uint32Array, i: number) {
+  return ids[i - 1] || ids[i + 1];
+}
+function part(ids: Uint32Array, i: number, w: number) {
+  return (
+    ids[i] ||
+    nearby(ids, i) ||
+    ids[i - w] ||
+    ids[i + w] ||
+    nearby(ids, i - w) ||
+    nearby(ids, i + w)
+  );
+}
+export function completeStrokes(
+  guide: Uint8Array,
+  model: Uint8Array,
+  w: number,
+  pen: number,
+) {
+  const queue = new Uint32Array(guide.length);
+  const min = Math.max(4, Math.min(56, Math.round(pen * pen * 0.04)));
+  const a = labelSoundInk(guide, w, true, min, queue),
+    b = labelSoundInk(model, w, true, min, queue);
+  const g = joins(a, b),
+    m = joins(b, a);
+  let kept = 0,
+    total = 0;
+  for (let j = 1; j < g.length; j++) {
+    total += a.areas[j];
+    if (!g[j] || m[g[j]] !== j) g[j] = 0;
+    else kept += a.areas[j];
+  }
+  if (!kept) return;
+  const mask = new Uint8Array(guide.length);
+  for (let i = 0; i < mask.length; i++) {
+    const shape = guide[i] && part(a.ids, i, w);
+    if (shape && !g[shape]) mask[i] = guide[i];
+    if (!model[i]) continue;
+    const id = part(b.ids, i, w);
+    if (id && g[m[id]] === id) mask[i] = Math.max(mask[i], model[i]);
+  }
+  return { mask, strength: kept / total };
 }

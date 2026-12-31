@@ -1,3 +1,7 @@
+import {
+  tryPaperStop,
+  tryRestoreMark,
+} from "../runtimeSupport/nativePrintNoise";
 import { finishCopiedDialogueStrokes } from "./copiedDialogueStrokes";
 import { trailingDialoguePause } from "./dialoguePause";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -32,6 +36,8 @@ export function measuredPaperStop(
     word.w * word.h > 45000
   )
     return;
+  const fast = tryPaperStop(bitmap, stride, word, owner);
+  if (fast !== undefined) return fast ?? undefined;
   const ink = new Uint8Array(word.w * word.h);
   for (let i = 0; i < ink.length; i++) {
     const at =
@@ -235,14 +241,25 @@ function restoreMark(
   width: number,
   original?: Buffer,
 ): void {
-  const { bounds: b, data, spread } = mark;
+  const { bounds: b } = mark;
   if (!surrounded(b, width, mask.length / width)) return;
+  if (tryRestoreMark(mark, bitmap, mask, width, original)) return;
   const paper = paperAroundStop(bitmap, width, b);
   if (!paper || !nearWhite(paper)) {
     const tip = original && survivingTip(mark, original, bitmap, mask, width);
     if (tip) restoreMark(tip, bitmap, mask, width);
     return;
   }
+  paintPunctuation(mark, bitmap, mask, width, paper);
+}
+function paintPunctuation(
+  mark: Mark,
+  bitmap: Buffer,
+  mask: Uint8Array,
+  width: number,
+  paper: number[],
+) {
+  const { bounds: b, data, spread } = mark;
   const targets: number[] = [];
   for (let i = 0; i < data.length; i++) {
     if (!data[i]) continue;

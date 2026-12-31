@@ -1,3 +1,5 @@
+import { tryMaskBounds } from "../runtimeSupport/nativeWindows";
+import { copyMaskCrop } from "../maskRowRuns";
 import { tryOwnershipPartition } from "../runtimeSupport/nativeOwnership";
 import type { BBox } from "../../shared/textTypes";
 import type {
@@ -255,6 +257,20 @@ function findActiveMaskBounds(region: RefinedBubbleRegion): {
   right: number;
   bottom: number;
 } | null {
+  const active = tryMaskBounds(region.mask, region.width, {
+    x: 0,
+    y: 0,
+    w: region.width,
+    h: region.height,
+  });
+  if (active === null) return null;
+  if (active)
+    return {
+      left: active.x,
+      top: active.y,
+      right: active.x + active.w - 1,
+      bottom: active.y + active.h - 1,
+    };
   let left = region.width;
   let top = region.height;
   let right = -1;
@@ -278,17 +294,14 @@ function copyMaskWindow(
   width: number,
   height: number,
 ): RefinedBubbleRegion {
-  const mask = new Uint8Array(width * height);
-  let area = 0;
-  for (let y = 0; y < height; y += 1) {
-    const sourceOffset = (top + y) * region.width + left;
-    const targetOffset = y * width;
-    for (let x = 0; x < width; x += 1) {
-      const value = region.mask[sourceOffset + x] ?? 0;
-      mask[targetOffset + x] = value;
-      area += value;
-    }
-  }
+  const mask = copyMaskCrop(region.mask, region.width, {
+    x: left,
+    y: top,
+    w: width,
+    h: height,
+  });
+  // This crop only removes empty rows and columns from a freshly counted mask.
+  const area = region.area;
   return {
     bounds: {
       x: region.bounds.x + left,

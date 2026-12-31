@@ -1,3 +1,8 @@
+import {
+  tryScreenAverage,
+  tryScreenDensity,
+  tryScreenPrediction,
+} from "../runtimeSupport/nativeScreen";
 import { screenRepeatOffsets, repeatScore } from "./qwenDotPrint";
 import type { screenedSoundBoundary } from "./qwenSoundPen";
 
@@ -13,6 +18,7 @@ export function boxAverage(
   r: number,
 ) {
   const { w, h } = b;
+  if (tryScreenAverage(a, b, tmp, r)) return;
   const n = r * 2 + 1;
   for (let y = 0; y < h; y++) {
     const row = w * y;
@@ -59,6 +65,8 @@ function paperSamples(f: Face) {
 // Retain the measured area of screen separately from its period. Exposed
 // paper, dots and artwork have different weights near the edge of the gap.
 function coverage(f: Face, { low, tmp, ink }: ReturnType<typeof paperSamples>) {
+  const native = tryScreenDensity(f, low, tmp);
+  if (native !== undefined) return native ?? undefined;
   const known = new Uint8Array(low.length);
   const mass = new Float32Array(low.length),
     density = new Float32Array(low.length);
@@ -230,6 +238,7 @@ function fitField(
   return {
     value,
     basis: [a, b],
+    shades,
     gain,
     correlation: C / Math.sqrt(Math.max(1, A * B)),
     error: error / Math.ceil(points.length / 5),
@@ -386,11 +395,13 @@ export function predictDialogueScreen(samples: Samples, bank: Uint8Array) {
   const { gray } = samples;
   const f = fitDialogueScreen(samples, bank);
   if (!f || !(f.correlation > 0.955 && f.error <= 9 && f.gain < 1.12)) return;
-  const prediction = gray.map((_, i) =>
-    Math.max(
-      0,
-      Math.min(255, Math.round(f.center + (f.value(i) - f.center) * f.gain)),
-    ),
-  );
+  const prediction =
+    tryScreenPrediction(samples.w, gray.length, f) ??
+    gray.map((_, i) =>
+      Math.max(
+        0,
+        Math.min(255, Math.round(f.center + (f.value(i) - f.center) * f.gain)),
+      ),
+    );
   return { prediction, bank, level: f.center };
 }

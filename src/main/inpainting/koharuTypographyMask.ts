@@ -1,4 +1,8 @@
-import { tryInstanceMask } from "../runtimeSupport/nativeWindows";
+import { copyMaskCrop } from "../maskRowRuns";
+import {
+  tryInstanceMask,
+  tryWindowUnion,
+} from "../runtimeSupport/nativeWindows";
 import { bboxOverlapRatio } from "../../shared/geometry";
 import {
   maskRow,
@@ -228,6 +232,8 @@ export function unionWindowMasks(
   right: InpaintingWindowMask,
 ): InpaintingWindowMask {
   const bounds = unionRects(left.bounds, right.bounds);
+  const native = tryWindowUnion(left, right, bounds);
+  if (native) return native;
   const data = projectWindowMask(left, bounds);
   projectWindowMask(right, bounds, data);
   return trimWindowMask({ bounds, data });
@@ -386,11 +392,7 @@ export function trimWindowMask(
     ? expandRect(active, bounds.w, bounds.h, margin)
     : active;
   if (w === bounds.w && h === bounds.h) return mask;
-  const trimmed = new Uint8Array(w * h);
-  for (let row = 0; row < h; row++) {
-    const start = (y + row) * bounds.w + x;
-    trimmed.set(data.subarray(start, start + w), row * w);
-  }
+  const trimmed = copyMaskCrop(data, bounds.w, { x, y, w, h });
   const crop = { x: bounds.x + x, y: bounds.y + y, w, h };
   return { bounds: crop, data: trimmed };
 }

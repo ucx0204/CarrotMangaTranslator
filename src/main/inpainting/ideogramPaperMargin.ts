@@ -1,3 +1,4 @@
+import { tryPaperSurround } from "../runtimeSupport/nativePrintNoise";
 import { captionInterior } from "./framedDialoguePaper";
 import type { TranslationBlock as Block } from "../../shared/textTypes";
 import type {
@@ -19,6 +20,16 @@ export function inset(outer: Rect, r: Rect) {
 export function whiteSurround(
   { word: r, bitmap, width }: Reading,
   frame = false,
+) {
+  const native = tryPaperSurround(bitmap, width, r, frame);
+  if (native !== undefined) return native;
+  return readWhiteSurround(bitmap, width, r, frame);
+}
+function readWhiteSurround(
+  bitmap: Buffer,
+  width: number,
+  r: Rect,
+  frame: boolean,
 ) {
   let white = 0,
     count = 0;

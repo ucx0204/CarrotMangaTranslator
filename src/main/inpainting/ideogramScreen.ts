@@ -1,3 +1,4 @@
+import { tryLattice, tryScreenRule } from "../runtimeSupport/nativeScreen";
 import { type Ink as Field, inkMargin } from "./ideogramInk";
 import { screenRepeatOffsets } from "./qwenDotPrint";
 type Lattice = { field: Uint8Array; xStep: number; yStep: number; dot: number };
@@ -133,6 +134,8 @@ function lattice(
 // Recover the measured screen phase. Hidden line positions still require
 // matching model evidence and a threshold calibrated on visible ink.
 export function transferScreen(crop: Field, decoded: Buffer, pixels?: Buffer) {
+  const native = tryLattice(crop, decoded, pixels);
+  if (native !== undefined) return native ?? undefined;
   const levels = screenLevels(crop);
   if (!levels) return;
   const data = measureDotField(crop, decoded, levels);
@@ -215,7 +218,7 @@ function optimize(
   if (shift && pick(held, bank, levels, w, shift.x, shift.y) > 0.93)
     return shift;
 }
-export function screenLines(crop: Field, level: number) {
+function measureRule(crop: Field, level: number) {
   const { width, original, stencil } = crop;
   const positions = [];
   const levels = new Uint8Array(stencil.length);
@@ -239,7 +242,13 @@ export function screenLines(crop: Field, level: number) {
     shifts[0].dx,
     shifts[0].dy,
   );
+  return shift;
+}
+export function screenLines(crop: Field, level: number) {
+  const native = tryScreenRule(crop, level);
+  const shift = native === undefined ? measureRule(crop, level) : native;
   if (!shift) return;
+  const { width, stencil, original } = crop;
   const step = shift.x + width * shift.y;
   const edge = inkMargin(crop).outer;
   const ray = (i: number, s: number) => {
@@ -247,8 +256,9 @@ export function screenLines(crop: Field, level: number) {
       const q = i + k * s * step;
       const x = (i % width) + k * s * shift.x;
       if (x < 0 || x >= width || q < 0 || q >= stencil.length) return;
-      if (bank[q] && (levels[q] || (!edge[q] && original[q * 4] > 95)))
-        return levels[q];
+      if (stencil[q] || original[4 * q + 3] !== 255) continue;
+      if (original[4 * q] === level) return 1;
+      if (!edge[q] && original[4 * q] > 95) return 0;
     }
   };
   return {

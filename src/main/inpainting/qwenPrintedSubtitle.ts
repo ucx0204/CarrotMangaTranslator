@@ -1,3 +1,4 @@
+import { trySubtitleRules } from "../runtimeSupport/nativeCaptions";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import type { PixelRect } from "./maskGeometry";
@@ -150,6 +151,8 @@ export function measuredQwenSubtitle(
   if (w < 46 || h < 30 || w * h > 120000) return;
   const tone = nativeLuminance(bitmap, stride, rect),
     ink = projectWindowMask(instance, rect);
+  const native = trySubtitleRules(tone, ink, rect);
+  if (native !== undefined) return native ?? undefined;
   const data = new Uint8Array(ink.length);
   for (const sign of [1, -1]) {
     const rules = findRules(tone, ink, w, h, sign);

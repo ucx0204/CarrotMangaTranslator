@@ -1,3 +1,7 @@
+import {
+  tryFrameOpacity,
+  tryFrameStencil,
+} from "../runtimeSupport/nativeModelFrame";
 import { restoreMirroredFrameCorner } from "./qwenFrameCorner";
 import { matchCoverStock } from "./qwenCoverStock";
 import type { FluxWindowProcessArgs } from "./fluxEngineRunnerTypes";
@@ -52,7 +56,7 @@ export async function prepareOpaqueCropInputs(
     localMask.length !== w * h
   )
     return;
-  for (let p = 3; p < bitmap.length; p += 4) if (bitmap[p] !== 255) return;
+  if (!opaquePixels(bitmap)) return;
   const source = nativeImage.createFromBitmap(bitmap, { width: w, height: h });
   if (source.isEmpty()) return;
   const mask = await nativeImageFromMask(localMask, w, h, processSize);
@@ -62,6 +66,13 @@ export async function prepareOpaqueCropInputs(
   return validateNativeCrop(source, mask);
 }
 
+function opaquePixels(bitmap: Buffer) {
+  const native = tryFrameOpacity(bitmap);
+  if (native !== undefined) return native;
+  for (let p = 3; p < bitmap.length; p += 4)
+    if (bitmap[p] !== 255) return false;
+  return true;
+}
 function validateNativeCrop(
   source: Electron.NativeImage,
   mask: Electron.NativeImage,
@@ -76,8 +87,10 @@ function validateNativeCrop(
     throw new Error("Qwen 원본과 지우기 마스크의 크기가 일치하지 않습니다.");
   const bitmap = mask.toBitmap();
   const stencil = new Uint8Array(width * height);
-  for (let i = 0; i < stencil.length; i++)
-    stencil[i] = bitmap[i * 4] > 127 ? 255 : 0;
+  if (!tryFrameStencil(bitmap, width, stencil)) {
+    for (let i = 0; i < stencil.length; i++)
+      stencil[i] = bitmap[i * 4] > 127 ? 255 : 0;
+  }
   return withNativeCropStencil(
     { source, width, height, original: source.toBitmap() },
     stencil,
@@ -236,6 +249,8 @@ export function readFluxWindowCandidates(
     nativeFlux: args.cropStrategy !== "worker-resize",
     constraint: args.runOptions.compositeConstraints?.[args.index] ?? null,
     speechBubble: args.runOptions.speechBubbleWindows?.[args.index],
+    crossesBalloon:
+      args.runOptions.windowMasks?.[args.index]?.ideogramPrint === "balloon",
     registeredLettering:
       args.runOptions.illustratedTitleWindows?.[args.index] === "lettering",
     core: args.compositeMasks?.[args.index],
@@ -254,6 +269,7 @@ export async function readFluxCropCandidates(
     width: number;
     height: number;
     speechBubble?: boolean;
+    crossesBalloon?: boolean;
     registeredLettering?: boolean;
     expected?: { width: number; height: number };
     nativeFlux?: boolean;
@@ -270,7 +286,9 @@ export async function readFluxCropCandidates(
           options.expected,
         )
       : input;
-  if (options.nativePaper)
+  // The two sides of a balloon rim are different surfaces. Flattening the
+  // verified edit to its dominant interior tone also erases the outline.
+  if (options.nativePaper || options.crossesBalloon)
     return { generated: contextGenerated, contextGenerated };
   const generated = options.speechBubble
     ? Buffer.from(contextGenerated)

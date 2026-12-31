@@ -1,3 +1,4 @@
+import { tryPrintTone, tryMeasureGlow } from "../runtimeSupport/nativePrint";
 import { smoothPrintTone } from "./qwenPrintTone";
 import { knockoutRings, knockoutWidth } from "./qwenPrintedPigment";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
@@ -115,27 +116,28 @@ export function measureQwenPrintGlow(
   );
   if (bounds.w * bounds.h > 1_500_000) return;
   const ink = projectWindowMask(instance, bounds);
+  const tone = nativeTone(bitmap, size.width, bounds);
+  const raster = { bounds, ink, tone };
+  const native = tryMeasureGlow(ink, tone, bounds, Boolean(ownedRegion));
+  const keyline =
+    native === undefined
+      ? measurePrintBackdrop(raster, Boolean(ownedRegion))
+      : native;
+  if (ownedRegion)
+    return keyline && followsPrintedRegion(raster, keyline, ownedRegion)
+      ? keyline
+      : undefined;
+  return keyline ?? measuredPrintedKeyline(bounds, ink, tone);
+}
+
+function measurePrintBackdrop(raster: Raster, hardOnly: boolean) {
+  const { bounds, ink, tone } = raster;
   const parts = maskComponents(ink, bounds.w, bounds.h, 9).filter(
     ({ rect }) =>
       Math.max(rect.w, rect.h) <= 66 && Math.min(rect.w, rect.h) >= 3,
   );
-  if (parts.length < 3) {
-    if (!ownedRegion)
-      return measuredPrintedKeyline(
-        bounds,
-        ink,
-        nativeTone(bitmap, size.width, bounds),
-      );
-    return;
-  }
-  const tone = nativeTone(bitmap, size.width, bounds);
-  const raster = { bounds, ink, tone };
-  if (ownedRegion) {
-    const keyline = measuredSurround(raster, parts, true);
-    if (keyline && followsPrintedRegion(raster, keyline, ownedRegion))
-      return keyline;
-    return;
-  }
+  if (parts.length < 3) return;
+  if (hardOnly) return measuredSurround(raster, parts, true);
   return (
     measuredSurround(
       { ...raster, tone: smoothPrintTone(tone, bounds) },
@@ -143,8 +145,7 @@ export function measureQwenPrintGlow(
       false,
     ) ??
     measuredSurround(raster, parts, true) ??
-    measuredPaleRings(raster, parts) ??
-    measuredPrintedKeyline(bounds, ink, tone)
+    measuredPaleRings(raster, parts)
   );
 }
 
@@ -270,6 +271,8 @@ function hasGlyphEdges(anchors: Anchor[]) {
 }
 
 function nativeTone(bitmap: Buffer, stride: number, box: PixelRect) {
+  const native = tryPrintTone(bitmap, stride, box);
+  if (native) return native;
   const gray = new Float32Array(box.w * box.h);
   for (let y = 0; y < box.h; y++) {
     for (let x = 0; x < box.w; x++) {

@@ -1,4 +1,5 @@
 import type { PageWorkflowResult } from "../../shared/pageWorkflowTypes";
+import { summarizePageWorkflowIssues } from "../../shared/pageWorkflowPolicy";
 import type { JobEvent } from "../../shared/jobTypes";
 import { isDownloadPhase } from "../../shared/jobContracts";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
@@ -123,7 +124,7 @@ export function emitWorkflowCompletion(
     status: result.status,
     phase: result.status === "completed" ? "done" : result.status,
     progressText:
-      result.issues[0]?.message ??
+      summarizePageWorkflowIssues(result.issues) ||
       (result.status === "cancelled"
         ? "페이지 작업 취소"
         : result.status === "completed"

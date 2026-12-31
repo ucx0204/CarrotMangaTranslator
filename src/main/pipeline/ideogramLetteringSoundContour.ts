@@ -1,3 +1,11 @@
+import {
+  tryStrokeFit,
+  tryStrokeWidths,
+  tryStrokeCounts,
+  tryStrokePress,
+  tryStrengthenEdges,
+} from "../runtimeSupport/nativeSound";
+import { alpha, setLetterAlpha } from "./ideogramLetteringPixels";
 import { PNG } from "pngjs";
 import {
   followLetteringInk,
@@ -7,12 +15,18 @@ import { composeHangul } from "./ideogramLetteringHangul";
 import { byte } from "./ideogramLetteringColors";
 import { letteringDistances } from "./ideogramLetteringEffects";
 import { printWidths } from "./ideogramLetteringSoundInk";
-import { labelSoundInk } from "./ideogramLetteringSoundCoverage";
+import {
+  labelSoundInk,
+  soundTopology,
+  completeStrokes,
+} from "./ideogramLetteringSoundCoverage";
 
 type Widths = { broad: number; variation: number; area: number };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
 function widths(mask: Uint8Array, w: number): Widths {
+  const native = tryStrokeWidths(mask, w);
+  if (native) return native;
   let area = 0;
   const binary = new Uint8Array(mask.length);
   for (let i = 0; i < mask.length; i++) {
@@ -32,102 +46,6 @@ function readStroke({ width, height, data }: PNG) {
     mask[i] = byte(((249 - data[k + 1]) * data[k + 3]) / 234);
   }
   return mask;
-}
-
-type Labels = ReturnType<typeof labelSoundInk>;
-function paired(a: Labels, b: Labels) {
-  if (a.areas.length !== b.areas.length) return false;
-  const size = a.areas.length;
-  const hits = new Uint32Array(size),
-    other = hits.slice(),
-    used = hits.slice();
-  for (let i = 0; i < a.ids.length; i++) {
-    const j = a.ids[i],
-      k = b.ids[i];
-    if (!j || !k) continue;
-    if (other[j] && other[j] !== k) return false;
-    if (used[k] && used[k] !== j) return false;
-    other[j] = k;
-    used[k] = j;
-    hits[j]++;
-  }
-  for (let j = 1; j < size; j++) {
-    const k = other[j];
-    if (!k || hits[j] < Math.max(a.areas[j], b.areas[k]) * 0.28) return false;
-  }
-  return true;
-}
-
-function topology(mask: Uint8Array, w: number, pen: number) {
-  const queue = new Uint32Array(mask.length);
-  const min = clamp(Math.round(pen * pen * 0.041), 4, 58);
-  const groups = labelSoundInk(mask, w, true, min, queue);
-  const holes = labelSoundInk(mask, w, false, min, queue);
-  return (other: Uint8Array) =>
-    paired(groups, labelSoundInk(other, w, true, min, queue)) &&
-    paired(holes, labelSoundInk(other, w, false, min, queue));
-}
-
-// Transfer complete strokes. Averaging two outlines locally leaves a
-// second spike at a pen lift and can break a sharply turning corner.
-function joins(a: Labels, b: Labels) {
-  const links = new Int32Array(a.areas.length);
-  const hits = new Uint32Array(links.length);
-  for (let i = 0; i < a.ids.length; i++) {
-    const j = a.ids[i],
-      k = b.ids[i];
-    if (!j || !k) continue;
-    if (links[j] && links[j] !== k) links[j] = -1;
-    else links[j] = k;
-    hits[j]++;
-  }
-  for (let j = 1; j < links.length; j++) {
-    if (hits[j] < a.areas[j] * 0.56 || links[j] < 0) links[j] = 0;
-  }
-  return links;
-}
-function nearby(ids: Uint32Array, i: number) {
-  return ids[i - 1] || ids[i + 1];
-}
-function part(ids: Uint32Array, i: number, w: number) {
-  return (
-    ids[i] ||
-    nearby(ids, i) ||
-    ids[i - w] ||
-    ids[i + w] ||
-    nearby(ids, i - w) ||
-    nearby(ids, i + w)
-  );
-}
-function completeStrokes(
-  guide: Uint8Array,
-  model: Uint8Array,
-  w: number,
-  pen: number,
-) {
-  const queue = new Uint32Array(guide.length);
-  const min = clamp(Math.round(pen * pen * 0.04), 4, 56);
-  const a = labelSoundInk(guide, w, true, min, queue),
-    b = labelSoundInk(model, w, true, min, queue);
-  const g = joins(a, b),
-    m = joins(b, a);
-  let kept = 0,
-    total = 0;
-  for (let j = 1; j < g.length; j++) {
-    total += a.areas[j];
-    if (!g[j] || m[g[j]] !== j) g[j] = 0;
-    else kept += a.areas[j];
-  }
-  if (!kept) return;
-  const mask = new Uint8Array(guide.length);
-  for (let i = 0; i < mask.length; i++) {
-    const shape = guide[i] && part(a.ids, i, w);
-    if (shape && !g[shape]) mask[i] = guide[i];
-    if (!model[i]) continue;
-    const id = part(b.ids, i, w);
-    if (id && g[m[id]] === id) mask[i] = Math.max(mask[i], model[i]);
-  }
-  return { mask, strength: kept / total };
 }
 
 function correspondence(
@@ -234,7 +152,7 @@ function transfer(
     margin(guide, w),
     Math.max(4, Math.round(pen * 0.48)),
   );
-  const intact = topology(guide, w, pen);
+  const intact = soundTopology(guide, w, pen);
   const matches = (a: Uint8Array) => margin(a, w) >= required && intact(a);
   const flow = followLetteringInk(guide, model, w, pen);
   const mapped = matches(flow) ? flow : guide;
@@ -291,8 +209,10 @@ function legibility(
   const score = ({ gaps, parts }: ReturnType<typeof observed>) =>
     (Math.abs(parts - count) * 0.38 + Math.abs(gaps - holes) * 0.68) /
     Math.sqrt(Math.max(1, glyphs.length));
-  const cost = score(observed(mask, w, pen));
+  const native = tryStrokeCounts(mask, w, pen, scale);
+  const cost = score(native?.full ?? observed(mask, w, pen));
   if (scale > 0.82) return cost;
+  if (native) return cost * 0.55 + score(native.small) * 0.45;
   const k = Math.max(0.22, scale);
   const { small, width } = reduced(mask, w, k);
   return cost * 0.55 + score(observed(small, width, pen * k)) * 0.45;
@@ -343,6 +263,7 @@ export function strengthenEdges(
 ) {
   // Measure across the contour. With an unsigned field, both samples can
   // be flat inside the ink and leave pinholes along a straight edge.
+  if (tryStrengthenEdges(mask, w, d, r, guard)) return;
   const inside = letteringDistances(mask, w, undefined, true);
   const signed = (i: number) => d[i] - inside[i];
   const reach = Math.ceil(1.28 * r + guard);
@@ -369,10 +290,16 @@ export function strengthenEdges(
 }
 export function strokeDrawing(ink: PNG) {
   const { width: w, height: h } = ink;
-  const guide = new Uint8Array(w * h);
-  for (let i = 0; i < guide.length; i++) guide[i] = ink.data[i * 4 + 3];
+  const guide = alpha(ink);
   const base = widths(guide, w);
   const fit = (raw: PNG) => {
+    const native = tryStrokeFit(guide, w, raw.data, base);
+    if (native === null) return;
+    if (native) {
+      const layer = new PNG({ width: w, height: h });
+      setLetterAlpha(layer, native.mask);
+      return { ...native, layer };
+    }
     const model = readStroke(raw);
     const measured = widths(model, w);
     if (measured.area < base.area * 0.32 || measured.area > base.area * 2.25)
@@ -399,7 +326,9 @@ export function strokeDrawing(ink: PNG) {
     legibility(guide, w, base.broad, text, scale);
   const press = (radius: number, scale: number, hollow: boolean) => {
     if (radius < 0.68) return;
-    const intact = topology(guide, w, base.broad);
+    if (tryStrokePress(guide, w, ink.data, base.broad, radius, scale, hollow))
+      return;
+    const intact = soundTopology(guide, w, base.broad);
     const next = guide.slice();
     const depth = letteringDistances(guide, w);
     for (
@@ -417,7 +346,7 @@ export function strokeDrawing(ink: PNG) {
       );
       if (!intact(next) || !pageSpace(guide, next, w, base.broad, scale))
         continue;
-      for (let i = 0; i < next.length; i++) ink.data[4 * i + 3] = next[i];
+      setLetterAlpha(ink, next);
       return;
     }
   };

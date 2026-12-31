@@ -73,6 +73,7 @@ export type PageWorkflowIssue = {
   pageId?: string;
   stage?: PageWorkflowStage;
   message: string;
+  incompleteBlockCount?: number;
 };
 export type PageWorkflowPreflight = {
   ruleEffects?: Array<{

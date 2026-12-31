@@ -253,3 +253,31 @@ function material(
     outer: unpack(ink.surround),
   };
 }
+
+// Remap the neutral fill by matching percentiles inside opaque strokes.
+// A change in glyph coverage must not move the midtone through its outline.
+export function mapTones(img: PNG, mask: Uint8Array, style: LetteringFinish) {
+  if (!style.luma) return;
+  const hist = new Uint32Array(256),
+    dst = new Float32Array(256);
+  const p = img.data;
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] < 214) continue;
+    const k = 4 * i;
+    hist[Math.round((p[k] * 2 + p[k + 1] * 5 + p[k + 2]) * 0.125)]++;
+  }
+  let x = 0,
+    y = 0;
+  for (let i = 0; i <= 12; i++) {
+    const q = (i + 0.125) / 12.25;
+    const u = percentile(hist, q),
+      v = percentile(style.luma, q);
+    if (u <= x) continue;
+    for (let t = x; t <= u; t++) dst[t] = y + ((v - y) * (t - x)) / (u - x) - t;
+    x = u;
+    y = v;
+  }
+  for (let t = x + 1; t < 256; t++)
+    dst[t] = y + ((255 - y) * (t - x)) / (255 - x) - t;
+  return dst;
+}

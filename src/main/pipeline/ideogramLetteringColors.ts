@@ -1,3 +1,4 @@
+import { tryInkField } from "../runtimeSupport/nativeSound";
 import { accentRows, type InkBand as Band } from "./ideogramLetteringAccent";
 import type { LetteringPalette } from "./ideogramLetteringPalette";
 import type { LetteringLayout } from "./ideogramLetteringPlacement";
@@ -286,6 +287,7 @@ export function letteringColorField(samples: ColorSample[], f: InkFrame) {
   const nx = Math.ceil(f.w / unit),
     ny = Math.ceil(f.h / unit);
   const values = new Uint8Array(6 * (nx + 1) * (ny + 1));
+  if (tryInkField(samples, f, nx, unit, values)) return { values, nx, ny };
   for (let y = 0; y <= ny; y++)
     for (let x = 0; x <= nx; x++) {
       const i = 6 * (y * (nx + 1) + x);

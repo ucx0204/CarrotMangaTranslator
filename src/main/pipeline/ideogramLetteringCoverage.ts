@@ -1,3 +1,4 @@
+import { tryLetterCoverage } from "../runtimeSupport/nativeLettering";
 import type { PNG } from "pngjs";
 import { visitLetteringCounters } from "./ideogramLetteringStroke";
 
@@ -169,8 +170,18 @@ export function mismatchedLettering(
 ) {
   const grid = inkGrid(guide);
   if (grid.size * 6 > scratch.length) return false;
+  const native = tryLetterCoverage(
+    guide,
+    layer,
+    chroma,
+    marksOnly ? "marks" : "text",
+  );
+  if (native !== undefined) return native;
   const survey = sampleInk(guide, layer, chroma, grid, scratch);
   if (marksOnly) return mismatchedMarks(guide, layer, chroma, survey);
+  return differsFromTemplate(survey);
+}
+function differsFromTemplate(survey: Survey) {
   let known = 0,
     drawn = 0,
     both = 0;

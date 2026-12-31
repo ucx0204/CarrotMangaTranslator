@@ -158,11 +158,18 @@ function cycle(level: Level, check: () => void): void {
   smooth(level, 3, check);
 }
 
-export function solvePoissonChannel(
+type ChannelSeed = { rhs: Float32Array; initial: Float32Array };
+function prepareChannel(
   level: Level,
-  boundary: (position: number) => number,
-  check: () => void,
-): Float32Array {
+  boundary: ((position: number) => number) | ChannelSeed,
+) {
+  if (typeof boundary !== "function") {
+    if (level.solved && level.rhs.every((v, i) => v === boundary.rhs[i]))
+      return true;
+    level.rhs.set(boundary.rhs);
+    level.values.set(boundary.initial);
+    return false;
+  }
   const offsets = [-1, 1, -level.width, level.width];
   let identical = level.solved === true;
   const plane = new BoundaryPlane(level.width);
@@ -179,9 +186,18 @@ export function solvePoissonChannel(
     if (level.rhs[i] !== Math.fround(rhs)) identical = false;
     level.rhs[i] = rhs;
   }
-  if (identical) return level.values;
-  level.solved = false;
+  if (identical) return true;
   plane.initialize(level.positions, level.values);
+  return false;
+}
+
+export function solvePoissonChannel(
+  level: Level,
+  boundary: ((position: number) => number) | ChannelSeed,
+  check: () => void,
+): Float32Array {
+  if (prepareChannel(level, boundary)) return level.values;
+  level.solved = false;
   for (let iteration = 0; iteration < 80; iteration++) {
     if (level.plan) {
       check();

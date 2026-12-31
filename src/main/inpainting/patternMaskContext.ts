@@ -11,14 +11,11 @@ import { measureScreenedDialogue } from "./screenedDialoguePaper";
 import { measureScreenedSound } from "./screenedSoundPaper";
 import * as sound from "./ideogramSoundPaper";
 import { crossedBalloonPaper } from "./crossedBalloonPaper";
+import { measureWorkflowPrint } from "./workflowPrintPaper";
 import * as stops from "./qwenPaperStops";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
 import { isIdeogramModel } from "../../shared/ideogramModels";
-import {
-  finishPrintLines,
-  finishQwenCaptions,
-  type CaptionEdit,
-} from "./qwenCaptionPaper";
+import * as captions from "./qwenCaptionPaper";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   bboxToPixelRect,
@@ -139,22 +136,25 @@ export function collectPaperGradient(
   const { page, width, height } = o;
   if (width !== page.width || height !== page.height) return false;
   const edge = o.sourceEraseConstraintsByBlock?.[block.id]?.outlinedReading;
-  const crossing = crossedBalloonPaper(o, block, edge);
-  if (!edge && !crossing) collectPaperCorrection(o, block, selection, context);
-  const bounds = expandRect(selection, width, height, 14);
-  const isolated = () =>
-    block.textRole === "sound" &&
-    page.blocks.every(
-      (b) =>
-        b.id === block.id || !rectsTouchOrOverlap(bounds, sourceBox(b, page)),
-    );
-  const regular = () =>
-    sound.measureIdeogramSoundPaper(o, block) ??
-    selectedPaperGradient(o, block, selection, bounds, bboxToPixelRect) ??
-    (isolated()
-      ? measureScreenedSound(o, block, selection, bounds)
-      : undefined);
-  const patch = edge || crossing ? crossing : regular();
+  let patch: MeasuredPaperPatch | undefined;
+  patch = crossedBalloonPaper(o, block, edge);
+  if (!edge && !patch) {
+    const bounds = expandRect(selection, width, height, 14);
+    const touches = (b: TranslationBlock) =>
+      b.id !== block.id && rectsTouchOrOverlap(bounds, sourceBox(b, page));
+    const regular = () =>
+      sound.measureIdeogramSoundPaper(o, block) ??
+      selectedPaperGradient(o, block, selection, bounds, bboxToPixelRect) ??
+      (block.textRole === "sound" && !page.blocks.some(touches)
+        ? measureScreenedSound(o, block, selection, bounds)
+        : undefined);
+    patch = regular();
+    const print = measureWorkflowPrint(o, block, selection, patch);
+    // Do not paint an earlier letter-colour guess over measured stock.
+    // In white-on-red print it can mistake the counters for red letters.
+    if (!print) collectPaperCorrection(o, block, selection, context);
+    patch = print ?? patch;
+  }
   if (!patch) return false;
   (context.measuredPaper ??= []).push({ blockId: block.id, patch, evidence });
   return true;
@@ -397,15 +397,16 @@ export function repairWhiteDialogue(
 }
 
 export function repairCaptionPaper(
-  edit: CaptionEdit,
+  edit: captions.CaptionEdit,
   page: MangaPage,
   source: Buffer,
   model = "qwen-image-2.1",
 ) {
-  if (isIdeogramModel(model)) return finishPrintLines(edit, page, source);
+  if (isIdeogramModel(model))
+    return captions.finishPrintLines(edit, page, source);
   if (model !== "qwen-image-2.1") return;
   finishColumnResidues(edit, page, source);
-  finishQwenCaptions(edit, page, source);
+  captions.finishQwenCaptions(edit, page, source);
 }
 
 export function restoreTitleRules(

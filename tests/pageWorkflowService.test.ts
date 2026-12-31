@@ -529,15 +529,28 @@ describe("Hayai page workflow commits", () => {
       async (stage, _chapter, p) => {
         if (stage === "erase" && failed) {
           failed = false;
-          throw new PageWorkflowPartialFailure("one region failed", {
-            ...p,
-            inpaintedImagePath: "partial.png",
-          });
+          throw new PageWorkflowPartialFailure(
+            "one region failed",
+            {
+              ...p,
+              inpaintedImagePath: "partial.png",
+            },
+            1,
+          );
         }
         return p;
       },
     );
-    expect((await executePageWorkflow(h.input, h.port)).status).toBe("partial");
+    expect(await executePageWorkflow(h.input, h.port)).toMatchObject({
+      status: "partial",
+      issues: [
+        {
+          stage: "erase",
+          message: "one region failed",
+          incompleteBlockCount: 1,
+        },
+      ],
+    });
     expect(h.page().inpaintedImagePath).toBe("partial.png");
     expect(h.page().pageWorkflow?.steps.review?.status).toBe("completed");
     await executePageWorkflow(h.input, h.port);

@@ -3,6 +3,7 @@ import { verticalStripRevision } from "./verticalStrip";
 import type { MangaPage, ChapterSnapshot } from "./libraryTypes";
 import {
   type PageWorkflowPlan,
+  type PageWorkflowIssue,
   type PageWorkflowRequest,
   type PageWorkflowPreflight,
 } from "./pageWorkflowTypes";
@@ -10,6 +11,35 @@ import {
   PAGE_WORKFLOW_STAGES,
   type PageWorkflowStage,
 } from "./pageWorkflowStages";
+
+/** Keep the full issues for retry and diagnostics. The UI needs one short result. */
+export function summarizePageWorkflowIssues(
+  issues: readonly PageWorkflowIssue[],
+) {
+  const messages = new Set<string>();
+  const pages = new Map<string, number>();
+  for (const issue of issues) {
+    if (issue.stage === "erase" && issue.pageId && issue.incompleteBlockCount) {
+      pages.set(
+        `${issue.chapterId}/${issue.pageId}`,
+        issue.incompleteBlockCount,
+      );
+    } else if (issue.message.trim()) {
+      messages.add(issue.message.trim());
+    }
+  }
+  const summary: string[] = [];
+  if (pages.size) {
+    const blocks = [...pages.values()].reduce((sum, count) => sum + count, 0);
+    const where = pages.size > 1 ? `${pages.size}개 페이지에서 ` : "";
+    summary.push(`${where}원문 ${blocks}개를 지우지 못했습니다.`);
+  }
+  const visible = [...messages].slice(0, 2 - summary.length);
+  const more = messages.size - visible.length;
+  summary.push(...visible);
+  if (more) summary.push(`외 ${more}건`);
+  return summary.join(" · ");
+}
 
 /**
  * Local Gemma translation, local erasure and a persistent Hunyuan OCR server
@@ -104,6 +134,63 @@ export function workflowStageKey(
     page.blocks,
     stage === "layout" ? page.inpaintedImagePath : undefined,
   ]);
+}
+
+function automaticBackground(page: MangaPage) {
+  if (hasCustomRegions(page)) return false;
+  return (
+    !!page.inpaintedImagePath &&
+    !!page.inpaintMaskPath &&
+    page.maskProvenance === "actual-mask" &&
+    !page.translationCheckpoint &&
+    !page.translationCompletion &&
+    page.blocks.length > 0 &&
+    page.blocks.every((block) => {
+      const key = workflowRegionKey(page, block);
+      return (
+        !block.inpaintExcluded &&
+        !block.generatedLettering &&
+        block.bubbleLayout?.origin !== "manual" &&
+        block.workflowOrigin?.geometryKey === key &&
+        page.erasedWorkflowRegions?.[block.id] === key
+      );
+    })
+  );
+}
+
+function hasCustomRegions(page: MangaPage) {
+  const review = page.soundEffectReview;
+  return (
+    review &&
+    (review.manualRegions.length ||
+      review.resolvedRegions.length ||
+      review.regionOverrides.length)
+  );
+}
+
+// An explicit full redo needs the strokes that disappeared in the first pass.
+// Verify both ends of the previous operation. A different output (retouch),
+// pre-existing work on the input, or a partial selection keeps the working copy.
+export function workflowErasureSource(page: MangaPage, plan: PageWorkflowPlan) {
+  const previous = page.pageWorkflow?.steps.erase;
+  if (
+    plan.erasureEngine !== "local" ||
+    !plan.overwrite.includes("erase") ||
+    !previous ||
+    !automaticBackground(page) ||
+    previous.outputKey !== workflowStageKey(page, "erase")
+  )
+    return page;
+  const source = {
+    ...page,
+    inpaintedImagePath: undefined,
+    inpaintMaskPath: undefined,
+    maskProvenance: undefined,
+    erasedWorkflowRegions: undefined,
+  };
+  return previous.inputKey === workflowStageKey(source, "erase")
+    ? source
+    : page;
 }
 
 export function workflowTargetBlocks(

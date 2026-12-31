@@ -1,3 +1,4 @@
+import { tryKnownPaper } from "../runtimeSupport/nativeScreen";
 import {
   type FluxPlan,
   type FluxPlanOptions,
@@ -20,6 +21,59 @@ export type Ink = {
   stencil: Uint8Array;
   original: Buffer;
 };
+
+// A wide composite margin on a dense screentone can extend to a white
+// gutter. Keep the original pattern in that margin and let the normal
+// verifier recheck all remaining changes, including every original stroke.
+export function preserveScreenMargin(
+  input: Ink,
+  owner: Uint8Array,
+  result: Buffer,
+) {
+  const { stencil, width, height, original } = input;
+  if (owner.length !== stencil.length || stencil.some((v, i) => v && !owner[i]))
+    return;
+  const ink = dilate(stencil, width, height, 8);
+  if (!screenedMargin(input, owner, ink)) return;
+  for (let i = 0; i < owner.length; i++) {
+    if (owner[i] && !ink[i])
+      result.writeUInt32LE(original.readUInt32LE(i * 4), i * 4);
+  }
+  return result;
+}
+
+function screenedMargin(
+  { width, original }: Ink,
+  owner: Uint8Array,
+  ink: Uint8Array,
+) {
+  let total = 0,
+    keep = 0,
+    edges = 0,
+    mid = 0;
+  for (let i = 0; i < owner.length; i++) {
+    if (!owner[i]) continue;
+    total++;
+    if (ink[i]) continue;
+    const k = 4 * i;
+    const level = original[k + 1];
+    if (original[k] !== level || original[k + 2] !== level) return;
+    const across =
+      i % width === width - 1 ? 0 : Math.abs(level - original[k + 5]);
+    const down =
+      i + width >= ink.length
+        ? 0
+        : Math.abs(level - original[k + 1 + 4 * width]);
+    edges += Number(Math.max(across, down) > 72);
+    mid += Number(level > 42 && level < 210);
+    keep++;
+  }
+  return (
+    keep >= Math.max(96, total * 0.1) &&
+    edges >= keep * 0.2 &&
+    mid >= keep * 0.2
+  );
+}
 const rgb = (c: number) => [c & 255, (c >>> 8) & 255, (c >>> 16) & 255];
 const common = (table: Map<number, number>) =>
   [...table].sort((a, b) => b[1] - a[1]);
@@ -56,6 +110,8 @@ export function* inkBands(
 }
 
 export function knownPaper(crop: Ink) {
+  const native = tryKnownPaper(crop);
+  if (native !== undefined) return native ?? undefined;
   const owner = inkMargin(crop).sampleGuard;
   const { width: w, height: h, original: src } = crop;
   const known = new Uint8Array(owner.length);

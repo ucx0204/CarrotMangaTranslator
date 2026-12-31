@@ -1,3 +1,4 @@
+import { trySmoothTone } from "../runtimeSupport/nativePrint";
 import type { PixelRect } from "./maskGeometry";
 
 export function smoothPrintTone(
@@ -7,10 +8,13 @@ export function smoothPrintTone(
   penSigma = 0.85,
 ) {
   // Average the native dot screen before measuring the much wider glow.
+  const weights = profile === "fine-pen" ? penWeights(penSigma) : undefined;
+  const native = trySmoothTone(gray, box, weights);
+  if (native) return native;
   const horizontal = gray.slice();
   const result = gray.slice();
   const radius = profile === "fine-pen" ? 3 : 2;
-  const kernel = profile === "fine-pen" ? penKernel(penSigma) : smoothAt;
+  const kernel = weights ? penKernel(weights) : smoothAt;
   for (let y = 0; y < box.h; y++)
     for (let x = radius; x < box.w - radius; x++) {
       const i = y * box.w + x;
@@ -26,10 +30,12 @@ export function smoothPrintTone(
 
 // The wider glow filter erases the contrast between a fine pen and its
 // adjacent halftone. Resolve those two banks at the native scan scale.
-function penKernel(sigma: number) {
-  const weights = [0, 1, 2, 3].map((offset) =>
+function penWeights(sigma: number) {
+  return [0, 1, 2, 3].map((offset) =>
     Math.exp(-(offset ** 2) / (2 * sigma ** 2)),
   );
+}
+function penKernel(weights: number[]) {
   const mass = weights[0] + 2 * (weights[1] + weights[2] + weights[3]);
   return (samples: Float32Array, i: number, step: number) => {
     let sum = samples[i];

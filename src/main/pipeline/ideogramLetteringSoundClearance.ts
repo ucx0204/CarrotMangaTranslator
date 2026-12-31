@@ -1,3 +1,8 @@
+import {
+  trySoundShift,
+  trySoundDivider,
+  trySoundLanes,
+} from "../runtimeSupport/nativeSoundLayout";
 import type { PNG } from "pngjs";
 import {
   titleIslands,
@@ -117,6 +122,7 @@ function keepLane({ left, right }: Lane, span: number) {
   return right - left < span * 0.29 || (left === 0 && right === span);
 }
 function move(layer: PNG, lanes: Lane[], vertical: boolean, span: number) {
+  if (trySoundShift(layer, lanes, vertical, span)) return layer;
   const { data, width: w, height: h } = layer;
   const n = vertical ? w : h,
     step = vertical ? 1 : w;
@@ -246,6 +252,11 @@ function repairedPanelEdge(src: PNG, clean: PNG, target: Size) {
   if (src.width !== clean.width || src.height !== clean.height) return;
   const frame = letteringReferenceFrame(src, target);
   if (Math.min(frame.w, frame.h) < 64) return;
+  const native = trySoundDivider(src, clean, frame);
+  if (native !== undefined) return native ?? undefined;
+  return detectDivider(src, clean, frame, target);
+}
+function detectDivider(src: PNG, clean: PNG, frame: Frame, target: Size) {
   let rule: PanelSide | undefined;
   for (const vertical of [true, false])
     for (const side of [-1, 1]) {
@@ -317,6 +328,9 @@ function objectClearance(src: PNG, clean: PNG, target: Size) {
   if (Math.max(w, h) < Math.min(w, h) * 1.24) return;
   const frame = letteringReferenceFrame(src, target);
   const span = vertical ? w : h;
+  const native = trySoundLanes(src, clean, frame, vertical);
+  if (native === null) return;
+  if (native) return (layer: PNG) => move(layer, native, vertical, span);
   const parts = shapes(
     src,
     clean,

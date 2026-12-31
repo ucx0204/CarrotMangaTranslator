@@ -118,8 +118,11 @@ export function shouldUseOriginalPatternImage(
   );
 }
 
-function ownerMetadata(m: InpaintingWindowMask) {
-  return m.ideogramPrint === "glow" || m.slantedHalo;
+function ownerMetadata(m: InpaintingWindowMask, peer?: Peer) {
+  return (
+    m.ideogramPrint === "balloon" ||
+    (peer && (m.ideogramPrint === "glow" || m.slantedHalo))
+  );
 }
 
 /** Detector ownership is approximate; a selected balloon must not cut peer ink. */
@@ -158,8 +161,7 @@ function protectPeers(
     const ink = peerTextInk(block, rect, options, peerBitmap);
     clearPeerPixels(data, bounds, { left, top, right, bottom }, ink);
   }
-  if (data && options.soundPeer && ownerMetadata(mask))
-    return { ...mask, data };
+  if (data && ownerMetadata(mask, options.soundPeer)) return { ...mask, data };
   return data ? { bounds, data } : mask;
 }
 function peerTextInk(

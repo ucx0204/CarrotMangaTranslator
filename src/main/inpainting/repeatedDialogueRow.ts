@@ -178,3 +178,34 @@ export function completeRepeatedRow(
   );
   plan.constraint = reserve(unionWindowMasks(plan.constraint, mark), stop);
 }
+
+type Part = ReturnType<typeof maskComponents>[number] & { detected: number };
+function rounded(p: Part, radius: number) {
+  return {
+    bounds: p.rect,
+    data: dilateBinaryMaskDisk(p.data, p.rect.w, p.rect.h, radius),
+  };
+}
+export function pairedCorner(a: Part, b: Part, em: number) {
+  const r = a.rect,
+    s = b.rect;
+  if (
+    b.detected < 0.55 * b.area ||
+    s.y - r.y < 1.4 * em ||
+    Math.abs(r.x - s.x) > 0.42 * em ||
+    Math.abs(r.w - s.w) > 0.24 * em ||
+    Math.abs(r.h - s.h) > 0.24 * em ||
+    Math.min(a.area, b.area) < 0.62 * Math.max(a.area, b.area)
+  )
+    return false;
+  // Hand-drawn Japanese corner brackets tilt and bend. Compare the two
+  // silhouettes after a half turn, allowing small changes in pen weight.
+  const radius = Math.max(1, Math.round(0.05 * em));
+  const left = rounded(a, radius),
+    right = rounded(b, radius);
+  const rotated = shapeAgreement(left, {
+    bounds: right.bounds,
+    data: right.data.slice().reverse(),
+  });
+  return rotated > 0.6 && rotated > shapeAgreement(left, right) + 0.1;
+}

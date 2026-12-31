@@ -1,3 +1,7 @@
+import {
+  tryPaperLettering,
+  tryFinishLetters,
+} from "../runtimeSupport/nativePaper";
 import type { PixelRect } from "./maskGeometry";
 import { maskComponents } from "./rasterMasks";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
@@ -22,6 +26,8 @@ function sourceIndex(input: LocalPaper, i: number) {
 export function measurePaperLettering(input: LocalPaper) {
   const { bitmap, bounds, selection } = input;
   if (selection.h < 1.4 * selection.w || bounds.w * bounds.h > 220000) return;
+  const native = tryPaperLettering(bitmap, input.width, bounds, selection);
+  if (native !== undefined) return native ?? undefined;
   const size = bounds.w * bounds.h,
     red = new Uint8Array(size);
   for (let i = 0; i < size; i++) {
@@ -150,6 +156,7 @@ export function finishPaperLettering(
   bitmap: Buffer,
   stride: number,
 ) {
+  if (tryFinishLetters(patch, bitmap, stride)) return;
   const { bounds, data, pixels } = patch;
   const residual = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i++) {

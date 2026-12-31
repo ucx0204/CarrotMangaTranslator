@@ -44,10 +44,9 @@ import {
 import type { InpaintingRuntimeProgress } from "./inpainting/inpaintingEngine";
 export { prepareKoharuInpaintingEngine } from "./inpainting/koharuEngine";
 import {
-  applyRetouchCircle,
+  applyRetouchStroke,
   applyRetouchEllipse,
   applyRetouchRectangle,
-  interpolatePoints,
   parseHexColor,
   readRgb,
   rgbToHex,
@@ -282,39 +281,6 @@ function applyRetouchGeometry(
     paintColor,
   );
   return true;
-}
-
-function applyRetouchStroke(
-  bitmap: Buffer,
-  originalBitmap: Buffer,
-  width: number,
-  height: number,
-  points: Array<{ x: number; y: number }>,
-  radiusPx: number,
-  mode: "paint" | "restore",
-  paintColor: ReturnType<typeof parseHexColor> | null,
-): void {
-  const radius = clamp(Math.round(radiusPx), 2, 180);
-  for (let index = 0; index < points.length; index += 1) {
-    const previous = points[index - 1] ?? points[index];
-    const current = points[index];
-    for (const point of interpolatePoints(
-      previous,
-      current,
-      Math.max(1, radius * 0.35),
-    )) {
-      applyRetouchCircle(
-        bitmap,
-        originalBitmap,
-        width,
-        height,
-        point,
-        radius,
-        mode,
-        paintColor,
-      );
-    }
-  }
 }
 
 export async function sampleImageColor(

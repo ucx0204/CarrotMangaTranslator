@@ -1,3 +1,7 @@
+import {
+  tryPaperMono,
+  tryPaperCells,
+} from "../runtimeSupport/nativePrintNoise";
 import { distances, attenuated } from "./dialogueRingingEvidence";
 import {
   rimInk,
@@ -26,7 +30,10 @@ type Field = Reading & {
 } & NonNullable<ReturnType<typeof registerDialoguePaperInk>>;
 // Reject even weak colour, alpha or changes in the estimated paper.
 // Work only with the original authorised ink, before any new marks are added.
-function monochrome({ bitmap, width, word: r, sample: s }: Reading) {
+function monochrome(reading: Reading) {
+  const native = tryPaperMono(reading);
+  if (native !== undefined) return native;
+  const { bitmap, width, word: r, sample: s } = reading;
   const b = s.bounds;
   let dark = 0,
     halo = 0;
@@ -110,6 +117,8 @@ function support(
   return hint > 0 && mark > 0;
 }
 function cells(s: Field) {
+  const native = tryPaperCells(s, false);
+  if (native !== undefined) return native?.marks;
   const { word: r, width } = s;
   const out = new Uint32Array(
     (Math.ceil(r.w / 8) + 1) * (Math.ceil(r.h / 8) + 1),
@@ -316,6 +325,20 @@ function frameCell(s: Field, x: number, y: number) {
 }
 
 function frameCells(s: Field, codec: ReturnType<typeof jpegRingingProbe>) {
+  const native = s.colors ? undefined : tryPaperCells(s, true);
+  if (native !== undefined) {
+    if (
+      native &&
+      codec.select(native.marks, true) &&
+      native.verify.every(codec.edge)
+    )
+      return native.marks;
+    return;
+  }
+  return readFrameCells(s, codec);
+}
+
+function readFrameCells(s: Field, codec: ReturnType<typeof jpegRingingProbe>) {
   const { word: r, width } = s;
   const out = new Uint32Array(
     (Math.ceil(r.w / 8) + 1) * (Math.ceil(r.h / 8) + 1),

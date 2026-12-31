@@ -1,3 +1,4 @@
+import { nativeBitmapView } from "./nativeRaster";
 import type { BBox } from "../../shared/textTypes";
 import type { BubbleOwnershipPartition } from "../bubbleLayout/bubbleBlockAssociation";
 import type {
@@ -188,4 +189,89 @@ export function tryOwnershipPartition(
   } catch (error) {
     disableRaster(error);
   }
+}
+
+type BubbleCopy = {
+  source: RefinedBubbleRegion;
+  mask: Uint8Array;
+  changed: boolean;
+};
+export function tryBubbleGutter(a: BubbleCopy, b: BubbleCopy, gap: number) {
+  const first = a.source,
+    second = b.source;
+  if (
+    a.mask.length + b.mask.length < 256 ||
+    first.width * first.height !== a.mask.length ||
+    second.width * second.height !== b.mask.length ||
+    !isRasterSize(first.width, first.height) ||
+    !isRasterSize(second.width, second.height)
+  )
+    return false;
+  const split = acquireRaster()?.bubbleGutter;
+  if (!split) return false;
+  const plan = Float64Array.of(
+    second.width,
+    Math.round(first.bounds.x),
+    Math.round(first.bounds.y),
+    Math.round(second.bounds.x),
+    Math.round(second.bounds.y),
+    gap,
+  );
+  const status = split(first.width, plan, a.mask, b.mask);
+  if (status === undefined) return false;
+  a.changed ||= Boolean(status & 1);
+  b.changed ||= Boolean(status & 2);
+  return true;
+}
+
+function bubblePlane(mask: Uint8Array, w: number, h: number) {
+  return (
+    mask.length >= 256 &&
+    mask.length <= 4_000_000 &&
+    isRasterSize(w, h) &&
+    mask.length === w * h
+  );
+}
+
+export function tryLargestBubble(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+) {
+  if (!bubblePlane(mask, width, height)) return;
+  const scan = acquireRaster()?.largestBubble;
+  if (!scan) return;
+  const output = new Uint8Array(mask.length);
+  if (scan(width, mask, output) !== undefined) return output;
+}
+export function tryBubbleExtents(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+) {
+  if (!bubblePlane(mask, width, height)) return;
+  const edges = new Uint32Array(4);
+  const area = acquireRaster()?.bubbleExtents?.(width, mask, edges);
+  if (area === 0) return null;
+  if (area !== undefined) {
+    const [minX, minY, maxX, maxY] = edges;
+    return { area, minX, minY, maxX, maxY };
+  }
+}
+export function tryBalloonMark(
+  bitmap: Uint8Array,
+  stride: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  leading = 0,
+) {
+  const page = nativeBitmapView(bitmap, stride, { x, y, w, h }, 256);
+  if (!page) return;
+  return acquireRaster()?.balloonMark?.(
+    stride,
+    page,
+    Uint32Array.of(w, h, leading),
+  );
 }

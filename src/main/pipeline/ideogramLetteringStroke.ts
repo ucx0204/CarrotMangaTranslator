@@ -1,3 +1,4 @@
+import { tryLetterHoles } from "../runtimeSupport/nativeLettering";
 import {
   DEFAULT_BLOCK_FONT_ID,
   isBuiltInBlockFontId,
@@ -173,6 +174,8 @@ export function visitPrintedInk(
 
 // Dark-page lettering is already inverted before inference. All three inputs use light paper.
 function counters(image: PNG) {
+  const native = tryLetterHoles(image);
+  if (native) return native;
   const { width: w, height: h, data } = image;
   const pixels = w * h;
   const marked = new Uint8Array(pixels);

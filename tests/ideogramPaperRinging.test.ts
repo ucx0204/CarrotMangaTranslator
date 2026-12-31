@@ -1,5 +1,6 @@
+import { ringingPaper as sample } from "./fixtures/dialoguePaper";
 import { chromaticReading } from "../src/main/inpainting/jpegDialogueRinging";
-import { inflateSync } from "node:zlib";
+import { ringingTile } from "./fixtures/ringingTiles";
 import { expect, it } from "vitest";
 import { workflowRegionKey } from "../src/shared/pageWorkflowPolicy";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
@@ -14,71 +15,14 @@ import { ideogramRinging } from "../src/main/inpainting/ideogramPaperRinging";
 import {
   automaticQwenPaper,
   makeFilledDetection,
-  makePage,
 } from "./koharuTypographyMask.fixture";
 
-// Two 32 x 32 synthetic, decoded grayscale tiles with no manuscript content.
-// On white, draw one-pixel antialiased bars from (7,4) to (20,4),
-// (14,3) to (14,18) and (8,18) to (21,18) plus (18,10) to (18,16).
-// JPEG Q30 and Q60 followed by Q85, then zlib for the raw test bytes.
-const tiles = {
-  coarse:
-    "eJzlks1KAlEUx2dTUIsWRi4MciUuohYJ0aL36TGitj1BtGkbElFijRmVqWWGJihkGjERmV/jx8wd587n6V4VJme0F+gPdy6c37n3/M+5IwCAjFENqAxoIQBNBksYwKR7ReHFYUhFWPiyMkxMY2RpAB3ooK4AI9IlA/hsKp08Sxxvh+tc9r4kyd+/E8B8Z73eZfeGh1lhmNnAbnGkPpFQuI5kgpl93yFXSsfyaOCJShp6IqsNN/5wz8CNOhJr1uXQo4Y0EZoQX4pWB2ENbDJoKOZ5aNMmVB1P4gCfXTsb4dxenkxQn8S1q/UItBvixPOJ+QRY7Tl5Yer5r/rojclhh3uLNxvTRUF2ciIBTmcKH8nQEwaDs8PqbSb4cuA6Ul4vTlK88/CWb9W1FmD8iwtz7s2dnINj9jHEltn4eSR6eVceU51MlbxN35kpNSt2rCskRYEeavFjugNA9CMaJs3UDF111IcW+RNUMod+hXFX/Ev9AK+AuoI=",
-  fine: "eJzlkrtKA0EUhlPZCIrXiIhWWgTBgI34Or6DlaJgbWelYOUTpIhJivWKJq4xGG8gioiIgpdsks3uzuXM76yYKBn2CTwwzOWb/58zZwYQEswDyCMEEIwTFOcKPyH0iBgLSHkCHvf1CpN6R5ODgxwC45B6QqgrSAmqtXhdUQUoF68LVmprae3kvGTfMfgtf0c3PG12DIxOJJOxmeH+nqnFK/yGz6RAda9k21ZqNb5wk09nbxXcFld+XZuRrIIHp9NHjstITxtN7Hx7uKQHCvn4YagQAYcROn1ZjB9Uw941cZMDl1IXpRHFxcv8o4DyonilOF5o/K1fG1flrnwAziLPL/XmSUiKPN8a2dUFjcxf5RIWGEx/FRD2h7ZxvFLCmymv7OwWchuz62f36aOLS/nazuf6xhLdnbHu2ORgb3LZMfRO9tjey5Wt04f9TMZWBlcSNXxCVDwnzNXI7wPqBe/htxGe68O4v3Zk4b3rWq3FfjvHM0G/raNYoD83mfX7p/EF+wq6ZA==",
-};
 const width = 216,
   height = 320;
 const at = (x: number, y: number) => y * width + x;
 function grey(b: Buffer, x: number, y: number, g: number) {
   const i = 4 * at(x, y);
   b.fill(g, i, i + 3);
-}
-function sample(key: keyof typeof tiles = "coarse") {
-  const page = { ...makePage(), width, height };
-  const b = page.blocks[0];
-  b.bbox = { x: 32000 / width, y: 100, w: 152000 / width, h: 800 };
-  b.textRole = "ordinary";
-  b.bubbleLayout = {
-    version: 1,
-    direction: "vertical",
-    origin: "detected",
-    regions: [],
-    confidence: 1,
-    insetRatio: 0,
-  };
-  b.workflowOrigin = {
-    initialFontSize: 20,
-    geometryKey: workflowRegionKey(page, b),
-  };
-  const bitmap = Buffer.alloc(width * height * 4, 255);
-  const tile = inflateSync(Buffer.from(tiles[key], "base64"));
-  for (let y = 32; y < 288; y++)
-    for (let x = 32; x < 160; x++)
-      grey(bitmap, x, y, tile[(y % 32) * 32 + (x % 32)]);
-  // A short panel boundary enters the right edge of the dialogue.
-  for (let y = 75; y < 91; y++)
-    for (let x = 182; x < 196; x++) grey(bitmap, x, y, 7);
-  const owner = {
-    bounds: { x: 0, y: 0, w: width, h: height },
-    data: new Uint8Array(width * height).fill(1),
-  };
-  const text = makeFilledDetection("text", 0, [32, 32, 184, 288]);
-  return {
-    bitmap,
-    width,
-    height,
-    page,
-    mode: "flux-region" as const,
-    conditionOnTypography: true,
-    measureIdeogramOutline: true,
-    bubbleLayoutConstraintBlockIds: [b.id],
-    sourceEraseConstraintsByBlock: { [b.id]: owner },
-    typographySegmentation: {
-      imageWidth: width,
-      imageHeight: height,
-      detections: [text],
-    },
-  };
 }
 type Plan = Parameters<typeof buildPatternPageMask>[0];
 
@@ -665,7 +609,7 @@ it.each(["edit", "ownership", "other mask", "sound", "gap in detected ink"])(
 
 // A narrow light shadow outside the left edge and a dark panel touching
 // the right edge. The ordinary all-white surround test must reject this.
-function framedPaper(key: keyof typeof tiles = "fine") {
+function framedPaper(key: Parameters<typeof ringingTile>[0] = "fine") {
   const o = sample(key);
   for (let y = 32; y < 288; y++) {
     for (let x = 29; x < 32; x++) grey(o.bitmap, x, y, 252);

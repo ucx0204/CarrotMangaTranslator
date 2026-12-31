@@ -1,3 +1,4 @@
+import { tryPublisherGlow } from "../runtimeSupport/nativePrint";
 import type { PixelRect } from "./maskGeometry";
 import {
   measureShadedPrintTone,
@@ -169,6 +170,8 @@ export function continuePublisherGlow(
   printed?: Float32Array,
   detected?: Float32Array,
 ) {
+  const native = tryPublisherGlow(gray, mask, bounds, printed, detected);
+  if (native) return native;
   const { w, h } = bounds;
   const inner = distanceToMask(
     mask.map((v) => 1 - v),
@@ -178,7 +181,8 @@ export function continuePublisherGlow(
   const outer = distanceToMask(mask, w, h);
   const tone = smoothPrintTone(Float32Array.from(gray), bounds);
   const added = measureWhiteShoulders(gray, tone, mask, bounds, inner, outer);
-  if (printed && detected) {
+  const detailed = printed && detected;
+  if (detailed) {
     const short = shortPublisherShoulders(
       gray,
       tone,
@@ -193,11 +197,8 @@ export function continuePublisherGlow(
     });
   }
   const shaded =
-    printed &&
-    detected &&
-    measureShadedPrintEdge(gray, tone, mask, bounds, inner, outer);
-  const pen =
-    printed && detected && continueFadingPrintPen(gray, bounds, outer);
+    detailed && measureShadedPrintEdge(gray, tone, mask, bounds, inner, outer);
+  const pen = detailed && continueFadingPrintPen(gray, bounds, outer);
   if (!added.some(Boolean) && !shaded?.some(Boolean) && !pen?.some(Boolean))
     return mask;
   return mask.map((on, i) =>

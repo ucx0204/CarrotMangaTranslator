@@ -1,12 +1,21 @@
+import {
+  tryBrushRim,
+  tryDisplayInk,
+  tryOutlineInk,
+} from "../runtimeSupport/nativePrint";
 import { tryLetteringGray } from "../runtimeSupport/nativeRaster";
-import { brushPaper, sharedBrushRadius } from "./qwenSoundRim";
+import {
+  brushPaper,
+  sharedBrushRadius,
+  isFlatDisplayInk,
+} from "./qwenSoundRim";
 import { measureNativeBrushInk } from "./qwenBrushInk";
 import {
   completeHollowSoundMarks,
   completePrintedCrossbars,
   isMaskContourPixel,
 } from "./qwenHollowSound";
-import { unionWindowMasks } from "./koharuTypographyMask";
+import { trimWindowMask, unionWindowMasks } from "./koharuTypographyMask";
 import { fillEnclosedMaskHoles } from "../bubbleLayout/bubbleMaskComponents";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
@@ -79,11 +88,11 @@ export function completeQwenOutlinedLettering(
   );
   if (box.w * box.h > 1_500_000) return;
   const gray = nativeLuminance(bitmap, size.width, box);
-  const distance = distanceToMask(
-    projectWindowMask(instance, box),
-    box.w,
-    box.h,
-  );
+  const owned = projectWindowMask(instance, box);
+  const native = tryOutlineInk(gray, owned, box, size.sourceRect);
+  if (native === null) return;
+  if (native) return native.tight ? trimWindowMask(native.mask) : native.mask;
+  const distance = distanceToMask(owned, box.w, box.h);
   const cropped = clippedStroke(gray, box, distance);
   const selected = size.sourceRect;
   const companion =
@@ -213,13 +222,12 @@ export function completeQwenDisplayInk(
   if (box.w * box.h > 1_500_000) return;
   const gray = nativeLuminance(bitmap, size.width, box);
   const owned = projectWindowMask(instance, box);
+  const native = tryDisplayInk(gray, owned, box, source);
+  if (native) return native.mask;
   const distance = distanceToMask(owned, box.w, box.h);
   const dark = gray.map((v) => Number(v < 142));
-  const thickness = distanceToMask(
-    dark.map((v) => 1 - v),
-    box.w,
-    box.h,
-  );
+  const paper = dark.map((v) => 1 - v);
+  const thickness = distanceToMask(paper, box.w, box.h);
   const glyphs: DisplayGlyph[] = [];
   for (const stroke of maskComponents(dark, box.w, box.h, 360)) {
     if (!isDisplayCandidate(stroke.rect, box, source)) continue;
@@ -330,23 +338,6 @@ function measureDisplayGlyph(
   };
 }
 
-function isFlatDisplayInk(
-  histogram: Uint32Array,
-  interior: number,
-  near: number,
-) {
-  const modes = new Uint32Array(256);
-  for (let v = 0; v < 142; v++) {
-    for (let n = Math.max(0, v - 4); n <= v + 4; n++) modes[v] += histogram[n];
-  }
-  const dominant = Math.max(...modes);
-  if (dominant >= 0.78 * interior) return true;
-  if (dominant < 0.46 * interior || near < 0.82) return false;
-  const peak = modes.indexOf(dominant);
-  modes.fill(0, Math.max(0, peak - 13), peak + 14);
-  return dominant + Math.max(...modes) >= 0.94 * interior;
-}
-
 function hasDisplayKeyline(
   { rect, data }: Stroke,
   gray: Uint8Array,
@@ -386,6 +377,16 @@ export function recoverOutlinedBrushEffect(
   const owned = projectWindowMask(instance, bounds);
   if (owned.reduce((sum, value) => sum + Number(!!value), 0) < 5000) return;
   const tone = nativeLuminance(bitmap, size.width, bounds);
+  return brushRim(tone, owned, bounds);
+}
+
+export function brushRim(
+  tone: Uint8Array,
+  owned: Uint8Array,
+  bounds: PixelRect,
+) {
+  const native = tryBrushRim(tone, owned, bounds);
+  if (native !== undefined) return native ?? undefined;
   const dark = tone.map((v) => Number(v < 135));
   const core = new Uint8Array(owned.length);
   const measurements: number[][] = [];

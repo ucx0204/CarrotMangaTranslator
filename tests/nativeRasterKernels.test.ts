@@ -1,3 +1,4 @@
+import { useRuntime } from "./nativeRasterCompare.fixture";
 import { assert, afterEach, expect, it, vi } from "vitest";
 import * as binding from "../src/main/runtimeSupport/nativeRasterBinding";
 import * as balloon from "../src/main/runtimeSupport/nativeBalloon";
@@ -30,10 +31,6 @@ import { KOHARU_LAYOUT_MASK_SIZE } from "../src/main/bubbleLayout/constants";
 
 // Exercise the JS/FFI contract on every test host, including hosts with no
 // native runtime. Rust tests and the packaged smoke check use real binaries.
-type Runtime = NonNullable<ReturnType<typeof binding.acquireRaster>>;
-function useRuntime(methods: Partial<Runtime>) {
-  vi.spyOn(binding, "acquireRaster").mockReturnValue(methods as Runtime);
-}
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -1051,3 +1048,47 @@ it.each(["unavailable", "throwing"] as const)(
     if (mode === "throwing") expect(disable).toHaveBeenLastCalledWith(error);
   },
 );
+
+it("discards incomplete claims without returning partly owned windows", () => {
+  const source = [{ bounds, data: mask().fill(255) }],
+    plan = () => n;
+  const run = (windows = source, w = 2400, h = 3200) =>
+    composite.tryExclusiveWindows(w, h, windows, windows, windows, [1]);
+  const claimWindow = vi.fn(() => 1),
+    ownedWindow = vi.fn(() => 1);
+  useRuntime({ alphaPlan: plan, claimWindow, ownedWindow });
+  expect(run([])).toBeUndefined();
+  expect(run(source, 0)).toBeUndefined();
+  expect(run(source, width, height)).toBeUndefined();
+  const result = run();
+  expect(result?.[0].input.data).not.toBe(result?.[0].core.data);
+  expect(claimWindow).toHaveBeenCalledOnce();
+  useRuntime({ alphaPlan: plan });
+  expect(run()).toBeUndefined();
+  useRuntime({ alphaPlan: plan, claimWindow });
+  expect(run()).toBeUndefined();
+  useRuntime({ alphaPlan: () => -1, claimWindow, ownedWindow });
+  expect(run()).toBeUndefined();
+  useRuntime({ alphaPlan: plan, claimWindow: () => 0, ownedWindow });
+  expect(run()).toBeUndefined();
+  useRuntime({
+    alphaPlan: plan,
+    claimWindow,
+    ownedWindow: ownedWindow.mockReturnValueOnce(0),
+  });
+  expect(run()).toBeUndefined();
+  ownedWindow.mockReturnValueOnce(1).mockReturnValueOnce(0);
+  expect(run()).toBeUndefined();
+  const disabled = vi.spyOn(binding, "disableRaster").mockReturnValue(false);
+  const error = Error("plan failure");
+  useRuntime({
+    alphaPlan() {
+      throw error;
+    },
+    claimWindow,
+    ownedWindow,
+  });
+  expect(run()).toBeUndefined();
+  expect(disabled).toHaveBeenCalledWith(error);
+  expect(source[0].data.every((v) => v === 255)).toBe(true);
+});

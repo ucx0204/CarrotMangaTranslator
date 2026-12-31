@@ -1,3 +1,4 @@
+import { tryPaperSurface } from "../runtimeSupport/nativeScreen";
 import { type Ink as Crop, knownPaper } from "./ideogramInk";
 type Plane = Float64Array[];
 type Sample = number[];
@@ -194,6 +195,7 @@ export function restorePaperTone(
   const { width: w, height: h } = crop;
   const known = knownPaper(crop);
   if (!known) return;
+  if (tryPaperSurface(crop, known, owner, pixels)) return;
   const palette = flatPalette(crop, known);
   const draw = (x: number, y: number) => {
     if (!touched(owner, w, h, x, y)) return;

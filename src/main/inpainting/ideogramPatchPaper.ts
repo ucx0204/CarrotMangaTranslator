@@ -1,3 +1,4 @@
+import { tryOwnedPaper, tryPatchPaper } from "../runtimeSupport/nativeScreen";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { rasterContour, type sampleContour } from "./dialogueContourTrace";
 export type Arc = ReturnType<typeof sampleContour>;
@@ -13,6 +14,8 @@ export function neutralInk(src: Buffer, k: number) {
 
 // Keep the donor search local and bounded even for a fragmented selection.
 export function ownedPatch(c: Crop, selected: Uint8Array, owner: Uint8Array) {
+  const native = tryOwnedPaper(c, selected, owner);
+  if (native !== undefined) return native ?? undefined;
   const mask = dilateBinaryMaskDisk(selected, c.width, c.height, 3);
   let area = 0;
   for (let i = 0; i < mask.length; i++)
@@ -106,6 +109,8 @@ function grow(mask: Uint8Array, w: number) {
 // Propagate donor patches inward in two passes. The target only ranks candidates;
 // its low frequencies should not wash out an otherwise coherent printed screen.
 export function patchPaper(c: Crop, mask: Uint8Array) {
+  const native = tryPatchPaper(c, mask);
+  if (native) return native;
   const w = c.width,
     h = c.height,
     n = w * h;

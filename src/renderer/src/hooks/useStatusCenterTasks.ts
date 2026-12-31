@@ -193,19 +193,26 @@ function canGroupProgress(
 
 function sameJobStage(before?: JobState, after?: JobState): boolean {
   if (!before || !after) return before === after;
-  if (
-    before.id !== after.id ||
-    before.executionId !== after.executionId ||
-    before.status !== after.status
-  )
+  if (before.id !== after.id || before.executionId !== after.executionId)
     return false;
   // Show a transfer as soon as it starts, gains a known total, or ends.
-  if (!isDownloadPhase(before.phase) && !isDownloadPhase(after.phase))
-    return true;
+  if (isDownloadPhase(before.phase) || isDownloadPhase(after.phase))
+    return (
+      before.status === after.status &&
+      before.phase === after.phase &&
+      before.progressMode === after.progressMode &&
+      before.progressTotalBytes === after.progressTotalBytes
+    );
+  return before.status === after.status || startsWorkflow(before, after);
+}
+
+// The first detection event, filename and OCR label arrive separately.
+// Include the transition out of workflow preparation in that same burst.
+function startsWorkflow(before: JobState, after: JobState): boolean {
   return (
-    before.phase === after.phase &&
-    before.progressMode === after.progressMode &&
-    before.progressTotalBytes === after.progressTotalBytes
+    before.status === "starting" &&
+    after.status === "running" &&
+    Boolean(before.workflowProgress && after.workflowProgress)
   );
 }
 

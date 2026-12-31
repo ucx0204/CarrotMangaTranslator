@@ -1,3 +1,4 @@
+import { tryClosedPaper } from "../runtimeSupport/nativeSourcePaper";
 import {
   distanceFromMaskBoundary,
   erodeBinaryMask,
@@ -168,6 +169,8 @@ export function restoreEnclosedQwenPaper(
   height: number,
   punctuation = false,
 ) {
+  const native = tryClosedPaper(source, stencil, width, height, punctuation);
+  if (native !== undefined) return native ?? undefined;
   const gray = Uint8Array.from(
     stencil,
     (_, i) =>
@@ -185,15 +188,7 @@ export function restoreEnclosedQwenPaper(
   const out = Buffer.from(source);
   let covered = 0;
   for (const field of maskComponents(bright, width, height, 400)) {
-    const { x, y, w, h } = field.rect;
-    if (
-      x === 0 ||
-      y === 0 ||
-      x + w === width ||
-      y + h === height ||
-      field.area < 0.4 * w * h
-    )
-      continue;
+    if (!enclosedField(field, width, height)) continue;
     covered += restoreBalloonField(field, {
       width,
       source,
@@ -208,6 +203,16 @@ export function restoreEnclosedQwenPaper(
   return covered >= 0.975 * total ? out : undefined;
 }
 
+function enclosedField(field: Component, width: number, height: number) {
+  const { x, y, w, h } = field.rect;
+  return (
+    x > 0 &&
+    y > 0 &&
+    x + w < width &&
+    y + h < height &&
+    field.area >= 0.4 * w * h
+  );
+}
 function restoreBalloonField(
   field: Component,
   context: {
