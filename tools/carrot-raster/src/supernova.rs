@@ -50,10 +50,16 @@ fn scan<const N: usize>(pixels: &[Rgb], columns: &[Pair], row: &mut [[u8; N]]) {
 }
 
 #[inline(always)]
-fn write_line<const N: usize>(pixels: &mut [Rgb], a: &[[u8; N]], b: &[[u8; N]], p: Pair) {
+fn write_line<const N: usize, T: Sample>(
+    pixels: &mut [[T; 3]],
+    a: &[[u8; N]],
+    b: &[[u8; N]],
+    p: Pair,
+) {
     let top = a.as_flattened();
     let bottom = b.as_flattened();
-    let row = pixels.as_flattened_mut();
+    let mut line = [[0u8; 3]; EDGE];
+    let row = line.as_flattened_mut();
     // Process 16 contiguous samples per iteration for either color layout.
     let mut gray = [0u8; EDGE];
     for k in 0..N {
@@ -70,9 +76,9 @@ fn write_line<const N: usize>(pixels: &mut [Rgb], a: &[[u8; N]], b: &[[u8; N]], 
         }
     }
     if N == 1 {
-        for (j, v) in row.iter_mut().enumerate() {
-            *v = gray[j / 3];
-        }
+        T::write_gray(pixels, &gray)
+    } else {
+        T::write(pixels, &line)
     }
 }
 
@@ -105,9 +111,12 @@ fn resize<const N: usize, T: Sample>(
             let b = &rows[p.second & 1];
             for (x, patch) in group.as_chunks_mut::<AREA>().0.iter_mut().enumerate() {
                 let at = x * EDGE;
-                let mut line = [[0u8; 3]; EDGE];
-                write_line(&mut line, &a[at..][..EDGE], &b[at..][..EDGE], p);
-                T::write(&mut patch[yoff * EDGE..][..EDGE], &line);
+                write_line(
+                    &mut patch[yoff * EDGE..][..EDGE],
+                    &a[at..][..EDGE],
+                    &b[at..][..EDGE],
+                    p,
+                );
             }
         }
     }
@@ -137,22 +146,48 @@ fn split_patches<T: Sample>(pixels: &[Rgb], width: usize, out: &mut [[T; 3]]) {
 
 trait Sample: Copy {
     const PAD: Self;
+    fn write_gray(dst: &mut [[Self; 3]], row: &[u8; EDGE]);
     fn write(dst: &mut [[Self; 3]], row: &[Rgb; EDGE]);
 }
 impl Sample for u8 {
     const PAD: u8 = 0;
+
+    #[inline(always)]
+    fn write_gray(dst: &mut [[Self; 3]], row: &[u8; EDGE]) {
+        let mut line = [[0u8; 3]; EDGE];
+        for (j, v) in line.as_flattened_mut().iter_mut().enumerate() {
+            *v = row[j / 3];
+        }
+        Self::write(dst, &line);
+    }
     #[inline(always)]
     fn write(dst: &mut [[Self; 3]], row: &[Rgb; EDGE]) {
         dst.copy_from_slice(row);
     }
 }
+
+// Match Torch's mul_ and sub_ with two independent float32 roundings.
+#[inline]
+fn normalized_sample(byte: u8) -> f32 {
+    f32::from(byte) * (2.0 / 255.0) - 1.0
+}
+
 impl Sample for f32 {
     const PAD: f32 = -1.0;
+
+    #[inline(always)]
+    fn write_gray(dst: &mut [[Self; 3]], row: &[u8; EDGE]) {
+        // Normalize each neutral intensity only once, then replicate the result.
+        let mono = row.map(normalized_sample);
+        for (out, v) in dst.iter_mut().zip(mono) {
+            *out = [v; 3];
+        }
+    }
+
     #[inline(always)]
     fn write(dst: &mut [[Self; 3]], row: &[Rgb; EDGE]) {
-        // Two separate float32 roundings match Torch's mul_ followed by sub_.
         for (v, &byte) in dst.as_flattened_mut().iter_mut().zip(row.as_flattened()) {
-            *v = f32::from(byte) * (2.0 / 255.0) - 1.0;
+            *v = normalized_sample(byte);
         }
     }
 }
@@ -192,7 +227,7 @@ fn sample<T: Sample>(width: usize, rgb: &[u8], shape: &[u32], out: &mut [T]) -> 
     tail.fill(T::PAD);
     let dst = target.as_chunks_mut::<3>().0;
     if width == w && pixels.len() == w * h {
-        crate::pattern::raster_rows(|| split_patches(pixels, w, target.as_chunks_mut::<3>().0));
+        crate::pattern::raster_rows(|| split_patches(pixels, w, dst));
         return Some(1);
     }
     let gray = pixels
@@ -362,6 +397,22 @@ mod tests {
             compare(&rgb, w, nx, ny);
             *rgb.last_mut().unwrap() ^= 1;
             compare(&rgb, w, nx, ny);
+        }
+    }
+
+    #[test]
+    fn every_gray_level_keeps_rgb_bytes_and_normalization_bits() {
+        for start in (0..256).step_by(EDGE) {
+            let mono = std::array::from_fn(|i| (start + i) as u8);
+            let mut bytes = [[199; 3]; EDGE];
+            let mut floats = [[f32::NAN; 3]; EDGE];
+            u8::write_gray(&mut bytes, &mono);
+            f32::write_gray(&mut floats, &mono);
+            for (i, &v) in mono.iter().enumerate() {
+                assert_eq!(bytes[i], [v; 3]);
+                let pixel = f32::from(v) * (2.0f32 / 255.0);
+                assert_eq!(floats[i].map(f32::to_bits), [(pixel - 1.0).to_bits(); 3]);
+            }
         }
     }
 
