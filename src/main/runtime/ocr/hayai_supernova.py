@@ -63,7 +63,7 @@ def _raster():
         abi = lib.carrot_raster_abi
         abi.argtypes = []
         abi.restype = ctypes.c_uint32
-        if abi() != 16:
+        if abi() not in (16, 17):
             return None
         lib.carrot_hayai_grids.argtypes = [size, words, size, words, size]
         lib.carrot_hayai_grids.restype = ctypes.c_int32

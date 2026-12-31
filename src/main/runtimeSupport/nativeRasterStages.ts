@@ -1,3 +1,4 @@
+import { lineStages } from "./nativeReadingLayoutStages";
 import { pageContextStages } from "./nativePageContextStages";
 import { repairChecksStages } from "./nativeRepairChecksStages";
 import { inkSurfaceStages } from "./nativeInkSurfaceStages";
@@ -394,6 +395,7 @@ const signatures = {
   cropRuns: ["uint32_t", "uint32_t", "uint8_t"],
 } as const satisfies Record<string, readonly Kind[]>;
 type Signatures = typeof signatures &
+  typeof lineStages &
   typeof pageStages &
   typeof editingStages &
   typeof balloonLayoutStages &
@@ -466,6 +468,7 @@ export function bindRasterStages(
       ...(abi >= 14 ? pageContextStages : {}),
       ...(abi >= 14 ? repairChecksStages : {}),
       ...(abi >= 14 ? inkSurfaceStages : {}),
+      ...(abi >= 17 ? lineStages : {}),
     }).map(([name, types]) => [name, stage(name, types)]),
   ) as Partial<Stages>;
 }

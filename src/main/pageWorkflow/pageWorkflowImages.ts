@@ -36,7 +36,7 @@ import {
 } from "../jobs/bubbleLayoutJob";
 import { runBubbleLayoutPostprocess } from "../inpainting/bubbleLayoutRunner";
 import { applyInpaintingLayoutStates } from "../inpainting/inpaintingLayoutState";
-import { applyNaturalTextLayout } from "../../shared/naturalTextLayout";
+import { applyNaturalTextLayout } from "../runtimeSupport/nativeNaturalText";
 import type { PageWorkflowRuntimeContext } from "./pageWorkflowRuntimeTypes";
 
 const productionRuntime = {

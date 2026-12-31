@@ -21,3 +21,8 @@ export const readingLayoutStages = {
     "uint8_t",
   ],
 } as const;
+
+// Added in ABI 17. Keep the ABI 12 symbols above independently loadable.
+export const lineStages = {
+  naturalLines: ["uint8_t", "double", "double", "uint8_t", "double", "double"],
+} as const;

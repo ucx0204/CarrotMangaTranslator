@@ -64,6 +64,10 @@ mod reading_geometry;
 mod reading_layout;
 mod repair_checks;
 
+stage!(carrot_natural_lines, crate::line_breaks::natural_lines,
+    [flags:u8 / glyphs, em:f64 / em_len, penalty:f64 / costs, allowed:u8 / boundaries, plan:f64 / fields],
+    [out:f64 / path_len]);
+
 stage!(carrot_hayai_grids, crate::supernova::grids,
     [plan:u32 / fields], [shapes:u32 / words]);
 

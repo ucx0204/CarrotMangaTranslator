@@ -10,7 +10,6 @@ import {
   isNaturalPunctuation,
   isNaturalWhitespace,
   isSemanticNaturalGrapheme,
-  normalizeParagraphWhitespace,
   segmentNaturalTextGraphemes,
   segmentNaturalTextEojeols,
   segmentNaturalTextWords,
@@ -91,47 +90,49 @@ export function measureNaturalGraphemeSlice(
     if (index > start) width += metrics.letterSpacingPx;
     width += approximateGraphemeEm(graphemes[index]) * metrics.fontSizePx;
   }
-  const styleScale = (metrics.bold ? 1.06 : 1) * (metrics.italic ? 1.02 : 1);
-  return width * styleScale;
+  return width * naturalStyleScale(metrics);
 }
 
-export function resolveNaturalWrapMode(
-  text: string,
-  maxWidth: number,
-  metrics: NaturalTextMetrics,
-  locale?: string,
-): { mode: NaturalWrapMode; estimatedWordsPerLine: number } {
-  const normalized = normalizeParagraphWhitespace(
-    text.replace(/\r\n?/gu, "\n").replace(/\n/gu, " "),
-  );
+export function prepareNaturalWrapMode(normalized: string, locale?: string) {
   const koreanText = isKoreanNaturalText(normalized);
-  const wordSegments = (
+  const words = (
     koreanText
       ? segmentNaturalTextEojeols(normalized)
       : segmentNaturalTextWords(normalized, locale)
-  ).filter((entry) => entry.isWordLike);
-  const widths = wordSegments
-    .map((entry) => measureNaturalText(entry.segment, metrics))
-    .filter((width) => width > 0)
-    .sort((left, right) => left - right);
-  const medianWordWidth =
-    widths.at(Math.floor(widths.length / 2)) ??
-    measureNaturalText(
-      segmentNaturalTextGraphemes(normalized)[0] ?? "",
-      metrics,
+  )
+    .filter((entry) => entry.isWordLike)
+    .map((entry) => segmentNaturalTextGraphemes(entry.segment));
+  const prefersKoreanWords = koreanText && words.length >= 2;
+  return (metrics: NaturalTextMetrics) => {
+    const widths = words
+      .map((word) => measureNaturalGraphemeSlice(word, 0, word.length, metrics))
+      .filter((width) => width > 0)
+      .sort((left, right) => left - right);
+    const median =
+      widths.at(Math.floor(widths.length / 2)) ??
+      measureNaturalText(
+        segmentNaturalTextGraphemes(normalized)[0] ?? "",
+        metrics,
+      );
+    const stride = Math.max(
+      1,
+      median + measureNaturalGraphemeSlice([" "], 0, 1, metrics),
     );
-  const estimatedWordsPerLine =
-    maxWidth / Math.max(1, medianWordWidth + measureNaturalText(" ", metrics));
-  const prefersKoreanWords = koreanText && wordSegments.length >= 2;
-  return {
-    mode:
-      prefersKoreanWords ||
-      (widths.length >= 2 &&
-        estimatedWordsPerLine >= WORD_MODE_MIN_WORDS_PER_LINE)
-        ? "word"
-        : "grapheme",
-    estimatedWordsPerLine,
+    return (maxWidth: number) => {
+      const estimatedWordsPerLine = maxWidth / stride;
+      const mode: NaturalWrapMode =
+        prefersKoreanWords ||
+        (widths.length >= 2 &&
+          estimatedWordsPerLine >= WORD_MODE_MIN_WORDS_PER_LINE)
+          ? "word"
+          : "grapheme";
+      return { mode, estimatedWordsPerLine };
+    };
   };
+}
+
+export function naturalStyleScale(metrics: NaturalTextMetrics) {
+  return (metrics.bold ? 1.06 : 1) * (metrics.italic ? 1.02 : 1);
 }
 
 export function resizeNaturalTextMetrics(
@@ -292,7 +293,7 @@ function fixedFontFitsOneColumn(
   );
 }
 
-function approximateGraphemeEm(value: string): number {
+export function approximateGraphemeEm(value: string): number {
   if (isNaturalWhitespace(value)) return 0.33;
   if (isCjkGrapheme(value) || isEmojiGrapheme(value)) return 1;
   if (/^\p{Mark}+$/u.test(value)) return 0;

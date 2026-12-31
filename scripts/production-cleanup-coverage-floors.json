@@ -20170,6 +20170,72 @@
         "pct": 92.68
       }
     },
+    "src/shared/naturalTextLayoutHorizontal.ts": {
+      "lines": {
+        "covered": 68,
+        "total": 68,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 72,
+        "total": 72,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 44,
+        "total": 48,
+        "pct": 91.66
+      }
+    },
+    "src/shared/naturalTextLayoutMetrics.ts": {
+      "lines": {
+        "covered": 66,
+        "total": 66,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 73,
+        "total": 74,
+        "pct": 98.64
+      },
+      "functions": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 70,
+        "total": 77,
+        "pct": 90.9
+      }
+    },
+    "src/shared/naturalTextLayoutVariableWrapping.ts": {
+      "lines": {
+        "covered": 105,
+        "total": 108,
+        "pct": 97.22
+      },
+      "statements": {
+        "covered": 115,
+        "total": 124,
+        "pct": 92.74
+      },
+      "functions": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 68,
+        "total": 83,
+        "pct": 81.92
+      }
+    },
     "src/shared/pageCompletion.ts": {
       "lines": {
         "covered": 1,
@@ -52446,6 +52512,28 @@
         "pct": 94
       }
     },
+    "src/main/runtimeSupport/nativeNaturalText.ts": {
+      "lines": {
+        "covered": 30,
+        "total": 30,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 34,
+        "total": 34,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      }
+    },
     "src/main/runtimeSupport/nativeOcrRegions.ts": {
       "lines": {
         "covered": 61,
@@ -70698,6 +70786,28 @@
       "functions": {
         "covered": 0,
         "total": 0,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/shared/naturalTextLayoutParagraph.ts": {
+      "lines": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
         "pct": 100
       },
       "branches": {

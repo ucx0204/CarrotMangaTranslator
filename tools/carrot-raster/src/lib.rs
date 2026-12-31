@@ -90,6 +90,7 @@ pub mod letter_orientation;
 pub mod letter_transfer;
 mod lettering;
 pub mod light_tint;
+pub mod line_breaks;
 pub mod margin_print;
 pub mod mask_evidence;
 mod masks;

@@ -1,4 +1,9 @@
 import {
+  prepareNaturalParagraph,
+  type NaturalParagraph,
+  type NaturalWrapPath,
+} from "./naturalTextLayoutParagraph";
+import {
   measureNaturalGraphemeSlice,
   type NaturalTextMetrics,
   type NaturalWrapMode,
@@ -6,15 +11,12 @@ import {
 import {
   countSemanticNaturalGraphemes,
   isNaturalPunctuationSlice,
-  normalizeParagraphWhitespace,
-  segmentNaturalTextGraphemes,
   skipNaturalWhitespace,
   trimNaturalWhitespace,
 } from "./naturalTextLayoutSegmentation";
 import type { NaturalShapeLineSlot } from "./naturalTextLayoutShape";
 import {
   hasForbiddenNaturalLineEdge,
-  resolveNaturalBreakProfile,
   resolveAllowedNaturalBreaks,
   type NaturalBreakProfile,
 } from "./naturalTextLayoutBreaks";
@@ -38,12 +40,6 @@ export type VariableNaturalWrapOptions = {
   allowSinglePreferredUnit?: boolean;
 };
 
-type VariableWrapTable = {
-  costs: number[][];
-  next: number[][];
-  widths: number[][];
-};
-
 type VariableTransition = {
   cost: number;
   next: number;
@@ -59,7 +55,7 @@ const WIDTH_EPSILON_PX = 1e-6;
  * emergency grapheme boundaries only inside a unit wider than every slot.
  */
 export function wrapNaturalTextToShapeSlots(
-  text: string,
+  text: string | NaturalParagraph,
   slots: readonly NaturalShapeLineSlot[],
   metrics: NaturalTextMetrics,
   mode: NaturalWrapMode,
@@ -67,17 +63,9 @@ export function wrapNaturalTextToShapeSlots(
   options: VariableNaturalWrapOptions = {},
 ): VariableNaturalWrapResult | null {
   if (!hasUsableSlots(slots)) return null;
-  const normalized = normalizeParagraphWhitespace(
-    text.replace(/\r\n?/gu, "\n").replace(/\n/gu, " "),
-  );
-  if (!normalized) return null;
-
-  const graphemes = segmentNaturalTextGraphemes(normalized);
-  const visibleCount = countSemanticNaturalGraphemes(
-    graphemes,
-    0,
-    graphemes.length,
-  );
+  const { graphemes, visibleCount, breakProfile, solve } =
+    typeof text === "string" ? prepareNaturalParagraph(text, locale) : text;
+  if (!graphemes.length) return null;
   const minimumLineGraphemes = resolveMinimumLineGraphemes(
     options.minimumLineGraphemes,
     visibleCount,
@@ -90,11 +78,6 @@ export function wrapNaturalTextToShapeSlots(
     return null;
   }
 
-  const breakProfile = resolveNaturalBreakProfile(
-    normalized,
-    graphemes,
-    locale,
-  );
   const allowed = resolveAllowedNaturalBreaks(
     graphemes,
     breakProfile.preferred,
@@ -103,17 +86,29 @@ export function wrapNaturalTextToShapeSlots(
     metrics,
     mode,
   );
-  const table = buildVariableWrapTable(
-    graphemes,
+  const allowSingle = Boolean(options.allowSinglePreferredUnit);
+  const answer = solve?.(
     slots,
     allowed,
-    breakProfile,
     metrics,
     mode,
     minimumLineGraphemes,
-    Boolean(options.allowSinglePreferredUnit),
+    allowSingle,
   );
-  return reconstructVariableWrap(graphemes, slots, table, breakProfile);
+  const path =
+    answer === undefined
+      ? buildVariableWrapTable(
+          graphemes,
+          slots,
+          allowed,
+          breakProfile,
+          metrics,
+          mode,
+          minimumLineGraphemes,
+          allowSingle,
+        )
+      : answer;
+  return path && reconstructVariableWrap(graphemes, slots, path, breakProfile);
 }
 
 function buildVariableWrapTable(
@@ -125,7 +120,7 @@ function buildVariableWrapTable(
   mode: NaturalWrapMode,
   minimumLineGraphemes: number,
   allowSinglePreferredUnit: boolean,
-): VariableWrapTable {
+): NaturalWrapPath | null {
   const lineCount = slots.length;
   const graphemeCount = graphemes.length;
   const costs = Array.from({ length: lineCount + 1 }, () =>
@@ -161,7 +156,17 @@ function buildVariableWrapTable(
       widths[lineIndex][rawStart] = transition.width;
     }
   }
-  return { costs, next, widths };
+  const cost = costs[0][0];
+  if (!Number.isFinite(cost)) return null;
+  const lines = [];
+  let start = 0;
+  for (let i = 0; i < lineCount; i++) {
+    const following = next[i][start];
+    if (following <= start) return null;
+    lines.push({ next: following, width: widths[i][start] });
+    start = following;
+  }
+  return { cost, lines };
 }
 
 function findBestVariableTransition(context: {
@@ -342,10 +347,9 @@ function isVariableBoundaryFarOverfull(
 function reconstructVariableWrap(
   graphemes: string[],
   slots: readonly NaturalShapeLineSlot[],
-  table: VariableWrapTable,
+  path: NaturalWrapPath,
   breakProfile: NaturalBreakProfile,
 ): VariableNaturalWrapResult | null {
-  if (!Number.isFinite(table.costs[0]?.[0])) return null;
   const lines: string[] = [];
   const lineWidthsPx: number[] = [];
   let emergencyBreakCount = 0;
@@ -354,13 +358,13 @@ function reconstructVariableWrap(
   let start = 0;
   for (let lineIndex = 0; lineIndex < slots.length; lineIndex += 1) {
     start = skipNaturalWhitespace(graphemes, start);
-    const following = table.next[lineIndex]?.[start] ?? -1;
+    const { next: following, width } = path.lines[lineIndex];
     if (following <= start) return null;
     const end = trimNaturalWhitespace(graphemes, following);
     const line = graphemes.slice(start, end).join("").trim();
     if (!line) return null;
     lines.push(line);
-    lineWidthsPx.push(table.widths[lineIndex]?.[start] ?? 0);
+    lineWidthsPx.push(width);
     if (lineIndex < slots.length - 1) {
       const counts = classifyNaturalBreak(breakProfile, end);
       emergencyBreakCount += counts.emergency;
@@ -372,7 +376,7 @@ function reconstructVariableWrap(
   if (skipNaturalWhitespace(graphemes, start) < graphemes.length) return null;
   return {
     text: lines.join("\n"),
-    cost: table.costs[0][0],
+    cost: path.cost,
     lineWidthsPx,
     emergencyBreakCount,
     secondaryBreakCount,

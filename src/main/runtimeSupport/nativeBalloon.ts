@@ -171,3 +171,52 @@ export function tryBubbleBands(
   const plan = Uint32Array.of(Number(!horizontal), pitch);
   if (scan(width, mask, plan, pairs) === count) return pairs;
 }
+
+// Allocate one path per paragraph. A successful result copies only the chosen
+// boundaries and widths, so later candidate sizes cannot overwrite it.
+export function createBubbleLineSolver(n: number) {
+  if (!n || n > 512) return;
+  const run = acquireRaster()?.naturalLines;
+  if (!run) return;
+  const path = new Float64Array(1 + 2 * 12);
+  return (
+    count: number,
+    flags: Uint8Array,
+    em: Float64Array,
+    penalties: Float64Array,
+    permitted: Uint8Array,
+    plan: Float64Array,
+  ) => {
+    const status = run(
+      count,
+      flags,
+      em,
+      penalties,
+      permitted,
+      plan.subarray(0, 5 + 2 * count),
+      path.subarray(0, 1 + 2 * count),
+    );
+    if (status === 0) return null;
+    if (status !== 1 || !Number.isFinite(path[0])) return;
+    return decodeNaturalLines(path, count, n);
+  };
+}
+
+function decodeNaturalLines(path: Float64Array, count: number, n: number) {
+  const lines = [];
+  let start = 0;
+  for (let i = 0; i < count; i++) {
+    const next = path[1 + i * 2],
+      width = path[2 + i * 2];
+    if (
+      !Number.isInteger(next) ||
+      next <= start ||
+      next > n ||
+      !Number.isFinite(width)
+    )
+      return;
+    lines.push({ next, width });
+    start = next;
+  }
+  if (start === n) return { cost: path[0], lines };
+}

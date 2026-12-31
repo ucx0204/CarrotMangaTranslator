@@ -1,3 +1,4 @@
+import type { PrepareNaturalWrap } from "./naturalTextLayoutParagraph";
 import { isUsableBubbleLayout } from "./bubbleLayout";
 import {
   bboxToPixels,
@@ -61,6 +62,7 @@ export type NaturalTextLayoutResult = {
 export function applyNaturalTextLayout(
   block: TranslationBlock,
   options: NaturalTextLayoutOptions,
+  prepareWrap?: PrepareNaturalWrap,
 ): NaturalTextLayoutResult {
   const text = String(block.translatedText ?? "");
   const baseRect = resolveNaturalLayoutRect(
@@ -128,6 +130,7 @@ export function applyNaturalTextLayout(
       widthPx: horizontalRect.w,
       heightPx: horizontalRect.h,
     },
+    prepareWrap,
   );
 }
 
@@ -138,6 +141,7 @@ function resolveHorizontalResult(
   locale: string | undefined,
   fontMetricWidthScale: number | undefined,
   diagnostics: NaturalTextLayoutDiagnostics,
+  prepareWrap?: PrepareNaturalWrap,
 ): NaturalTextLayoutResult {
   const evaluation = evaluateNaturalHorizontalLayout(
     block,
@@ -145,6 +149,7 @@ function resolveHorizontalResult(
     rect,
     locale,
     fontMetricWidthScale,
+    prepareWrap,
   );
   const measuredDiagnostics = {
     ...diagnostics,

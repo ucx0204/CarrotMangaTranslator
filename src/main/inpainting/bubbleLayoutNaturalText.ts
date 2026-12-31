@@ -1,6 +1,6 @@
 import { isUsableBubbleLayout } from "../../shared/bubbleLayout";
 import type { MangaPage } from "../../shared/libraryTypes";
-import { applyNaturalTextLayout } from "../../shared/naturalTextLayout";
+import { applyNaturalTextLayout } from "../runtimeSupport/nativeNaturalText";
 import {
   readUnsuppressedTextLayoutIntent,
   shouldApplyExteriorVerticalLayoutIntent,

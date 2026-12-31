@@ -16,7 +16,7 @@ import type {
 } from "../../shared/textTypes";
 import type { BlockFormatDefaults } from "../../shared/blockFormat";
 import type { MangaPage } from "../../shared/libraryTypes";
-import { applyNaturalTextLayout } from "../../shared/naturalTextLayout";
+import { applyNaturalTextLayout } from "../runtimeSupport/nativeNaturalText";
 import {
   readTextLayoutIntent,
   readUnsuppressedTextLayoutIntent,

@@ -1,3 +1,4 @@
+import { verifyNaturalLines } from "./nativeNaturalLinesParity.fixture";
 import { verifyPageContextParity } from "./nativePageContextParity.fixture";
 import { verifyRepairChecksParity } from "./nativeRepairChecksParity.fixture";
 import { verifyInkSurfaceParity } from "./nativeInkResizeParity.fixture";
@@ -227,6 +228,7 @@ describe.runIf(supported)(
       }
     });
     verifyBalloonLayoutStages();
+    verifyNaturalLines();
     verifyPaperEdgesStages();
     verifyInkRenderStages();
     verifyPageExchangeStages();

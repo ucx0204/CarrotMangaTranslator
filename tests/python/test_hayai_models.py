@@ -193,12 +193,13 @@ class HayaiModelsTest(unittest.TestCase):
                         engine._raster.cache_clear()
                         self.assertIsNone(engine._raster())
                         open_lib.assert_called_once_with(str(directory / binary))
-                        engine._raster.cache_clear()
-                        library.carrot_raster_abi.return_value = 16
-                        self.assertIs(engine._raster(), library)
-                        self.assertEqual(len(library.carrot_hayai_grids.argtypes), 5)
-                        self.assertEqual(len(library.carrot_hayai_patches.argtypes), 7)
-                        self.assertEqual(len(library.carrot_hayai_cpu_patches.argtypes), 7)
+                        for abi in (16, 17):
+                            engine._raster.cache_clear()
+                            library.carrot_raster_abi.return_value = abi
+                            self.assertIs(engine._raster(), library)
+                            self.assertEqual(len(library.carrot_hayai_grids.argtypes), 5)
+                            self.assertEqual(len(library.carrot_hayai_patches.argtypes), 7)
+                            self.assertEqual(len(library.carrot_hayai_cpu_patches.argtypes), 7)
                         open_lib.side_effect = OSError("missing library")
                         engine._raster.cache_clear()
                         self.assertIsNone(engine._raster())

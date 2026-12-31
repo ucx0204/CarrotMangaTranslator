@@ -613,7 +613,8 @@ describe("production cleanup coverage floor gate", () => {
     // The work center uses the shared clipped-text tooltip for multi-line labels.
     // Same-block region partitioning uses the two original file baselines.
     // Shared bubble contracts retain the original fragment and partition floors.
-    expect(scope.existing).toHaveLength(939);
+    // Natural line fitting keeps the previous metrics, wrapping and horizontal layout floors.
+    expect(scope.existing).toHaveLength(942);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -680,7 +681,8 @@ describe("production cleanup coverage floor gate", () => {
     // ABI 11 native image, font, page and model runtime adapters.
     // Library snapshot comparison and stable result row props.
     // ABI 12 image stages, protected lettering, dialogue paper and library updates.
-    expect(scope.added).toHaveLength(2324);
+    // Prepared paragraphs and the ABI 17 natural text adapter have their own floors.
+    expect(scope.added).toHaveLength(2326);
     expect(scope.deleted).toHaveLength(12);
   });
 });

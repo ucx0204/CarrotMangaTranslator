@@ -1,16 +1,15 @@
 import {
+  prepareNaturalParagraph,
+  type NaturalParagraph,
+  type PrepareNaturalWrap,
+} from "./naturalTextLayoutParagraph";
+import {
   resizeNaturalTextMetrics,
   resolveNaturalTextMetrics,
-  resolveNaturalWrapMode,
   type NaturalTextMetrics,
   type NaturalWrapMode,
 } from "./naturalTextLayoutMetrics";
-import {
-  countSemanticNaturalGraphemes,
-  hasKoreanWordPriority,
-  isKoreanNaturalText,
-  segmentNaturalTextGraphemes,
-} from "./naturalTextLayoutSegmentation";
+import { hasKoreanWordPriority } from "./naturalTextLayoutSegmentation";
 import { selectNaturalBreakCandidate } from "./naturalTextLayoutCandidateSelection";
 import {
   resolveNaturalShapeSlotPlans,
@@ -58,23 +57,23 @@ export function evaluateNaturalHorizontalLayout(
   rect: { w: number; h: number },
   locale?: string,
   fontMetricWidthScale?: number,
+  prepare?: PrepareNaturalWrap,
 ): NaturalHorizontalLayoutEvaluation {
   const baseMetrics = resolveNaturalTextMetrics(block, fontMetricWidthScale);
+  const paragraph = prepareNaturalParagraph(text, locale, prepare);
   const baseline = resolveBestHorizontalCandidate(
     block,
-    text,
+    paragraph,
     rect,
     baseMetrics,
-    locale,
     1,
   );
   const candidate = baseline
     ? resolvePreferredHorizontalCandidate(
         block,
-        text,
+        paragraph,
         rect,
         baseMetrics,
-        locale,
         baseline,
       )
     : null;
@@ -103,13 +102,12 @@ export function evaluateNaturalHorizontalLayout(
 
 function resolvePreferredHorizontalCandidate(
   block: TranslationBlock,
-  text: string,
+  paragraph: NaturalParagraph,
   rect: { w: number; h: number },
   baseMetrics: NaturalTextMetrics,
-  locale: string | undefined,
   baseline: NaturalHorizontalCandidate,
 ): NaturalHorizontalCandidate | null {
-  const koreanWordPriority = hasKoreanWordPriority(text);
+  const koreanWordPriority = hasKoreanWordPriority(paragraph.text);
   return selectNaturalBreakCandidate({
     autoFitText: block.autoFitText ?? true,
     baselineFontSizePx: baseline.fontSizePx,
@@ -120,11 +118,10 @@ function resolvePreferredHorizontalCandidate(
     resolveAtFont: (fontSizePx, allowSinglePreferredUnit) =>
       resolveHorizontalCandidateAtFont(
         block,
-        text,
+        paragraph,
         rect,
         baseMetrics,
         fontSizePx,
-        locale,
         MIN_GRAPHEMES_PER_HARD_LINE,
         allowSinglePreferredUnit,
       ),
@@ -133,20 +130,18 @@ function resolvePreferredHorizontalCandidate(
 
 function resolveBestHorizontalCandidate(
   block: TranslationBlock,
-  text: string,
+  paragraph: NaturalParagraph,
   rect: { w: number; h: number },
   baseMetrics: NaturalTextMetrics,
-  locale: string | undefined,
   minimumLineGraphemes: number,
 ): NaturalHorizontalCandidate | null {
   if (!(block.autoFitText ?? true)) {
     return resolveHorizontalCandidateAtFont(
       block,
-      text,
+      paragraph,
       rect,
       baseMetrics,
       baseMetrics.fontSizePx,
-      locale,
       minimumLineGraphemes,
     );
   }
@@ -158,11 +153,10 @@ function resolveBestHorizontalCandidate(
     const fontSizePx = Math.floor((low + high) / 2);
     const candidate = resolveHorizontalCandidateAtFont(
       block,
-      text,
+      paragraph,
       rect,
       baseMetrics,
       fontSizePx,
-      locale,
       minimumLineGraphemes,
     );
     if (candidate) {
@@ -193,17 +187,16 @@ function resolveMaximumFontSize(
 
 function resolveHorizontalCandidateAtFont(
   block: TranslationBlock,
-  text: string,
+  paragraph: NaturalParagraph,
   rect: { w: number; h: number },
   baseMetrics: NaturalTextMetrics,
   fontSizePx: number,
-  locale: string | undefined,
   minimumLineGraphemes: number,
   allowSinglePreferredUnit = false,
 ): NaturalHorizontalCandidate | null {
   const metrics = resizeNaturalTextMetrics(baseMetrics, fontSizePx);
   const maximumSlotCount = resolveMaximumHardLineCount(
-    text,
+    paragraph,
     minimumLineGraphemes,
     allowSinglePreferredUnit,
   );
@@ -227,10 +220,9 @@ function resolveHorizontalCandidateAtFont(
   return selectBestCandidateForPlans(
     plans,
     shapeAware,
-    text,
+    paragraph,
     metrics,
     fontSizePx,
-    locale,
     minimumLineGraphemes,
     allowSinglePreferredUnit,
   );
@@ -239,29 +231,25 @@ function resolveHorizontalCandidateAtFont(
 function selectBestCandidateForPlans(
   plans: readonly NaturalShapeLineSlot[][],
   shapeAware: boolean,
-  text: string,
+  paragraph: NaturalParagraph,
   metrics: NaturalTextMetrics,
   fontSizePx: number,
-  locale: string | undefined,
   minimumLineGraphemes: number,
   allowSinglePreferredUnit: boolean,
 ): NaturalHorizontalCandidate | null {
   let best: NaturalHorizontalCandidate | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
-  const koreanBreakPriority = isKoreanNaturalText(text);
+  if (!plans.length) return null;
+  const { koreanBreakPriority } = paragraph.breakProfile;
+  const modeForWidth = paragraph.wrapMode(metrics);
   for (const slots of plans) {
-    const modeDecision = resolveNaturalWrapMode(
-      text,
-      resolveRepresentativeSlotWidth(slots),
-      metrics,
-      locale,
-    );
+    const modeDecision = modeForWidth(resolveRepresentativeSlotWidth(slots));
     const wrapped = wrapNaturalTextToShapeSlots(
-      text,
+      paragraph,
       slots,
       metrics,
       modeDecision.mode,
-      locale,
+      undefined,
       { minimumLineGraphemes, allowSinglePreferredUnit },
     );
     if (!wrapped) continue;
@@ -312,16 +300,11 @@ function resolveRectangularSlotPlans(
 }
 
 function resolveMaximumHardLineCount(
-  text: string,
+  paragraph: NaturalParagraph,
   minimumLineGraphemes: number,
   allowSinglePreferredUnit: boolean,
 ): number {
-  const graphemes = segmentNaturalTextGraphemes(text);
-  const visibleCount = countSemanticNaturalGraphemes(
-    graphemes,
-    0,
-    graphemes.length,
-  );
+  const visibleCount = paragraph.visibleCount;
   return Math.max(
     1,
     Math.min(

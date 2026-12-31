@@ -30,7 +30,7 @@ def load(worker_dir):
         abi = lib.carrot_raster_abi
         abi.argtypes = []
         abi.restype = ctypes.c_uint32
-        if abi() not in (15, 16):
+        if abi() not in (15, 16, 17):
             return None
         regions = lib.carrot_editorial_regions
         impressions = lib.carrot_editorial_impressions

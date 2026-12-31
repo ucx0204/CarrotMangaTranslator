@@ -1,5 +1,5 @@
 import type { MangaPage } from "../../shared/libraryTypes";
-import { applyNaturalTextLayout } from "../../shared/naturalTextLayout";
+import { applyNaturalTextLayout } from "../runtimeSupport/nativeNaturalText";
 import {
   applyModelTextLayoutIntent,
   MIN_EXTERIOR_VERTICAL_NARRATION_CONFIDENCE,

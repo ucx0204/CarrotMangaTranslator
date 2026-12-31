@@ -902,7 +902,7 @@ it("discards an incomplete print result and stops invoking a failing module", as
   expect(warn).toHaveBeenCalledOnce();
 });
 
-it.each([10, 11, 12, 13, 14, 15, 16])(
+it.each([10, 11, 12, 13, 14, 15, 16, 17])(
   "registers only the stages supported by ABI %s",
   async (abi) => {
     version.mockReturnValue(abi);
@@ -924,6 +924,7 @@ it.each([10, 11, 12, 13, 14, 15, 16])(
     expect(!!api?.markReading).toBe(abi >= 14);
     expect(!!api?.inkResizeLayer).toBe(abi >= 14);
     expect(!!api?.sourceCandidate).toBe(abi >= 14);
+    expect(!!api?.naturalLines).toBe(abi >= 17);
     expect(unload).not.toHaveBeenCalled();
   },
 );
