@@ -41,11 +41,31 @@ export function createCodexBackgroundBlend(
   region: CodexPageRegion,
   page: PageSize,
   protectedRegions: CodexPageRegion[],
+  weights?: (
+    mask: ReturnType<typeof createCodexEraseMask>,
+    bounds: PixelRect,
+    core: number,
+    feather: number,
+  ) => Float64Array | undefined,
 ) {
   const mask = createCodexEraseMask(region, page, protectedRegions);
   const envelope = maskEnvelope(mask);
   const bounds = codexBackgroundSupportRect(region, page);
   const { core, feather } = blendRadii(page);
+  const data =
+    weights?.(mask, bounds, core, feather) ??
+    blendWeights(mask, bounds, core, feather);
+  protectCodexOcclusion(data, bounds, region, page);
+  protectBlend(data, bounds, protectedRegions, page);
+  return { bounds, data, coreRadius: core, featherRadius: feather, envelope };
+}
+
+function blendWeights(
+  mask: ReturnType<typeof createCodexEraseMask>,
+  bounds: PixelRect,
+  core: number,
+  feather: number,
+) {
   const radius = core + feather;
   const horizontal = horizontalMaskDistances(mask, bounds, radius);
   const data = new Float64Array(bounds.w * bounds.h);
@@ -56,9 +76,7 @@ export function createCodexBackgroundBlend(
       data[y * bounds.w + x] = 1 - t * t * (3 - 2 * t);
     }
   }
-  protectCodexOcclusion(data, bounds, region, page);
-  protectBlend(data, bounds, protectedRegions, page);
-  return { bounds, data, coreRadius: core, featherRadius: feather, envelope };
+  return data;
 }
 
 // Exact Euclidean distance, truncated to the bounded outer support (at most 24px).

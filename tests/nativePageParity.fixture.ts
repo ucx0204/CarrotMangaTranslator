@@ -23,7 +23,7 @@ import {
   readRgbaPng,
   tryWritePagePng,
 } from "../src/main/runtimeSupport/rasterPng";
-import { compare } from "./nativeRasterCompare.fixture";
+import { compare, useRuntime } from "./nativeRasterCompare.fixture";
 
 export function verifyPageStages() {
   it("preserves subpixel tangents and the decision to abstain on crowded axes", () => {
@@ -99,12 +99,18 @@ export function verifyPageStages() {
         result[4 * (102 * width + 118)],
       ];
     };
-    expect(
-      compare(["paperFringe"], () => [sample(false), sample(true)]),
-    ).toEqual([
+    const run = () => [sample(false), sample(true)];
+    const expected = compare(["whiteEdges"], run);
+    expect(expected).toEqual([
       [248, 255, 255],
       [248, 248, 242],
     ]);
+    const legacy = useRuntime({ paperFringe: acquireRaster()?.paperFringe });
+    try {
+      expect(compare(["paperFringe"], run)).toEqual(expected);
+    } finally {
+      legacy.mockRestore();
+    }
   });
 
   it("scores copied print and lettering outside the bubble consistently", () => {

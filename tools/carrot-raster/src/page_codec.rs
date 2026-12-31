@@ -10,19 +10,7 @@ pub fn channels(width: usize, bgra: &[u8]) -> Option<usize> {
     }
     // Accumulate rather than exit on the first colour. This allows auto-vectorisation
     // and keeps the opacity proof valid for a page with a transparent last pixel.
-    let mut chroma = 0;
-    let mut alpha = 255;
-    for &[b, g, r, a] in pixels {
-        chroma |= (r ^ g) | (b ^ g);
-        alpha &= a;
-    }
-    Some(if alpha != 255 {
-        0
-    } else if chroma == 0 {
-        1
-    } else {
-        3
-    })
+    Some(crate::model_frame::opaque_channels(pixels))
 }
 
 #[inline]

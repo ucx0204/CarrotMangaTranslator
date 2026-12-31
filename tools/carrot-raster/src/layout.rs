@@ -47,6 +47,7 @@ impl Columns {
         Self { weights, spans }
     }
 
+    #[inline(always)]
     fn sample<T>(&self, source: &[f32], out: &mut [T], mut store: impl FnMut(f64) -> T) {
         for &Span {
             start,
@@ -75,6 +76,7 @@ fn needs_neighbour(v: f32) -> bool {
     (v.abs().to_bits() >= f32::INFINITY.to_bits()) | (v.to_bits() == (-0_f32).to_bits())
 }
 
+#[inline(always)]
 fn blend_row<T: Copy + Into<f64>>(
     row: &mut [f32],
     top: &[T],
@@ -91,18 +93,19 @@ fn blend_row<T: Copy + Into<f64>>(
     !bad
 }
 
+#[inline(always)]
 fn aligned_rows(input: &[f32], side: usize, columns: &Columns, out: &mut [f32]) -> bool {
     for (src, dst) in input
         .chunks_exact(side)
         .zip(out.chunks_exact_mut(columns.weights.len()))
     {
+        // Separate interpolation and the bit check while this row is hot.
+        // This lets both loops use their natural vector width.
+        columns.sample(src, dst, |v| v as f32);
         let mut bad = false;
-        columns.sample(src, dst, |v| {
-            let value = v as f32;
+        for &value in dst.iter() {
             bad |= needs_neighbour(value);
-            value
-        });
-
+        }
         if bad {
             return false;
         }
@@ -110,6 +113,7 @@ fn aligned_rows(input: &[f32], side: usize, columns: &Columns, out: &mut [f32]) 
     true
 }
 
+#[inline(always)]
 fn aligned_columns(input: &[f32], side: usize, extent: f64, out: &mut [f32]) -> bool {
     if extent == side as f64 {
         let mut bad = false;
@@ -133,6 +137,24 @@ fn aligned_columns(input: &[f32], side: usize, extent: f64, out: &mut [f32]) -> 
 /// Resample only the selected query. Validate the bilinear result before
 /// clipping so a bad value is still reported by the portable decoder.
 pub fn layout_mask(input: &[f32], side: usize, extent: [f64; 2], out: &mut [f32]) -> bool {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: the feature was verified on the executing CPU.
+        return unsafe { project_wide(input, side, extent, out) };
+    }
+    project(input, side, extent, out)
+}
+
+// Both variants use the same checked slices and f64 interpolation order.
+// Inline the loops so the compiler can widen them on supported CPUs.
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+fn project_wide(input: &[f32], side: usize, extent: [f64; 2], out: &mut [f32]) -> bool {
+    project(input, side, extent, out)
+}
+
+#[inline(always)]
+fn project(input: &[f32], side: usize, extent: [f64; 2], out: &mut [f32]) -> bool {
     if side == 0
         || side > 4096
         || input.len() != side * side
@@ -276,6 +298,8 @@ mod tests {
                 let [w, h] = extent.map(|v| (v.round() as usize).max(1));
                 let mut out = vec![0.; w * h];
                 assert!(layout_mask(&input, side, extent, &mut out));
+                let mut portable = vec![0.; w * h];
+                assert!(project(&input, side, extent, &mut portable));
                 for (y, row) in axis(h, side, extent[1]).enumerate() {
                     let top = &input[row.before * side..];
                     let bottom = &input[row.after * side..];
@@ -283,6 +307,7 @@ mod tests {
                         let v = col.sample(top) * (1. - row.fraction)
                             + col.sample(bottom) * row.fraction;
                         assert_eq!(out[y * w + x].to_bits(), (v as f32).to_bits());
+                        assert_eq!(portable[y * w + x].to_bits(), (v as f32).to_bits());
                     }
                 }
             }

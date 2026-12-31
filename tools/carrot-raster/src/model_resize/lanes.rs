@@ -1,6 +1,7 @@
 //! AVX2 kernels for local opaque colours. The inner loops only read
 //! checked slices. Pixels never straddle source rows, even in a crop.
 use super::filter::{Axis, MAX_TAPS};
+use crate::packed_rgb::x86::{bytes128, bytevec};
 use std::arch::x86_64::*;
 
 // Pack pairs of adjacent coefficients in the layout of multiply-add.
@@ -10,7 +11,7 @@ pub(super) struct Coeff {
     a: [i32; 8],
     b: [i32; 8],
 }
-fn pair(l: i16, r: i16) -> i32 {
+pub(super) fn pair(l: i16, r: i16) -> i32 {
     ((r as i32) << 16) | (l as u16 as i32)
 }
 pub(super) fn coefficients(axis: &Axis, w: usize, channels: usize) -> Option<Vec<Coeff>> {
@@ -36,18 +37,7 @@ pub(super) fn coefficients(axis: &Axis, w: usize, channels: usize) -> Option<Vec
 }
 
 #[inline]
-fn bytes128(p: &[u8]) -> __m128i {
-    let raw: [u8; 16] = p[..16].try_into().unwrap();
-    // SAFETY: both types are 16-byte values admitting every bit pattern.
-    unsafe { std::mem::transmute::<[u8; 16], __m128i>(raw) }
-}
-#[inline]
-fn bytevec(v: __m128i) -> [u8; 16] {
-    // SAFETY: a value copy of the same 16 bytes, with no pointer cast.
-    unsafe { std::mem::transmute::<__m128i, [u8; 16]>(v) }
-}
-#[inline]
-fn bits(v: [i32; 8]) -> __m256i {
+pub(super) fn bits(v: [i32; 8]) -> __m256i {
     // SAFETY: all 256 bits of the integer vector come from initialized lanes.
     unsafe { std::mem::transmute::<[i32; 8], __m256i>(v) }
 }
@@ -102,7 +92,7 @@ pub(super) fn across<const INPUT: usize>(pixels: &[u8], plan: &[Coeff], out: &mu
     }
 }
 #[target_feature(enable = "avx2")]
-pub(super) fn down(weights: &[i16], rows: &[u8], start: usize, dest: &mut [u8]) {
+pub(super) fn down<const ALPHA: bool>(weights: &[i16], rows: &[u8], start: usize, dest: &mut [u8]) {
     let n = dest.len();
     let mut spans = [&[][..]; MAX_TAPS];
     let mut taps = [0; MAX_TAPS / 2];
@@ -117,7 +107,7 @@ pub(super) fn down(weights: &[i16], rows: &[u8], start: usize, dest: &mut [u8]) 
     for (i, pixels) in dest.chunks_mut(16).enumerate() {
         let mut low = _mm256_setzero_si256();
         let mut high = low;
-        // A partial last chunk reads the final four whole pixels, then
+        // A partial last chunk reads the last 16 bytes, then
         // copies only the suffix that has not yet been written.
         let at = (i * 16).min(n - 16);
         for (k, &w) in taps[..count].iter().enumerate() {
@@ -129,7 +119,11 @@ pub(super) fn down(weights: &[i16], rows: &[u8], start: usize, dest: &mut [u8]) 
         }
         let h = _mm256_packs_epi32(_mm256_srai_epi32::<14>(low), _mm256_srai_epi32::<14>(high));
         let first = _mm_packus_epi16(_mm256_castsi256_si128(h), _mm256_extracti128_si256::<1>(h));
-        let rgba = bytevec(_mm_or_si128(first, _mm_set1_epi32(0xff00_0000u32 as i32)));
+        let rgba = bytevec(if ALPHA {
+            _mm_or_si128(first, _mm_set1_epi32(0xff00_0000u32 as i32))
+        } else {
+            first
+        });
         pixels.copy_from_slice(&rgba[16 - pixels.len()..]);
     }
 }

@@ -18,19 +18,36 @@ const ALPHA: u32 = 0xff00_0000;
 // B == G and G == R in the low two bytes. The third byte is ignored.
 // Accumulate differences in small groups so uniform pages vectorize and
 // colored or transparent input can still return early.
+fn differences<const CHECK: u32>(src: &[Pixel]) -> u32 {
+    src.iter().fold(0, |bits, &pixel| {
+        let word = u32::from_le_bytes(pixel);
+        let expected = if CHECK == ALPHA {
+            ALPHA
+        } else {
+            (word >> 8) | ALPHA
+        };
+        bits | (word ^ expected)
+    }) & CHECK
+}
+
 fn channels_match<const CHECK: u32>(src: &[Pixel]) -> bool {
-    src.chunks(1024).all(|block| {
-        let mismatches = block.iter().fold(0, |bits, &pixel| {
-            let word = u32::from_le_bytes(pixel);
-            let expected = if CHECK == ALPHA {
-                ALPHA
-            } else {
-                (word >> 8) | ALPHA
-            };
-            bits | (word ^ expected)
-        });
-        mismatches & CHECK == 0
-    })
+    src.chunks(1024)
+        .all(|block| differences::<CHECK>(block) == 0)
+}
+
+pub(crate) fn opaque_channels(src: &[Pixel]) -> usize {
+    let diff = differences::<{ ALPHA | CHROMA }>(src);
+    if diff & ALPHA != 0 {
+        0
+    } else if diff & CHROMA == 0 {
+        1
+    } else {
+        3
+    }
+}
+
+pub(crate) fn opaque_pixels(src: &[Pixel]) -> bool {
+    channels_match::<ALPHA>(src)
 }
 
 pub(crate) fn monochrome(src: &[Pixel]) -> bool {
@@ -38,7 +55,7 @@ pub(crate) fn monochrome(src: &[Pixel]) -> bool {
 }
 
 pub fn opaque(n: usize, src: &[u8]) -> Option<usize> {
-    Some(usize::from(channels_match::<ALPHA>(pixels(n, src)?)))
+    Some(usize::from(opaque_pixels(pixels(n, src)?)))
 }
 
 pub fn convert(n: usize, mode: &[u32], scratch: &mut [u8]) -> Option<usize> {
@@ -80,6 +97,12 @@ pub fn inspect(width: usize, src: &[u8], mask: &[u8]) -> Option<usize> {
         return None;
     }
     let input = pixels(mask.len(), src)?;
+    // Most padded crops have a clean outer band. Its first 128
+    // unselected samples already prove the full context requirement.
+    // A transparent sample anywhere still needs the per-pixel rules.
+    if mask.len() >= 128 && crate::psd_proof::all_zero(&mask[..128]) && opaque_pixels(input) {
+        return Some(usize::from(!crate::psd_proof::all_zero(&mask[128..])));
+    }
     let (mut selected, mut flatten, mut known) = (false, false, 0);
     for (p, &bit) in input.iter().zip(mask) {
         if bit != 0 {
@@ -362,5 +385,26 @@ mod tests {
         assert_eq!(convert(2, &[1], &mut p), Some(0));
         assert_eq!(pad(2, &original, &[0, 0, 3, 1], &mut p), None);
         assert_eq!(p, original);
+    }
+
+    #[test]
+    fn clean_band_keeps_context_threshold_and_transparency_precedence() {
+        let mut pixels = vec![255; 4 * 257];
+        let mut mask = vec![0; 257];
+        assert_eq!(inspect(257, &pixels, &mask), Some(0));
+        for start in [127, 128, 129, 256] {
+            mask[start..].fill(1);
+            let enough = usize::from(start >= 128);
+            assert_eq!(inspect(257, &pixels, &mask), Some(enough));
+            pixels[3] = 0;
+            assert_eq!(
+                inspect(257, &pixels, &mask),
+                Some(if start >= 129 { 2 } else { 0 })
+            );
+            pixels[4 * 257 - 1] = 254;
+            assert_eq!(inspect(257, &pixels, &mask), Some(3));
+            pixels.fill(255);
+            mask.fill(0);
+        }
     }
 }

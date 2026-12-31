@@ -6,6 +6,7 @@ import type {
   MeasuredPaperPatch,
 } from "./inpaintingEngine";
 import {
+  tryCoveredInk,
   tryPrintNotes,
   tryPrintShade,
   tryLoosePrint,
@@ -216,7 +217,10 @@ function approvedPatch(
   };
   protectUnselectedFluxPlan(plan, o, o.bitmap);
   const approved = plan.compositeMask.data;
-  if (ink.some((v, i) => !!v && !approved[i])) return;
+  const covered =
+    tryCoveredInk(f.bounds.w, ink, approved) ??
+    !ink.some((v, i) => !!v && !approved[i]);
+  if (!covered) return;
   return { ...patch, data: approved };
 }
 

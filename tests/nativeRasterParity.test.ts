@@ -1,3 +1,7 @@
+import { verifyBalloonLayoutStages } from "./nativeBalloonLayoutParity.fixture";
+import { verifyPaperEdgesStages } from "./nativePaperEdgesParity.fixture";
+import { verifyInkRenderStages } from "./nativeInkRenderParity.fixture";
+import { verifyPageExchangeStages } from "./nativePageExchangeParity.fixture";
 import { verifyBalloonOpacity } from "./nativeBalloonOpacityParity.fixture";
 import { verifyRegisteredPaperStages } from "./nativeRegisteredPaperParity.fixture";
 import { verifyDisplayPalette } from "./nativeDisplayPaletteParity.fixture";
@@ -219,6 +223,10 @@ describe.runIf(supported)(
         use.mockRestore();
       }
     });
+    verifyBalloonLayoutStages();
+    verifyPaperEdgesStages();
+    verifyInkRenderStages();
+    verifyPageExchangeStages();
     verifyPaperStages();
     verifyFrameStages();
     verifyPageStages();
@@ -646,7 +654,7 @@ describe.runIf(supported)(
           "alignInk",
           "followInk",
           "growAlpha",
-          "fitRegistration",
+          "registrationReport",
           "compositeRegistered",
         ],
         () => {

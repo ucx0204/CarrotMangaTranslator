@@ -20,6 +20,18 @@ const fn normalization() -> [[f32; 256]; 3] {
 }
 const NORMALIZED: [[f32; 256]; 3] = normalization();
 
+// Horizontal neighbours may be sampled repeatedly. Load their exact byte
+// values as doubles without an integer conversion for each weighted tap.
+const SAMPLES: [f64; 256] = {
+    let mut values = [0.; 256];
+    let mut i = 0;
+    while i < values.len() {
+        values[i] = i as f64;
+        i += 1;
+    }
+    values
+};
+
 #[derive(Clone, Copy)]
 struct Filter {
     first: usize,
@@ -92,7 +104,7 @@ fn integrated_pixel<const C: usize>(src: &[[u8; 4]], weights: &[f64]) -> [f32; C
     let mut result = [0.; C];
     for (&weight, pixel) in weights.iter().zip(src) {
         for c in 0..C {
-            result[c] += weight * f64::from(pixel[2 - c]);
+            result[c] += weight * SAMPLES[usize::from(pixel[2 - c])];
         }
     }
     result.map(|v| v as f32)
@@ -140,14 +152,16 @@ impl Columns {
 
     // Narrow horizontal sums before applying vertical weights, matching
     // the intermediate Float32Array. For a neutral stripe C = 1, else 3.
+    #[inline(always)]
     fn sample<const C: usize>(&self, src: &[[u8; 4]], row: &mut [[f32; C]]) {
         match self {
             Self::Interpolate(pairs) => {
                 for (dst, &Pair { left, weight }) in row.iter_mut().zip(pairs) {
                     let pair = &src[left..][..2];
                     *dst = std::array::from_fn(|c| {
-                        ((1. - weight) * f64::from(pair[0][2 - c])
-                            + weight * f64::from(pair[1][2 - c])) as f32
+                        ((1. - weight) * SAMPLES[usize::from(pair[0][2 - c])]
+                            + weight * SAMPLES[usize::from(pair[1][2 - c])])
+                            as f32
                     });
                 }
             }
@@ -175,19 +189,19 @@ impl Columns {
 // All contributions are nonnegative and sum to at most 255 (up to
 // floating point error). At 2^52 the spacing between adjacent doubles
 // is one. Addition performs the ties-to-even rounding in that interval.
-fn level(value: f64) -> u8 {
+fn level(value: f64) -> f64 {
     const UNIT: f64 = (1_u64 << 52) as f64;
-    // A convex combination of bytes cannot round above 255. The low
-    // byte of the significand is therefore the entire rounded value.
-    (value + UNIT).to_bits() as u8
+    (value + UNIT) - UNIT
 }
 
-fn rgb<const C: usize>(value: [f64; C]) -> [u8; 3] {
-    if C == 1 {
-        [level(value[0]); 3]
-    } else {
-        [level(value[0]), level(value[1]), level(value[2])]
-    }
+// Keep vertical rounding and normalization together so adjacent columns
+// can be vectorized. Check the affine form against the original Float32
+// table at every quantized input, including both ends of every rounding tie.
+fn rgb<const C: usize>(value: [f64; C]) -> [f32; 3] {
+    std::array::from_fn(|c| {
+        let v = level(value[if C == 1 { 0 } else { c }]);
+        (v * (1. / (255. * STD[c])) - MEAN[c] / STD[c]) as f32
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -236,16 +250,17 @@ impl DetectorSize {
             && output == 3 * self.stride * self.lines
     }
 
-    fn write(self, output: &mut [f32], y: usize, row: impl Iterator<Item = [u8; 3]>) {
+    #[inline(always)]
+    fn write(self, output: &mut [f32], y: usize, row: impl Iterator<Item = [f32; 3]>) {
         let plane = self.stride * self.lines;
         let (r, tail) = output.split_at_mut(plane);
         let (g, b) = tail.split_at_mut(plane);
         let [red, green, blue] = [r, g, b].map(|part| &mut part[y * self.stride..][..self.stride]);
         for (((r, g), b), [rv, gv, bv]) in red.iter_mut().zip(&mut *green).zip(&mut *blue).zip(row)
         {
-            *r = NORMALIZED[0][usize::from(rv)];
-            *g = NORMALIZED[1][usize::from(gv)];
-            *b = NORMALIZED[2][usize::from(bv)];
+            *r = rv;
+            *g = gv;
+            *b = bv;
         }
         for (line, table) in [red, green, blue].into_iter().zip(&NORMALIZED) {
             line[self.scaled_width..].fill(table[255]);
@@ -253,6 +268,24 @@ impl DetectorSize {
     }
 
     fn resize<const C: usize>(self, src: &[[u8; 4]], rows: Range<usize>, output: &mut [f32]) {
+        #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+        if is_x86_feature_detected!("avx2") {
+            // SAFETY: only call the wide implementation on a supporting CPU.
+            return unsafe { self.resize_wide::<C>(src, rows, output) };
+        }
+        self.resize_rows::<C>(src, rows, output);
+    }
+
+    // Inline the same filters and normalization into both targets. The
+    // compiler can process more columns together without changing precision.
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    #[target_feature(enable = "avx2")]
+    fn resize_wide<const C: usize>(self, src: &[[u8; 4]], rows: Range<usize>, output: &mut [f32]) {
+        self.resize_rows::<C>(src, rows, output);
+    }
+
+    #[inline(always)]
+    fn resize_rows<const C: usize>(self, src: &[[u8; 4]], rows: Range<usize>, output: &mut [f32]) {
         let columns = Columns::new(self.width, self.scaled_width);
         let source = |y: usize| &src[y * self.width..][..self.width];
         let vertical = |y| Filter::new(self.height, self.scaled_height, y);
@@ -356,7 +389,17 @@ pub fn detector_input(
     if size.width == size.scaled_width && size.height == size.scaled_height {
         for y in rows {
             let line = &source[y * size.width..][..size.width];
-            size.write(output, y, line.iter().map(|&[b, g, r, _]| [r, g, b]));
+            size.write(
+                output,
+                y,
+                line.iter().map(|&[b, g, r, _]| {
+                    [
+                        NORMALIZED[0][usize::from(r)],
+                        NORMALIZED[1][usize::from(g)],
+                        NORMALIZED[2][usize::from(b)],
+                    ]
+                }),
+            );
         }
         return true;
     }
@@ -393,7 +436,11 @@ mod tests {
         for i in 0..255 {
             let tie = f64::from(i) + 0.5;
             for value in [tie.next_down(), tie, tie.next_up()] {
-                assert_eq!(level(value), value.round_ties_even() as u8);
+                let rounded = value.round_ties_even();
+                assert_eq!(level(value), rounded);
+                let expected = NORMALIZED.map(|table| table[rounded as usize].to_bits());
+                assert_eq!(rgb([value]).map(f32::to_bits), expected);
+                assert_eq!(rgb([value; 3]).map(f32::to_bits), expected);
             }
         }
     }
@@ -443,6 +490,13 @@ mod tests {
                         &mut out
                     ));
                 }
+                let mut portable = vec![0.; plane * 3];
+                let pixels = page.as_chunks::<4>().0;
+                if colored {
+                    size.resize_rows::<3>(pixels, 0..scaled_height, &mut portable);
+                } else {
+                    size.resize_rows::<1>(pixels, 0..scaled_height, &mut portable);
+                }
                 for y in 0..scaled_height {
                     let fy = Filter::new(height, scaled_height, y);
                     for x in 0..scaled_width {
@@ -457,10 +511,10 @@ mod tests {
                                 }
                                 sum += fy.weight(sy) * f64::from(line as f32);
                             }
-                            assert_eq!(
-                                out[c * plane + y * stride + x],
-                                levels[sum.round_ties_even() as usize]
-                            );
+                            let offset = c * plane + y * stride + x;
+                            let expected = levels[sum.round_ties_even() as usize].to_bits();
+                            assert_eq!(out[offset].to_bits(), expected);
+                            assert_eq!(portable[offset].to_bits(), expected);
                         }
                     }
                 }

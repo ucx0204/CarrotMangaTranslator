@@ -1,3 +1,7 @@
+import {
+  tryRepairSeed,
+  tryRepairOpacity,
+} from "../runtimeSupport/nativeRegistration";
 import type { Raster } from "../pipeline/codexTypesettingPixelSampling";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import {
@@ -13,6 +17,36 @@ export function codexRepairDifference(
   paintedCore?: Uint8Array,
   selection = permission,
 ) {
+  const { seed, thresholds } = codexRepairSeeds(
+    original,
+    generated,
+    permission,
+    paintedCore,
+    selection,
+  );
+  return {
+    seed,
+    thresholds,
+    ...featherChanges(
+      seed,
+      permission,
+      original.width,
+      original.height,
+      paintedCore,
+      selection,
+    ),
+  };
+}
+
+// Registration needs only the changed pixels. Defer both distance
+// transforms until a candidate has been accepted and aligned.
+export function codexRepairSeeds(
+  original: Raster,
+  generated: Raster,
+  permission: Uint8Array,
+  paintedCore?: Uint8Array,
+  selection = permission,
+) {
   if (
     original.width !== generated.width ||
     original.height !== generated.height ||
@@ -20,6 +54,8 @@ export function codexRepairDifference(
     selection.length !== permission.length
   )
     throw new Error("배경 차이 입력의 해상도가 다릅니다.");
+  const native = tryRepairSeed(original, generated, permission, paintedCore);
+  if (native) return native;
   const fine = toneDifference(original, generated, 1);
   const coarse = toneDifference(original, generated, 3);
   const thresholds = {
@@ -33,18 +69,7 @@ export function codexRepairDifference(
       fine[at] > thresholds.fine && coarse[at] > thresholds.coarse;
     seed[at] = Number(Boolean(paintedCore?.[at]) || changed);
   }
-  return {
-    seed,
-    thresholds,
-    ...featherChanges(
-      seed,
-      permission,
-      original.width,
-      original.height,
-      paintedCore,
-      selection,
-    ),
-  };
+  return { seed, thresholds };
 }
 
 function featherChanges(
@@ -61,6 +86,15 @@ function featherChanges(
     4,
     Math.min(10, Math.round(Math.min(width, height) / 70)),
   );
+  const native = tryRepairOpacity(
+    width,
+    core,
+    permission,
+    selection,
+    paintedCore,
+    radius,
+  );
+  if (native) return native;
   const distances = horizontalMaskDistances(
     { bounds, data: core },
     bounds,

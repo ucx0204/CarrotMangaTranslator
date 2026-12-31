@@ -2,6 +2,7 @@ import { pixelsToBbox } from "../src/shared/bboxNormalization";
 import { paperScene, plane, received } from "./fixtures/dialoguePaper";
 import type { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { clippedBalloonPrint } from "../src/main/inpainting/clippedBalloonPrint";
+import { guardDialogueArt } from "../src/main/inpainting/dialoguePaperArt";
 
 export function clipped(offset = 12, count = 7) {
   const s = paperScene({ x: 111, y: 70, w: 93, h: 192 });
@@ -186,4 +187,26 @@ export function denseColumn(mirror = false, source = "今年は雪が降りま�
   };
   const execute = () => clippedBalloonPrint(selection, b, word);
   return { ...g, owner, o, at, outer, draw, print, balloon, execute };
+}
+
+export function shadedRibbon() {
+  const { selection, b, word, owner, paint, at, print } = sharedColumn();
+  selection.workflowPrintBlockIds = [b.id];
+  const patch = {
+    ...plane(owner.bounds),
+    pixels: new Uint8Array(3 * owner.data.length).fill(248),
+  };
+  const read = () =>
+    guardDialogueArt(
+      selection,
+      b,
+      { ...word, x: word.x - 2, w: word.w + 4 },
+      patch,
+    );
+  // Three strokes under a shared translucent balloon, just beyond the ink mask.
+  for (const y of [111, 159, 207]) {
+    for (let i = 0; i < 38; i++)
+      paint(134 + Math.floor(i / 3), y + i, 2, 1, 172);
+  }
+  return { selection, read, b, patch, paint, at, print, owner };
 }

@@ -1,4 +1,5 @@
 import type { TranslationBlock } from "../../shared/textTypes";
+import { tryPaperDrawing } from "../runtimeSupport/nativeWorkflowPrint";
 import { registeredPrint } from "./crossingDialogueInk";
 import { measurePaperInk } from "./flatDialoguePaper";
 import type {
@@ -29,14 +30,7 @@ function shared(o: PaperSelection, b: TranslationBlock) {
   );
 }
 
-function lightGradient({
-  pixels,
-  data,
-  repeat,
-  protectedAccents,
-}: MeasuredPaperPatch) {
-  if (repeat || protectedAccents || pixels.length !== 3 * data.length)
-    return false;
+function lightGradient({ pixels, data }: MeasuredPaperPatch) {
   for (let i = 0; i < data.length; i++) {
     if (!data[i]) continue;
     const j = i * 3,
@@ -94,6 +88,57 @@ function largeDrawing(parts: Part[], em: number) {
   );
 }
 
+function drawnLines(o: PaperSelection, patch: MeasuredPaperPatch, em: number) {
+  if (!lightGradient(patch)) return;
+  const gray = neutralCrop(o, patch.bounds);
+  if (!gray) return;
+  const { parts } = measurePaperInk(
+    patch.bounds,
+    gray.map((v) => Number(v < 235)),
+    Math.ceil(0.54 * em),
+  );
+  const lines = parts.filter((p) => drawn(p, gray, patch, em));
+  if (largeDrawing(lines, em)) return lines;
+}
+
+function drawingEvidence(
+  o: PaperSelection,
+  b: TranslationBlock,
+  patch: MeasuredPaperPatch,
+) {
+  const owner = o.sourceEraseConstraintsByBlock?.[b.id],
+    seg = o.typographySegmentation;
+  if (
+    !owner ||
+    owner.outlinedReading ||
+    !seg ||
+    patch.repeat ||
+    patch.protectedAccents ||
+    patch.pixels.length !== 3 * patch.data.length
+  )
+    return;
+  return { owner, seg };
+}
+
+function unprintedDrawing(
+  o: PaperSelection,
+  patch: MeasuredPaperPatch,
+  em: number,
+  lines: Part[] | undefined,
+  proof: { owner: Mask; balloon: Mask; print: Mask },
+) {
+  if (!lines) {
+    const confirmed = tryPaperDrawing(o.bitmap, o.width, patch, em, proof);
+    if (confirmed !== undefined) return confirmed;
+    lines = drawnLines(o, patch, em);
+  }
+  if (!lines) return false;
+  const art = lines.filter((p) =>
+    unprinted(p, patch.bounds, proof.owner, proof.balloon, proof.print),
+  );
+  return largeDrawing(art, em);
+}
+
 function crossesDrawing(
   o: PaperSelection,
   b: TranslationBlock,
@@ -101,19 +146,15 @@ function crossesDrawing(
   patch: MeasuredPaperPatch,
   em: number,
 ) {
-  const owner = o.sourceEraseConstraintsByBlock?.[b.id],
-    seg = o.typographySegmentation;
-  if (!owner || owner.outlinedReading || !seg || !lightGradient(patch))
-    return false;
-  const gray = neutralCrop(o, patch.bounds);
-  if (!gray) return false;
-  const { parts } = measurePaperInk(
-    patch.bounds,
-    gray.map((v) => Number(v < 235)),
-    Math.ceil(0.54 * em),
-  );
-  const lines = parts.filter((p) => drawn(p, gray, patch, em));
-  if (!largeDrawing(lines, em)) return false;
+  const evidence = drawingEvidence(o, b, patch);
+  if (!evidence) return false;
+  const { owner, seg } = evidence;
+  // Resolve the balloon and detector only after a complete line drawing
+  // survives. Ordinary gradients never need cropped component buffers.
+  const possible = tryPaperDrawing(o.bitmap, o.width, patch, em);
+  if (possible === false) return false;
+  const lines = possible ? undefined : drawnLines(o, patch, em);
+  if (!possible && !lines) return false;
   const balloon = freshBalloon(o, b, word);
   if (!balloon) return false;
   const match = registeredPrint(
@@ -128,10 +169,11 @@ function crossesDrawing(
     seg,
   );
   if (!match || match.peers.length) return false;
-  const art = lines.filter((p) =>
-    unprinted(p, patch.bounds, owner, balloon, match.print),
-  );
-  return largeDrawing(art, em);
+  return unprintedDrawing(o, patch, em, lines, {
+    owner,
+    balloon,
+    print: match.print,
+  });
 }
 
 // A ribbon behind translucent dialogue can be just as disconnected as

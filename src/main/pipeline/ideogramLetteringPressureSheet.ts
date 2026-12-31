@@ -1,4 +1,5 @@
 import { PNG } from "pngjs";
+import { letterArtStage } from "../runtimeSupport/nativeLettering";
 import { sampleLetteringPlane } from "./ideogramLetteringAlignment";
 import { alpha } from "./ideogramLetteringPixels";
 import { swingSoundLetter } from "./ideogramLetteringSoundNib";
@@ -170,6 +171,28 @@ export function printSheet(
   visible?: Uint8Array,
 ) {
   const result = new PNG({ width, height });
+  const print = letterArtStage("inkImpressions", layer);
+  if (print && poses.length <= 256 && cells.length >= poses.length) {
+    const geometry = new Float64Array(poses.length * 10);
+    poses.forEach(({ cx, cy, w, h, dx, dy }, i) => {
+      const cell = cells[i];
+      geometry.set(
+        [cx, cy, w, h, dx, dy, cell.x, cell.y, cell.w, cell.h],
+        i * 10,
+      );
+    });
+    if (
+      print(
+        width,
+        layer.data,
+        visible ?? Uint8Array.of(0),
+        Uint32Array.of(layer.width, layer.height, Number(!!visible)),
+        geometry,
+        result.data,
+      ) === 1
+    )
+      return result;
+  }
   const plane = alpha(layer);
   const grid = { w: layer.width, h: layer.height };
   poses.forEach((pose, i) =>

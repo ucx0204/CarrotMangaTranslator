@@ -180,9 +180,21 @@ function verifyPackagedReadingProof(modulePath) {
 }
 /** @param {string} modulePath */
 function verifyPackagedPageChannels(modulePath) {
-  const channels = require(modulePath).rasterStage("pageChannels");
+  const stage = require(modulePath).rasterStage;
+  const channels = stage("pageChannels");
+  const preview = stage("previewGray");
   const pixels = Buffer.alloc(128 * 128 * 4, 255);
   const gray = channels?.(128, pixels);
+  pixels.fill(19, pixels.length - 4, pixels.length - 1);
+  const rows = Buffer.alloc(129 * 128, 123);
+  if (
+    preview?.(128, pixels, rows) !== 1 ||
+    rows[0] !== 0 ||
+    rows[1] !== 255 ||
+    rows.at(-1) !== 19
+  ) {
+    throw new Error("Packaged native gray preview failed");
+  }
   pixels[pixels.length - 2] = 254;
   const rgb = channels?.(128, pixels);
   pixels[pixels.length - 1] = 254;

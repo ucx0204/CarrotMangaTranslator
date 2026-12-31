@@ -28,7 +28,7 @@ export type QwenControlFrame = {
 
 function pixels(image: NativeImage, target: Size) {
   return (
-    tryScaledReference(image, fullTensor(target), 1) ??
+    tryScaledReference(image, fullTensor(target), "control") ??
     packControlRgb(
       image.resize({ ...target, quality: "best" }).toBitmap(),
       target,

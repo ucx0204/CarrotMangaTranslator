@@ -1,3 +1,4 @@
+import { tryBackgroundWeights } from "../runtimeSupport/nativeRegistration";
 import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
 import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import { nativeImage } from "electron";
@@ -114,6 +115,7 @@ async function generationCrop(
     region,
     page,
     reading.regions.filter((item) => item.action === "keep"),
+    tryBackgroundWeights,
   );
   const { bounds } = blend;
   const padding = Math.round(Math.max(32, Math.max(bounds.w, bounds.h) * 0.35));

@@ -77,7 +77,17 @@ export function tryWriteGrayPreview(image: PNG) {
     width * height * 4 !== data.length
   )
     return;
+  const rows = grayPreviewRows(width, height, data);
+  if (rows) return encodeRows(rows, width, height, 1, 0);
+}
+
+function grayPreviewRows(width: number, height: number, data: Buffer) {
   const rows = new Uint8Array((width + 1) * height);
+  if (data.length >= 4096) {
+    const status = rasterStage("previewGray")?.(width, data, rows);
+    if (status === 0) return;
+    if (status === 1) return rows;
+  }
   let pixel = 0;
   for (let y = 0; y < height; y++) {
     const start = (width + 1) * y + 1;
@@ -92,7 +102,7 @@ export function tryWriteGrayPreview(image: PNG) {
       rows[start + x] = value;
     }
   }
-  return encodeRows(rows, width, height, 1, 0);
+  return rows;
 }
 
 // For an opaque white page pngjs chooses Sub for the first row (None

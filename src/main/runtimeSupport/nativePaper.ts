@@ -1,6 +1,7 @@
 import { isBytePlane, isRasterSize } from "./nativeWindows";
 import type { paperRepairStages } from "./nativePaperRepairStages";
 import type { paperDetailStages } from "./nativePaperDetailStages";
+import type { paperEdgesStages } from "./nativePaperEdgesStages";
 import type { PixelRect } from "../../shared/region";
 import { nativeBitmapView, isRasterRect } from "./nativeRaster";
 import {
@@ -181,7 +182,10 @@ function rectWords({ x, y, w, h }: PixelRect) {
 
 /** Validate page geometry before narrowing any coordinate to a stage word. */
 export function paperRepair<
-  K extends keyof typeof paperRepairStages | keyof typeof paperDetailStages,
+  K extends
+    | keyof typeof paperRepairStages
+    | keyof typeof paperDetailStages
+    | keyof typeof paperEdgesStages,
 >(name: K, ...boxes: PixelRect[]) {
   const apply = acquireRaster()?.[name];
   if (apply && boxes.every(isRasterRect))

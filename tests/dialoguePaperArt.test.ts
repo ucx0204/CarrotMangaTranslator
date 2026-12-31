@@ -1,29 +1,7 @@
-import { expect, it } from "vitest";
-import { guardDialogueArt } from "../src/main/inpainting/dialoguePaperArt";
-import { sharedColumn } from "./columnPaperScene.fixture";
-import { plane } from "./fixtures/dialoguePaper";
+import { expect, it, vi } from "vitest";
+import * as workflowPrint from "../src/main/runtimeSupport/nativeWorkflowPrint";
+import { shadedRibbon } from "./columnPaperScene.fixture";
 
-function shadedRibbon() {
-  const { selection, b, word, owner, paint, at, print } = sharedColumn();
-  selection.workflowPrintBlockIds = [b.id];
-  const patch = {
-    ...plane(owner.bounds),
-    pixels: new Uint8Array(3 * owner.data.length).fill(248),
-  };
-  const read = () =>
-    guardDialogueArt(
-      selection,
-      b,
-      { ...word, x: word.x - 2, w: word.w + 4 },
-      patch,
-    );
-  // Three strokes under a shared translucent balloon, just beyond the ink mask.
-  for (const y of [111, 159, 207]) {
-    for (let i = 0; i < 38; i++)
-      paint(134 + Math.floor(i / 3), y + i, 2, 1, 172);
-  }
-  return { selection, read, b, patch, paint, at, print, owner };
-}
 it("defers a gradient that would flatten line art behind joined dialogue to its shared crop", () => {
   const { read, patch } = shadedRibbon();
   const original = patch.data.slice();
@@ -83,5 +61,25 @@ it.each([
         break;
     }
     expect(read()).toBe(patch);
+  },
+);
+
+it.each([true, false])(
+  "rechecks line art if the second native pass is unavailable (ribbon %s)",
+  (intact) => {
+    const { read, patch, paint } = shadedRibbon();
+    if (!intact) paint(134, 111, 14, 38, 255);
+    const expected = read();
+    const probe = vi
+      .spyOn(workflowPrint, "tryPaperDrawing")
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(undefined);
+    try {
+      expect(read()).toBe(expected);
+      expect(probe).toHaveBeenCalledTimes(2);
+      expect(expected).toBe(intact ? undefined : patch);
+    } finally {
+      probe.mockRestore();
+    }
   },
 );

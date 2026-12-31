@@ -22,6 +22,17 @@ fn neutral([b, g, r]: [u8; 3], chroma: u8) -> bool {
     b.max(g).max(r) - b.min(g).min(r) <= chroma
 }
 
+/// In one reduction compare B with G, G with R, and alpha with 255.
+#[inline]
+pub(crate) fn opaque_gray(line: &[[u8; 4]]) -> bool {
+    let mut mismatch = 0u32;
+    for p in line {
+        let t = u32::from_le_bytes(*p);
+        mismatch |= ((t ^ (t >> 8)) & 0xffff) | (!t & 0xff00_0000);
+    }
+    mismatch == 0
+}
+
 /// The same sampled stock test is used before inspecting a projecting
 /// balloon rim. The reading rectangle is relative to the supplied image.
 pub(crate) fn paper_color(bitmap: &[u8], stride: usize, word: Rect, chroma: u8) -> Option<[u8; 3]> {
@@ -60,14 +71,7 @@ impl Field<'_> {
         for y in word.rows() {
             let start = 4 * (y * self.stride + word.x);
             let line = self.bitmap[start..start + 4 * word.w].as_chunks::<4>().0;
-            // In one reduction compare B with G, G with R, and alpha with 255.
-            // Opaque grey rows can use the green channel for all three tests.
-            let mut mismatch = 0u32;
-            for p in line {
-                let t = u32::from_le_bytes(*p);
-                mismatch |= ((t ^ (t >> 8)) & 0xffff) | (!t & 0xff00_0000);
-            }
-            if mismatch == 0 {
+            if opaque_gray(line) {
                 for p in line {
                     let g = p[1];
                     dark += u32::from(g < 150);

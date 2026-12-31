@@ -16,6 +16,28 @@ function localGrid(view: Float32Array) {
   );
 }
 
+// Reinterpret the original bits, including signed zeros and NaN payloads.
+// Preserve subviews when the detector and V8 share a backing allocation.
+function words(logits: Float32Array) {
+  return new Uint32Array(logits.buffer, logits.byteOffset, logits.length);
+}
+
+export function layoutMaskCodec() {
+  const raster = acquireRaster();
+  const measure = raster?.layoutMaskBytes;
+  const pack = raster?.packLayoutMask;
+  const unpack = raster?.unpackLayoutMask;
+  if (!measure || !pack || !unpack) return;
+  return {
+    measure: ({ width, logits }: KoharuInstanceMask) =>
+      measure(width, words(logits)),
+    pack: ({ width, logits }: KoharuInstanceMask, data: Uint8Array) =>
+      pack(width, words(logits), data),
+    unpack: (width: number, data: Uint8Array, logits: Float32Array) =>
+      unpack(width, data, words(logits)),
+  };
+}
+
 function selectedQuery(offset: number, size: number, n: number) {
   return (
     Number.isSafeInteger(offset) &&

@@ -66,17 +66,10 @@ function supported(s: Size, t: Size) {
   );
 }
 
-// The control worker accepts a single plane only for exact grayscale.
-// Declined colours use the normal path, which inspects the resized pixels.
-export function tryScaledReference(
-  image: NativeImage,
-  geometry: TensorWindow,
-  channels: 1 | 3,
-) {
-  const apply = resizer();
-  if (!apply || typeof image.getSize !== "function") return;
+function referenceInput(image: NativeImage, geometry: TensorWindow) {
+  if (typeof image.getSize !== "function") return;
   const size = image.getSize(),
-    { frame, crop } = geometry;
+    { crop } = geometry;
   if (!supported(size, crop)) return;
   const layout = rgbLayout(geometry);
   if (!layout) return;
@@ -84,9 +77,34 @@ export function tryScaledReference(
   if (factors?.length !== 1 || factors[0] !== 1) return;
   const input = image.toBitmap();
   if (input.length !== 4 * size.width * size.height) return;
-  const plan = Uint32Array.of(...layout, frame.width, channels);
-  const out = Buffer.allocUnsafe(frame.width * frame.height * channels);
-  if (apply(size.width, input, plan, out) === 1) return out;
+  return { input, size, layout };
+}
+
+// The control worker accepts a single plane only for exact grayscale.
+// The colour retry reuses the same snapshot and checks the resized pixels.
+export function tryScaledReference(
+  image: NativeImage,
+  geometry: TensorWindow,
+  channels: 1 | 3 | "control",
+) {
+  const apply = resizer();
+  if (!apply) return;
+  const source = referenceInput(image, geometry);
+  if (!source) return;
+  const { input, size, layout } = source;
+  const { frame } = geometry;
+  const count = frame.width * frame.height;
+  const mode = channels === "control" ? 1 : channels;
+  const plan = Uint32Array.of(...layout, frame.width, mode);
+  const out = Buffer.allocUnsafe(count * mode);
+  const status = apply(size.width, input, plan, out);
+  if (status === 1) return out;
+  if (channels !== "control" || status !== 0) return;
+  const color = acquireRaster()?.controlColor;
+  if (!color) return;
+  plan[5] = 3;
+  const rgb = Buffer.allocUnsafe(count * 3);
+  if (color(size.width, input, plan, rgb) === 1) return rgb;
 }
 
 export function tryScaledOutput(

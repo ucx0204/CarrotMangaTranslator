@@ -2,8 +2,7 @@ import { freemem } from "node:os";
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { serialize, deserialize } from "node:v8";
-import { createLayoutCacheCodec } from "./layoutCacheCodec";
+import { packLayoutResult, unpackLayoutResult } from "./layoutResultCodec";
 import type { LayoutAssetProgress } from "./assets";
 import type {
   LayoutDetectionPass,
@@ -14,7 +13,6 @@ import type {
   NativeLayoutRequest,
 } from "./contracts";
 
-const { pack, unpack } = createLayoutCacheCodec();
 export type NativeLayoutInference = (
   input: NativeLayoutRequest,
   signal?: AbortSignal,
@@ -41,6 +39,11 @@ function createResultStore(byteLimit: number) {
       if (entry.owners.size) continue;
       remove(key, entry.packed);
     }
+  }
+  function discardInvalid(key: string, data: Buffer) {
+    // A concurrent job could have replaced this entry during decompression.
+    const current = cache.get(key);
+    if (current?.packed.data === data) remove(key, current.packed);
   }
   function exceedsBudget(packed: ResidentResult) {
     const extra = packed.keys === 0 ? packed.data.length : 0;
@@ -93,9 +96,10 @@ function createResultStore(byteLimit: number) {
       : resident?.packed.data;
     signal?.throwIfAborted();
     if (hit) {
-      const raw = await unpack(hit, signal);
+      const result = await unpackLayoutResult(hit, signal);
       signal?.throwIfAborted();
-      return deserialize(raw) as ComicPageDetectionResult;
+      if (!result) discardInvalid(hitKey, hit);
+      return result;
     }
   }
 
@@ -123,7 +127,7 @@ export function cacheNativeLayoutResults(
     pass?: LayoutDetectionPass,
     signal?: AbortSignal,
   ) {
-    const data = await pack(serialize(result), signal);
+    const data = await packLayoutResult(result, signal);
     signal?.throwIfAborted();
     if (started !== generation) return;
     const packed = { data, keys: 0 };

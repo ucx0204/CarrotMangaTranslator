@@ -1,6 +1,6 @@
 //! Assess the whole changed reading before allowing a white correction.
-//! Returning indices keeps the page untouched until the existing paper
-//! colour and neighbouring block checks have both succeeded.
+//! Old callers receive page indices. The fused stage can collect the same
+//! candidates in a packed mask while it checks paper colour and neighbours.
 use crate::{
     Rect,
     rgba::{Image, Pixel},
@@ -75,10 +75,35 @@ impl Reading<'_> {
         }
         None
     }
-    fn candidates(&self, word: Rect, targets: &mut [u32]) -> usize {
+    // Every target is changed and non-white. Most readings have none.
+    // This upper bound skips owner, protection and colour work on those
+    // readings without weakening any of the evidence checks below.
+    fn possible(&self, area: Rect, minimum: u32) -> bool {
+        let mut active = 0u32;
+        for y in area.rows() {
+            let first = y * self.original.width + area.x;
+            let span = first..first + area.w;
+            let result = &self.result[span.clone()];
+            for (&flag, &pixel) in self.changed[span].iter().zip(result) {
+                active += u32::from((flag != 0) & (pixel != [255; 4]));
+            }
+            if active >= minimum {
+                return true;
+            }
+        }
+        false
+    }
+    fn candidates<const MIN: u32>(
+        &self,
+        word: Rect,
+        mut record: impl FnMut(usize, usize, usize),
+    ) -> usize {
         let Some(area) = word.intersection(self.owner.bounds) else {
             return 0;
         };
+        if MIN != 0 && !self.possible(area, MIN) {
+            return 0;
+        }
         let mut stats = Evidence::default();
         let mut count = 0;
         for y in area.rows() {
@@ -105,7 +130,7 @@ impl Reading<'_> {
                     continue;
                 }
                 stats.ghost += usize::from(before[1] < 140);
-                targets[count] = i as u32;
+                record(count, area.x + dx, y);
                 count += 1;
             }
         }
@@ -138,6 +163,27 @@ pub fn paper_fringe(
     params: &[u32],
     targets: &mut [u32],
 ) -> Option<usize> {
+    if targets.len() < Rect::read(params)?.pixels()? {
+        return None;
+    }
+    visit_fringe::<0>(
+        width,
+        (original, result),
+        (changed, protected),
+        (owner, measured),
+        params,
+        |k, x, y| targets[k] = (y * width + x) as u32,
+    )
+}
+
+pub(crate) fn visit_fringe<const MIN: u32>(
+    width: usize,
+    (original, result): (&[u8], &[u8]),
+    (changed, protected): (&[u8], &[u8]),
+    (owner, measured): (&[u8], &[u8]),
+    params: &[u32],
+    record: impl FnMut(usize, usize, usize),
+) -> Option<usize> {
     let original = Image::new(width, original)?;
     let result = Image::new(width, result)?;
     let height = original.height;
@@ -146,7 +192,6 @@ pub fn paper_fringe(
         || changed.len() != original.pixels.len()
         || !word.inside(width, height)
         || word.pixels()? > 180000
-        || targets.len() < word.pixels()?
         || params.len() != 14
     {
         return None;
@@ -171,6 +216,6 @@ pub fn paper_fringe(
             owner,
             measured,
         }
-        .candidates(word, targets),
+        .candidates::<MIN>(word, record),
     )
 }

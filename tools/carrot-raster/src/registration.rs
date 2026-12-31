@@ -2,6 +2,7 @@
 //! background. The host retains the final acceptance and permission policy.
 //! Coordinates and error sums are doubles even though the images are f32.
 use crate::{Rect, windows::Interpolation};
+pub(crate) mod report;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Offset {
@@ -94,15 +95,27 @@ impl Gray {
         Self { data, size }
     }
 
+    #[inline]
     fn sample(&self, x: f64, y: f64) -> f64 {
         let Size { w, h } = self.size;
         if x < 0. || y < 0. || x > (w - 1) as f64 || y > (h - 1) as f64 {
             return 0.5;
         }
-        let u = Interpolation::at(x, w);
-        let v = Interpolation::at(y, h);
-        u.sample(&self.data[v.before * w..]) * (1. - v.fraction)
-            + u.sample(&self.data[v.after * w..]) * v.fraction
+        // Coordinates are already nonnegative and below four million.
+        // Truncation equals floor here, including the outermost centre.
+        let left = x as u32;
+        let top = y as u32;
+        let fx = x - f64::from(left);
+        let fy = y - f64::from(top);
+        let first = top as usize * w + left as usize;
+        if fx == 0. && fy == 0. {
+            return f64::from(self.data[first]);
+        }
+        let dx = usize::from(left as usize + 1 < w);
+        let dy = if top as usize + 1 < h { w } else { 0 };
+        let row =
+            |i: usize| f64::from(self.data[i]) * (1. - fx) + f64::from(self.data[i + dx]) * fx;
+        row(first) * (1. - fy) + row(first + dy) * fy
     }
 
     fn point(&self, x: usize, y: usize) -> Sample {
@@ -239,15 +252,24 @@ impl Gray {
             (p.x, p.y) = self.size.map(p.x, p.y, transform);
             weights += p.weight;
         }
-        let score = |d: Offset| {
-            let total = samples
-                .iter()
-                .map(|p| p.weight * (self.sample(p.x + d.dx, p.y + d.dy) - p.value).abs())
-                .sum::<f64>();
-            total / weights + 0.0004 * (d.dx * d.dx + d.dy * d.dy)
+        let score = |d: Offset, limit: f64| {
+            let penalty = 0.0004 * (d.dx * d.dx + d.dy * d.dy);
+            if penalty >= limit {
+                return limit;
+            }
+            let mut total = 0.;
+            for (i, p) in samples.iter().enumerate() {
+                total += p.weight * (self.sample(p.x + d.dx, p.y + d.dy) - p.value).abs();
+                // All remaining errors are nonnegative. Preserve the
+                // normalization and tie order used by the complete search.
+                if i & 15 == 15 && total / weights + penalty >= limit {
+                    return limit;
+                }
+            }
+            total / weights + penalty
         };
         let zero = Offset::default();
-        let before = score(zero);
+        let before = score(zero, f64::INFINITY);
         if before < 0.005 {
             return Some(zero);
         }
@@ -264,7 +286,7 @@ impl Gray {
                     if d.dx * d.dx + d.dy * d.dy > 36. {
                         continue;
                     }
-                    let e = score(d);
+                    let e = score(d, error);
                     if e < error {
                         best = d;
                         error = e;
@@ -296,9 +318,25 @@ pub fn fit_registration(
     let Some(size) = Size::read(source.len(), width, erase) else {
         return false;
     };
-    if generated.len() != source.len() || permission.is_some_and(|s| s.len() != source.len()) {
+    if generated.len() != source.len()
+        || permission.is_some_and(|s| s.len() != source.len())
+        || source.iter().chain(generated).any(|p| !p.is_finite())
+    {
         return false;
     }
+    fit_finite(source, generated, size, erase, permission, out)
+}
+
+// The byte-based report already validated the shapes and computed finite
+// luminance planes. Only the standalone floating-point API needs a scan.
+fn fit_finite(
+    source: &[f32],
+    generated: &[f32],
+    size: Size,
+    erase: Rect,
+    permission: Option<&[u8]>,
+    out: &mut [f64],
+) -> bool {
     let (spacing, columns, rows) = size.lattice();
     if out.len() < 6 || (permission.is_some() && out.len() != 6 + 2 * columns * rows) {
         return false;
@@ -395,6 +433,32 @@ impl<'a> Warp<'a> {
         })
     }
 
+    // A local deformation is interpolated only from the four surrounding
+    // knots. With an identity global transform and a flat cell the whole
+    // original sample is an exact copy, including the alpha channel.
+    fn moving_columns(&self, y: usize, erase: Rect) -> std::ops::Range<usize> {
+        if self.spacing == 0 {
+            return 0..0;
+        }
+        let row = (y / self.spacing).min(self.rows - 2);
+        let mut start = erase.x + erase.w;
+        let mut end = erase.x;
+        for line in [row, row + 1] {
+            let offset = line * self.columns;
+            for (col, &[dx, dy]) in self.offsets[offset..offset + self.columns]
+                .iter()
+                .enumerate()
+            {
+                if dx.is_nan() || (dx == 0. && dy == 0.) {
+                    continue;
+                }
+                start = start.min(col.saturating_sub(1) * self.spacing);
+                end = end.max((col + 1) * self.spacing + 1);
+            }
+        }
+        start.max(erase.x)..end.min(erase.x + erase.w)
+    }
+
     fn position(&self, x: usize, y: usize) -> (f64, f64) {
         let (mut u, mut v) = self.size.map(x as f64, y as f64, self.global);
         if !self.offsets.is_empty() {
@@ -469,10 +533,22 @@ pub fn composite_registered(base: &mut [u8], patch: RegisteredPatch<'_>) -> bool
     let Some(warp) = Warp::read(size, warp) else {
         return false;
     };
+    let copy = permission.is_none()
+        && opacity.is_none()
+        && warp.global.scale == 1.
+        && warp.global.shift == Offset::default();
     for (row, y) in erase.rows().enumerate() {
         let start = (target.y + row) * stride + target.x;
-        for col in 0..erase.w {
-            let x = erase.x + col;
+        let range = if copy {
+            let first = y * width + erase.x;
+            base[start * 4..(start + erase.w) * 4]
+                .copy_from_slice(&source[first * 4..(first + erase.w) * 4]);
+            warp.moving_columns(y, erase)
+        } else {
+            erase.x..erase.x + erase.w
+        };
+        for x in range {
+            let col = x - erase.x;
             let i = y * width + x;
             if permission.is_some_and(|m| m[i] == 0) {
                 continue;
@@ -498,6 +574,56 @@ pub fn composite_registered(base: &mut [u8], patch: RegisteredPatch<'_>) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sample_preserves_bilinear_rounding_at_integer_and_fractional_borders() {
+        let (w, h) = (31, 17);
+        let data = (0..w * h)
+            .map(|i| ((i * 2917) % 256) as f32 / 255.)
+            .collect();
+        let g = Gray {
+            data,
+            size: Size { w, h },
+        };
+        for i in 0..=(w - 1) * 5 {
+            for j in 0..=(h - 1) * 7 {
+                let x = i as f64 / 5.;
+                let y = j as f64 / 7.;
+                let u = Interpolation::at(x, w);
+                let v = Interpolation::at(y, h);
+                let expected = u.sample(&g.data[v.before * w..]) * (1. - v.fraction)
+                    + u.sample(&g.data[v.after * w..]) * v.fraction;
+                assert_eq!(g.sample(x, y), expected);
+            }
+        }
+        for (x, y) in [(-0.1, 0.), (0., -0.1), (30.1, 16.), (30., 16.1)] {
+            assert_eq!(g.sample(x, y), 0.5);
+        }
+    }
+
+    #[test]
+    fn invalid_input_is_never_treated_as_an_integer_pixel_match() {
+        let mut candidate = [0f32; 25];
+        let mut transform = [123.; 6];
+        for bad in [f32::INFINITY, f32::NAN] {
+            candidate[11] = bad;
+            let erase = Rect {
+                x: 1,
+                y: 1,
+                w: 2,
+                h: 2,
+            };
+            assert!(!fit_registration(
+                &[0.; 25],
+                &candidate,
+                5,
+                erase,
+                None,
+                &mut transform
+            ));
+            assert_eq!(transform, [123.; 6]);
+        }
+    }
+
     #[test]
     fn identical_crops_remain_unshifted_with_or_without_a_permission_mask() {
         let raster: Vec<f32> = (0..80 * 63).map(|i| (i * 31 % 90) as f32 / 89.).collect();
@@ -563,5 +689,61 @@ mod tests {
         invalid.permission = Some(&[1; 17]);
         assert!(!composite_registered(&mut base, invalid));
         assert_eq!(prior, base);
+    }
+    #[test]
+    fn sparse_local_warp_keeps_untouched_cells_and_partial_rows_exact() {
+        let size = Size { w: 97, h: 79 };
+        let (step, cols, rows) = size.lattice();
+        let source: Vec<_> = (0..size.w * size.h * 4)
+            .map(|i| ((i * 13) ^ (i >> 5)) as u8)
+            .collect();
+        let mut plan = vec![0., 0., 1., step as f64, cols as f64, rows as f64];
+        plan.resize(6 + 2 * cols * rows, f64::NAN);
+        let all = vec![1; size.w * size.h];
+        let mut baseline = vec![53; 125 * 98 * 4];
+        let stride = 125;
+        for &(x, y) in &[(0, 0), (1, 1), (cols - 1, rows - 1), (cols - 2, rows - 1)] {
+            let index = 6 + 2 * (y * cols + x);
+            plan[6..].fill(f64::NAN);
+            plan[index] = 0.625;
+            plan[index + 1] = -0.375;
+            for erase in [
+                Rect {
+                    x: 0,
+                    y: 0,
+                    w: size.w,
+                    h: size.h,
+                },
+                Rect {
+                    x: 9,
+                    y: 4,
+                    w: 61,
+                    h: 64,
+                },
+            ] {
+                let target = Rect {
+                    x: 11,
+                    y: 14,
+                    ..erase
+                };
+                let patch = |permission| RegisteredPatch {
+                    width: size.w,
+                    source: &source,
+                    erase,
+                    target,
+                    stride,
+                    warp: &plan,
+                    permission,
+                    opacity: None,
+                };
+                baseline.fill(53);
+                let mut fast = baseline.clone();
+                // A permission bitmap forces every pixel to go through
+                // the full bilinear calculation, even at identity.
+                assert!(composite_registered(&mut baseline, patch(Some(&all))));
+                assert!(composite_registered(&mut fast, patch(None)));
+                assert_eq!(baseline, fast);
+            }
+        }
     }
 }

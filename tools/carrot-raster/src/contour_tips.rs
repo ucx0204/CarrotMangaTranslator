@@ -38,7 +38,8 @@ impl Section {
                 1,
             )
         };
-        let shade = |i: usize| page.pixels[start + step * i][1];
+        let pixels = &page.pixels[start..=start + step * (length - 1)];
+        let shade = |i: usize| pixels[step * i][1];
         let mut p = 0;
         while p < length {
             if shade(p) >= 180 {
@@ -87,10 +88,20 @@ impl Section {
     }
 
     fn scan(&self, page: Image<'_>, out: &mut [f64]) -> Option<usize> {
-        let lines = if self.horizontal {
-            self.frame.w
+        let (lines, start, low, high) = if self.horizontal {
+            (
+                self.frame.w,
+                self.frame.x,
+                self.near.x,
+                self.near.x + self.near.w,
+            )
         } else {
-            self.frame.h
+            (
+                self.frame.h,
+                self.frame.y,
+                self.near.y,
+                self.near.y + self.near.h,
+            )
         };
         if lines < 10 {
             return Some(0);
@@ -99,8 +110,13 @@ impl Section {
             lines,
             rows: std::array::from_fn(|_| Vec::new()),
         };
-        let (mut next, mut count) = (0, 0);
-        for t in 1..lines - 1 {
+        // A head outside near is never emitted. Only the preceding REACH
+        // lines can still affect a chain that starts inside it. Retain
+        // global line indices for both directions and the history ring.
+        let first = low.saturating_sub(start).max(1);
+        let end = high.saturating_sub(start).min(lines - 1);
+        let (mut next, mut count) = (first.saturating_sub(REACH), 0);
+        for t in first..end {
             while next < lines && next <= t + REACH {
                 self.sample(page, next, &mut window.rows[next % HISTORY]);
                 next += 1;
@@ -312,4 +328,37 @@ pub fn contour_tips(width: usize, image: &[u8], words: &[u32], out: &mut [f64]) 
     let first = section.scan(page, out)?;
     section.horizontal = true;
     Some(first + section.scan(page, &mut out[first * FIELDS..])?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_pixel_windows_keep_both_directions_and_all_fourteen_support_lines() {
+        const W: usize = 96;
+        for horizontal in [false, true] {
+            let mut image = vec![255; W * W * 4];
+            let point = |t| if horizontal { (t, 41) } else { (41, t) };
+            for t in 24..=73 {
+                let (x, y) = point(t);
+                let i = (y * W + x) * 4;
+                image[i..i + 3].fill(0);
+            }
+            let mut out = [0.; 2 * LIMIT * FIELDS];
+            for t in [24, 25, 72, 73, 91] {
+                let (x, y) = point(t);
+                let words = [8, 7, 76, 78, x as u32, y as u32, 1, 1, 0];
+                let endpoint = t == 24 || t == 73;
+                assert_eq!(
+                    contour_tips(W, &image, &words, &mut out),
+                    Some(usize::from(endpoint))
+                );
+                if endpoint {
+                    assert_eq!(out[..2], [x as f64, y as f64]);
+                    assert_eq!(out[7], (REACH + 1) as f64);
+                }
+            }
+        }
+    }
 }

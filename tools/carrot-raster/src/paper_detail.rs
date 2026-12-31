@@ -31,7 +31,7 @@ fn printed(text: Region<'_>, x: usize, y: usize) -> usize {
 
 // Bound the final row to the crop, retaining the original stride between
 // rows. There is no allocation for the cropped page or aligned owner.
-fn crop(bitmap: &[u8], stride: usize, bounds: Rect) -> Option<&[u8]> {
+pub(crate) fn crop(bitmap: &[u8], stride: usize, bounds: Rect) -> Option<&[u8]> {
     let page = Frame::page(bitmap, stride)?;
     if !bounds.inside(page.w, page.h) {
         return None;

@@ -2,7 +2,7 @@
 //! Resizing and colour management stay with the host. The model sees RGB
 //! in row-major order including the same repeated edge pixels as its PNG.
 use crate::{
-    Rect,
+    Rect, packed_rgb,
     rgba::{Image, Pixel, Rgb},
 };
 
@@ -29,7 +29,7 @@ pub fn reference(width: usize, bgra: &[u8], plan: &[u32], output: &mut [u8]) -> 
     if !tail.is_empty() || src.height != crop.h {
         return None;
     }
-    if src.pixels.iter().any(|p| p[3] != 255) {
+    if !crate::model_frame::opaque_pixels(src.pixels) {
         return Some(0);
     }
     let start = crop.y * width;
@@ -43,9 +43,7 @@ pub fn reference(width: usize, bgra: &[u8], plan: &[u32], output: &mut [u8]) -> 
         let (left, body) = line.split_at_mut(crop.x);
         let (data, right) = body.split_at_mut(crop.w);
         left.fill(rgb(incoming[0]));
-        for (&p, packed) in incoming.iter().zip(data) {
-            *packed = rgb(p);
-        }
+        packed_rgb::pack::<true>(incoming, data);
         right.fill(rgb(incoming[crop.w - 1]));
     }
     for line in upper.chunks_exact_mut(width) {
@@ -68,9 +66,7 @@ pub fn restore(width: usize, src: &[u8], plan: &[u32], pixels: &mut [u8]) -> Opt
     let dest = pixels.as_chunks_mut::<4>().0;
     for (y, out) in crop.rows().zip(dest.chunks_exact_mut(crop.w)) {
         let start = y * width + crop.x;
-        for (&[r, g, b], p) in data[start..start + crop.w].iter().zip(out) {
-            *p = [b, g, r, 255];
-        }
+        packed_rgb::expand::<true>(&data[start..start + crop.w], out);
     }
     Some(1)
 }
@@ -82,12 +78,10 @@ pub fn opaque_rgb(width: usize, src: &[u8], out: &mut [u8]) -> Option<usize> {
     if image.pixels.len() > MAX_PIXELS || out.len() != image.pixels.len() * 3 {
         return None;
     }
-    if image.pixels.iter().any(|p| p[3] != 255) {
+    if !crate::model_frame::opaque_pixels(image.pixels) {
         return Some(0);
     }
-    for (&[r, g, b, _], target) in image.pixels.iter().zip(out.as_chunks_mut::<3>().0) {
-        *target = [r, g, b];
-    }
+    packed_rgb::pack::<false>(image.pixels, out.as_chunks_mut::<3>().0);
     Some(1)
 }
 
@@ -104,9 +98,7 @@ pub fn lettering(width: usize, bytes: &[u8], dest: &mut [u8]) -> Option<usize> {
     {
         return None;
     }
-    for (&[r, g, b], out) in src.iter().zip(dest.as_chunks_mut::<4>().0) {
-        *out = [r, g, b, 255];
-    }
+    packed_rgb::expand::<false>(src, dest.as_chunks_mut::<4>().0);
     Some(1)
 }
 

@@ -5,6 +5,8 @@
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod filter;
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+mod gray;
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod lanes;
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod stream;
@@ -127,6 +129,62 @@ mod tests {
                 let v = (i / (dx + 3)).saturating_sub(2).min(dy - 1);
                 let p = (v * dx + u) * 4;
                 assert_eq!(*px, [image[p + 2], image[p + 1], image[p]]);
+            }
+        }
+    }
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    #[test]
+    fn neutral_references_match_each_colour_lane_with_and_without_padding() {
+        if !is_x86_feature_detected!("avx2") {
+            return;
+        }
+        for (w, dx) in [
+            (15, 31),
+            (16, 16),
+            (17, 32),
+            (21, 16),
+            (23, 19),
+            (37, 53),
+            (69, 57),
+            (319, 466),
+            (288, 352),
+            (400, 512),
+            (111, 185),
+            (343, 495),
+        ] {
+            let h = 37;
+            let dy = 14;
+            let mut src: Vec<_> = (0..w * h)
+                .flat_map(|i| {
+                    let v = ((i * 173) ^ (i >> 1)) as u8;
+                    [v, v, v, 255]
+                })
+                .collect();
+            let last = src.len() - 4;
+            // Force the colour path by tinting only blue. Its green lane
+            // is independent, including clamping after each filter pass.
+            src[last] ^= 1;
+            let frame = [0, 0, dx as u32, dy as u32, dx as u32, 3];
+            let mut tinted = vec![0; dx * dy * 3];
+            assert_eq!(resize_model_frame(w, &src, &frame, &mut tinted), Some(1));
+            let gray = [0, 0, dx as u32, dy as u32, dx as u32, 1];
+            let mut plane = vec![47; dx * dy];
+            assert_eq!(resize_model_frame(w, &src, &gray, &mut plane), Some(0));
+            assert!(plane.iter().all(|&v| v == 47));
+            src[last] ^= 1;
+            assert_eq!(resize_model_frame(w, &src, &gray, &mut plane), Some(1));
+            for (&v, px) in plane.iter().zip(tinted.as_chunks::<3>().0) {
+                assert_eq!(v, px[1]);
+            }
+            for channels in [1, 3] {
+                let padded = [4, 1, dx as u32, dy as u32, dx as u32 + 5, channels as u32];
+                let mut image = vec![0; (dx + 5) * (dy + 3) * channels];
+                assert_eq!(resize_model_frame(w, &src, &padded, &mut image), Some(1));
+                for (i, px) in image.chunks_exact(channels).enumerate() {
+                    let x = (i % (dx + 5)).saturating_sub(4).min(dx - 1);
+                    let y = (i / (dx + 5)).saturating_sub(1).min(dy - 1);
+                    assert!(px.iter().all(|&v| v == plane[y * dx + x]));
+                }
             }
         }
     }

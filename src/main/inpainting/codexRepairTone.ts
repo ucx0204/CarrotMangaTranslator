@@ -1,3 +1,4 @@
+import { tryRepairTone } from "../runtimeSupport/nativeRegistration";
 import type { Raster } from "../pipeline/codexTypesettingPixelSampling";
 
 type Sample = { value: number; delta: number };
@@ -9,6 +10,8 @@ export function matchCodexRepairTone(
   generated: Raster,
   excluded: Uint8Array,
 ) {
+  const native = tryRepairTone(original, generated, excluded);
+  if (native) return native;
   const curves = [0, 1, 2].map((channel) =>
     channelCurve(original, generated, excluded, channel),
   );

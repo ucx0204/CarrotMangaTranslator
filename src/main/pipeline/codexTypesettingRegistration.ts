@@ -1,8 +1,13 @@
 import {
   tryFitRegistration,
+  tryRegistrationReport,
   tryCompositeRegistered,
 } from "../runtimeSupport/nativeRegistration";
 import {
+  contextSamples,
+  makeSample,
+  inside,
+  type Sample,
   grayscale,
   smooth,
   sampleGray,
@@ -17,8 +22,6 @@ import {
   type TypesettingTransform as Transform,
 } from "./codexTypesettingSeamRegistration";
 
-type Sample = { x: number; y: number; value: number; weight: number };
-
 /** Experimental gate: geometric agreement is necessary, not a semantic quality score. */
 export function registerTypesettingPatch(
   source: Raster,
@@ -27,21 +30,20 @@ export function registerTypesettingPatch(
   permission?: Uint8Array,
 ) {
   validateRegistrationInputs(source, generated, permission);
-  const original = grayscale(source);
-  const candidate = grayscale(generated);
-  const samples = contextSamples(original, erase, permission);
-  const before = sampleError(candidate, samples, { dx: 0, dy: 0, scale: 1 });
-  const transform =
-    tryFitRegistration(original, candidate, erase, permission) ??
-    portableRegistration(original, candidate, erase, permission);
-  const error = sampleError(candidate, samples, transform);
-  const boundary = boundaryErrors(candidate, original, erase, transform);
-  const maskBoundary = permission
-    ? permissionBoundaryErrors(candidate, original, permission, transform)
-    : null;
-  const enoughContext = samples.length >= 32;
-  const supported = supportsErase(candidate, erase, transform);
-  const opaque = opaqueBackground(generated, erase, transform);
+  const {
+    transform,
+    samples,
+    before,
+    error,
+    boundary,
+    maskBoundary,
+    allOpaque,
+  } =
+    tryRegistrationReport(source, generated, erase, permission) ??
+    measureRegistration(source, generated, erase, permission);
+  const enoughContext = samples >= 32;
+  const supported = supportsErase(generated, erase, transform);
+  const opaque = allOpaque || opaqueBackground(generated, erase, transform);
   const accepted =
     enoughContext &&
     supported &&
@@ -56,10 +58,39 @@ export function registerTypesettingPatch(
     contextErrorAfter: error,
     boundary,
     maskBoundary,
-    samples: samples.length,
+    samples,
     supported,
     opaque,
     reason: registrationReason(enoughContext, supported && opaque, accepted),
+  };
+}
+
+function measureRegistration(
+  source: Raster,
+  generated: Raster,
+  erase: PixelRect,
+  permission?: Uint8Array,
+) {
+  const original = grayscale(source);
+  const candidate = grayscale(generated);
+  const samples = contextSamples(original, erase, permission);
+  const before = sampleError(candidate, samples, { dx: 0, dy: 0, scale: 1 });
+  const transform =
+    tryFitRegistration(original, candidate, erase, permission) ??
+    portableRegistration(original, candidate, erase, permission);
+  const error = sampleError(candidate, samples, transform);
+  const boundary = boundaryErrors(candidate, original, erase, transform);
+  const maskBoundary = permission
+    ? permissionBoundaryErrors(candidate, original, permission, transform)
+    : null;
+  return {
+    transform,
+    samples: samples.length,
+    before,
+    error,
+    boundary,
+    maskBoundary,
+    allOpaque: false,
   };
 }
 
@@ -177,7 +208,7 @@ function registrationReason(
 }
 
 function supportsErase(
-  image: GrayRaster,
+  image: Pick<Raster, "width" | "height">,
   erase: PixelRect,
   transform: Transform,
 ): boolean {
@@ -248,56 +279,6 @@ export function compositeRegisteredPatch(
       }
     }
   }
-}
-
-function contextSamples(
-  image: GrayRaster,
-  erase: PixelRect,
-  permission?: Uint8Array,
-): Sample[] {
-  const samples: Sample[] = [];
-  const stride = Math.max(
-    1,
-    Math.ceil(Math.sqrt((image.width * image.height) / 6000)),
-  );
-  for (let y = 2; y < image.height - 2; y += stride) {
-    for (let x = 2; x < image.width - 2; x += stride) {
-      // A tight SFX box may span the crop while the spaces between its glyphs
-      // still contain useful, preserved alignment context.
-      if (
-        permission
-          ? nearPermission(image, permission, x, y)
-          : inside(x, y, erase, 4)
-      )
-        continue;
-      samples.push(makeSample(image, x, y));
-    }
-  }
-  return samples;
-}
-
-function nearPermission(
-  image: GrayRaster,
-  permission: Uint8Array,
-  x: number,
-  y: number,
-): boolean {
-  const top = Math.max(0, y - 4),
-    bottom = Math.min(image.height - 1, y + 4);
-  const left = Math.max(0, x - 4),
-    right = Math.min(image.width - 1, x + 4);
-  for (let row = top; row <= bottom; row++)
-    for (let col = left; col <= right; col++)
-      if (permission[row * image.width + col]) return true;
-  return false;
-}
-
-function makeSample(image: GrayRaster, x: number, y: number): Sample {
-  const at = y * image.width + x;
-  const gradient =
-    Math.abs(image.data[at + 1] - image.data[at - 1]) +
-    Math.abs(image.data[at + image.width] - image.data[at - image.width]);
-  return { x, y, value: image.data[at], weight: 1 + 6 * Math.min(1, gradient) };
 }
 
 function searchTransform(
@@ -387,20 +368,6 @@ function boundaryErrors(
     sides: errors,
     worst: Math.max(0, ...errors.filter((value) => value !== null)),
   };
-}
-
-function inside(
-  x: number,
-  y: number,
-  rect: PixelRect,
-  padding: number,
-): boolean {
-  return (
-    x >= rect.x - padding &&
-    x < rect.x + rect.w + padding &&
-    y >= rect.y - padding &&
-    y < rect.y + rect.h + padding
-  );
 }
 
 function transformedPoint(

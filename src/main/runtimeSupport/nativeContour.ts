@@ -12,14 +12,18 @@ type Reading = {
   changed: Uint8Array;
   protectedMask?: Uint8Array;
 };
-export function tryPaperFringe(f: Reading, word: PixelRect) {
-  const scan = rasterStage("paperFringe");
+// The optional trailing rectangles are consumed only by the fused white
+// correction. The same first 14 fields describe the ABI 12 evidence pass.
+function fringeInputs(
+  f: Reading,
+  word: PixelRect,
+  peers: readonly PixelRect[] = [],
+) {
   const measured = f.measured ?? f.owner;
-  const n = word.w * word.h;
   if (
-    !scan ||
-    n > 180000 ||
-    ![word, f.owner.bounds, measured.bounds].every(isRasterRect)
+    word.w * word.h > 180000 ||
+    peers.length > 1024 ||
+    ![word, f.owner.bounds, measured.bounds, ...peers].every(isRasterRect)
   )
     return;
   const args = Uint32Array.of(
@@ -30,19 +34,39 @@ export function tryPaperFringe(f: Reading, word: PixelRect) {
     measured.bounds.h,
     Number(!!f.measured),
     Number(!!f.protectedMask),
+    ...peers.flatMap(({ x, y, w, h }) => [x, y, w, h]),
   );
-  const indices = new Uint32Array(n);
-  const count = scan(
-    f.page.width,
-    f.original,
-    f.result,
+  return [
     f.changed,
     f.protectedMask ?? f.changed,
     f.owner.data,
     measured.data,
     args,
-    indices,
-  );
+  ] as const;
+}
+
+export function tryWhiteEdges(
+  f: Reading,
+  word: PixelRect,
+  peers: () => PixelRect[],
+) {
+  const level = rasterStage("whiteEdges");
+  if (!level) return false;
+  const inputs = fringeInputs(f, word, peers());
+  if (!inputs) return false;
+  const status = level(f.page.width, f.original, ...inputs, f.result);
+  // Zero denotes an ordinary refusal with the whole page left intact.
+  return status === 0 || status === 1;
+}
+
+export function tryPaperFringe(f: Reading, word: PixelRect) {
+  const scan = rasterStage("paperFringe");
+  if (!scan) return;
+  const inputs = fringeInputs(f, word);
+  if (!inputs) return;
+  const n = word.w * word.h;
+  const indices = new Uint32Array(n);
+  const count = scan(f.page.width, f.original, f.result, ...inputs, indices);
   if (count !== undefined && count <= n) return indices.subarray(0, count);
 }
 

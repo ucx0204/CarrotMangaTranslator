@@ -47,11 +47,15 @@ macro_rules! stage {
     };
 }
 
+mod balloon_layout;
 mod editing;
+mod ink_render;
 mod ink_shape;
 mod letter_art;
 mod page;
+mod page_exchange;
 mod paper_detail;
+mod paper_edges;
 mod paper_repair;
 mod reading_geometry;
 mod reading_layout;

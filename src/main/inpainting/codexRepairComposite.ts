@@ -5,7 +5,10 @@ import {
 } from "../pipeline/codexTypesettingRegistration";
 import type { PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
-import { codexRepairDifference } from "./codexRepairDifference";
+import {
+  codexRepairDifference,
+  codexRepairSeeds,
+} from "./codexRepairDifference";
 import { matchCodexRepairTone } from "./codexRepairTone";
 
 export class CodexRepairGeometryError extends Error {}
@@ -25,7 +28,7 @@ function registerRepairFrame(
       mode === "paint"
         ? permission
         : dilateBinaryMaskDisk(
-            codexRepairDifference(original, image, permission).seed,
+            codexRepairSeeds(original, image, permission).seed,
             original.width,
             original.height,
             3,

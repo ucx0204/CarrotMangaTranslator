@@ -1,3 +1,7 @@
+import { balloonLayoutStages } from "./nativeBalloonLayoutStages";
+import { paperEdgesStages } from "./nativePaperEdgesStages";
+import { inkRenderStages } from "./nativeInkRenderStages";
+import { pageExchangeStages } from "./nativePageExchangeStages";
 import { editingStages } from "./nativeEditingStages";
 import { pageStages } from "./nativePageStages";
 type Ffi = typeof import("koffi", { with: { "resolution-mode": "import" } });
@@ -386,7 +390,13 @@ const signatures = {
   cropGlyph: ["uint8_t", "uint8_t", "uint32_t", "uint8_t"],
   cropRuns: ["uint32_t", "uint32_t", "uint8_t"],
 } as const satisfies Record<string, readonly Kind[]>;
-type Signatures = typeof signatures & typeof pageStages & typeof editingStages;
+type Signatures = typeof signatures &
+  typeof pageStages &
+  typeof editingStages &
+  typeof balloonLayoutStages &
+  typeof paperEdgesStages &
+  typeof inkRenderStages &
+  typeof pageExchangeStages;
 export type Stages = {
   [K in keyof Signatures]: (
     width: number,
@@ -443,6 +453,10 @@ export function bindRasterStages(
       ...signatures,
       ...(abi >= 11 ? pageStages : {}),
       ...(abi >= 12 ? editingStages : {}),
+      ...(abi >= 13 ? balloonLayoutStages : {}),
+      ...(abi >= 13 ? paperEdgesStages : {}),
+      ...(abi >= 13 ? inkRenderStages : {}),
+      ...(abi >= 13 ? pageExchangeStages : {}),
     }).map(([name, types]) => [name, stage(name, types)]),
   ) as Partial<Stages>;
 }

@@ -25,6 +25,11 @@ impl Size {
 
     #[inline]
     pub fn sample<T: Copy + Into<f64>>(self, data: &[T], x: f64, y: f64) -> f64 {
+        self.sample_with(x, y, |i| data[i].into())
+    }
+
+    #[inline]
+    pub fn sample_with(self, x: f64, y: f64, read: impl Fn(usize) -> f64) -> f64 {
         if x < 0. || y < 0. || x >= (self.w - 1) as f64 || y >= (self.h - 1) as f64 {
             return 0.;
         }
@@ -33,7 +38,7 @@ impl Size {
         let p = ay * self.w + ax;
         let fx = x - ax as f64;
         let fy = y - ay as f64;
-        let row = |i: usize| data[i].into() * (1. - fx) + data[i + 1].into() * fx;
+        let row = |i: usize| read(i) * (1. - fx) + read(i + 1) * fx;
         row(p) * (1. - fy) + row(p + self.w) * fy
     }
 
@@ -69,6 +74,29 @@ pub(crate) struct Grid {
     pub image: Size,
     pub level: Size,
     pub step: usize,
+}
+
+// Bilinear displacement stays between the four corners of a coarse
+// grid cell. Use this bound to skip cells over wholly blank guide bins.
+#[derive(Clone, Copy)]
+struct Corners([f64; 4]);
+impl Corners {
+    fn read(field: &[f32], i: usize, w: usize) -> Self {
+        Self([field[i], field[i + 1], field[i + w], field[i + w + 1]].map(f64::from))
+    }
+    fn sample(self, x: f64, y: f64) -> f64 {
+        let [a, b, c, d] = self.0;
+        (a * (1. - x) + b * x) * (1. - y) + (c * (1. - x) + d * x) * y
+    }
+    fn bins(self, lo: usize, hi: usize, step: f64, n: usize) -> std::ops::Range<usize> {
+        let [a, b, c, d] = self.0;
+        let first = a.min(b).min(c.min(d));
+        let last = a.max(b).max(c.max(d));
+        // Include a pixel on either side for the final bilinear read.
+        let start = ((lo as f64 + step * first - 1.) / step) as usize;
+        let end = 1 + ((hi as f64 + step * last + 1.) / step) as usize;
+        start.min(n)..end.min(n)
+    }
 }
 
 impl Grid {
@@ -127,6 +155,11 @@ impl Grid {
                     let s = x as f64 + f64::from(dx[i]);
                     let t = y as f64 + f64::from(dy[i]);
                     let residual = f64::from(m[i]) - grid.sample(g, s, t);
+                    if residual == 0. {
+                        u[i] = 0.;
+                        v[i] = 0.;
+                        continue;
+                    }
                     let vx = (grid.sample(g, s + 1., t) - grid.sample(g, s - 1., t)) * 0.5;
                     let vy = (grid.sample(g, s, t + 1.) - grid.sample(g, s, t - 1.)) * 0.5;
                     let k = residual
@@ -150,17 +183,58 @@ impl Grid {
     }
 
     pub fn warp(&self, guide: &[u8], model: &[u8], out: &mut [u8]) {
-        let (dx, dy) = self.displacement(&self.downsample(guide), &self.downsample(model));
+        let small = self.downsample(guide);
+        let (dx, dy) = self.displacement(&small, &self.downsample(model));
+        let image = self.image;
+        let level = self.level;
+        let w = image.w;
         let step = self.step as f64;
-        let plane = self.image;
+        // The first pixel with coarse coordinate k or higher is
+        // k * step + floor(step / 2) for both odd and even steps.
+        let inner = |k: usize, n: usize| (k * self.step + self.step / 2).clamp(2, n - 2);
+        // Outside the coarse sample domain displacement is zero. Leave
+        // the two-pixel frame blank, as in follow_ink.
         out.fill(0);
-        for y in 2..plane.h - 2 {
-            let v = self.coordinate(y);
-            for x in 2..plane.w - 2 {
-                let u = self.coordinate(x);
-                let px = x as f64 + step * self.level.sample(&dx, u, v);
-                let py = y as f64 + step * self.level.sample(&dy, u, v);
-                out[y * plane.w + x] = plane.sample(guide, px, py).round() as u8;
+        for y in 2..image.h - 2 {
+            let i = y * w;
+            out[i + 2..i + w - 2].copy_from_slice(&guide[i + 2..i + w - 2]);
+        }
+        if level.w < 2 || level.h < 2 {
+            return;
+        }
+        let fractions: Vec<_> = (0..w).map(|x| self.coordinate(x).fract()).collect();
+        for gy in 0..level.h - 1 {
+            let y0 = inner(gy, image.h);
+            let y1 = inner(gy + 1, image.h);
+            for gx in 0..level.w - 1 {
+                let x0 = inner(gx, w);
+                let x1 = inner(gx + 1, w);
+                let i = gy * level.w + gx;
+                let u = Corners::read(&dx, i, level.w);
+                let v = Corners::read(&dy, i, level.w);
+                let cols = u.bins(x0, x1, step, level.w);
+                let mut rows = v.bins(y0, y1, step, level.h);
+                if rows.all(|row| {
+                    small[row * level.w + cols.start..row * level.w + cols.end]
+                        .iter()
+                        .all(|&v| v == 0.)
+                }) {
+                    for y in y0..y1 {
+                        out[y * w + x0..y * w + x1].fill(0);
+                    }
+                    continue;
+                }
+                for y in y0..y1 {
+                    let fy = self.coordinate(y) - gy as f64;
+                    let dest = &mut out[y * w + x0..y * w + x1];
+                    for (j, pixel) in dest.iter_mut().enumerate() {
+                        let x = x0 + j;
+                        let fx = fractions[x];
+                        let px = x as f64 + step * u.sample(fx, fy);
+                        let py = y as f64 + step * v.sample(fx, fy);
+                        *pixel = image.sample(guide, px, py).round() as u8;
+                    }
+                }
             }
         }
     }
@@ -207,5 +281,45 @@ mod tests {
         shape.blur(&mut input, 3);
         assert_eq!(shape.sample(&input, 0., 0.), 0.);
         assert_eq!(input, [0.5, 0.25]);
+    }
+
+    #[test]
+    fn coarse_cells_project_as_individual_pixels() {
+        for (w, h) in [(5, 5), (7, 82), (93, 8), (66, 59), (147, 159)] {
+            for step in [2, 3, 4, 5, 7, 10, 13] {
+                let image = Size { w, h };
+                let grid = Grid::new(image, step);
+                let mask = |offset: usize| {
+                    (0..w * h)
+                        .map(|i| {
+                            let x = i % w;
+                            let y = i / w;
+                            let tone = (i * 53 + y * 71 + offset * 29) as u8;
+                            if (x + offset) % 36 < 9 && (y + offset) % 28 < 18 || i % 193 == 0 {
+                                tone
+                            } else {
+                                0
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let guide = mask(0);
+                let model = mask(4);
+                let (u, v) = grid.displacement(&grid.downsample(&guide), &grid.downsample(&model));
+                let mut actual = vec![43; w * h];
+                grid.warp(&guide, &model, &mut actual);
+                let mut expected = vec![0; w * h];
+                for y in 2..h - 2 {
+                    for x in 2..w - 2 {
+                        let a = grid.coordinate(x);
+                        let b = grid.coordinate(y);
+                        let px = x as f64 + step as f64 * grid.level.sample(&u, a, b);
+                        let py = y as f64 + step as f64 * grid.level.sample(&v, a, b);
+                        expected[y * w + x] = image.sample(&guide, px, py).round() as u8;
+                    }
+                }
+                assert_eq!(actual, expected, "{w} by {h}, step {step}");
+            }
+        }
     }
 }

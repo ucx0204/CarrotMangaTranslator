@@ -9,12 +9,22 @@ pub fn neutral(width: usize, page: &[u8], config: &[u32], gray: &mut [u8]) -> Op
         _ => return None,
     };
     let frame = Frame::view(page, stride as usize, width, gray.len())?;
-    for (value, &[b, g, r, a]) in gray.iter_mut().zip(frame.lines().flatten()) {
-        let low = b.min(g).min(r);
-        if a != 255 || b.max(g).max(r) - low > spread {
-            return Some(0);
+    for (out, row) in gray.chunks_exact_mut(width).zip(frame.lines()) {
+        if crate::dialogue::opaque_gray(row) {
+            for (value, p) in out.iter_mut().zip(row) {
+                *value = p[1];
+            }
+            continue;
         }
-        *value = low;
+        // Preserve both the permitted colour spread and the exact written
+        // prefix if a row ends in an invalid or transparent pixel.
+        for (value, &[b, g, r, a]) in out.iter_mut().zip(row) {
+            let low = b.min(g).min(r);
+            if a != 255 || b.max(g).max(r) - low > spread {
+                return Some(0);
+            }
+            *value = low;
+        }
     }
     Some(1)
 }
@@ -96,6 +106,25 @@ pub fn loses_ink(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neutral_crop_stops_at_the_same_mixed_or_transparent_pixel() {
+        let mut page = vec![255; 4 * (40 * 3 + 37)];
+        let mut gray = [17; 37 * 4];
+        page[4 * 37 + 3] = 0; // Stride padding is not part of the crop.
+        page[4 * (40 + 18)] = 252;
+        page[4 * (40 * 3 + 36) + 3] = 254;
+        assert_eq!(neutral(37, &page, &[40], &mut gray), Some(0));
+        assert!(gray[..55].iter().all(|&v| v == 255));
+        assert!(gray[55..].iter().all(|&v| v == 17));
+        assert_eq!(neutral(37, &page, &[40, 4], &mut gray), Some(0));
+        assert_eq!(gray[55], 252);
+        assert_eq!(gray[146..], [255, 17]);
+        page[4 * (40 * 3 + 36) + 3] = 255;
+        assert_eq!(neutral(37, &page, &[40, 4], &mut gray), Some(1));
+        assert_eq!(gray[147], 255);
+    }
+
     #[test]
     fn shadow_requires_a_strict_majority_and_three_dark_channels() {
         let mut page = [255; 4 * 30];

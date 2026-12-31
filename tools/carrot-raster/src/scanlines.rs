@@ -327,6 +327,10 @@ pub(crate) fn restore<const CHANNELS: usize, const DEST: usize>(
     }
     match kind {
         0 if CHANNELS == DEST => row.copy_from_slice(source),
+        0 if CHANNELS == 3 && DEST == 4 => crate::packed_rgb::expand::<false>(
+            source.as_chunks::<3>().0,
+            row.as_chunks_mut::<4>().0,
+        ),
         1 => unfilter_line::<CHANNELS, DEST, 1>(source, previous, row),
         // The Up predictor has no horizontal dependency. Work over
         // contiguous samples so LLVM can vectorize the common PNG rows.

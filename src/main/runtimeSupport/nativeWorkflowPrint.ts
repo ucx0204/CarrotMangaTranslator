@@ -15,6 +15,47 @@ type Field = {
 
 const absent = new Uint8Array(1);
 
+export function tryCoveredInk(
+  width: number,
+  ink: Uint8Array,
+  approved: Uint8Array,
+) {
+  if (ink.length < 1024 || ink.length !== approved.length) return;
+  const covered = rasterStage("coveredInk")?.(width, ink, approved);
+  if (covered === 0 || covered === 1) return covered === 1;
+}
+
+export function tryPaperDrawing(
+  bitmap: Buffer,
+  stride: number,
+  patch: Mask & { pixels: Uint8Array },
+  em: number,
+  masks?: { owner: Mask; balloon: Mask; print: Mask },
+) {
+  const stage = masks
+    ? paperRepair(
+        "paperDrawing",
+        patch.bounds,
+        masks.owner.bounds,
+        masks.balloon.bounds,
+        masks.print.bounds,
+      )
+    : paperRepair("paperDrawing", patch.bounds);
+  if (!stage) return;
+  const value = stage.apply(
+    stride,
+    bitmap,
+    patch.data,
+    patch.pixels,
+    masks?.owner.data ?? patch.data,
+    masks?.balloon.data ?? patch.data,
+    masks?.print.data ?? patch.data,
+    stage.layout,
+    Float64Array.of(em),
+  );
+  if (value === 0 || value === 1) return value === 1;
+}
+
 export function tryWorkflowPrefix(
   { o, bounds, word, em, mark }: Field,
   gray: Uint8Array,

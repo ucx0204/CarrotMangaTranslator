@@ -94,6 +94,20 @@ export function verifyModelResizeStages() {
       }),
     ).toBeUndefined();
   });
+  it("retains the host resizer when the native kernel declines the filter probe", () => {
+    const binding = mockRuntime({ resizeModelFrame: () => 0 });
+    try {
+      expect(
+        tryScaledOutput(
+          Buffer.alloc(16 * 20 * 3),
+          fullTensor({ width: 16, height: 20 }),
+          { width: 18, height: 24 },
+        ),
+      ).toBeUndefined();
+    } finally {
+      binding.mockRestore();
+    }
+  });
   describe("compatible host resize filter", () => {
     beforeEach(host);
     referenceTests();
@@ -123,6 +137,7 @@ function referenceTests() {
       const out = tryScaledOutput(rgb, source, target);
       const encoded = tryScaledReference(image, model, 3);
       const gray = tryScaledReference(image, model, 1);
+      const auto = tryScaledReference(image, model, "control");
       const buf = Buffer.alloc(width * height * 4, 59);
       const ready = apply(
         source.frame.width,
@@ -131,7 +146,12 @@ function referenceTests() {
         buf,
       );
       if (ready === 0) {
-        expect([out, encoded, gray]).toEqual([undefined, undefined, undefined]);
+        expect([out, encoded, gray, auto]).toEqual([
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+        ]);
         expect(buf.every((v) => v === 59)).toBe(true);
         return;
       }
@@ -141,12 +161,30 @@ function referenceTests() {
       expect(buf.equals(out)).toBe(true);
       expect(digest(buf)).toBe(s.decoded);
       expect(digest(encoded)).toBe(s.encoded);
+      expect(auto).toEqual(s.mono ? gray : encoded);
       if (s.mono)
         expect(gray?.equals(encoded.filter((_, i) => i % 3 === 0))).toBe(true);
       else expect(gray).toBeUndefined();
       expect(image.toBitmap().equals(original)).toBe(true);
     },
   );
+  it("keeps colour control frames on the host with a legacy binding", () => {
+    const size = { width: 32, height: 24 };
+    const image = Object.assign(
+      nativeImage.createFromBitmap(pixels(32, 24, false), size),
+      { getScaleFactors: () => [1] },
+    );
+    const model = fullTensor({ width: 40, height: 32 });
+    const binding = mockRuntime({
+      ...acquireRaster(),
+      controlColor: undefined,
+    });
+    try {
+      expect(tryScaledReference(image, model, "control")).toBeUndefined();
+    } finally {
+      binding.mockRestore();
+    }
+  });
   it("leaves multi-scale, translucent, clipped or malformed reference images on the host", () => {
     const src = { width: 24, height: 27 };
     const target = { width: 30, height: 32 };
@@ -175,6 +213,7 @@ function referenceTests() {
     input[input.length - 1] = 254;
     image.toBitmap = () => input;
     expect(tryScaledReference(image, model, 1)).toBeUndefined();
+    expect(tryScaledReference(image, model, "control")).toBeUndefined();
     image.toBitmap = () => input.subarray(4);
     expect(tryScaledReference(image, model, 3)).toBeUndefined();
   });

@@ -18,11 +18,7 @@ import {
   prepareLetteringFinish,
   printLetteringPanels,
 } from "./ideogramLetteringFinish";
-import {
-  contourLength,
-  engraveInk,
-  type Engraving,
-} from "./ideogramLetteringRelief";
+import type { Engraving } from "./ideogramLetteringRelief";
 import { PNG } from "pngjs";
 import { alpha, type RGB } from "./ideogramLetteringPixels";
 import { measureLetteringPalette } from "./ideogramLetteringPalette";
@@ -38,6 +34,13 @@ import {
   type InkFrame,
   type LetteringColumnStyle,
 } from "./ideogramLetteringEdges";
+import {
+  columnPressure,
+  engraveField,
+  tryGuideField,
+  inkTrim,
+  tryPaintField,
+} from "./ideogramLetteringInkField";
 import { interpolateInk, letteringColors } from "./ideogramLetteringColors";
 import {
   letteringDistances,
@@ -63,7 +66,7 @@ export type LetteringPaint = LetteringMaterial & {
   };
 };
 
-function guideImage(
+export function guideImage(
   w: number,
   h: number,
   mask: Uint8Array,
@@ -72,21 +75,23 @@ function guideImage(
   chroma: boolean,
 ) {
   const { frame: f, colors } = paint;
-  const rgb = new Float64Array(3);
   const guide = new PNG({ width: w, height: h });
-  const matte = chroma ? [0, 255, 0] : [255, 255, 255];
-  guide.data.fill(Buffer.from([...matte, 255]));
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue;
-    const x = ((i % w) + 0.5 - f.x) / f.w,
-      y = (Math.floor(i / w) + 0.5 - f.y) / f.h;
-    interpolateInk(colors, x, y, rgb);
-    for (let j = 0; j < 3; j++) {
-      const ink = rgb[j];
-      const color = invert ? 255 - ink : ink;
-      guide.data[4 * i + j] = Math.round(
-        matte[j] + ((color - matte[j]) * mask[i]) / 255,
-      );
+  if (!tryGuideField(guide, mask, paint, invert, chroma)) {
+    const rgb = new Float64Array(3);
+    const matte = chroma ? [0, 255, 0] : [255, 255, 255];
+    guide.data.fill(Buffer.from([...matte, 255]));
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      const x = ((i % w) + 0.5 - f.x) / f.w,
+        y = (Math.floor(i / w) + 0.5 - f.y) / f.h;
+      interpolateInk(colors, x, y, rgb);
+      for (let j = 0; j < 3; j++) {
+        const ink = rgb[j];
+        const color = invert ? 255 - ink : ink;
+        guide.data[4 * i + j] = Math.round(
+          matte[j] + ((color - matte[j]) * mask[i]) / 255,
+        );
+      }
     }
   }
   // Freeze the inference reference before opening gaps on the display layer.
@@ -98,15 +103,6 @@ function margin(x: number, y: number, frame: InkFrame) {
   return Math.min(x, y, frame.w - 1 - x, frame.h - 1 - y);
 }
 
-// Add at most half a pixel of measured ink without changing the alpha
-// silhouette or introducing another full-size mask. Use the current
-// layer's own contour so heavier model replies keep their stroke width.
-function columnPressure(mask: Uint8Array, w: number, width: number) {
-  let mass = 0;
-  for (const a of mask) mass += a;
-  const thickness = (2 * mass) / (255 * Math.max(1, contourLength(mask, w)));
-  return Math.min(0.48, Math.max(0, (width * 0.9 - thickness) * 0.5));
-}
 function edgeInk(
   mask: Uint8Array,
   w: number,
@@ -137,11 +133,14 @@ function paintSurface(
 ) {
   const { frame, effects: e } = paint;
   const { w: width, h: height } = frame;
+  const trim = inkTrim(paint);
+  if (
+    !(model && locate) &&
+    tryPaintField(layer, mask, w, paint, distances, model, trim)
+  )
+    return;
   const rgb = new Float64Array(6);
-  const { band: outer, bloom } = paint.trim ?? { band: 0, bloom: 0 };
-  const inset = paint.trim?.inset
-    ? Math.min(e.rim + outer * 0.28, paint.trim.inset)
-    : e.rim;
+  const { outer, bloom, inset } = trim;
   const limit = e.rim + outer + e.blur + 0.5;
   const project = model && locate;
   const sourceAt = (i: number) => (project && mask[i] ? project(i) : i) * 4;
@@ -205,15 +204,6 @@ function paintSurface(
       pixel((y + frame.y) * w + x + frame.x, x, y);
 }
 
-function dryBrush(paint: LetteringPaint) {
-  return (
-    paint.brush?.engraving?.dry &&
-    !paint.trim &&
-    !paint.finish &&
-    paint.effects.white &&
-    !paint.effects.soft
-  );
-}
 function composite(
   mask: Uint8Array,
   w: number,
@@ -227,14 +217,7 @@ function composite(
   if (printLetteringPanels(layer, mask, w, distances, paint)) return layer;
   if (paint.shadow?.curl)
     flourishTitle(mask, w, frame, paint.shadow.curl, distances, layer.data);
-  const dry = engraveInk(
-    mask,
-    w,
-    paint.brush?.engraving,
-    dryBrush(paint)
-      ? { distances, pixels: layer.data, rim: paint.effects.rim }
-      : undefined,
-  );
+  const dry = engraveField(layer, mask, w, paint, distances);
   const ink =
     model || template
       ? matchLetteringOutline(mask, w, model, paint, distances, layer.data)

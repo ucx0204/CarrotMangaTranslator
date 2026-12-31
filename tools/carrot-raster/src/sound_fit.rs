@@ -2,8 +2,10 @@
 use crate::{
     flow::{Size, follow_ink},
     rgba::Image,
-    sound_contour::{Topology, complete, depth, margin, widths},
+    sound_contour::{Topology, complete, margin, widths},
 };
+
+mod neighborhood;
 
 struct Moments {
     x: f64,
@@ -78,28 +80,17 @@ struct Fit {
 }
 
 fn correspondence(mask: &[u8], model: &[u8], w: usize, pen: f64) -> Option<(f64, f64)> {
-    let limit = (pen * 5.1).max(22.);
-    let (mut known, mut missing, mut common, mut actual, mut added) = (0, 0, 0, 0, 0);
-    let mut d = depth(model, w, false)?;
-    for ((&a, &b), &near) in mask.iter().zip(model).zip(&d) {
-        if a >= 128 {
-            known += 1;
-            missing += i32::from(f64::from(near) > limit);
-            common += i32::from(b >= 128);
-        }
-    }
-    if !crate::ink_distances(mask, w, false, &mut d) {
-        return None;
-    }
-    for (&b, &there) in model.iter().zip(&d) {
-        if b >= 128 {
-            actual += 1;
-            added += i32::from(f64::from(there) > limit);
-        }
+    let limit = (pen * 5.1).max(22.) as usize;
+    let (mut known, mut common, mut actual) = (0, 0, 0);
+    for (&a, &b) in mask.iter().zip(model) {
+        known += i32::from(a >= 128);
+        actual += i32::from(b >= 128);
+        common += i32::from((a & b) >= 128);
     }
     if known == 0 || actual == 0 {
         return None;
     }
+    let (missing, added) = neighborhood::unmatched(mask, model, w, limit)?;
     let risk = (f64::from(missing) / f64::from(known)).max(f64::from(added) / f64::from(actual));
     let change = 1. - f64::from(2 * common) / f64::from(actual + known);
     Some((risk, change))

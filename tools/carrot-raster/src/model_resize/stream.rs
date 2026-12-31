@@ -1,5 +1,6 @@
 use super::{
     filter::{Axis, MAX_TAPS},
+    gray::Gray,
     lanes,
 };
 use crate::{Rect, page_codec};
@@ -62,8 +63,10 @@ impl Layout {
 pub(super) fn resize(width: usize, src: &[u8], plan: &[u32], dst: &mut [u8]) -> Option<usize> {
     let layout = Layout::new(width, src.len(), plan, dst.len())?;
     let mode = plan[5];
+    let mut mono = false;
     if mode != 4 {
         let channels = page_codec::channels(width, src)?;
+        mono = channels == 1 && width >= 16 && layout.write.w >= 16;
         if channels == 0 || (mode == 1 && channels != 1) {
             return Some(0);
         }
@@ -72,9 +75,11 @@ pub(super) fn resize(width: usize, src: &[u8], plan: &[u32], dst: &mut [u8]) -> 
     // strides, whole frames, the requested crop and the four-pixel minimum.
     unsafe {
         match mode {
-            4 => render::<3, 4>(layout, src, dst),
-            3 => render::<4, 3>(layout, src, dst),
-            _ => render::<4, 1>(layout, src, dst),
+            4 => render::<3, 4, false>(layout, src, dst),
+            3 if mono => render::<4, 3, true>(layout, src, dst),
+            3 => render::<4, 3, false>(layout, src, dst),
+            _ if mono => render::<4, 1, true>(layout, src, dst),
+            _ => render::<4, 1, false>(layout, src, dst),
         }
     }
 }
@@ -84,13 +89,12 @@ pub(super) fn resize(width: usize, src: &[u8], plan: &[u32], dst: &mut [u8]) -> 
 fn pack<const N: usize>(line: &[u8], dst: &mut [u8], crop: Rect) {
     let (before, rest) = dst.split_at_mut(crop.x * N);
     let (middle, after) = rest.split_at_mut(crop.w * N);
-    for (px, out) in line
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(middle.as_chunks_mut::<N>().0)
-    {
-        out.copy_from_slice(&px[..N]);
+    if N == 3 {
+        crate::packed_rgb::pack::<false>(line.as_chunks::<4>().0, middle.as_chunks_mut::<3>().0);
+    } else {
+        for (px, out) in line.as_chunks::<4>().0.iter().zip(middle.iter_mut()) {
+            *out = px[0];
+        }
     }
     for out in before.as_chunks_mut::<N>().0 {
         out.copy_from_slice(&middle[..N]);
@@ -100,8 +104,22 @@ fn pack<const N: usize>(line: &[u8], dst: &mut [u8], crop: Rect) {
     }
 }
 
+fn pack_gray<const N: usize>(line: &[u8], row: &mut [u8], crop: Rect) {
+    let (left, rest) = row.split_at_mut(crop.x * N);
+    let (body, right) = rest.split_at_mut(crop.w * N);
+    left.fill(line[0]);
+    right.fill(line[crop.w - 1]);
+    if N == 1 {
+        body.copy_from_slice(line);
+    } else {
+        for (v, px) in line.iter().zip(body.as_chunks_mut::<N>().0) {
+            *px = [*v; N];
+        }
+    }
+}
+
 #[target_feature(enable = "avx2")]
-unsafe fn render<const INPUT: usize, const OUTPUT: usize>(
+unsafe fn render<const INPUT: usize, const OUTPUT: usize, const MONO: bool>(
     layout: Layout,
     src: &[u8],
     dst: &mut [u8],
@@ -114,18 +132,24 @@ unsafe fn render<const INPUT: usize, const OUTPUT: usize>(
     } = layout;
     let x = Axis::new(read.w, write.w)?;
     let y = Axis::new(read.h, write.h)?;
-    let coeff = lanes::coefficients(&x, read.w, INPUT)?;
+    let mut gray = if MONO {
+        Some(Gray::new(&x, read.w)?)
+    } else {
+        None
+    };
+    let coeff = if MONO {
+        Vec::new()
+    } else {
+        lanes::coefficients(&x, read.w, INPUT)?
+    };
     let pitch = pitch * OUTPUT;
-    let span = write.w * 4;
+    let span = if MONO { write.w } else { write.w * 4 };
+    let direct = OUTPUT == 4 || (MONO && OUTPUT == 1 && write.w == pitch);
     // For overlapping filters, keep each horizontal result only until
     // the last row using it. Sparse unit kernels may skip rows entirely.
     let mut scratch = vec![0u8; y.longest * span];
     let mut tags = [usize::MAX; MAX_TAPS];
-    let mut line = if OUTPUT == 4 {
-        Vec::new()
-    } else {
-        vec![0u8; span]
-    };
+    let mut line = if direct { Vec::new() } else { vec![0u8; span] };
     for (k, row) in y
         .entries
         .iter()
@@ -138,19 +162,27 @@ unsafe fn render<const INPUT: usize, const OUTPUT: usize>(
             }
             let offset = slot * span;
             let begin = ((j + read.y) * stride + read.x) * INPUT;
-            lanes::across::<INPUT>(
-                &src[begin..begin + read.w * INPUT],
-                &coeff,
-                &mut scratch[offset..offset + span],
-            );
+            let source = &src[begin..begin + read.w * INPUT];
+            let dest = &mut scratch[offset..offset + span];
+            if let Some(gray) = &mut gray {
+                gray.across(source, dest)
+            } else {
+                lanes::across::<INPUT>(source, &coeff, dest)
+            }
             tags[slot] = j;
         }
         let first = k.start % y.longest;
         if OUTPUT == 4 {
-            lanes::down(y.taps(k), &scratch, first, row);
+            lanes::down::<true>(y.taps(k), &scratch, first, row);
+        } else if direct {
+            lanes::down::<false>(y.taps(k), &scratch, first, row);
         } else {
-            lanes::down(y.taps(k), &scratch, first, &mut line);
-            pack::<OUTPUT>(&line, row, write);
+            lanes::down::<false>(y.taps(k), &scratch, first, &mut line);
+            if MONO {
+                pack_gray::<OUTPUT>(&line, row, write);
+            } else {
+                pack::<OUTPUT>(&line, row, write);
+            }
         }
     }
     if OUTPUT != 4 {

@@ -11,10 +11,28 @@ struct Spot {
     value: f64,
     count: f64,
 }
+struct Line {
+    spots: Vec<Spot>,
+    before: Vec<u16>,
+}
+
+impl Line {
+    // A 3x3 cell contributes at most one centroid in its own x range.
+    // The prefix gives the lower bound, with one comparison inside the cell.
+    // Negative left edges saturate to column zero.
+    fn partition(&self, x: f64) -> usize {
+        let j = usize::from(self.before[x as usize / 3]);
+        j + usize::from(self.spots.get(j).is_some_and(|p| p.x < x))
+    }
+}
+
 struct Donors {
-    lines: Vec<Vec<Spot>>,
+    lines: Vec<Line>,
     stretch: f64,
 }
+
+const BATCH_SIZE: usize = 32;
+type Batch = [[f64; 4]; BATCH_SIZE];
 
 #[derive(Default)]
 struct Fit {
@@ -30,16 +48,20 @@ struct Fit {
 }
 
 impl Fit {
-    fn add(&mut self, x: f64, y: f64, t: f64, f: f64) {
-        self.n += f;
-        self.x += f * x;
-        self.y += f * y;
-        self.t += f * t;
-        self.xx += f * x * x;
-        self.xy += f * x * y;
-        self.yy += f * y * y;
-        self.xt += f * x * t;
-        self.yt += f * y * t;
+    // Separate the exponential weights from the nine accumulators, keeping
+    // the exact order of additions even when a batch spans several rows.
+    fn add(&mut self, points: &[[f64; 4]]) {
+        for &[x, y, t, f] in points {
+            self.n += f;
+            self.x += f * x;
+            self.y += f * y;
+            self.t += f * t;
+            self.xx += f * x * x;
+            self.xy += f * x * y;
+            self.yy += f * y * y;
+            self.xt += f * x * t;
+            self.yt += f * y * t;
+        }
     }
 
     // Linear least squares around the target, regularized towards a
@@ -69,10 +91,13 @@ impl Fit {
 impl Paper {
     fn donors(&self, f: &Field<'_>) -> Donors {
         let w = f.frame.w;
-        let mut lines = Vec::new();
+        let mut lines = Vec::with_capacity(f.frame.h / 3);
         for y in (0..f.frame.h - 2).step_by(3) {
             let mut row = vec![];
+            let mut before = Vec::with_capacity(w / 3 + 1);
             for x in (0..w - 2).step_by(3) {
+                // Field::read limits the width to 2048 pixels (682 cells).
+                before.push(row.len() as u16);
                 let (mut sx, mut sy, mut sum, mut n) = (0, 0, 0, 0);
                 for yy in y..y + 3 {
                     for xx in x..x + 3 {
@@ -104,7 +129,8 @@ impl Paper {
                     })
                 }
             }
-            lines.push(row);
+            before.push(row.len() as u16);
+            lines.push(Line { spots: row, before });
         }
         Donors {
             lines,
@@ -122,6 +148,7 @@ impl Paper {
         let mut data = vec![0; f.gray.len()];
         let mut tone = vec![0; f.gray.len()];
         let mut unexplained = 0;
+        let mut batch = [[0.; 4]; BATCH_SIZE];
         for (y, row) in f.gray.chunks_exact(w).enumerate() {
             let mut prior = 64.;
             for (x, &v) in row.iter().enumerate() {
@@ -148,16 +175,16 @@ impl Paper {
                     prior = 64.;
                     continue;
                 }
-                let value = bank.predict(x as f64, y as f64, &mut prior)?;
+                let value = bank.predict(x as f64, y as f64, &mut prior, &mut batch)?;
                 if print.distance[i] > 2. && f.mark[i] == 0 && f64::from(v) < value - 27. {
                     unexplained += 1;
+                    if unexplained > 12 && unexplained * 200 > print.dark * 3 {
+                        return None;
+                    }
                 }
                 data[i] = 1;
                 tone[i] = (f64::from(v) + f64::from(alpha) * (value - f64::from(v))).round() as u8;
             }
-        }
-        if unexplained > 12 && unexplained * 200 > print.dark * 3 {
-            return None;
         }
         Some(Proposal {
             ink: print.ink,
@@ -168,20 +195,21 @@ impl Paper {
 }
 
 impl Donors {
-    fn band(&self, y: f64, r: f64) -> &[Vec<Spot>] {
+    fn band(&self, y: f64, r: f64) -> &[Line] {
         let radius = r / self.stretch;
         let start = ((y - radius).max(0.) as usize / 3).min(self.lines.len());
         let end = (((y + radius) as usize / 3) + 1).min(self.lines.len());
         &self.lines[start..end]
     }
-    fn predict(&self, x: f64, y: f64, prior: &mut f64) -> Option<f64> {
+    fn predict(&self, x: f64, y: f64, prior: &mut f64, batch: &mut Batch) -> Option<f64> {
         // The previous pixel's nearest donor supplies an upper bound.
         // Three-row buckets avoid scanning distant paper for every pixel.
         let cap = (*prior + 1.01).min(64.);
         let mut near = cap * cap;
         let mut found = false;
         for line in self.band(y, cap) {
-            let mid = line.partition_point(|p| p.x < x);
+            let mid = line.partition(x);
+            let line = &line.spots;
             for p in &line[mid.saturating_sub(2)..(mid + 2).min(line.len())] {
                 let dx = p.x - x;
                 let dy = (p.y - y) * self.stretch;
@@ -200,9 +228,10 @@ impl Donors {
         let limit = width * 12.;
         let radius = limit.sqrt();
         let mut fit = Fit::default();
+        let mut len = 0;
         for row in self.band(y, radius) {
-            let start = row.partition_point(|p| p.x < x - radius);
-            for sample in &row[start..] {
+            let start = row.partition(x - radius);
+            for sample in &row.spots[start..] {
                 let dx = sample.x - x;
                 if dx > radius {
                     break;
@@ -210,10 +239,78 @@ impl Donors {
                 let dy = sample.y - y;
                 let dist = dx * dx + dy * dy * self.stretch * self.stretch;
                 if dist <= limit {
-                    fit.add(dx, dy, sample.value, sample.count * (-dist / width).exp())
+                    batch[len] = [dx, dy, sample.value, sample.count * (-dist / width).exp()];
+                    len += 1;
+                    if len == batch.len() {
+                        fit.add(batch);
+                        len = 0;
+                    }
                 }
             }
         }
+        fit.add(&batch[..len]);
         fit.predict(width, self.stretch > 1.)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batches_and_their_partial_tail_recover_a_symmetric_gradient() {
+        // A nine-cell hole leaves 360 cloud donors. Dropping the last
+        // partial batch breaks symmetry and moves the fitted centre.
+        let gray = (0..63 * 63)
+            .map(|i| 180 + (i % 63) as u8)
+            .collect::<Vec<_>>();
+        let field = Field::read(63, &gray, &gray, &[0], &[0, 0, 63, 63, 0, 0, 63, 63, 12]).unwrap();
+        for kind in [Kind::Ramp, Kind::Cloud] {
+            let paper = Paper {
+                kind,
+                rows: vec![None; 63],
+                bank: (0..gray.len())
+                    .map(|i| {
+                        u8::from(!(18..45).contains(&(i % 63)) || !(18..45).contains(&(i / 63)))
+                    })
+                    .collect(),
+            };
+            let mut prior = 64.;
+            let mut batch = [[f64::NAN; 4]; BATCH_SIZE];
+            let value = paper
+                .donors(&field)
+                .predict(31., 31., &mut prior, &mut batch)
+                .unwrap();
+            assert_eq!(prior, 15.);
+            assert!((value - 211.).abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn centroids_match_sorted_search_across_holes_and_partial_cells() {
+        for w in [36usize, 37, 38, 2048] {
+            let gray = vec![225; w * 11];
+            let field = Field::read(
+                w,
+                &gray,
+                &gray,
+                &[0],
+                &[0, 0, w as u32, 11, 0, 0, w as u32, 11, 12],
+            )
+            .unwrap();
+            let paper = Paper {
+                kind: Kind::Ramp,
+                rows: vec![None; 11],
+                bank: (0..gray.len())
+                    .map(|i| u8::from(i / w < 6 && (i % w / 3) % 5 != 1 && i % 4 != 0))
+                    .collect(),
+            };
+            for line in paper.donors(&field).lines {
+                for k in -12..4 * w as i32 {
+                    let x = f64::from(k) / 4.;
+                    assert_eq!(line.partition(x), line.spots.partition_point(|p| p.x < x));
+                }
+            }
+        }
     }
 }

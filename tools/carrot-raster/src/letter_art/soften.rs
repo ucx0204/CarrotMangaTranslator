@@ -1,7 +1,6 @@
 //! Separable print shadows and white backing. Accumulate in f64, rounding
 //! to f32 between axes just like the two transposed JS passes.
 use crate::{
-    components::plane,
     rgba::{Image, Pixel},
     sound_contour::depth,
 };
@@ -178,31 +177,34 @@ impl Shadow {
         })
     }
 
-    fn mask(&self, image: Image<'_>) -> Option<Vec<u8>> {
-        let mut alpha = plane(self.width * self.height)?;
+    // A diffuse shadow reads the normalized values directly. Retain a
+    // separate byte plane only for an independently measured keyline.
+    fn mask<T: Copy>(&self, image: Image<'_>, blank: T, map: impl Fn(u8) -> T) -> Option<Vec<T>> {
+        let mut out = Vec::new();
+        let n = self.width * self.height;
+        out.try_reserve_exact(n).ok()?;
+        out.resize(n, blank);
         for y in self.top..self.bottom {
             let dst = (y - self.top + self.pad) * self.width + self.pad;
             for x in self.left..self.right {
-                alpha[dst + x - self.left] = image.pixels[y * image.width + x][3];
+                out[dst + x - self.left] = map(image.pixels[y * image.width + x][3]);
             }
         }
-        Some(alpha)
+        Some(out)
     }
 
     fn render(&self, image: Image<'_>, layer: &mut [Pixel]) -> Option<()> {
-        let alpha = self.mask(image)?;
-        // The shadow is soft, but a separate paper edge can remain crisp.
-        // Re-quantizing (alpha / 255) through f32 recovers this same byte.
-        let distances = if self.keyline {
-            Some(depth(&alpha, self.width, false)?)
+        let level = |a: u8| (f64::from(a) / 255.) as f32;
+        let (mut mask, distances) = if self.keyline {
+            let alpha = self.mask(image, 0, |a| a)?;
+            let d = depth(&alpha, self.width, false)?;
+            (alpha.into_iter().map(level).collect(), Some(d))
         } else {
-            None
+            (self.mask(image, 0., level)?, None)
         };
-        let mut mask: Vec<_> = alpha
-            .into_iter()
-            .map(|v| (f64::from(v) / 255.) as f32)
-            .collect();
         diffuse(&mut mask, self.width, self.radius);
+        let rgb = self.color.map(|v| v as u8);
+        let exact = rgb.map(f64::from) == self.color;
         for j in self.pad.saturating_sub(self.top)..self.height {
             let y = self.top + j - self.pad;
             if y >= image.height {
@@ -222,6 +224,12 @@ impl Shadow {
                     continue;
                 }
                 let pixel = &mut layer[y * image.width + x];
+                // On transparent paper the straight RGB is exactly the
+                // shadow color. Fractional tints keep the original rounding.
+                if exact && pixel[3] == 0 {
+                    *pixel = [rgb[0], rgb[1], rgb[2], (255. * a).round() as u8];
+                    continue;
+                }
                 let b = (1. - a) * f64::from(pixel[3]) / 255.;
                 for (dst, color) in pixel.iter_mut().zip(self.color) {
                     *dst = ((color * a + f64::from(*dst) * b) / (a + b)).round() as u8;

@@ -1,4 +1,4 @@
-import { tryPaperFringe } from "../runtimeSupport/nativeContour";
+import { tryPaperFringe, tryWhiteEdges } from "../runtimeSupport/nativeContour";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   pointInRect,
@@ -109,6 +109,12 @@ export function levelWhitePaper(f: Reading) {
   const { page, block } = f;
   const word = sourceBox(block, page);
   if (word.w * word.h > 180000) return;
+  const otherReadings = () =>
+    page.blocks
+      .filter((b) => b.id !== block.id)
+      .map((b) => sourceBox(b, page))
+      .filter((b) => rectsTouchOrOverlap(word, b));
+  if (tryWhiteEdges(f, word, otherReadings)) return;
   const targets = tryPaperFringe(f, word) ?? paperFringe(f, word);
   if (!targets || targets.length < 18) return;
   const color = paperColor({
@@ -119,10 +125,7 @@ export function levelWhitePaper(f: Reading) {
     maxChroma: 8,
   });
   if (!color?.every((v) => v === 255)) return;
-  const peers = page.blocks
-    .filter((b) => b.id !== block.id)
-    .map((b) => sourceBox(b, page))
-    .filter((b) => rectsTouchOrOverlap(word, b));
+  const peers = otherReadings();
   for (const i of targets) {
     const pt = { x: i % page.width, y: Math.floor(i / page.width) };
     if (!peers.some((b) => pointInRect(pt, b)))
