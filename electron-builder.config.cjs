@@ -186,6 +186,7 @@ if (
         "match_chapter.py",
         "patches.py",
         "aligned.py",
+        "editorial_raster.py",
         "rank.py",
         "imprint.py",
         "inference_options.py",

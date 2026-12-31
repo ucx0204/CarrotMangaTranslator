@@ -54,6 +54,7 @@ pub mod edit_coverage;
 pub mod edit_evidence;
 pub mod edit_selection;
 pub mod editor_layers;
+pub mod editorial;
 pub mod external_patch;
 mod ffi;
 pub mod flat_candidate;

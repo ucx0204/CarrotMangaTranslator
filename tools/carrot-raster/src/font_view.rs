@@ -151,6 +151,36 @@ pub(crate) fn window_foreground<const C: usize>(
     if !(0.003..=0.78).contains(&(selected as f64 / pixels as f64)) {
         return Some(None);
     }
+    // An enclosing border must touch three sides and cover over 8%
+    // of the crop. Neither can be true of a component if it is false
+    // of their union. Keep the run limit for pathological bitmaps.
+    let frame = |part: Component| {
+        let edges = usize::from(part.left == 0)
+            + usize::from(part.top == 0)
+            + usize::from(part.right == width)
+            + usize::from(part.bottom == height);
+        edges >= 3 && part.area as f64 / pixels as f64 > 0.08
+    };
+    if selected <= crate::components::MAX_RUNS {
+        let crop = crate::Rect {
+            x: 0,
+            y: 0,
+            w: width,
+            h: height,
+        };
+        let r = crate::windows::mask_bounds(&work, width, crop)??;
+        let union = Component {
+            left: r.x,
+            top: r.y,
+            right: r.x + r.w,
+            bottom: r.y + r.h,
+            area: selected,
+        };
+        if !frame(union) {
+            output.copy_from_slice(&work);
+            return Some(Some(union));
+        }
+    }
     output.fill(0);
     let mut bounds = Component {
         left: width,
@@ -158,11 +188,7 @@ pub(crate) fn window_foreground<const C: usize>(
         ..Component::default()
     };
     scan(&mut work, width, Neighbors::Four, 1, |part, runs| {
-        let edges = usize::from(part.left == 0)
-            + usize::from(part.top == 0)
-            + usize::from(part.right == width)
-            + usize::from(part.bottom == height);
-        if edges < 3 || part.area as f64 / pixels as f64 <= 0.08 {
+        if !frame(part) {
             for r in runs {
                 output[r.range()].fill(1);
             }
@@ -227,7 +253,7 @@ pub(crate) const LANES: usize = 8;
 
 // A tile is already transposed when read from the original BGRA page.
 // Legacy RGB buffers use the same filter and f32 rounding order.
-#[inline]
+#[inline(always)]
 fn sample_tile(
     tile: &[[u8; LANES]],
     columns: &[Kernel<'_>],
@@ -338,6 +364,7 @@ impl<'a> RowCache<'a> {
             samples,
         })
     }
+    #[inline(always)]
     fn row(
         &mut self,
         index: usize,
@@ -464,6 +491,36 @@ pub(crate) fn render_window(
 }
 
 fn render_rows(
+    w: usize,
+    rows: &[Kernel<'_>],
+    count: usize,
+    output: &mut [f32],
+    project: impl FnMut(usize, usize, &mut [f32]),
+) -> bool {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: the only additional requirement is the CPU feature tested here.
+        return unsafe { render_avx2(w, rows, count, output, project) };
+    }
+    render_planes(w, rows, count, output, project)
+}
+
+// Vectorize independent columns without reassociating taps or using fused
+// multiply-add. Each addition must still round to f32 before the next tap.
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+fn render_avx2(
+    w: usize,
+    rows: &[Kernel<'_>],
+    count: usize,
+    output: &mut [f32],
+    project: impl FnMut(usize, usize, &mut [f32]),
+) -> bool {
+    render_planes(w, rows, count, output, project)
+}
+
+#[inline(always)]
+fn render_planes(
     w: usize,
     rows: &[Kernel<'_>],
     count: usize,
@@ -805,6 +862,91 @@ mod tests {
                     }
                 }
                 assert_eq!(scratch.is_empty(), spare_len != 0);
+            }
+        }
+    }
+
+    #[test]
+    fn foreground_rejects_only_large_connected_borders() {
+        // A disconnected set may touch all four edges without having
+        // a single component large enough or spanning three of them.
+        let (w, h) = (40, 40);
+        for (sides, depth, bridge) in [
+            (0, 1, false),
+            (2, 3, false),
+            (3, 1, true),
+            (3, 2, true),
+            (4, 2, false),
+        ] {
+            let mut bgra = vec![[255, 255, 255, 19]; (w + 7) * h];
+            let mut expected = vec![0; w * h];
+            let mut outer = Vec::new();
+            for y in 0..h {
+                for x in 0..w {
+                    let reading = (14..25).contains(&x) && (11..29).contains(&y);
+                    let top = sides >= 1
+                        && y < depth
+                        && (if bridge { x < 17 } else { (7..23).contains(&x) });
+                    let bottom = sides >= 2
+                        && y >= h - depth
+                        && (if bridge {
+                            x < 17
+                        } else {
+                            (11..21).contains(&x)
+                        });
+                    let left = sides >= 3 && x < depth && (bridge || (6..30).contains(&y));
+                    let right = sides >= 4 && x >= w - depth && (9..31).contains(&y);
+                    if top || bottom || left || right {
+                        outer.push(y * w + x);
+                    }
+                    if reading || top || bottom || left || right {
+                        bgra[y * (w + 7) + x] = [10, 10, 10, 222];
+                        expected[y * w + x] = 1;
+                    }
+                }
+            }
+            if bridge && outer.len() > 128 {
+                for i in outer {
+                    expected[i] = 0;
+                }
+            }
+            let mut out = vec![3; w * h];
+            let got = window_foreground(&bgra, w + 7, w, h, &mut out)
+                .unwrap()
+                .unwrap();
+            assert_eq!(out, expected);
+            assert_eq!(got.area, expected.iter().filter(|&&x| x != 0).count());
+        }
+    }
+
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    #[test]
+    fn vector_rows_round_each_tap_before_the_next_and_preserve_padding() {
+        if !is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let taps = [
+            -0.0003, 0.062, 0.83111, -0.37, 0.82, 0.01333, -0.0144, 0.01, 0.002, 0.67, -0.211,
+        ];
+        let rows: Vec<_> = (0..31)
+            .map(|y| Kernel {
+                first: y * 3 / 2,
+                taps: &taps[..1 + y % 11],
+            })
+            .collect();
+        let mut a = vec![0.; 3 * PLANE];
+        let mut b = vec![1.; 3 * PLANE];
+        for w in [1, 7, 8, 17, 31, 96, 219, 224] {
+            let project = |y: usize, c: usize, out: &mut [f32]| {
+                for (i, p) in out.iter_mut().enumerate() {
+                    *p = (((i * 103 + y * 7 + c * 19) % 312) as f32 - 21.) * 1.000_001;
+                }
+            };
+            for channels in [1, 3] {
+                assert!(render_planes(w, &rows, channels, &mut a, project));
+                // SAFETY: checked AVX2 support above.
+                assert!(unsafe { render_avx2(w, &rows, channels, &mut b, project) });
+                assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()));
             }
         }
     }

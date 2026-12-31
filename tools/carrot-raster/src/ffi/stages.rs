@@ -49,6 +49,7 @@ macro_rules! stage {
 
 mod balloon_layout;
 mod editing;
+mod editorial;
 mod ink_render;
 mod ink_shape;
 mod ink_surface;

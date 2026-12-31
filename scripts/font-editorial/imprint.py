@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import cv2
 import numpy as np
+import editorial_raster
 from aligned import runs
 
 
@@ -39,10 +40,30 @@ def normalize_cell(tile):
     return v
 
 
-def _align_cells(gray, text, directions):
+def _align_cells(gray, text, directions, source=None):
     chars = [ch for ch in unicodedata.normalize("NFKC", text) if not ch.isspace()]
     if not chars or len(chars) > 180:
         return {}
+    if source is not None:
+        normalized, mask, lo, hi = source
+        regions = editorial_raster.impressions(mask, len(chars))
+        if regions is not None:
+            if not regions:
+                return {}
+            levels = np.arange(256, dtype=np.float32)
+            lut = np.clip((hi - levels) * 255 / max(48, hi - lo), 0, 255)
+            ink = cv2.LUT(normalized, lut.astype(np.uint8))
+            possible = {}
+            for vertical in directions:
+                if vertical in regions:
+                    score, boxes = regions[vertical]
+                    glyphs = [
+                        (ord(ch), ink[y:yy, x:xx])
+                        for ch, (x, y, xx, yy) in zip(chars, boxes, strict=True)
+                        if style_char(ch)
+                    ]
+                    possible[vertical] = score, glyphs
+            return possible
     _, mask = cv2.threshold(
         np.ascontiguousarray(gray), 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU
     )
@@ -142,9 +163,9 @@ _active_region = ContextVar("font_cell_region", default=None)
 
 
 @contextmanager
-def share_cell_alignment(gray, text, *, preserve_horizontal=False):
+def share_cell_alignment(gray, text, *, preserve_horizontal=False, source=None):
     """Share the two possible text alignments only while reading this source crop."""
-    token = _active_region.set((gray, text, {}, preserve_horizontal))
+    token = _active_region.set((gray, text, {"source": source}, preserve_horizontal))
     try:
         yield
     finally:
@@ -158,7 +179,7 @@ def cells(gray, text, direction=None, *, native=False):
     vertical = direction == "vertical" if direction in ("horizontal", "vertical") else None
     if "aligned" not in cache:
         directions = (True, False) if shared or vertical is None else (vertical,)
-        cache["aligned"] = _align_cells(gray, text, directions)
+        cache["aligned"] = _align_cells(gray, text, directions, cache.get("source"))
     aligned = cache["aligned"]
     keep_declared = shared and active[3] and vertical is False
     if shared and vertical is not None and not keep_declared and (not vertical) in aligned:

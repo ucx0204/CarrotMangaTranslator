@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+import editorial_raster
 from aligned import aligned, scanline_lengths
 from imprint import cells
 from print_style import class_probabilities, load_arrays
@@ -47,6 +48,9 @@ def document_patches(gray, text, aligned_views):
 
 def native_strokes(tile):
     _, binary = cv2.threshold(tile, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    measured = editorial_raster.stroke_features(tile, binary)
+    if measured is not None:
+        return measured or None
     y, x = np.nonzero(binary)
     if len(x) < 4:
         return None

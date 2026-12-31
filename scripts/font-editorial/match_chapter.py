@@ -11,8 +11,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 from PIL import Image
-from patches import extract_patches
-from aligned import aligned
+from aligned import sample_views
 from rank import predict
 from imprint import cells, evidence, refine, share_cell_alignment
 from inference_options import session_options
@@ -184,9 +183,12 @@ class Matcher:
                 if roi[2] <= roi[0] or roi[3] <= roi[1]:
                     continue
                 pixels = np.array(gray.crop(roi))
-                views.append(extract_patches(pixels, b["sourceText"]))
-                aligned_views.append(aligned(pixels, b["sourceText"], fallback=views[-1]))
-                with share_cell_alignment(pixels, b["sourceText"], preserve_horizontal=preserve_horizontal):
+                context, body, source = sample_views(pixels, b["sourceText"])
+                views.append(context)
+                aligned_views.append(body)
+                with share_cell_alignment(
+                    pixels, b["sourceText"], preserve_horizontal=preserve_horizontal, source=source
+                ):
                     if self.print_style is not None:
                         print_samples.append(
                             self.sample_region(

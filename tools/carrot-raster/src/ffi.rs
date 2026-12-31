@@ -10,7 +10,7 @@ mod retouch;
 mod stages;
 #[unsafe(no_mangle)]
 pub extern "C" fn carrot_raster_abi() -> u32 {
-    14
+    15
 }
 
 fn span<T>(ptr: *const T, len: usize) -> Option<Range<usize>> {
@@ -696,7 +696,7 @@ mod tests {
     fn rejects_bad_dimensions_and_overlapping_output_before_writing() {
         let pixels = [255u8; 16];
         let mut dest = [77u16; 16];
-        assert_eq!(carrot_raster_abi(), 14);
+        assert_eq!(carrot_raster_abi(), 15);
         // SAFETY: all nonempty views use live arrays, invalid arguments are
         // rejected by the ABI before slices can be constructed.
         unsafe {

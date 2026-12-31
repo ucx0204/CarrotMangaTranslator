@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 
-def extract_patches(gray, text):
+def normalize_source(gray):
     g = np.ascontiguousarray(gray, dtype=np.uint8)
     if g.size == 0:
         raise ValueError("empty source region")
@@ -14,6 +14,11 @@ def extract_patches(gray, text):
     if m.mean() > 127.5:
         g = 255 - g
         m = 255 - m
+    return g, m
+
+
+def extract_patches(gray, text):
+    g, m = normalize_source(gray)
     lo, hi = np.percentile(g, (3, 90))
     ink = np.clip(
         (hi - g.astype(np.float32)) * (255 / max(48.0, hi - lo)), 0, 255
@@ -31,7 +36,7 @@ def extract_patches(gray, text):
     if not xs.size:
         xs, ys = np.array([w // 2]), np.array([h // 2])
     order = np.lexsort((xs, ys)) if h >= w else np.lexsort((ys, xs))
-    out = []
+    boxes = []
     for q, scale in (
         (0.12, 1.35),
         (0.38, 1.35),
@@ -44,7 +49,14 @@ def extract_patches(gray, text):
         side = max(8, round(face * scale))
         x0 = max(0, min(w - side, int(xs[idx]) - side // 2))
         y0 = max(0, min(h - side, int(ys[idx]) - side // 2))
-        box = ink[y0 : min(h, y0 + side), x0 : min(w, x0 + side)]
+        boxes.append((x0, y0, min(w, x0 + side), min(h, y0 + side)))
+    return patch_tiles(ink, boxes)
+
+
+def patch_tiles(ink, boxes):
+    out = []
+    for x0, y0, x1, y1 in boxes:
+        box = ink[y0:y1, x0:x1]
         hh, ww = box.shape
         factor = 44 / max(hh, ww)
         rw = max(1, round(ww * factor))

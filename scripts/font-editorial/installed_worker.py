@@ -56,10 +56,12 @@ def main():
     model_root = external[0] if external else edition
     sys.argv[1:] = [str(model_root / "model")]
     from app_worker import main as run_worker
+    import editorial_raster
     from thread_tuning import configure
 
     from series_print_palette import GALLERY_NAME
 
+    editorial_raster.configure()
     configure(cache, hashlib.sha256((edition / "edition.json").read_bytes()).hexdigest())
     graph = edition.parent / "ppocrv6-print-v1.onnx" if (edition.parent / GALLERY_NAME).is_file() else None
     run_worker(cache, graph, model_root / "worker" if external else Path(__file__).parent)

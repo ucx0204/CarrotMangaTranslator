@@ -65,7 +65,7 @@ impl Run {
 
 // A pathological checkerboard can have one run for every two pixels.
 // Keep the scratch space bounded independently of the size of the page.
-const MAX_RUNS: usize = 1 << 20;
+pub(crate) const MAX_RUNS: usize = 1 << 20;
 pub(crate) const MAX_PIXELS: usize = 64 * 1024 * 1024;
 
 pub(crate) fn plane(len: usize) -> Option<Vec<u8>> {

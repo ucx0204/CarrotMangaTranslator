@@ -2,7 +2,8 @@
 
 import cv2
 import numpy as np
-from patches import extract_patches
+import editorial_raster
+from patches import extract_patches, normalize_source, patch_tiles
 
 
 def runs(v):
@@ -18,15 +19,46 @@ def scanline_lengths(mask):
     return np.flatnonzero(edges == -1) - np.flatnonzero(edges == 1)
 
 
+def sample_views(gray, text):
+    """Use the same mask for both the context and the aligned print views."""
+    plan = None
+    if editorial_raster.available():
+        g, mask = normalize_source(gray)
+        letters = max(1, len("".join(text.split())))
+        plan = editorial_raster.regions(mask, g, letters)
+    if plan is None:
+        patches = extract_patches(gray, text)
+        return patches, aligned(gray, text, fallback=patches), None
+    boxes, candidates, (dark, low, paper, body) = plan
+    source = (g, mask, dark, paper)
+    # Evaluate the two original float32 expressions over 256 levels. They
+    # round differently, so the two normalizations must stay independent.
+    values = np.arange(256, dtype=np.float32)
+    context_lut = np.clip((paper - values) * (255 / max(48.0, paper - low)), 0, 255)
+    patches = patch_tiles(cv2.LUT(g, context_lut.astype(np.uint8)), boxes)
+    options = []
+    for trans, records in enumerate(candidates):
+        cells = []
+        for x, y, xx, yy, hits in records:
+            w, h = xx - x, yy - y
+            aspect = w / h if trans else h / w
+            cells.append(((x, y, xx, yy), abs(np.log(aspect)), hits / (w * h)))
+        options.append((quality(cells, letters), cells))
+    cells = max(options, key=lambda x: x[0])[1]
+    if not cells:
+        return patches, patches, source
+    body_lut = np.clip((body - values) * 255 / max(48, body - low), 0, 255)
+    return patches, body_tiles(cv2.LUT(g, body_lut.astype(np.uint8)), cells, patches), source
+
+
+def quality(cells, letters):
+    return sum(np.exp(-2 * c[1]) for c in cells) / max(len(cells), letters) ** 0.72
+
+
 def aligned(gray, text, *, fallback=None):
     if fallback is None:
         fallback = extract_patches(gray, text)
-    g = np.ascontiguousarray(gray, dtype=np.uint8)
-    _, m = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
-    if m.mean() > 127.5:
-        m = 255 - m
-        g = 255 - g
-    h, w = m.shape
+    g, m = normalize_source(gray)
     # Evaluate both writing directions. Reward regular square cells, penalize skinny fragments.
     options = []
     for trans in [False, True]:
@@ -71,8 +103,7 @@ def aligned(gray, text, *, fallback=None):
                     box = (y, a, z, b) if trans else (a, y, b, z)
                     cells.append((box, abs(np.log(aspect)), mass))
         n = max(1, len("".join(text.split())))
-        quality = sum(np.exp(-2 * c[1]) for c in cells) / max(len(cells), n) ** 0.72
-        options.append((quality, cells))
+        options.append((quality(cells, n), cells))
     cells = max(options, key=lambda x: x[0])[1]
     if not cells:
         return fallback
@@ -80,6 +111,10 @@ def aligned(gray, text, *, fallback=None):
     ink = np.clip((hi - g.astype(np.float32)) * 255 / max(48, hi - lo), 0, 255).astype(
         np.uint8
     )
+    return body_tiles(ink, cells, fallback)
+
+
+def body_tiles(ink, cells, fallback):
     # Prefer legible body cells to occasional furigana and punctuation. Retain two context views.
     sizes = [max(c[0][2] - c[0][0], c[0][3] - c[0][1]) for c in cells]
     median = np.percentile(sizes, 65)
