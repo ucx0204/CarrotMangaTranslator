@@ -583,7 +583,19 @@ fn render_planes(
     };
     let margin = ((SIDE - h) / 2) * SIDE + (SIDE - w) / 2;
     let mut sums = [0f32; SIDE];
-    active.fill(1.);
+    // The resampler writes the complete rectangle. Fill its outer margins
+    // and the single gap between successive rows, leaving no stale pixels
+    // when the caller reuses an output from a different aspect ratio.
+    let end = margin + (h - 1) * SIDE + w;
+    for plane in active.as_chunks_mut::<PLANE>().0 {
+        plane[..margin].fill(1.);
+        plane[end..].fill(1.);
+        if w < SIDE {
+            for gap in plane[margin + w..end].as_chunks_mut::<SIDE>().0 {
+                gap[..SIDE - w].fill(1.);
+            }
+        }
+    }
     for channel in 0..count {
         cache.tags.fill(usize::MAX);
         for (y, filter) in rows.iter().enumerate() {
@@ -608,62 +620,55 @@ fn render_planes(
     true
 }
 
-// V8 evaluates the sine terms once into a compact stream. Fold out-of-
-// bounds coefficients onto each endpoint *before* normalizing, then reuse
-// the same row cache and the same f32 rounding as the legacy packed ABI.
-struct Axis {
-    weights: Vec<f64>,
-    spans: Vec<(usize, std::ops::Range<usize>)>,
-}
-
-impl Axis {
-    fn build(input: usize, output: usize, raw: &mut &[f64]) -> Option<Self> {
-        let scale = input as f64 / output as f64;
-        let radius = 3. * scale.max(1.);
-        let mut weights = Vec::with_capacity((7 * output).max(6 * input + output));
-        let mut spans = Vec::with_capacity(output);
-        for i in 0..output {
-            let center = (i as f64 + 0.5) * scale - 0.5;
-            let first = (center - radius).ceil() as isize;
-            let last = (center + radius).floor() as isize;
-            let pixel = |j: isize| j.clamp(0, input as isize - 1) as usize;
-            let start = pixel(first);
-            let count = pixel(last) - start + 1;
-            let from = weights.len();
-            let (values, rest) = raw.split_at_checked((last - first + 1) as usize)?;
-            *raw = rest;
-            weights.resize(from + count, 0.);
-            let taps = &mut weights[from..];
+// Consume the exact Lanczos stream from the host in scan order. Fold
+// off-image taps onto the endpoints before normalization, directly in
+// the packed layout accepted by the legacy and window readers.
+fn pack_axis(input: usize, output: usize, raw: &mut &[f64], out: &mut [f64]) -> Option<usize> {
+    let scale = input as f64 / output as f64;
+    let radius = 3. * scale.max(1.);
+    let pixel = |j: isize| j.clamp(0, input as isize - 1) as usize;
+    let mut offset = 0;
+    for i in 0..output {
+        let center = (i as f64 + 0.5) * scale - 0.5;
+        let first = (center - radius).ceil() as isize;
+        let last = (center + radius).floor() as isize;
+        let start = pixel(first);
+        let count = pixel(last) - start + 1;
+        let (values, rest) = raw.split_at_checked((last - first + 1) as usize)?;
+        *raw = rest;
+        let row = out.get_mut(offset..offset + 2 + count)?;
+        row[0] = start as f64;
+        row[1] = count as f64;
+        let taps = &mut row[2..];
+        let mut sum = 0.;
+        if values.len() == count {
+            // No clamping in the interior. Include the initial +0 to
+            // retain the sign of zero even for a host tap of -0.
+            for (dst, &v) in taps.iter_mut().zip(values) {
+                *dst = 0. + v;
+                sum += *dst;
+            }
+        } else {
+            taps.fill(0.);
             for (j, &v) in (first..=last).zip(values) {
-                if !v.is_finite() {
-                    return None;
-                }
                 taps[pixel(j) - start] += v;
             }
-            let sum = taps.iter().fold(0., |total, &v| total + v);
-            if !sum.is_finite() {
-                return None;
-            }
-            if sum == 0. {
-                taps.fill(0.);
-            } else {
-                for v in taps {
-                    *v /= sum;
-                }
-            }
-            spans.push((start, from..from + count));
+            sum = taps.iter().sum();
         }
-        Some(Self { weights, spans })
+        // Non-finite input cannot produce a finite sum under addition.
+        if !sum.is_finite() {
+            return None;
+        }
+        if sum == 0. {
+            taps.fill(0.);
+        } else {
+            for v in taps {
+                *v /= sum;
+            }
+        }
+        offset += count + 2;
     }
-    fn kernels(&mut self) -> Vec<Kernel<'_>> {
-        std::mem::take(&mut self.spans)
-            .into_iter()
-            .map(|(first, span)| Kernel {
-                first,
-                taps: &self.weights[span],
-            })
-            .collect()
-    }
+    Some(offset)
 }
 
 fn direct(rgb: &[u8], w: usize, h: usize, channels: usize, out: &mut [f32]) {
@@ -712,20 +717,20 @@ pub fn samples(
         direct(rgb, w, h, channels, out);
         return Some(1);
     }
-    let mut horizontal = Axis::build(width, w, &mut raw)?;
-    let mut vertical = Axis::build(height, h, &mut raw)?;
+    // The legacy entry takes one contiguous raw stream. Reserve only
+    // that stream and its headers, bounded before reading caller data.
+    let dimensions = width.max(w) + height.max(h);
+    if raw.len() > 6 * dimensions + 2 * (w + h) {
+        return None;
+    }
+    let mut packed = vec![0.; 3 + raw.len() + 2 * (w + h)];
+    packed[..3].copy_from_slice(&[w as f64, h as f64, channels as f64]);
+    let y = 3 + pack_axis(width, w, &mut raw, &mut packed[3..])?;
+    let end = y + pack_axis(height, h, &mut raw, &mut packed[y..])?;
     if !raw.is_empty() {
         return None;
     }
-    render(
-        rgb,
-        width,
-        &horizontal.kernels(),
-        &vertical.kernels(),
-        channels,
-        out,
-    )
-    .then_some(1)
+    font_view(rgb, width, &packed[..end], out).then_some(1)
 }
 
 /// Save normalized single-axis filters in the same layout read by the
@@ -738,20 +743,8 @@ pub fn font_axis(input: usize, target: &[u32], raw: &[f64], out: &mut [f64]) -> 
         return None;
     }
     let mut raw = raw;
-    let mut axis = Axis::build(input, output, &mut raw)?;
-    if !raw.is_empty() {
-        return None;
-    }
-    let mut offset = 0;
-    for kernel in axis.kernels() {
-        let len = kernel.taps.len();
-        let row = out.get_mut(offset..offset + len + 2)?;
-        row[0] = kernel.first as f64;
-        row[1] = len as f64;
-        row[2..].copy_from_slice(kernel.taps);
-        offset += len + 2;
-    }
-    Some(offset)
+    let written = pack_axis(input, output, &mut raw, out)?;
+    raw.is_empty().then_some(written)
 }
 
 pub fn font_planes(
@@ -795,6 +788,96 @@ pub fn font_planes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn packed_columns_fold_borders_before_normalizing_and_reset_reused_memory() {
+        let raw = [
+            1., 2., 3., 4., 5., 6., 7., 1., -1., 0., 0., 0., 0., 0., 7., 6., 5., 4., 3., 2., 1.,
+        ];
+        let mut packed = [17.; 17];
+        assert_eq!(font_axis(3, &[3], &raw, &mut packed), Some(15));
+        assert_eq!(
+            packed,
+            [
+                0.,
+                3.,
+                10. / 28.,
+                5. / 28.,
+                13. / 28.,
+                0.,
+                3.,
+                0.,
+                0.,
+                0.,
+                0.,
+                3.,
+                13. / 28.,
+                5. / 28.,
+                10. / 28.,
+                17.,
+                17.,
+            ]
+        );
+        assert_eq!(font_axis(3, &[3], &raw, &mut packed[..14]), None);
+        assert_eq!(font_axis(3, &[3], &raw[..20], &mut packed), None);
+        assert_eq!(font_axis(3, &[3], &[0.; 22], &mut packed), None);
+        for bad in [f64::INFINITY, f64::NAN, f64::MAX] {
+            let mut invalid = raw;
+            invalid[0] = bad;
+            invalid[1] = bad;
+            assert_eq!(font_axis(3, &[3], &invalid, &mut packed), None);
+        }
+    }
+
+    #[test]
+    fn legacy_raw_stream_matches_the_reused_axis_plan() {
+        let rgb: Vec<_> = (0..16 * 16 * 3).map(|i| (i * 107) as u8).collect();
+        let mut actual = vec![0.; PLANE * 3];
+        let mut expected = actual.clone();
+        let weights: Vec<_> = (0..8 * 12).map(|i| ((i * 73) % 53) as f64 - 14.).collect();
+        let mut plan = [0.; 112];
+        let n = font_axis(16, &[8], &weights, &mut plan).unwrap();
+        let packed = &plan[..n];
+        let raw = weights.repeat(2);
+        for channels in [1, 3] {
+            let layout = [8, 8, channels];
+            assert_eq!(samples(16, &rgb, &layout, &raw, &mut actual), Some(1));
+            assert_eq!(
+                font_planes(16, &rgb, &layout, packed, packed, &mut expected),
+                Some(1)
+            );
+            assert_eq!(actual, expected);
+            assert_eq!(samples(16, &rgb, &layout, &raw[1..], &mut actual), None);
+            assert_eq!(samples(16, &rgb, &layout, &[0.; 1024], &mut actual), None);
+        }
+    }
+
+    #[test]
+    fn reused_planes_keep_white_padding_including_odd_and_single_pixel_margins() {
+        let mut out = vec![f32::NAN; PLANE * 3];
+        for (w, h) in [(224, 224), (223, 1), (1, 223), (224, 5), (1, 1), (133, 222)] {
+            let rows = vec![
+                Kernel {
+                    first: 0,
+                    taps: &[1.]
+                };
+                h
+            ];
+            for channels in [1, 3] {
+                out.fill(f32::NAN);
+                assert!(render_planes(w, &rows, channels, &mut out, |_, _, data| {
+                    data.fill(0.)
+                }));
+                let left = (SIDE - w) / 2;
+                let top = (SIDE - h) / 2;
+                for (i, &v) in out.iter().enumerate() {
+                    let (x, y) = (i % SIDE, i % PLANE / SIDE);
+                    let written = (left..left + w).contains(&x) && (top..top + h).contains(&y);
+                    assert_eq!(v, if written { -1. } else { 1. });
+                }
+            }
+        }
+    }
+
     #[test]
     fn colour_mask_excludes_a_border_but_retains_the_interior_mark() {
         let mut rgb = vec![255; 3 * 20 * 20];
