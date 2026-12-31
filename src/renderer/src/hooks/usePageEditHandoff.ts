@@ -16,16 +16,39 @@ import { useEventCallback } from "./useEventCallback";
 
 type Gesture = { finish: () => void; finishing?: boolean };
 
+const idleInputPages: ReadonlySet<string> = new Set();
+const getIdleInputPages = () => idleInputPages;
+
+function useActiveInputPages(
+  chapterId: string | undefined,
+  pageId: string | null,
+  state: AppActivityState | null,
+  observe: "all" | "handoff",
+) {
+  // The main editor only uses pointer activity while locking the selected
+  // page. Keep tracking every gesture so a handoff can arrive mid-stroke.
+  const watching =
+    observe === "all" ||
+    state?.pages.some(
+      (page) =>
+        page.phase === "finishing-edits" &&
+        page.chapterId === chapterId &&
+        page.pageId === pageId,
+    );
+  return useSyncExternalStore(
+    pendingPageEdits.subscribe,
+    watching ? pendingPageEdits.getActivePages : getIdleInputPages,
+  );
+}
+
 export function usePageInputActivity(
   chapterId: string | undefined,
   pageId: string | null,
   state: AppActivityState | null,
+  observe: "all" | "handoff" = "all",
 ) {
   const gestures = useRef(new Map<string, Gesture>());
-  const activePages = useSyncExternalStore(
-    pendingPageEdits.subscribe,
-    pendingPageEdits.getActivePages,
-  );
+  const activePages = useActiveInputPages(chapterId, pageId, state, observe);
   useLayoutEffect(() => {
     pendingPageEdits.setHandingOff(
       (state?.pages ?? [])

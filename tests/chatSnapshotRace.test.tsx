@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { useChat } from "../src/renderer/src/features/chat/useChat";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 import { resetMcpNotificationBatch } from "../src/renderer/src/lib/mcpNotificationBatch";
@@ -170,4 +170,80 @@ it("selecting another chat loses a newer completion that arrives before its olde
   expect(hook.result.current.session?.id).toBe(other.id);
   expect(hook.result.current.session?.state).toBe("idle");
   expect(hook.result.current.session?.items[0].text).toBe("완료");
+});
+
+it("coalesces rapid restore checks without hiding account changes or skipping a retry", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const read = vi.fn(async () => ({
+      authenticated: true,
+      models: [{ name: "initial" }],
+    }));
+    const connection = createAccountConnection(read);
+    const hook = renderHook(() => useAccountConnection(connection, true));
+    await act(async () => {
+      await connection.refresh();
+    });
+    const before = hook.result.current;
+    const resume = async () =>
+      act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+        window.dispatchEvent(new Event("focus"));
+      });
+    await resume();
+    expect(read).toHaveBeenCalledOnce();
+    vi.setSystemTime(Date.now() + 20_000);
+    await resume();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toBe(before);
+    read.mockRejectedValueOnce(new Error("offline"));
+    vi.setSystemTime(Date.now() + 20_000);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(read).toHaveBeenCalledTimes(3);
+    read.mockResolvedValueOnce({
+      authenticated: true,
+      models: [{ name: "new" }],
+    });
+    await resume();
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(hook.result.current.account?.models[0]?.name).toBe("new");
+    hook.unmount();
+  } finally {
+    log.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it("does not poll a hidden app for focus and renews stale results on interval or clock rollback", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  try {
+    const read = vi.fn(async () => ({ authenticated: true }));
+    const connection = createAccountConnection(read);
+    const hook = renderHook(() => useAccountConnection(connection, true));
+    await act(async () => {
+      await connection.refresh();
+    });
+    hidden.mockReturnValue(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(read).toHaveBeenCalledOnce();
+    hidden.mockReturnValue(false);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(read).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(Date.now() - 1000);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(read).toHaveBeenCalledTimes(3);
+    hook.unmount();
+  } finally {
+    hidden.mockRestore();
+    vi.useRealTimers();
+  }
 });

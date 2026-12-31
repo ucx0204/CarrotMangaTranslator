@@ -1,3 +1,4 @@
+import { useChapterResultProps } from "../hooks/useChapterResultProps";
 import { buildWorkContextCommand } from "../lib/workContextCommand";
 import type {
   LibraryContextActions,
@@ -26,7 +27,7 @@ import styles from "./LibraryTree.module.css";
 import {
   buildChapterResultMenuItems,
   buildWorkResultMenuItems,
-  resolveChapterResultIssue,
+  type ChapterResultMenu,
 } from "../lib/libraryResultMenuItems";
 import { ChapterRowMeta, WorkResultIssueCount } from "./libraryTreeResults";
 
@@ -89,6 +90,7 @@ export const LibraryWorkGroup = React.memo(function LibraryWorkGroup(
   props: LibraryWorkGroupProps,
 ): React.JSX.Element {
   const { contextActions, currentChapterId, expanded, work } = props;
+  const resultProps = useChapterResultProps(contextActions, work.id);
   const selection = contextActions?.selection;
   const selecting = selection?.work?.id === work.id;
   const isExpanded = expanded || selecting;
@@ -148,8 +150,7 @@ export const LibraryWorkGroup = React.memo(function LibraryWorkGroup(
                     jobActive={props.jobActive}
                     onOpenChapter={props.onOpenChapter}
                     onRenameChapter={props.onRenameChapter}
-                    onDeleteChapter={contextActions?.deleteTarget}
-                    results={contextActions?.results}
+                    {...resultProps(chapter.id)}
                   />
                 ))}
               </div>
@@ -250,7 +251,7 @@ function LibraryWorkMenu({
   );
 }
 
-type SortableChapterItemProps = {
+type SortableChapterItemProps = ChapterResultMenu & {
   workId: string;
   chapter: LibraryChapterSummary;
   active: boolean;
@@ -259,12 +260,10 @@ type SortableChapterItemProps = {
   onOpenChapter: (chapterId: string) => void;
   onRenameChapter: (chapterId: string) => void;
   onDeleteChapter?: LibraryContextActions["deleteTarget"];
-  results?: LibraryContextActions["results"];
 };
 
 const SortableChapterItem = React.memo(function SortableChapterItem({
   onDeleteChapter,
-  results,
   workId,
   chapter,
   active,
@@ -272,6 +271,7 @@ const SortableChapterItem = React.memo(function SortableChapterItem({
   jobActive,
   onOpenChapter,
   onRenameChapter,
+  ...menu
 }: SortableChapterItemProps): React.JSX.Element {
   const { t } = useTranslation("components");
   const {
@@ -288,7 +288,7 @@ const SortableChapterItem = React.memo(function SortableChapterItem({
     data: { type: "chapter", workId },
   });
   const style = { transform: CSS.Transform.toString(transform), transition };
-  const resultItems = buildChapterResultMenuItems(results, workId, chapter, t);
+  const resultItems = buildChapterResultMenuItems(menu, workId, chapter, t);
 
   return (
     <div
@@ -305,7 +305,7 @@ const SortableChapterItem = React.memo(function SortableChapterItem({
       />
       <ChapterSelectButton
         chapter={chapter}
-        issue={resolveChapterResultIssue(results, workId, chapter.id)}
+        issue={menu.issue}
         onOpenChapter={onOpenChapter}
       />
       <ActionMenu

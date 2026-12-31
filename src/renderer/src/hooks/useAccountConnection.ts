@@ -10,21 +10,30 @@ export function useAccountConnection<T>(
   );
   useEffect(() => {
     if (!enabled) return;
-    let initial = true;
+    let checkedAt: number | undefined;
     const refresh = () => {
-      if (document.hidden && !initial) return;
-      initial = false;
+      checkedAt = Date.now();
       void connection.refresh().catch((error: unknown) => {
+        checkedAt = undefined;
         console.error("Account refresh failed", error);
       });
     };
+    const resume = () => {
+      if (document.hidden) return;
+      const elapsed =
+        checkedAt === undefined ? Infinity : Date.now() - checkedAt;
+      if (elapsed < 0 || elapsed >= 15_000) refresh();
+    };
     refresh();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    const interval = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    const interval = window.setInterval(() => {
+      if (document.hidden) checkedAt = undefined;
+      else refresh();
+    }, 60000);
     return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
       window.clearInterval(interval);
     };
   }, [connection, enabled]);

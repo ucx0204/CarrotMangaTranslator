@@ -1,3 +1,4 @@
+import { sameSnapshot } from "../api/sameSnapshot";
 import React from "react";
 import type { LinkedWorkspaceStatus } from "../../../shared/linkedWorkspaceTypes";
 import { linkedWorkspaceGateway } from "../api/linkedWorkspaceGateway";
@@ -32,15 +33,21 @@ export function useLinkedWorkspaceStatuses(chapterIds: readonly string[]): {
   }, [key]);
   React.useEffect(() => {
     void refresh();
+    const relevant = new Set(key ? key.split("\u0000") : []);
     return linkedWorkspaceGateway.onLinkedWorkspaceStatusChanged((event) => {
-      const relevant = new Set(key ? key.split("\u0000") : []);
       setStatuses((current) => {
-        const next = new Map(current);
+        let next: Map<string, LinkedWorkspaceStatus> | undefined;
         for (const status of event.statuses ?? []) {
-          if (relevant.has(status.chapterId))
-            next.set(status.chapterId, status);
+          const id = status.chapterId;
+          if (
+            !relevant.has(id) ||
+            sameSnapshot((next ?? current).get(id), status)
+          )
+            continue;
+          next ??= new Map(current);
+          next.set(id, status);
         }
-        return next;
+        return next ?? current;
       });
     });
   }, [key, refresh]);

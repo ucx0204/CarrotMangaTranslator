@@ -21,6 +21,57 @@ afterEach(() => {
 });
 
 describe("job event render scheduling", () => {
+  it("drains stalled frames without losing log order, completion or replaying on restore", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const frames = installAnimationFrameController();
+      let emit!: (event: JobEvent) => void;
+      const api = React.createRef<JobHarnessApi>();
+      const lines = vi.fn();
+      const view = render(
+        <JobHarness
+          appendStatusLine={lines}
+          onReady={(value) => {
+            api.current = value;
+          }}
+          subscribeJobEvents={(listener) => {
+            emit = listener;
+            return () => {};
+          }}
+        />,
+      );
+      act(() => {
+        for (let i = 0; i < 260; i++) emit(makeLogEvent(i));
+      });
+      expect(api.current?.getJobState().installLogLines?.at(-1)).toBe(
+        "line-255",
+      );
+      expect(frames.count()).toBe(1);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(api.current?.getJobState().installLogLines?.at(-1)).toBe(
+        "line-259",
+      );
+      expect(frames.count()).toBe(0);
+      act(() => {
+        emit(makeStateEvent("completed"));
+        frames.flush();
+      });
+      expect(api.current?.getJobState().status).toBe("completed");
+      const written = lines.mock.calls.length;
+      expect(written).toBeGreaterThan(0);
+      act(() => {
+        emit(makeStateEvent("running"));
+        view.unmount();
+        vi.advanceTimersByTime(1000);
+        frames.flush();
+      });
+      expect(lines).toHaveBeenCalledTimes(written);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("does not let late progress in a single event batch reopen a completed job", () => {
     const frames = installAnimationFrameController();
     let emit: ((event: JobEvent) => void) | undefined;

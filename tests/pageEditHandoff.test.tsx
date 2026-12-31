@@ -323,3 +323,43 @@ it("logs the stalled save phase and clears its diagnostic timer after acknowledg
     vi.useRealTimers();
   }
 });
+
+it("does not redraw the editor for idle pointers, but waits for a held edit on handoff", async () => {
+  let renders = 0;
+  const save = vi.fn(async () => undefined);
+  const { result, rerender } = renderHook(
+    ({ state }) => {
+      renders++;
+      const input = usePageInputActivity("chapter", "B", state, "handoff");
+      usePageEditHandoff(state, save);
+      return input;
+    },
+    { initialProps: { state: idle } },
+  );
+  const initial = renders;
+  const finish = pendingPageEdits.begin("chapter", "B");
+  const first = pendingPageEdits.getActivePages();
+  act(() => fireEvent.pointerDown(document, { pointerId: 13 }));
+  expect(pendingPageEdits.getActivePages()).toBe(first);
+  expect(renders).toBe(initial);
+  rerender({ state: handingOff });
+  expect(result.current.has("chapter/B")).toBe(true);
+  act(() => finish());
+  expect(acknowledge).not.toHaveBeenCalled();
+  act(() => fireEvent.pointerUp(document, { pointerId: 13 }));
+  await waitFor(() =>
+    expect(acknowledge).toHaveBeenCalledWith({ requestId: "handoff" }),
+  );
+  expect(save).toHaveBeenCalledOnce();
+  expect(result.current.has("chapter/B")).toBe(false);
+});
+it("retains an earlier write failure until all nested edits have finished", async () => {
+  const first = pendingPageEdits.begin("chapter", "failed");
+  const last = pendingPageEdits.begin("chapter", "failed");
+  const idle = pendingPageEdits.waitForIdle("chapter", "failed");
+  first(new Error("write failed"));
+  expect(pendingPageEdits.getActivePages().has("chapter/failed")).toBe(true);
+  last();
+  await expect(idle).rejects.toThrow("write failed");
+  await pendingPageEdits.waitForIdle("chapter", "failed");
+});

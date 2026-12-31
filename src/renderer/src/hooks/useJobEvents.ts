@@ -245,11 +245,16 @@ function createPendingJobEventBatch({
 >): PendingJobEventBatch {
   const previousLineByGroup = new Map<string, string>();
   const pendingEvents: JobEvent[] = [];
+  // Chromium may withhold animation frames while minimized. Process a
+  // bounded queue in arrival order even when background timers also stall.
+  let deadline: number | undefined;
   const { cancelFrame, requestFrame } = resolveAnimationFrameScheduler();
   let frameId: number | null = null;
   let disposed = false;
   const flushPendingEvents = (): void => {
     frameId = null;
+    window.clearTimeout(deadline);
+    deadline = undefined;
     if (disposed || pendingEvents.length === 0) return;
     const events = pendingEvents
       .splice(0)
@@ -271,15 +276,25 @@ function createPendingJobEventBatch({
       }
     });
   };
+  const drain = () => {
+    if (frameId !== null) cancelFrame(frameId);
+    flushPendingEvents();
+  };
   return {
     enqueue: (event) => {
+      if (disposed) return;
       pendingEvents.push(event);
-      if (frameId === null) {
+      if (pendingEvents.length >= 128) {
+        drain();
+      } else if (frameId === null) {
         frameId = requestFrame(flushPendingEvents);
+        if (typeof window.requestAnimationFrame === "function")
+          deadline = window.setTimeout(drain, 350);
       }
     },
     dispose: () => {
       disposed = true;
+      window.clearTimeout(deadline);
       if (frameId !== null) {
         cancelFrame(frameId);
       }

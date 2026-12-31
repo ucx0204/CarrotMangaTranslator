@@ -1,5 +1,7 @@
+import { sameSnapshot } from "../../api/sameSnapshot";
 import {
   useRef,
+  useCallback,
   useEffect,
   useState,
   type Dispatch,
@@ -50,10 +52,21 @@ export type AppSessionCoreState = {
 
 export function useAppSessionCoreState(): AppSessionCoreState {
   const { t } = useTranslation("renderer");
-  const [library, setLibrary] = useState<LibraryIndex>({
+  const [library, commitLibrary] = useState<LibraryIndex>({
     workOrder: [],
     works: [],
   });
+  const setLibrary = useCallback<AppSessionCoreState["setLibrary"]>(
+    (update) => {
+      // Bridge refreshes may repeat the entire index for each finished page.
+      // Compare with the latest committed state, including any local reorders.
+      if (typeof update === "function") return commitLibrary(update);
+      commitLibrary((previous) =>
+        sameSnapshot(previous, update) ? previous : update,
+      );
+    },
+    [],
+  );
   const [currentChapter, setCurrentChapter] = useState<ChapterSnapshot | null>(
     null,
   );

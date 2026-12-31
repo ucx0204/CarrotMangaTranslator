@@ -53,25 +53,32 @@ export function countWorkResultProblems(
 }
 
 /** Viewing leads the chapter menu; the rare repair sits before delete. */
+export type ChapterResultMenu = {
+  readResults: () => LibraryResultActions | undefined;
+  connected: boolean;
+  hasPrevious: boolean;
+  managed: boolean;
+  issue: LinkedResultIssue | null;
+};
+
 export function buildChapterResultMenuItems(
-  results: LibraryResultActions | undefined,
+  { readResults, connected, hasPrevious, managed, issue }: ChapterResultMenu,
   workId: string,
   chapter: LibraryChapterSummary,
   t: TFunction<"components">,
 ): { leading: MenuItem[]; repair: MenuItem[] } {
-  const status = results?.statuses.get(chapter.id);
-  if (!results || !status?.connectionId) return { leading: [], repair: [] };
+  if (!connected) return { leading: [], repair: [] };
   const view = buildViewLinkedResultsCommand(
     chapter.id,
-    (chapterId) => void results.viewResults(chapterId),
+    (chapterId) => void readResults()?.viewResults(chapterId),
     t,
     true,
   );
   const leading: MenuItem[] = [{ label: view.label, run: view.run }];
-  if (status.organization?.preservedRootPaths?.length) {
+  if (hasPrevious) {
     const previous = buildOpenPreviousLinkedResultsCommand(
       chapter.id,
-      (chapterId) => void results.openPreviousFolder(chapterId),
+      (chapterId) => void readResults()?.openPreviousFolder(chapterId),
       t,
       true,
     );
@@ -79,8 +86,15 @@ export function buildChapterResultMenuItems(
   }
   return {
     leading,
-    repair: canOrganizeLinkedResults(status)
-      ? [organizeItem(results, { workId, chapterId: chapter.id }, t)]
+    repair: managed
+      ? [
+          organizeItem(
+            (scope) => void readResults()?.organize(scope),
+            { workId, chapterId: chapter.id },
+            t,
+            issue === "moving",
+          ),
+        ]
       : [],
   };
 }
@@ -96,38 +110,27 @@ export function buildWorkResultMenuItems(
   return results && organizable
     ? [
         organizeItem(
-          results,
+          (scope) => void results.organize(scope),
           { workId: work.id },
           t,
-          work.chapters.some(
-            (chapter) =>
-              canOrganizeLinkedResults(results.statuses.get(chapter.id)) &&
-              results.statuses.get(chapter.id)?.organization?.state ===
-                "moving",
-          ),
+          results.isOrganizing({ workId: work.id }) ||
+            work.chapters.some(
+              (chapter) =>
+                canOrganizeLinkedResults(results.statuses.get(chapter.id)) &&
+                results.statuses.get(chapter.id)?.organization?.state ===
+                  "moving",
+            ),
         ),
       ]
     : [];
 }
 
 function organizeItem(
-  results: LibraryResultActions,
+  organize: (scope: OrganizeLinkedResultsRequest) => void,
   target: OrganizeLinkedResultsRequest,
   t: TFunction<"components">,
-  relatedMoving = false,
+  disabled: boolean,
 ): MenuItem {
-  const command = buildOrganizeLinkedResultsCommand(
-    target,
-    (scope) => void results.organize(scope),
-    t,
-    true,
-  );
-  const moving =
-    target.chapterId !== undefined &&
-    results.statuses.get(target.chapterId)?.organization?.state === "moving";
-  return {
-    label: command.label,
-    run: command.run,
-    disabled: relatedMoving || moving || results.isOrganizing(target),
-  };
+  const command = buildOrganizeLinkedResultsCommand(target, organize, t, true);
+  return { label: command.label, run: command.run, disabled };
 }

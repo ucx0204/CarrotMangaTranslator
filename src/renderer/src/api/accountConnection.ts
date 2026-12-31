@@ -1,3 +1,4 @@
+import { sameSnapshot } from "./sameSnapshot";
 /** Account refreshes share in-flight work; late reads cannot overwrite login/logout. */
 export function createAccountConnection<T>(read: () => Promise<T>) {
   let snapshot: T | null = null;
@@ -28,7 +29,11 @@ export function createAccountConnection<T>(read: () => Promise<T>) {
       pending = (async () => read())()
         .then(
           (next) => {
-            if (revision === started) connection.publish(next);
+            if (
+              revision === started &&
+              (!checked || !sameSnapshot(snapshot, next))
+            )
+              connection.publish(next);
             return snapshot;
           },
           (error: unknown) => {

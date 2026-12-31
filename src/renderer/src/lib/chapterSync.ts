@@ -1,4 +1,4 @@
-import { hashStableValue } from "../../../shared/blockFingerprint";
+import { sameSnapshot } from "../api/sameSnapshot";
 import type {
   ChapterSnapshot,
   MangaPage,
@@ -76,40 +76,44 @@ export function mergeLiveChapterPreservingDirtyPages(
       : liveChapter;
   const preservedDirtyPageIds: string[] = [];
 
+  const chapter = {
+    ...newestChapter,
+    pages: newestChapter.pages.map((record) => {
+      const page = livePages.get(record.id) ?? record;
+      const localPage = localPages.get(page.id);
+      // 라이브에만 존재하는 신규 페이지는 그대로 사용한다.
+      if (!localPage) {
+        return page;
+      }
+      if (localPage.updatedAt > page.updatedAt) {
+        if (dirtyPageIdSet.has(page.id)) preservedDirtyPageIds.push(page.id);
+        return localPage;
+      }
+      // dirty 페이지는 로컬 편집을 보존하면서 라이브 상태만 반영한다.
+      if (dirtyPageIdSet.has(page.id)) {
+        preservedDirtyPageIds.push(page.id);
+        return {
+          ...localPage,
+          blocks: mergeAppendedLiveBlocks(localPage, page, options),
+          inpaintedImagePath: page.inpaintedImagePath,
+          analysisStatus: page.analysisStatus,
+          lastError: page.lastError,
+          processingTiming: page.processingTiming,
+        };
+      }
+      // 비-dirty 페이지는 내용이 동일하면 로컬 객체를 재사용해 객체 식별을
+      // 보존한다. 매 page_done마다 IPC가 새로 만든 fresh 객체를 그대로 쓰면
+      // 렌더 memo가 전부 miss하며 canvas measureText 재레이아웃 폭풍이 발생해
+      // 보이는 페이지가 멈춘다. 스칼라 필드로 먼저 거르고 통과 시에만 양쪽
+      // 실제 데이터를 비교하면 이미지가 포함된 긴 문자열을 다시 해시하지 않아도 된다.
+      return isPageContentEqual(localPage, page) ? localPage : page;
+    }),
+  };
   return {
-    chapter: {
-      ...newestChapter,
-      pages: newestChapter.pages.map((record) => {
-        const page = livePages.get(record.id) ?? record;
-        const localPage = localPages.get(page.id);
-        // 라이브에만 존재하는 신규 페이지는 그대로 사용한다.
-        if (!localPage) {
-          return page;
-        }
-        if (localPage.updatedAt > page.updatedAt) {
-          if (dirtyPageIdSet.has(page.id)) preservedDirtyPageIds.push(page.id);
-          return localPage;
-        }
-        // dirty 페이지는 로컬 편집을 보존하면서 라이브 상태만 반영한다.
-        if (dirtyPageIdSet.has(page.id)) {
-          preservedDirtyPageIds.push(page.id);
-          return {
-            ...localPage,
-            blocks: mergeAppendedLiveBlocks(localPage, page, options),
-            inpaintedImagePath: page.inpaintedImagePath,
-            analysisStatus: page.analysisStatus,
-            lastError: page.lastError,
-            processingTiming: page.processingTiming,
-          };
-        }
-        // 비-dirty 페이지는 내용이 동일하면 로컬 객체를 재사용해 객체 식별을
-        // 보존한다. 매 page_done마다 IPC가 새로 만든 fresh 객체를 그대로 쓰면
-        // 렌더 memo가 전부 miss하며 canvas measureText 재레이아웃 폭풍이 발생해
-        // 보이는 페이지가 멈춘다. 스칼라 필드로 먼저 거르고 통과 시에만 양쪽
-        // 블록 해시를 비교한다.
-        return isPageContentEqual(localPage, page) ? localPage : page;
-      }),
-    },
+    chapter:
+      preservedDirtyPageIds.length === 0 && sameSnapshot(localChapter, chapter)
+        ? localChapter
+        : chapter,
     preservedDirtyPageIds,
   };
 }
@@ -123,7 +127,7 @@ function isPageContentEqual(
     localPage.analysisStatus === livePage.analysisStatus &&
     localPage.inpaintedImagePath === livePage.inpaintedImagePath &&
     localPage.lastError === livePage.lastError &&
-    hashStableValue(localPage) === hashStableValue(livePage)
+    sameSnapshot(localPage, livePage)
   );
 }
 

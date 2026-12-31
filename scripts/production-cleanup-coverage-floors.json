@@ -54470,6 +54470,28 @@
         "pct": 100
       }
     },
+    "src/renderer/src/api/sameSnapshot.ts": {
+      "lines": {
+        "covered": 20,
+        "total": 20,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 25,
+        "total": 25,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      }
+    },
     "src/renderer/src/app/session/applyReviewTextImport.ts": {
       "lines": {
         "covered": 20,
@@ -63246,6 +63268,28 @@
         "total": 31,
         "covered": 27,
         "pct": 87.09
+      }
+    },
+    "src/renderer/src/hooks/useChapterResultProps.ts": {
+      "lines": {
+        "covered": 7,
+        "total": 7,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
       }
     },
     "src/renderer/src/hooks/useCodexConnection.ts": {

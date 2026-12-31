@@ -220,12 +220,40 @@ function useScopedOrganizer(
     },
     [affectedChapters, overlaps, refresh, reportFailure, t],
   );
-  const isOrganizing = React.useCallback(
-    (target?: OrganizeLinkedResultsRequest) =>
-      overlaps(affectedChapters(target), busyScopes),
-    [affectedChapters, busyScopes, overlaps],
+  // Every visible chapter asks this during render. Index moving chapters
+  // once per snapshot instead of walking the whole library for each row.
+  const isOrganizing = React.useMemo(
+    () => movingChapters(library, statuses, busyScopes),
+    [library, statuses, busyScopes],
   );
   return { organize, isOrganizing };
+}
+
+function movingChapters(
+  library: LibraryIndex,
+  statuses: ReadonlyMap<string, LinkedWorkspaceStatus>,
+  scopes: ReadonlyMap<string, ReadonlySet<string>>,
+) {
+  const local = new Set<string>();
+  for (const ids of scopes.values()) for (const id of ids) local.add(id);
+  const moving = new Map<string, Set<string>>();
+  for (const work of library.works) {
+    for (const id of work.chapterOrder) {
+      const status = statuses.get(id);
+      if (!canOrganizeLinkedResults(status)) continue;
+      if (status?.organization?.state !== "moving" && !local.has(id)) continue;
+      const group = moving.get(work.id) ?? new Set<string>();
+      group.add(id);
+      moving.set(work.id, group);
+    }
+  }
+  return (target?: OrganizeLinkedResultsRequest) => {
+    if (!target) return moving.size > 0;
+    const group = moving.get(target.workId);
+    return target.chapterId
+      ? Boolean(group?.has(target.chapterId))
+      : Boolean(group);
+  };
 }
 
 /** Rows keep failure reasons; the toast only summarizes a finished run. */

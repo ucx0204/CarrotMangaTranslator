@@ -40,11 +40,10 @@ export function useChapterSessionController() {
     core.currentChapter?.id,
     core.selectedPageId,
     activities,
+    "handoff",
   );
-  const statusLog = useStatusLog({
-    currentChapter: core.currentChapter,
-    library: core.library,
-  });
+  const { currentChapter, library } = core;
+  const statusLog = useStatusLog({ currentChapter, library });
   const uiState = useAppSessionUiState();
   const completionSound = useCompletionSoundController();
   const errorReportIncident = useErrorReportIncident();

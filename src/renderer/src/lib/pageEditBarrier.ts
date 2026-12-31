@@ -49,22 +49,26 @@ class PageEditBarrier {
   }
 
   private emit(): void {
-    this.activePages = new Set(
-      [...this.counts].filter(([, count]) => count > 0).map(([key]) => key),
-    );
+    this.activePages = new Set(this.counts.keys());
     for (const listener of this.listeners) listener();
   }
 
   begin(chapterId: string, pageId: string): (error?: unknown) => void {
     const key = `${chapterId}/${pageId}`;
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-    this.emit();
+    const count = this.counts.get(key) ?? 0;
+    this.counts.set(key, count + 1);
+    if (count === 0) this.emit();
     let finished = false;
     return (error) => {
       if (finished) return;
       finished = true;
-      this.counts.set(key, Math.max(0, (this.counts.get(key) ?? 1) - 1));
       if (error) this.failures.set(key, error);
+      const remaining = (this.counts.get(key) ?? 1) - 1;
+      if (remaining > 0) {
+        this.counts.set(key, remaining);
+        return;
+      }
+      this.counts.delete(key);
       this.emit();
     };
   }

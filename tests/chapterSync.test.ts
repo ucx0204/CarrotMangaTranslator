@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sameSnapshot } from "../src/renderer/src/api/sameSnapshot";
 import type { ChapterSnapshot } from "../src/shared/libraryTypes";
 import {
   markChapterPagesRunning,
@@ -340,6 +341,28 @@ describe("chapter sync helpers", () => {
     expect(merged.preservedDirtyPageIds).toEqual(["page-1"]);
   });
 
+  it("reuses a whole identical refresh with optional fields but notices a changed block even at the same timestamp", () => {
+    const local = makeChapter(),
+      live = makeChapter();
+    const page = live.pages[0];
+    page.lastError = undefined;
+    expect(mergeLiveChapterPreservingDirtyPages(live, local, []).chapter).toBe(
+      local,
+    );
+    page.blocks[0] = { ...page.blocks[0], translatedText: "새 문장" };
+    const merged = mergeLiveChapterPreservingDirtyPages(
+      live,
+      local,
+      [],
+    ).chapter;
+    expect(merged.pages[0]).toBe(page);
+    expect(merged.pages[1]).toBe(local.pages[1]);
+    const renamed = { ...local, title: "renamed" };
+    expect(
+      mergeLiveChapterPreservingDirtyPages(renamed, local, []).chapter.title,
+    ).toBe("renamed");
+  });
+
   it("uses the fresh live page when a non-dirty page changed server-side", () => {
     const local = makeChapter();
     const live = makeChapter();
@@ -419,6 +442,61 @@ describe("chapter sync helpers", () => {
     ).toBe(liveV1.pages[1]);
   });
 
+  it("invalidates unknown bridge values and distinguishes missing fields from actual changes", () => {
+    expect(sameSnapshot({ a: undefined, b: 3 }, { b: 3 })).toBe(true);
+    expect(sameSnapshot({ a: undefined }, { a: 0 })).toBe(false);
+    expect(sameSnapshot(new Map(), {})).toBe(false);
+    expect(sameSnapshot({}, new Date(0))).toBe(false);
+    const loop: unknown[] = [];
+    loop.push(loop);
+    const other: unknown[] = [];
+    other.push(other);
+    expect(sameSnapshot(loop, other)).toBe(false);
+  });
+
+  it("keeps a newly imported page when a refresh overlaps an older snapshot", () => {
+    const local = makeChapter();
+    const live = makeChapter();
+    local.pages.pop();
+    local.pageOrder.pop();
+    const fresh = mergeLiveChapterPreservingDirtyPages(live, local, []);
+    expect(fresh.chapter.pages[1]).toBe(live.pages[1]);
+    live.updatedAt = "2026-04-19T01:00:00.000Z";
+    const delayed = mergeLiveChapterPreservingDirtyPages(local, live, []);
+    expect(delayed.chapter).toBe(live);
+  });
+
+  it("ignores duplicate live blocks in a dirty region translation", () => {
+    const local = makeChapter();
+    const live = makeChapter();
+    const merged = mergeLiveChapterPreservingDirtyPages(
+      live,
+      local,
+      ["page-1"],
+      { appendLiveBlocks: { pageId: "page-1", blockIds: ["block-1"] } },
+    );
+    expect(merged.chapter.pages[0].blocks).toBe(local.pages[0].blocks);
+    expect(merged.preservedDirtyPageIds).toEqual(["page-1"]);
+  });
+
+  it("clears the selection for an empty chapter and waits for valid page targets", () => {
+    const chapter = makeChapter();
+    expect(markChapterPagesRunning(chapter, "page-set")).toBe(chapter);
+    expect(markChapterPagesRunning(chapter, "single-page")).toBe(chapter);
+    expect(
+      markChapterPagesRunning(chapter, "all").pages.map(
+        (x) => x.analysisStatus,
+      ),
+    ).toEqual(["running", "running"]);
+    expect(
+      resolveSelectionAfterChapterSync(
+        { ...chapter, pages: [], pageOrder: [] },
+        "page-1",
+        "block-1",
+      ),
+    ).toEqual({ selectedPageId: null, selectedBlockId: null });
+  });
+
   it("still merges page-by-page when no page is dirty (no early return)", () => {
     const local = makeChapter();
     const live = makeChapter();
@@ -426,6 +504,7 @@ describe("chapter sync helpers", () => {
     const merged = mergeLiveChapterPreservingDirtyPages(live, local, []);
 
     expect(merged.preservedDirtyPageIds).toEqual([]);
+    expect(merged.chapter).toBe(local);
     // Every page is content-equal → local objects reused (identity preserved).
     expect(merged.chapter.pages[0]).toBe(local.pages[0]);
     expect(merged.chapter.pages[1]).toBe(local.pages[1]);

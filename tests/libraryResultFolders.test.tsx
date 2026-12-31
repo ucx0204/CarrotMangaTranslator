@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestMangaGatewayStub } from "../src/renderer/src/api/mangaGateway";
 import { LibraryTree } from "../src/renderer/src/components/LibraryTree";
 import { useAppCommands } from "../src/renderer/src/hooks/useAppCommands";
+import { useLinkedWorkspaceStatuses } from "../src/renderer/src/hooks/useLinkedWorkspaceStatuses";
+import { useAppSessionCoreState } from "../src/renderer/src/app/session/useAppSessionCoreState";
 import { useLinkedWorkspaceController } from "../src/renderer/src/hooks/useLinkedWorkspaceController";
 import type { LibraryContextActions } from "../src/renderer/src/hooks/libraryActionTypes";
 import { dismissToast, getToasts } from "../src/renderer/src/lib/toastStore";
@@ -438,31 +440,32 @@ function makeResults(
   } satisfies NonNullable<LibraryContextActions["results"]>;
 }
 
+function treeProps(results: ReturnType<typeof makeResults>) {
+  return {
+    collapsed: false,
+    currentChapterId: null,
+    jobActive: false,
+    library: makeLibrary(),
+    otherPanelCollapsed: false,
+    onOpenChapter: vi.fn(),
+    onRenameChapter: vi.fn(),
+    onRenameWork: vi.fn(),
+    onReorderChapter: vi.fn(),
+    onToggleOtherPanel: vi.fn(),
+    contextActions: {
+      selection: { work: null, busy: false, open: vi.fn() } as never,
+      openContext: vi.fn(),
+      deleteTarget: vi.fn(),
+      results,
+    },
+  } satisfies React.ComponentProps<typeof LibraryTree>;
+}
+
 function renderTree(
   results: ReturnType<typeof makeResults>,
   overrides: Partial<React.ComponentProps<typeof LibraryTree>> = {},
 ) {
-  return render(
-    <LibraryTree
-      collapsed={false}
-      currentChapterId={null}
-      jobActive={false}
-      library={makeLibrary()}
-      otherPanelCollapsed={false}
-      onOpenChapter={vi.fn()}
-      onRenameChapter={vi.fn()}
-      onRenameWork={vi.fn()}
-      onReorderChapter={vi.fn()}
-      onToggleOtherPanel={vi.fn()}
-      contextActions={{
-        selection: { work: null, busy: false, open: vi.fn() } as never,
-        openContext: vi.fn(),
-        deleteTarget: vi.fn(),
-        results,
-      }}
-      {...overrides}
-    />,
-  );
+  return render(<LibraryTree {...treeProps(results)} {...overrides} />);
 }
 
 function openMenu(chapterTitle: string): void {
@@ -592,3 +595,97 @@ function chapter(
     updatedAt: TS,
   };
 }
+
+it("does not republish linked results on duplicate or unrelated notifications", async () => {
+  let emit!: (e: { statuses: LinkedWorkspaceStatus[] }) => void;
+  const status: LinkedWorkspaceStatus = {
+    chapterId: "ch",
+    state: "idle",
+    pendingCount: 0,
+    failedCount: 0,
+    organization: { state: "idle", preservedRootPaths: ["old"] },
+  };
+  window.mangaApi = createTestMangaGatewayStub({
+    listLinkedWorkspaceStatuses: async () => [status],
+    onLinkedWorkspaceStatusChanged: (cb) => {
+      emit = cb;
+      return () => {};
+    },
+  });
+  const { result } = renderHook(() => useLinkedWorkspaceStatuses(["ch"]));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  const before = result.current.statuses;
+  act(() =>
+    emit({
+      statuses: [
+        { ...status, chapterId: "elsewhere" },
+        {
+          ...status,
+          organization: { preservedRootPaths: ["old"], state: "idle" },
+        },
+      ],
+    }),
+  );
+  expect(result.current.statuses).toBe(before);
+  act(() =>
+    emit({
+      statuses: [
+        {
+          ...status,
+          organization: { state: "failed", error: "folder missing" },
+        },
+      ],
+    }),
+  );
+  expect(result.current.statuses.get("ch")?.organization?.error).toBe(
+    "folder missing",
+  );
+  expect(result.current.statuses.size).toBe(1);
+});
+
+it("reuses a repeated library snapshot without swallowing a concurrent reorder or a changed chapter", () => {
+  const { result } = renderHook(useAppSessionCoreState);
+  const original = makeLibrary();
+  act(() => result.current.setLibrary(original));
+  act(() => result.current.setLibrary(makeLibrary()));
+  expect(result.current.library).toBe(original);
+  act(() =>
+    result.current.setLibrary((previous) => ({
+      ...previous,
+      workOrder: [...previous.workOrder].reverse(),
+    })),
+  );
+  expect(result.current.library.workOrder).toEqual(["work-b", "work-a"]);
+  const updated = makeLibrary();
+  updated.workOrder.reverse();
+  updated.works[1].chapters[0].pageCount = 301;
+  act(() => result.current.setLibrary(updated));
+  expect(result.current.library.works[1].chapters[0].pageCount).toBe(301);
+});
+
+it("uses the latest handlers even when the chapter row does not need repainting", () => {
+  const previous = makeResults();
+  const results = makeResults();
+  const remove = vi.fn();
+  const props = treeProps(previous);
+  const { contextActions: actions } = props;
+  const view = render(<LibraryTree {...props} />);
+  openMenu("B-1");
+  view.rerender(
+    <LibraryTree
+      {...props}
+      contextActions={{ ...actions, results, deleteTarget: remove }}
+    />,
+  );
+  fireEvent.click(menuItem("결과물 보기"));
+  expect(previous.viewResults).not.toHaveBeenCalled();
+  expect(results.viewResults).toHaveBeenCalledWith("b1");
+  openMenu("A-2");
+  fireEvent.click(menuItem("화 삭제"));
+  expect(actions.deleteTarget).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledWith({
+    kind: "chapter",
+    id: "a2",
+    title: "A-2",
+  });
+});
