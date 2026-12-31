@@ -46,6 +46,7 @@ const IssueSchema = z
     pageId: z.string().optional(),
     stage: z.enum(PAGE_WORKFLOW_STAGES).optional(),
     message: z.string(),
+    incompleteBlockCount: z.number().int().positive().optional(),
   })
   .strict();
 export const pageWorkflowIpcContracts = {

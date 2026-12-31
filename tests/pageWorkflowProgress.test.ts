@@ -1,3 +1,4 @@
+import { pageWorkflowIpcContracts } from "../src/shared/ipcPageWorkflowContracts";
 import { describe, expect, it } from "vitest";
 import {
   createPageWorkflowProgress,
@@ -8,6 +9,42 @@ import { makePage, makeChapter } from "./helpers/workspacePointerFixtures";
 import { summarizePageWorkflowIssues } from "../src/shared/pageWorkflowPolicy";
 
 describe("page workflow progress ownership", () => {
+  it("delivers a partial result with counted and uncounted failures over IPC", () => {
+    const counted = {
+      chapterId: "chapter",
+      pageId: "18",
+      stage: "erase",
+      message: "missed",
+      incompleteBlockCount: 1,
+    };
+    const uncounted = {
+      ...counted,
+      pageId: "31",
+      message: "other",
+      incompleteBlockCount: undefined,
+    };
+    const result = {
+      runId: "10000000-1111-4111-8111-000000000123",
+      status: "partial",
+      chapters: [],
+      issues: [counted, uncounted],
+    };
+    const schema = pageWorkflowIpcContracts.startPageWorkflow.result;
+    expect(schema.parse(result)).toEqual(result);
+    for (const incompleteBlockCount of [-1, 0, 1.5, "1"]) {
+      expect(
+        schema.safeParse({
+          ...result,
+          issues: [{ ...counted, incompleteBlockCount }],
+        }).success,
+      ).toBe(false);
+    }
+    expect(
+      schema.safeParse({ ...result, issues: [{ ...counted, extra: true }] })
+        .success,
+    ).toBe(false);
+  });
+
   it("reports distinct erasure regions instead of the first failed page", () => {
     const events: JobEvent[] = [];
     const first = {

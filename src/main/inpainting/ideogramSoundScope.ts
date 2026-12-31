@@ -131,10 +131,12 @@ function untouched(block: Block, bubble: boolean) {
 function singleWindow(c: Selection, hints?: IllustratedTitleHint[]) {
   const owner = c.inpaintCompositeMasks[0];
   return (
+    // A measured paper patch needs validation but has no model window.
     c.validationBlockIds.length === 1 &&
+    c.inpaintCompositeMasks.length === 1 &&
     !hints?.[0] &&
     !c.coverChecks &&
-    !c.inpaintWindowGroupIds[0].length &&
+    c.inpaintWindowGroupIds[0]?.length === 0 &&
     c.inpaintWindowMasks[0] === owner &&
     c.inpaintWindowConstraints[0] === owner &&
     c.inpaintCompositeFeatherPx[0] === 0

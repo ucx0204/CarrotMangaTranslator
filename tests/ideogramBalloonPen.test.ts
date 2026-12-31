@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { makePage, makeFilledDetection } from "./koharuTypographyMask.fixture";
 import {
   createEmptyPatternMaskContext,
+  finalizeMeasuredPaper,
   pasteMeasuredPaper,
 } from "../src/main/inpainting/patternMaskContext";
 import { illustratedTitleOptions } from "../src/main/inpainting/patternEngineRunner";
@@ -274,3 +275,32 @@ it.each([
   run();
   expect(result.equals(before)).toBe(true);
 });
+
+it.each(["ordinary", "sound"] as const)(
+  "commits a measured %s patch with a local text detection and no model windows",
+  async (role) => {
+    const { edit, b, seg, source } = sample();
+    b.textRole = role;
+    const c = createEmptyPatternMaskContext(width, height);
+    const patch = {
+      bounds: { x: 113, y: 54, w: 5, h: 3 },
+      data: new Uint8Array(15).fill(1),
+      pixels: new Uint8Array([251, 252, 253]),
+    };
+    edit.options.typographySegmentation = {
+      ...seg,
+      contextualText: new Map([[b.id, patch]]),
+    };
+    c.measuredPaper = [{ blockId: b.id, patch }];
+    finalizeMeasuredPaper(c, width);
+    expect(c.validationBlockIds).toEqual([b.id]);
+    expect(c.inpaintCompositeMasks).toHaveLength(0);
+    const result = Buffer.from(source);
+    const expected = Buffer.from(source);
+    for (let y = 54; y < 57; y++)
+      for (let x = 113; x < 118; x++) expected.set(patch.pixels, at(x, y) * 4);
+    await pasteMeasuredPaper(c, result, width, edit);
+    expect(result.equals(expected)).toBe(true);
+    expect(c.pageMask.reduce((n, x) => n + Number(!!x), 0)).toBe(15);
+  },
+);
