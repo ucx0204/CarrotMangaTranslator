@@ -103,9 +103,10 @@ export function tryMaskBounds(
   }
 }
 
-function gridInfo(
+export function gridInfo(
   mask: KoharuInstanceMask,
   page: { width: number; height: number },
+  acceptTile = false,
 ) {
   if (
     !isRasterSize(mask.width, mask.height) ||
@@ -113,15 +114,13 @@ function gridInfo(
   )
     return;
   const { strip } = mask;
-  const data = [
-    page.width,
-    page.height,
-    mask.width,
-    strip?.rows ?? mask.height,
-    strip?.first ?? 0,
-    strip?.y ?? 0,
-    strip?.height ?? page.height,
-  ];
+  const data = [page.width, page.height, mask.width];
+  if (strip) data.push(strip.rows, strip.first, strip.y, strip.height);
+  else data.push(mask.height, 0, 0, page.height);
+  if (strip?.columns) {
+    if (!acceptTile) return;
+    data.push(strip.columns.total, strip.columns.first);
+  }
   if (data.every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 0x7fffffff))
     return data;
 }
@@ -154,7 +153,7 @@ export function tryInstanceMask(
     !privateLogits(mask, output)
   )
     return;
-  const data = gridInfo(mask, page);
+  const data = gridInfo(mask, page, true);
   if (!data) return;
   const sample = acquireRaster()?.instanceMask;
   if (!sample) return;

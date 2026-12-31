@@ -1,12 +1,53 @@
 //! Vertical columns with a continuous white rim and mixed-tone title masks.
 use crate::{
     Component, Neighbors, Rect,
+    caption::Print,
     components::{Run, plane, scan},
+    dialogue::packed::PackedRows,
     dilate_disk,
-    masks::distances,
+    masks::{distances, mask_distances},
     stroke::{enclosed, frames, ink_pixels},
+    white_paper::Region,
     windows::mask_bounds,
 };
+
+#[derive(Default)]
+struct ColumnPair {
+    anchors: Vec<Rect>,
+    found: bool,
+}
+
+impl ColumnPair {
+    fn add(&mut self, rect: Rect) {
+        self.found = self.anchors.iter().any(|&r| neighboring(rect, r));
+        self.anchors.push(rect);
+    }
+}
+
+fn bright(v: u8) -> bool {
+    v >= 226
+}
+
+/// The detector and print checks can remove anchors but cannot create a
+/// pair. Reject impossible geometry before making a luminance image, an
+/// aligned stencil and its distance transform.
+pub(crate) fn possible(
+    page: &Print<'_>,
+    width: usize,
+    selected: Rect,
+    work: &mut [u8],
+) -> Option<bool> {
+    let mut pair = ColumnPair::default();
+    let height = work.len() / width;
+    page.seeds(work, bright);
+    scan(work, width, Neighbors::Eight, 5, |p, _| {
+        if !pair.found && p.margin(width, height) > 3 && column_shape(p.rect(), selected) {
+            pair.add(p.rect());
+        }
+        Some(())
+    })?;
+    Some(pair.found)
+}
 
 struct Field<'a> {
     tone: &'a [u8],
@@ -34,38 +75,37 @@ impl<'a> Field<'a> {
         close as f64 >= fraction * p.area as f64 && distant as f64 <= 0.03 * p.area as f64
     }
 
-    fn boundary(
-        &self,
-        p: Component,
-        runs: &[Run],
-        level: u8,
-        covered: Option<&[u8]>,
-    ) -> Option<f64> {
-        let (pad, radius) = if covered.is_some() {
-            (4, 3.1)
-        } else {
-            (3, 2.85)
-        };
-        let rect = p.padded(self.w, self.h, pad);
-        let mask = rect.raster(runs, self.w)?;
-        let d = distances(&mask, rect.w)?;
+    fn boundary(&self, p: Component, runs: &[Run], level: u8, covered: Option<&[u8]>) -> f64 {
+        // A diagonal costs sqrt(2). At 2.85 the square corners (2,2)
+        // belong to the band. At 3.1 add the four axial tips, not (3,1).
+        let rect = p.padded(self.w, self.h, 3);
+        let mut stroke = PackedRows::<3>::new(rect.w, rect.h);
+        stroke.add_runs(runs, self.w, rect.x, rect.y);
         let (mut total, mut dark) = (0, 0);
-        for (i, v) in d.into_iter().enumerate() {
-            if v == 0. || f64::from(v) > radius {
-                continue;
-            }
-            let pos = rect.index(i, self.w);
-            if covered.is_some_and(|core| core[pos] != 0) {
-                continue;
-            }
-            total += 1;
-            dark += i32::from(self.tone[pos] < level);
-        }
-        Some(if total < 12 {
+        stroke.visit(
+            rect,
+            |y, col| {
+                let outer = if covered.is_some() {
+                    stroke.grown(y, col, [3, 2, 2, 0])
+                } else {
+                    stroke.grown(y, col, [2, 2, 2])
+                };
+                outer & !(stroke.line(y)[col] >> 3)
+            },
+            |x, y| {
+                let pos = y * self.w + x;
+                if covered.is_some_and(|core| core[pos] != 0) {
+                    return;
+                }
+                total += 1;
+                dark += i32::from(self.tone[pos] < level);
+            },
+        );
+        if total < 12 {
             0.
         } else {
             f64::from(dark) / f64::from(total)
-        })
+        }
     }
 
     fn printed(&self, rect: Rect, part: &[u8], fill: &[u8]) -> Option<bool> {
@@ -93,45 +133,40 @@ impl<'a> Field<'a> {
     }
 
     fn columns(&self, selected: Rect, complete: &mut [u8]) -> Option<bool> {
-        let mut anchors = Vec::new();
-        let mut paired = false;
-        let mut work: Vec<_> = self.tone.iter().map(|&v| u8::from(v >= 226)).collect();
+        let mut pair = ColumnPair::default();
+        let mut work: Vec<_> = self.tone.iter().map(|&v| u8::from(bright(v))).collect();
         scan(&mut work, self.w, Neighbors::Eight, 5, |p, runs| {
             if p.margin(self.w, self.h) <= 3 || !self.selected(p, runs, 0.26) {
                 return Some(());
             }
-            let edge = self.boundary(p, runs, 190, None)?;
+            let edge = self.boundary(p, runs, 190, None);
             if edge < 0.47 {
                 return Some(());
             }
             let rect = p.rect();
             let data = rect.raster(runs, self.w)?;
             let fill = enclosed(&data, rect.w)?;
-            if !paired
+            if !pair.found
                 && column_shape(rect, selected)
                 && edge >= 0.73
                 && self.selected(p, runs, 0.43)
                 && self.printed(rect, &data, &fill)?
             {
-                paired = anchors.iter().any(|&other| neighboring(rect, other));
-                anchors.push(rect);
+                pair.add(rect);
             }
             rect.merge(&fill, complete, self.w);
             Some(())
         })?;
-        Some(paired)
+        Some(pair.found)
     }
 
-    fn terminals(&self, core: &mut [u8]) -> Option<()> {
-        let distance = distances(core, self.w)?;
-        let mut work: Vec<_> = self
-            .tone
-            .iter()
-            .zip(core.iter())
-            .map(|(&v, &bit)| u8::from(v > 22 && bit == 0))
-            .collect();
+    fn terminals(&self, core: &mut [u8], work: &mut [u8]) -> Option<bool> {
+        let distance = &self.distance;
+        for ((dst, &v), &bit) in work.iter_mut().zip(self.tone).zip(core.iter()) {
+            *dst = u8::from(v > 22 && bit == 0);
+        }
         let mut candidates = Vec::new();
-        scan(&mut work, self.w, Neighbors::Eight, 240, |p, runs| {
+        scan(work, self.w, Neighbors::Eight, 240, |p, runs| {
             if p.margin(self.w, self.h) <= 3 || p.area > 3500 || p.width().max(p.height()) > 88 {
                 return Some(());
             }
@@ -160,18 +195,21 @@ impl<'a> Field<'a> {
         // The covered pixels affect the next boundary. Use stable descending area
         // order, matching maskComponents even for equal-size terminals.
         candidates.sort_by_key(|(p, _)| std::cmp::Reverse(p.area));
+        let mut changed = false;
         for (p, runs) in candidates {
-            if self.boundary(p, &runs, 16, Some(core))? < 0.72 {
+            if self.boundary(p, &runs, 16, Some(core)) < 0.72 {
                 continue;
             }
             let rect = p.rect();
             let fill = enclosed(&rect.raster(&runs, self.w)?, rect.w)?;
             rect.merge(&fill, core, self.w);
+            changed = true;
         }
-        Some(())
+        Some(changed)
     }
 
-    fn attached(&self, p: Component, runs: &[Run], d: &[f32]) -> Option<Option<Vec<u8>>> {
+    fn attached(&self, p: Component, runs: &[Run]) -> Option<Option<Vec<u8>>> {
+        let d = &self.distance;
         let (mut inside, mut near, mut beyond) = (0, 0, 0);
         for i in ink_pixels(runs) {
             if d[i] > 24. {
@@ -202,32 +240,43 @@ impl<'a> Field<'a> {
         Some((letters >= 6).then_some(fill))
     }
 
-    fn bright_rims(&self, core: &mut [u8]) -> Option<()> {
-        let d = distances(core, self.w)?;
-        let mut extras = plane(core.len())?;
-        let mut work = plane(core.len())?;
-        let mut attached = false;
+    fn bright_rims(&self, core: &mut [u8], work: &mut [u8]) -> Option<()> {
+        let window = Rect {
+            x: 0,
+            y: 0,
+            w: self.w,
+            h: self.h,
+        };
+        let mut extras = None;
         for level in [242, 250] {
             for (dst, &v) in work.iter_mut().zip(self.tone) {
                 *dst = u8::from(v >= level);
             }
-            scan(&mut work, self.w, Neighbors::Eight, 12, |p, runs| {
+            scan(work, self.w, Neighbors::Eight, 12, |p, runs| {
                 if p.width() > 118 || p.height() > 420 || p.width().min(p.height()) < 3 {
                     return Some(());
                 }
-                if let Some(fill) = self.attached(p, runs, &d)? {
-                    p.rect().merge(&fill, &mut extras, self.w);
-                    attached = true;
+                if let Some(fill) = self.attached(p, runs)? {
+                    extras
+                        .get_or_insert_with(|| PackedRows::<2>::new(self.w, self.h))
+                        .include(
+                            Region {
+                                bounds: p.rect(),
+                                data: &fill,
+                            },
+                            window,
+                        );
                 }
                 Some(())
             })?;
         }
-        drop(d);
-        if attached {
-            let fringe = distances(&extras, self.w)?;
-            for (v, f) in core.iter_mut().zip(fringe) {
-                *v = u8::from(*v != 0 || f64::from(f) < 2.6);
-            }
+        if let Some(extra) = extras {
+            // Only the integer offsets (2,2) and beyond miss the 2.6 fringe.
+            extra.visit(
+                window,
+                |y, c| extra.grown(y, c, [2, 2, 1]),
+                |x, y| core[y * self.w + x] = 1,
+            );
         }
         Some(())
     }
@@ -280,7 +329,7 @@ impl<'a> Field<'a> {
             {
                 return Some(());
             }
-            let dark = self.boundary(p, runs, if light { 119 } else { 216 }, None)?;
+            let dark = self.boundary(p, runs, if light { 119 } else { 216 }, None);
             if (if light { dark } else { 1. - dark }) >= 0.55 && self.uniform(p.rect(), runs)? {
                 sizes.push(span);
             }
@@ -315,7 +364,7 @@ impl<'a> Field<'a> {
                 && (2..=41).contains(&h)
                 && w.max(h) >= 4
                 && p.area as f64 <= 0.91 * w as f64 * h as f64
-                && self.boundary(p, runs, 229, None)? < 0.31
+                && self.boundary(p, runs, 229, None) < 0.31
             {
                 for run in runs {
                     mask[run.range()].fill(1);
@@ -349,17 +398,30 @@ fn request(w: usize, gray: &[u8], owned: &[u8], args: &[u32], out: &[u8]) -> Opt
 
 pub fn columns(w: usize, gray: &[u8], owned: &[u8], args: &[u32], out: &mut [u8]) -> Option<usize> {
     let selected = request(w, gray, owned, args, out)?;
-    let field = Field::new(gray, owned, w)?;
-    let mut complete = owned.to_vec();
+    complete_columns(w, gray, owned.to_vec(), selected, out)
+}
+
+pub(crate) fn complete_columns(
+    w: usize,
+    gray: &[u8],
+    mut complete: Vec<u8>,
+    selected: Rect,
+    out: &mut [u8],
+) -> Option<usize> {
+    let mut field = Field::new(gray, &complete, w)?;
     if !field.columns(selected, &mut complete)? {
         return Some(0);
     }
     if !dilate_disk(&complete, w, 3, out) {
         return None;
     }
-    drop(complete);
-    field.terminals(out)?;
-    field.bright_rims(out)?;
+    // The completed stencil can serve as scratch from here on. Refresh
+    // distances only after a change to the core, in the existing buffer.
+    mask_distances(out, w, &mut field.distance).then_some(())?;
+    if field.terminals(out, &mut complete)? {
+        mask_distances(out, w, &mut field.distance).then_some(())?;
+    }
+    field.bright_rims(out, &mut complete)?;
     Some(1)
 }
 
@@ -391,4 +453,49 @@ pub fn layered(w: usize, gray: &[u8], owned: &[u8], args: &[u32], out: &mut [u8]
         *v = u8::from(d[i] <= radius as f32 && original.contains(i % w, i / w, radius));
     }
     Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clipped_title_bands_match_chamfer_across_words() {
+        for w in [1, 2, 23, 57, 58, 59, 60, 61, 188] {
+            let h = 37;
+            let bounds = Rect { x: 7, y: 13, w, h };
+            let mut data = vec![0; w * h];
+            for i in (0..data.len()).step_by(97) {
+                let len = (w - i % w).min(1 + i % 5);
+                data[i..i + len].fill(255);
+            }
+            let d = distances(&data, w).unwrap();
+            let mask = Region {
+                bounds,
+                data: &data,
+            };
+            let stroke = PackedRows::<3>::from_region(mask, bounds);
+            let extra = PackedRows::<2>::from_region(mask, bounds);
+            let mut fringe = vec![false; data.len()];
+            extra.visit(
+                bounds,
+                |y, c| extra.grown(y, c, [2, 2, 1]),
+                |x, y| fringe[(y - bounds.y) * w + x - bounds.x] = true,
+            );
+            for (i, &v) in d.iter().enumerate() {
+                let y = i / w;
+                let col = i % w / PackedRows::<3>::SPAN;
+                let bit = 1 << (i % w % PackedRows::<3>::SPAN);
+                assert_eq!(fringe[i], f64::from(v) < 2.6);
+                assert_eq!(
+                    stroke.grown(y, col, [2, 2, 2]) & bit != 0,
+                    f64::from(v) <= 2.85
+                );
+                assert_eq!(
+                    stroke.grown(y, col, [3, 2, 2, 0]) & bit != 0,
+                    f64::from(v) <= 3.1
+                );
+            }
+        }
+    }
 }

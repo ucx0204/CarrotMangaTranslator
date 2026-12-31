@@ -1,22 +1,14 @@
 import { serveInference } from "../runtimeSupport/inferenceUtilityHost";
-import { KOHARU_LAYOUT_INPUT_SIZE } from "./constants";
-import { convertBgraBitmapToRgbChw } from "./preprocess";
+import { createWorkerDetectorInput } from "./preprocess";
 import { inferNativeLayout } from "./nativeDetector";
 import type { NativeLayoutRequest } from "./contracts";
 
+const withInput = createWorkerDetectorInput();
 serveInference(({ bitmap, width, height, ...options }: NativeLayoutRequest) =>
-  inferNativeLayout(
-    {
-      imageWidth: width,
-      imageHeight: height,
-      rgbChw: convertBgraBitmapToRgbChw(
-        bitmap,
-        width,
-        height,
-        undefined,
-        KOHARU_LAYOUT_INPUT_SIZE,
-      ),
-    },
-    options,
+  withInput({ bitmap, width, height }, (rgbChw) =>
+    inferNativeLayout(
+      { imageWidth: width, imageHeight: height, rgbChw },
+      options,
+    ),
   ),
 );

@@ -211,7 +211,18 @@ export function selectedPaper(
     return owner;
 }
 
-export function currentDialogueSource({ page, working, options }: SoundEdit) {
+export function currentDialogueSource({
+  page,
+  working,
+  options,
+}: {
+  page: SoundEdit["page"];
+  working: Pick<SoundEdit["working"], "assetPath">;
+  options: Pick<
+    SoundEdit["options"],
+    "protectedMask" | "workflowDialogueRunId"
+  >;
+}) {
   return (
     working.assetPath === page.imagePath &&
     !page.inpaintedImagePath &&

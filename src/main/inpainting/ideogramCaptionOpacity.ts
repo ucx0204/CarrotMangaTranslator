@@ -1,3 +1,4 @@
+import { tryBalloonOpacity } from "../runtimeSupport/nativeEdgeTone";
 import type { Ink } from "./ideogramInk";
 import { expandRect, type PixelRect } from "./maskGeometry";
 
@@ -109,9 +110,11 @@ export function restoreCaptionOpacity(
   crop: Crop,
   decoded: Buffer,
   pixels: Buffer,
+  core?: Uint8Array,
 ) {
   const { width, height, inkBounds: b } = crop;
   if (!b || Math.min(b.w, b.h) < 46 || b.w * b.h > 360000) return;
+  if (tryBalloonOpacity(crop, b, decoded, pixels, core)) return;
   const frame = expandRect(b, width, height, 12);
   const s = { crop, frame, decoded };
   const banks = transmissionSamples(s, pixels);

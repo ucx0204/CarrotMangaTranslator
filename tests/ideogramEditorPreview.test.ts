@@ -1,3 +1,4 @@
+import { useRuntime as stubRaster } from "./nativeRasterCompare.fixture";
 import { randomUUID } from "node:crypto";
 import { IdeogramLetteringRetry } from "../src/main/application/ideogramLetteringRetry";
 import { resolveDefaultAppSettings } from "../src/main/appSettings";
@@ -11,6 +12,7 @@ import {
   loadMaskArtifact,
 } from "../src/main/inpainting/inpaintMaskArtifact";
 import {
+  attachErasedLettering,
   previewErasedLettering,
   saveErasedLettering,
 } from "../src/main/jobs/ideogramEditorBackground";
@@ -516,4 +518,48 @@ it("does not start generation after cancellation and removes scratch files on ca
   expect(runtime.generate).toHaveBeenCalledOnce();
   for (const [input] of runtime.erase.mock.calls)
     expect(existsSync(input.directory)).toBe(false);
+});
+
+it("uses an isolated editor frame even if decoding only its colour rows requires a fallback", async () => {
+  const { job, runtime } = await fixture();
+  job.request.blockIds = ["block-1"];
+  const normal = await prepareIdeogramEditorPreview(job, runtime);
+  const editorPreview = vi.fn(() => undefined);
+  const stub = stubRaster({ editorPreview });
+  try {
+    const retry = await prepareIdeogramEditorPreview(job, runtime);
+    expect(retry).toEqual(normal);
+    expect(retry[0].erased?.rect).toEqual({ x: 20, y: 30, w: 25, h: 48 });
+    expect(editorPreview).toHaveBeenCalledOnce();
+  } finally {
+    stub.mockRestore();
+  }
+});
+
+it("drops only an oversized lettering background and preserves space for the next block", () => {
+  const item = {
+    blockId: "letter",
+    sourceText: "ド",
+    translatedText: "쿵",
+    guide,
+    generated: guide,
+  };
+  const erased = { dataUrl: guide, rect: { x: 4, y: 5, w: 30, h: 46 } };
+  const result = attachErasedLettering(
+    [item, { ...item, blockId: "missing" }, { ...item, blockId: "small" }],
+    (id) =>
+      id === "letter"
+        ? { ...erased, dataUrl: "A".repeat(8_000_001) }
+        : id === "small"
+          ? erased
+          : undefined,
+  );
+  expect(result[0]).toEqual({
+    blockId: "letter",
+    sourceText: "ド",
+    translatedText: "쿵",
+    issue: "storage",
+  });
+  expect(result[1]).toEqual({ ...item, blockId: "missing" });
+  expect(result[2].erased).toBe(erased);
 });

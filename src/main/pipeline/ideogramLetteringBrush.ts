@@ -1,4 +1,5 @@
 import type { PNG } from "pngjs";
+import { tryBadgeBrush, tryBrushStats } from "../runtimeSupport/nativeInkShape";
 import type { LetteringPalette } from "./ideogramLetteringPalette";
 import {
   difference,
@@ -94,6 +95,8 @@ export function measureBrush(
   p: Pick<LetteringPalette, "samples">,
   outlined?: InkSample[],
 ) {
+  const native = tryBrushStats(src, p.samples, outlined);
+  if (native) return native;
   const width = new Uint32Array(256),
     taper = new Uint32Array(256);
   const angles = [new Uint32Array(111), new Uint32Array(111)];
@@ -176,11 +179,22 @@ function printedRim(src: PNG, samples: InkSample[]) {
 
 // Isolate the erased strokes from the illustration and retained ornaments
 // before measuring the hand. The original paper can be uniform white.
-export function measurePrintedBrush(src: PNG, parts: readonly Uint32Array[]) {
+export function measurePrintedBrush(
+  src: PNG,
+  parts: readonly Uint32Array[] | Uint8Array,
+) {
+  if (parts instanceof Uint8Array) {
+    const native = tryBadgeBrush(src, parts);
+    if (native !== undefined) return native ?? undefined;
+  }
   const edges = sampleLetteringEdges(src, false, false, true);
   if (!edges) return;
-  const strokes = new Uint8Array(src.width * src.height);
-  for (const indices of parts) for (const i of indices) strokes[i] = 1;
+  const strokes =
+    parts instanceof Uint8Array
+      ? parts
+      : new Uint8Array(src.width * src.height);
+  if (!(parts instanceof Uint8Array))
+    for (const indices of parts) for (const i of indices) strokes[i] = 1;
   const samples = edges.samples.filter((s) => strokes[s.y * src.width + s.x]);
   if (samples.length < 96) return;
   const brush = measureBrush(src, { samples });

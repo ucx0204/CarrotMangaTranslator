@@ -1,9 +1,11 @@
 import {
+  createLayerReader,
   flattenTransparency,
+  paddedReference,
   restoreContrast,
   restoreSmallInk,
+  tryLayerBitmap,
 } from "./ideogramLetteringLayerContrast";
-import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
 import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
 import {
   reviewedImageSample,
@@ -24,7 +26,7 @@ import type { TranslationBlock } from "../../shared/textTypes";
 import { sourceRegionCrops } from "./codexTypesettingRaster";
 import type { LetteringLayout } from "./ideogramLetteringPlacement";
 import type { createIdeogramLetteringGuide } from "./ideogramLetteringGuide";
-import { alpha, bounds, border } from "./ideogramLetteringPixels";
+import { alpha, bounds } from "./ideogramLetteringPixels";
 
 type Size = { width: number; height: number };
 const pngHeader = "data:image/png;base64,";
@@ -201,30 +203,24 @@ export function fitLetteringReference(
     flattenTransparency(pixels);
     return pixels;
   }
-  const {
-    x,
-    y,
-    w: innerW,
-    h: innerH,
-  } = letteringReferenceFrame({ width, height }, size);
+  const frame = letteringReferenceFrame({ width, height }, size);
   const scaled = image.resize({
-    width: innerW,
-    height: innerH,
+    width: frame.w,
+    height: frame.h,
     quality: "best",
   });
-  const pixels = readNativeImagePng(scaled);
-  flattenTransparency(pixels);
-  // A removed coloured edge can change the paper estimate. Keep synthetic
-  // margins identical for matching crops so they cannot become text rows.
   const margin = pair?.margin;
-  const pixel =
+  const shared =
     margin?.width === size.width && margin.height === size.height
       ? margin.pixel
-      : Buffer.from([...border(pixels).paper, 255]);
+      : undefined;
+  const { padded, pixel } = paddedReference(
+    scaled,
+    { width, height },
+    frame,
+    shared,
+  );
   if (pair && !margin) pair.margin = { ...size, pixel };
-  const padded = new PNG({ width, height });
-  padded.data.fill(pixel);
-  PNG.bitblt(pixels, padded, 0, 0, innerW, innerH, x, y);
   return padded;
 }
 
@@ -266,6 +262,32 @@ function fitSmallInk(layer: PNG, target: Size) {
   return crop;
 }
 
+const tryStraightLayer = createLayerReader(readRgbaPng);
+let acceptsLayerBitmap: boolean | undefined;
+function tryResizeSource(layer: PNG) {
+  if (acceptsLayerBitmap === false) return;
+  const bitmap = tryLayerBitmap(layer);
+  if (!bitmap) return;
+  try {
+    // Verify channel order and partial alpha on this Electron host once.
+    if (acceptsLayerBitmap === undefined) {
+      const probe = new PNG({ width: 2, height: 1 });
+      probe.data.set([7, 11, 19, 255, 255, 128, 64, 127]);
+      acceptsLayerBitmap = nativeImage
+        .createFromBuffer(writeRgbaPng(probe))
+        .toBitmap()
+        .equals(Buffer.from([19, 11, 7, 255, 32, 64, 127, 127]));
+    }
+    if (!acceptsLayerBitmap) return;
+    const { width, height } = layer;
+    const source = nativeImage.createFromBitmap(bitmap, { width, height });
+    if (!source.isEmpty()) return source;
+  } catch (_error) {
+    // error-policy-allow: Unavailable bitmap conversion keeps the PNG path.
+    acceptsLayerBitmap = false;
+  }
+}
+
 export function letteringLayerUrl(
   layer: PNG,
   target: Size,
@@ -273,12 +295,12 @@ export function letteringLayerUrl(
 ) {
   const resized = target.width < layer.width && target.height < layer.height;
   const shown = resized && handDensity ? fitSmallInk(layer, target) : layer;
-  const raw = writeRgbaPng(shown);
-  if (!resized) return pngHeader + raw.toString("base64");
-  const native = nativeImage
-    .createFromBuffer(raw)
-    .resize({ ...target, quality: "best" });
-  const pixels = readRgbaPng(native.toPNG());
+  if (!resized) return pngHeader + writeRgbaPng(shown).toString("base64");
+  const direct = tryResizeSource(shown);
+  const source = direct ?? nativeImage.createFromBuffer(writeRgbaPng(shown));
+  const native = source.resize({ ...target, quality: "best" });
+  const pixels =
+    (direct && tryStraightLayer(native)) ?? readRgbaPng(native.toPNG());
   if (pixels.width !== target.width || pixels.height !== target.height)
     throw new Error("글자 이미지 크기가 표시 영역과 다릅니다.");
   // The final page renderer will use this exact size. Restore contrast lost during downsampling.

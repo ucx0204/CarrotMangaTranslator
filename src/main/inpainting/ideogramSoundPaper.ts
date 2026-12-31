@@ -1,3 +1,4 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
 import { missedSoundPaper } from "./missedSoundPaper";
 import type { TranslationBlock } from "../../shared/textTypes";
 import { measureSoundBackground } from "./ideogramSoundBackground";
@@ -16,7 +17,7 @@ import {
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import type { PaperSelection } from "./qwenAutomaticDialogue";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
+
 import { maskComponents } from "./rasterMasks";
 
 function detectedSound(o: PaperSelection, r: PixelRect, rect: PixelRect) {

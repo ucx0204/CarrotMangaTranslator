@@ -8,6 +8,11 @@ import {
   trySampleFont,
 } from "../runtimeSupport/nativeFontPixels";
 import { tryMaskBounds } from "../runtimeSupport/nativeWindows";
+import {
+  createNativeFontSampler,
+  tryFontMeasure,
+  tryFontWindow,
+} from "../runtimeSupport/nativeReadingGeometryInk";
 import type { BBox } from "../../shared/textTypes";
 
 export const FONT_MATCHING_PIXEL_INPUT_SIZE = 224;
@@ -74,16 +79,17 @@ export function prepareFontMatchingBlockViews(
   page: FontMatchingRasterPage,
   bbox: BBox,
   signal?: AbortSignal,
+  reserve?: (length: number) => Float32Array,
 ): PreparedFontMatchingBlockViews | null {
   assertRaster(page);
   throwIfAborted(signal);
   const rawRect = normalizedBboxToPixels(bbox, page.width, page.height);
   if (!rawRect) return null;
-  const raw = cropBgraToRgb(page, rawRect);
-  const glyphMask = extractForegroundMask(raw, signal);
-  const tightLocal = glyphMask ? maskBounds(glyphMask, raw.width) : null;
-  if (!glyphMask || !tightLocal) return null;
-  const glyphMorphology = buildGlyphMorphology(raw, signal);
+  let raw: RgbImage | undefined;
+  const readRaw = () => (raw ??= cropBgraToRgb(page, rawRect));
+  const analysis = analyzeGlyph(page, rawRect, !!reserve, readRaw, signal);
+  if (!analysis) return null;
+  const { glyphMask, tightLocal, glyphMorphology } = analysis;
 
   const tightPage = {
     x1: rawRect.x1 + tightLocal.x1,
@@ -92,16 +98,83 @@ export function prepareFontMatchingBlockViews(
     y2: rawRect.y1 + tightLocal.y2,
   };
   const contextRect = expandContextRect(tightPage, page.width, page.height);
-  const context = cropBgraToRgb(page, contextRect);
-  const glyph = whiteCompositeGlyph(raw, glyphMask, tightLocal);
-  const views = [raw, context, glyph];
+  const windows = [
+    { rect: rawRect, read: readRaw },
+    { rect: contextRect, read: () => cropBgraToRgb(page, contextRect) },
+    {
+      rect: tightPage,
+      mask: { rect: rawRect, data: glyphMask },
+      read: () => whiteCompositeGlyph(readRaw(), glyphMask, tightLocal),
+    },
+  ];
   const viewSize = 3 * FONT_MATCHING_PIXEL_INPUT_SIZE ** 2;
-  const pixelValues = new Float32Array(views.length * viewSize);
-  for (const [index, view] of views.entries()) {
+  const length = FONT_MATCHING_PIXEL_VIEW_COUNT * viewSize;
+  const pixelValues = reserve?.(length) ?? new Float32Array(length);
+  if (pixelValues.length !== length || pixelValues.buffer === page.bgra.buffer)
+    throw new Error("Invalid font view destination.");
+  throwIfAborted(signal);
+  for (const [index, window] of windows.entries()) {
     throwIfAborted(signal);
-    letterboxToSiglipChw(view, pixelValues, index * viewSize, signal);
+    const offset = index * viewSize;
+    if (reserve && (!raw || index > 0)) {
+      const { rect } = window;
+      const target = letterboxSize(rect.x2 - rect.x1, rect.y2 - rect.y1);
+      const out = pixelValues.subarray(offset, offset + viewSize);
+      if (tryFontWindow(page, window, target, rawCoefficients, out)) continue;
+    }
+    letterboxToSiglipChw(window.read(), pixelValues, offset, signal);
   }
+  throwIfAborted(signal);
   return { pixelValues, glyphMorphology };
+}
+
+function analyzeGlyph(
+  page: FontMatchingRasterPage,
+  rect: PixelRect,
+  direct: boolean,
+  readRaw: () => RgbImage,
+  signal?: AbortSignal,
+) {
+  if (direct) {
+    const measured = tryFontMeasure(page, rect);
+    throwIfAborted(signal);
+    if (measured === null) return null;
+    if (measured)
+      return {
+        glyphMask: measured.glyphMask,
+        tightLocal: measured.tightLocal,
+        glyphMorphology: glyphReport(
+          rect.x2 - rect.x1,
+          rect.y2 - rect.y1,
+          measured.metrics,
+        ),
+      };
+  }
+  const raw = readRaw();
+  const glyphMask = extractForegroundMask(raw, signal);
+  const tightLocal = glyphMask ? maskBounds(glyphMask, raw.width) : null;
+  if (!glyphMask || !tightLocal) return null;
+  return {
+    glyphMask,
+    tightLocal,
+    glyphMorphology: buildGlyphMorphology(raw, signal),
+  };
+}
+
+function glyphReport(
+  width: number,
+  height: number,
+  measurements: NonNullable<ReturnType<typeof tryFontMorphology>>,
+): FontMatchingGlyphMorphologyV1 {
+  return {
+    contractVersion: FONT_MATCHING_GLYPH_MORPHOLOGY_CONTRACT_VERSION,
+    maskSource: "raw_grayscale_otsu_minority_area3",
+    distanceTransform: "opencv_dist_l2_mask5",
+    connectivity: 8,
+    maskWidth: width,
+    maskHeight: height,
+    ...measurements,
+  };
 }
 
 type ConnectedGlyphComponent = Readonly<{
@@ -112,6 +185,31 @@ type ConnectedGlyphComponent = Readonly<{
   x2: number;
   y2: number;
 }>;
+
+type Support = { count: number; values: Float32Array; threshold: number };
+
+/** One page of sequential model inputs. A returned view lasts until the next call. */
+export function createFontSupportReader(
+  page: FontMatchingRasterPage,
+  kind: "expression" | "texture",
+  fallback: (
+    raster: FontMatchingRasterPage,
+    bbox: BBox,
+    signal?: AbortSignal,
+  ) => Support | null,
+  signal?: AbortSignal,
+) {
+  const sample = createNativeFontSampler(page, kind);
+  return (bbox: BBox) => {
+    assertRaster(page);
+    throwIfAborted(signal);
+    const rectangle = normalizedBboxToPixels(bbox, page.width, page.height);
+    if (!rectangle) return null;
+    const result = sample(rectangle);
+    throwIfAborted(signal);
+    return result === undefined ? fallback(page, bbox, signal) : result;
+  };
+}
 
 /** Separate source-expression input; the existing three-view recipe is unchanged. */
 export function prepareFontMatchingInkComponents(
@@ -169,15 +267,7 @@ function buildGlyphMorphology(
   const native = tryFontMorphology(image);
   if (native) {
     throwIfAborted(signal);
-    return {
-      contractVersion: FONT_MATCHING_GLYPH_MORPHOLOGY_CONTRACT_VERSION,
-      maskSource: "raw_grayscale_otsu_minority_area3",
-      distanceTransform: "opencv_dist_l2_mask5",
-      connectivity: 8,
-      maskWidth: image.width,
-      maskHeight: image.height,
-      ...native,
-    };
+    return glyphReport(image.width, image.height, native);
   }
   const { grayscale, histogram } = buildMorphologyGrayscale(image, signal);
   const { threshold, foregroundPolarity, mask } = buildMorphologyMask(
@@ -203,17 +293,11 @@ function buildGlyphMorphology(
     components,
     distances,
   );
-  return {
-    contractVersion: FONT_MATCHING_GLYPH_MORPHOLOGY_CONTRACT_VERSION,
-    maskSource: "raw_grayscale_otsu_minority_area3",
-    distanceTransform: "opencv_dist_l2_mask5",
-    connectivity: 8,
-    maskWidth: image.width,
-    maskHeight: image.height,
+  return glyphReport(image.width, image.height, {
     otsuThreshold: threshold,
     foregroundPolarity,
     ...statistics,
-  };
+  });
 }
 
 function buildMorphologyGrayscale(
@@ -853,6 +937,15 @@ function isGrayscaleRgb(pixels: Uint8Array): boolean {
   return true;
 }
 
+function letterboxSize(w: number, h: number) {
+  const size = FONT_MATCHING_PIXEL_INPUT_SIZE;
+  const scale = Math.min(size / w, size / h);
+  return {
+    width: Math.max(1, pythonRound(w * scale)),
+    height: Math.max(1, pythonRound(h * scale)),
+  };
+}
+
 function letterboxToSiglipChw(
   image: RgbImage,
   output: Float32Array,
@@ -861,9 +954,7 @@ function letterboxToSiglipChw(
 ): void {
   const size = FONT_MATCHING_PIXEL_INPUT_SIZE;
   const plane = size * size;
-  const scale = Math.min(size / image.width, size / image.height);
-  const width = Math.max(1, pythonRound(image.width * scale));
-  const height = Math.max(1, pythonRound(image.height * scale));
+  const { width, height } = letterboxSize(image.width, image.height);
   const margin =
     Math.floor((size - height) / 2) * size + Math.floor((size - width) / 2);
   const channels = image.channels ?? (isGrayscaleRgb(image.data) ? 1 : 3);
@@ -982,10 +1073,14 @@ type ResampleKernel = Readonly<{ first: number; taps: Float64Array }>;
 
 // Keep the reference JavaScript sine values. The native sampler folds
 // border weights and normalizes both axes without one JS object per row.
-function rawCoefficients(input: number, output: number) {
-  const values = new Float64Array(
-    2 * LANCZOS_RADIUS * Math.max(input, output) + output,
-  );
+function rawCoefficients(
+  input: number,
+  output: number,
+  scratch?: Float64Array,
+) {
+  const limit = 2 * LANCZOS_RADIUS * Math.max(input, output) + output;
+  const values =
+    scratch && scratch.length >= limit ? scratch : new Float64Array(limit);
   const scale = input / output;
   const stretch = Math.max(1, scale);
   const radius = LANCZOS_RADIUS * stretch;

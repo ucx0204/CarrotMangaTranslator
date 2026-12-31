@@ -13,7 +13,7 @@ const RECORD: usize = 11;
 
 // Math.round takes a negative half toward the higher integer. Rays can
 // extend beyond an island even when that island is strictly interior.
-fn nearest(v: f64) -> isize {
+pub(crate) fn nearest(v: f64) -> isize {
     let lower = v.floor();
     lower as isize + isize::from(v - lower >= 0.5)
 }

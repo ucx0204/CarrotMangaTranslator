@@ -39,23 +39,26 @@ pub fn shadow(stride: usize, page: &[u8], colors: &[u8], words: &[u32]) -> Optio
     }
     let frame = Frame::view(page, stride, region.w, n)?;
     let channels = colors.as_chunks::<3>().0;
-    let (mut white, mut darkened) = (0, 0);
-    for y in selected.rows() {
+    let (mut white, mut darkened) = (0u32, 0u32);
+    for (y, line) in selected.rows().zip(frame.lines().skip(selected.y)) {
         let begin = y * frame.w + selected.x;
-        for (dx, &[b, g, r]) in channels[begin..begin + selected.w].iter().enumerate() {
-            let &[blue, green, red, alpha] = frame.pixel(selected.x + dx, y);
-            if alpha != 255 {
-                return Some(0);
-            }
-            if blue.min(green).min(red) < 248 {
-                continue;
-            }
-            white += 1;
-            darkened += usize::from(b.max(g).max(r) < 236);
+        let colors = &channels[begin..begin + selected.w];
+        // A single translucent sample vetoes the whole estimate. Reduce
+        // alpha along the row so both counts can use a contiguous pass.
+        let mut opacity = 255;
+        for (&[blue, green, red, alpha], &[b, g, r]) in line[selected.x..].iter().zip(colors) {
+            opacity &= alpha;
+            // Each channel must have its upper five bits set.
+            let bright = (blue & green & red) >= 248;
+            white += u32::from(bright);
+            darkened += u32::from(bright & (b.max(g).max(r) < 236));
+        }
+        if opacity != 255 {
+            return Some(0);
         }
     }
-    Some(if white * 2 > selected.pixels()? {
-        darkened + 1
+    Some(if white as usize * 2 > selected.pixels()? {
+        darkened as usize + 1
     } else {
         0
     })
@@ -93,6 +96,25 @@ pub fn loses_ink(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shadow_requires_a_strict_majority_and_three_dark_channels() {
+        let mut page = [255; 4 * 30];
+        let mut ink = [235; 3 * 30];
+        let words = [7, 9, 10, 3, 8, 10, 8, 1];
+        for x in 11..15 {
+            page[4 * x + x % 3] = 247;
+        }
+        assert_eq!(shadow(10, &page, &ink, &words), Some(0));
+        page[4 * 11 + 2] = 248;
+        assert_eq!(shadow(10, &page, &ink, &words), Some(6));
+        for c in 0..3 {
+            ink[(15 + c) * 3 + c] = 236;
+        }
+        assert_eq!(shadow(10, &page, &ink, &words), Some(3));
+        page[4 * 18 + 3] = 254;
+        assert_eq!(shadow(10, &page, &ink, &words), Some(0));
+    }
+
     #[test]
     fn shadow_counts_only_inside_the_reading() {
         let mut page = vec![255; 4 * (11 * 31 + 22)];

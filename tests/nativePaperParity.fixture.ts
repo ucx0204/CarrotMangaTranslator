@@ -53,7 +53,8 @@ import {
 } from "../src/main/inpainting/qwenOutlinedLettering";
 import { buildPatternTextMask } from "../src/main/inpainting/patternTextMask";
 import { deepStrictEqual } from "node:assert/strict";
-import { assert, expect, it } from "vitest";
+import { assert, expect, it, vi } from "vitest";
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
 import {
   compare,
   width,
@@ -63,7 +64,45 @@ import {
   word,
   ink,
   raster,
+  useRuntime as setRuntime,
 } from "./nativeRasterCompare.fixture";
+
+// Compare the borrowed-page path, then repeat the same detection through
+// the previous runtime's projected luminance and owner buffers.
+function projectedReading<T>(
+  stage: "displayReading" | "columnReading" | "glowReading",
+  run: () => T,
+) {
+  const current = compare([stage], run);
+  const runtime = acquireRaster();
+  assert(runtime);
+  const displayInk = vi.fn(runtime.displayInk);
+  const columnInk = vi.fn(runtime.columnInk);
+  const printTone = vi.fn(runtime.printTone);
+  const measureGlow = vi.fn(runtime.measureGlow);
+  const prior = setRuntime({
+    ...runtime,
+    [stage]: undefined,
+    displayInk,
+    columnInk,
+    printTone,
+    measureGlow,
+  });
+  try {
+    deepStrictEqual(run(), current);
+    if (stage === "displayReading") expect(displayInk).toHaveBeenCalledOnce();
+    else if (stage === "columnReading")
+      expect(columnInk).toHaveBeenCalledOnce();
+    else {
+      expect(printTone).toHaveBeenCalledOnce();
+      expect(measureGlow).toHaveBeenCalledOnce();
+    }
+  } finally {
+    prior.mockRestore();
+  }
+  return current;
+}
+
 export function verifyPaperStages() {
   it.each([false, true])(
     "matches paper colours where detached red strokes overlap after expansion (equal area %s)",
@@ -145,7 +184,7 @@ export function verifyPaperStages() {
             data[(y - bounds.y) * bounds.w + x - bounds.x] = 1;
         }
     const run = (span: number) =>
-      compare(["displayInk"], () =>
+      projectedReading("displayReading", () =>
         completeQwenDisplayInk(
           page,
           { width: w, height: h },
@@ -174,7 +213,7 @@ export function verifyPaperStages() {
       data.fill(1, y * w + 19, y * w + 89);
       page.fill(21, 4 * (y * w + 19), 4 * (y * w + 89));
     }
-    const selected = compare(["displayInk"], () =>
+    const selected = projectedReading("displayReading", () =>
       completeQwenDisplayInk(
         page,
         { width: w, height: h },
@@ -248,7 +287,7 @@ export function verifyPaperStages() {
       bounds = { x: 0, y: 0, w, h };
     const bitmap = Buffer.alloc(w * h * 4, 255),
       data = new Uint8Array(w * h);
-    for (const background of [47, 181, 255]) {
+    for (const background of [47, 61, 181, 255]) {
       for (let i = 0; i < data.length; i++) {
         const x = i % w,
           y = Math.floor(i / w);
@@ -262,16 +301,18 @@ export function verifyPaperStages() {
           );
         }
         data[i] = Number(d === 0);
-        bitmap.fill(d === 0 ? 12 : d <= 6 ? 255 : background, 4 * i, 4 * i + 3);
+        const exterior = background === 61 && x % 2 === 1 ? 101 : background;
+        bitmap.fill(d === 0 ? 12 : d <= 6 ? 255 : exterior, 4 * i, 4 * i + 3);
       }
       const input = { bounds, data };
       const run = (owned?: Parameters<typeof measureQwenPrintGlow>[3]) =>
-        compare(["printTone", "measureGlow"], () =>
+        projectedReading("glowReading", () =>
           measureQwenPrintGlow(bitmap, { width: w, height: h }, input, owned),
         );
       const glow = run();
       if (background < 200) expect(glow?.data[34 * w + 41]).toBe(1);
-      run(glow ?? input);
+      const owned = run(glow ?? input);
+      if (background === 61) expect(owned).toBeDefined();
     }
   });
 
@@ -372,6 +413,7 @@ export function verifyPaperStages() {
       const { b, page, word, selection, paint, detect } = s;
       const owner = plane({ x: 88, y: 40, w: 200, h: 284 });
       selection.workflowDialogueRunId = received(page);
+      selection.blockId = b.id;
       selection.blockIds = [b.id];
       selection.bubbleLayoutConstraintBlockIds = [b.id];
       selection.sourceEraseConstraintsByBlock = { [b.id]: owner };
@@ -649,9 +691,12 @@ export function verifyPaperStages() {
     f.paint(79, 104, 22, 13, 253);
     f.paint(83, 108, 8, 5, 14);
     f.mark(79, 104, 13, 13);
-    expect(compare(["columnInk"], f.complete)).toBeDefined();
+    expect(projectedReading("columnReading", f.complete)).toBeDefined();
     f.data.fill(0);
-    expect(compare(["columnInk"], f.complete)).toBeUndefined();
+    expect(projectedReading("columnReading", f.complete)).toBeUndefined();
+    f.data.fill(1);
+    f.paint(112, 50, 30, 167, 225);
+    expect(projectedReading("columnReading", f.complete)).toBeUndefined();
     const g = layeredPage();
     for (let i = 0; i < 5; i++) g.layer(42 + 82 * i, 42 + (i % 2) * 88, 10);
     expect(compare(["layeredInk"], g.detect)).toBeUndefined();

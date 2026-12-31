@@ -1,3 +1,4 @@
+import { prepareEraseSource } from "../inpainting/erasePageSource";
 import {
   prepareCudaContext,
   resolvePreparedContext,
@@ -24,7 +25,10 @@ import {
 import { disposeCachedKoharuLayoutSessions } from "./session";
 import { PreparedLayoutDetections } from "./preparedLayoutDetections";
 import type { MangaPage } from "../../shared/libraryTypes";
-import type { ComicPageDetectionResult } from "./contracts";
+import type {
+  ComicPageDetectionResult,
+  KoharuTypographySegmentation,
+} from "./contracts";
 import {
   processRenderedBubbleLayouts,
   resolveBubbleLayoutBlockRevision,
@@ -156,38 +160,34 @@ async function prepareEraseResult(
   detection: ComicPageDetectionResult,
   detectedPatches: BubbleLayoutRunnerResult["patches"],
 ): Promise<BubbleLayoutRunnerResult> {
-  let original: ReturnType<typeof loadPageImage> | undefined;
-  const loadOriginal = () =>
-    (original ??= loadPageImage(
-      request.page.imagePath,
-      options.decodeFallback,
-    ));
+  if (!request.includeTypographySegmentation)
+    return { patches: detectedPatches };
+  const typographySegmentation: KoharuTypographySegmentation = {
+    imageWidth: detection.imageWidth,
+    imageHeight: detection.imageHeight,
+    detections: detection.detections,
+  };
+  const original = prepareEraseSource(
+    request.page,
+    options.decodeFallback,
+    request.sourceEraseMask ? typographySegmentation : undefined,
+  );
   const patches = await resolveSourceEraseEdges(
     request,
     detection,
     detectedPatches,
-    loadOriginal,
+    original,
   );
   const contextualText = await resolveContextualText(
     options,
     request,
     detection,
     patches,
-    loadOriginal,
+    original.load,
   );
-  return {
-    patches,
-    ...(request.includeTypographySegmentation
-      ? {
-          typographySegmentation: {
-            imageWidth: detection.imageWidth,
-            imageHeight: detection.imageHeight,
-            detections: detection.detections,
-            ...(contextualText?.size ? { contextualText } : {}),
-          },
-        }
-      : {}),
-  };
+  if (contextualText?.size)
+    typographySegmentation.contextualText = contextualText;
+  return { patches, typographySegmentation };
 }
 
 async function resolveContextualText(
@@ -251,19 +251,19 @@ async function resolveSourceEraseEdges(
   request: BubbleLayoutRunnerRequest,
   detection: ComicPageDetectionResult,
   patches: BubbleLayoutRunnerResult["patches"],
-  loadOriginal: () => ReturnType<typeof loadPageImage>,
+  original: ReturnType<typeof prepareEraseSource>,
 ) {
   if (
     request.includeTypographySegmentation !== "qwen-print" ||
     !patches.some((patch) => patch.sourceEraseConstraint)
   )
     return patches;
-  const source = await loadOriginal();
+  const source = await original.load();
   throwIfAborted(request.signal);
   const { width, height } = source.getSize();
   if (width !== detection.imageWidth || height !== detection.imageHeight)
     return patches;
-  const bitmap = source.toBitmap();
+  const bitmap = original.pixels(source);
   const owners = completePaperOwners(
     request.page,
     patches,

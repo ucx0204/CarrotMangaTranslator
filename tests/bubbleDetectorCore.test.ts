@@ -12,7 +12,10 @@ import {
 } from "../src/main/bubbleLayout/constants";
 import type { ComicPageDetection } from "../src/main/bubbleLayout/contracts";
 import { parseKoharuLayoutOutputs } from "../src/main/bubbleLayout/outputs";
-import { convertBgraBitmapToRgbChw } from "../src/main/bubbleLayout/preprocess";
+import {
+  convertBgraBitmapToRgbChw,
+  createWorkerDetectorInput,
+} from "../src/main/bubbleLayout/preprocess";
 
 describe("KoharuLayout detector core", () => {
   it("pins the validated KoharuLayout ONNX asset", () => {
@@ -82,6 +85,29 @@ describe("KoharuLayout detector core", () => {
       queries: { dims: [0], data: [] },
     };
     expect(parseKoharuLayoutOutputs(empty, view)).toEqual([]);
+  });
+
+  it("reuses only completed worker tensors and overwrites old letterboxing", async () => {
+    const prepare = createWorkerDetectorInput();
+    const bitmap = Uint8Array.of(0, 0, 255, 255, 255, 0, 0, 255);
+    const wide = { bitmap, width: 2, height: 1 };
+    const tall = { bitmap, width: 1, height: 2 };
+    const edge = KOHARU_LAYOUT_INPUT_SIZE - 1;
+    let prior: Float32Array | undefined;
+    await prepare(wide, async (first) => {
+      prior = first;
+      const blue = first[edge];
+      await prepare(tall, async (concurrent) => {
+        expect(concurrent.buffer).not.toBe(first.buffer);
+        expect(concurrent[edge]).not.toBe(blue);
+      });
+      expect(first[edge]).toBe(blue);
+    });
+    await prepare(tall, async (next) => {
+      expect(next).toBe(prior);
+      expect(next[edge]).toBeCloseTo((1 - 0.485) / 0.229);
+      expect(next[edge * KOHARU_LAYOUT_INPUT_SIZE]).toBeCloseTo(-0.485 / 0.229);
+    });
   });
 
   it("honors aborts during bitmap preprocessing", () => {
@@ -190,6 +216,28 @@ describe("KoharuLayout detector core", () => {
     expect(result[0].score).toBeCloseTo(0.9);
     expect(result[0].mask?.logits[centre]).toBeLessThan(0);
     expect(result[1].mask?.logits[centre]).toBeGreaterThan(0);
+  });
+
+  it("claims rows contributed by the second box of a merged effect", () => {
+    const outputs = buildOutputs([
+      { query: 0, labelId: 1, probability: 0.95, box: [0.5, 0.4, 0.4, 0.22] },
+      { query: 1, labelId: 1, probability: 0.85, box: [0.5, 0.46, 0.4, 0.22] },
+      { query: 2, labelId: 0, probability: 0.8, box: [0.5, 0.55, 0.1, 0.04] },
+    ]);
+    const side = KOHARU_LAYOUT_MASK_SIZE;
+    outputs.masks = {
+      dims: [1, 3, side, side],
+      data: new Float32Array(3 * side * side).fill(1),
+    };
+    outputs.queries = { dims: [3], data: Int32Array.of(0, 1, 2) };
+    const result = parseKoharuLayoutOutputs(outputs, {
+      width: 480,
+      height: 480,
+    });
+    const at = Math.floor(0.55 * side) * side + side / 2;
+    expect(result.map((d) => d.label)).toEqual(["onomatopoeia", "text"]);
+    expect(result[0].mask?.logits[at]).toBe(-1);
+    expect(result[1].mask?.logits[at]).toBe(1);
   });
 
   it("drops detections with invalid boxes and rejects invalid source sizes", () => {

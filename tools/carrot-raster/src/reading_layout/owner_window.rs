@@ -9,7 +9,7 @@ use crate::{
     ownership::{ownership_values, partition_window},
 };
 
-fn local_mask(
+pub(crate) fn local_mask(
     width: usize,
     packed: &[u8],
     frame: &[u32],

@@ -1,12 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { serveInference } from "../runtimeSupport/inferenceUtilityHost";
 import {
-  KOHARU_LAYOUT_INPUT_SIZE,
   KOHARU_LAYOUT_MASK_SIZE,
   KOHARU_LAYOUT_QUERY_COUNT,
 } from "./constants";
 import { parseLayoutForReview } from "./outputs";
-import { convertBgraBitmapToRgbChw } from "./preprocess";
+import { createWorkerDetectorInput } from "./preprocess";
 import type { ComicPageDetectionResult } from "./contracts";
 
 export type SparseLayoutTransfer = {
@@ -15,20 +14,16 @@ export type SparseLayoutTransfer = {
   path: string;
 } & ({ phase: "prepare"; bitmap: Uint8Array } | { phase: "decode" });
 
+const withInput = createWorkerDetectorInput();
 serveInference(
   async (
     request: SparseLayoutTransfer,
   ): Promise<ComicPageDetectionResult | null> => {
     const { width, height, path } = request;
     if (request.phase === "prepare") {
-      const chw = convertBgraBitmapToRgbChw(
-        request.bitmap,
-        width,
-        height,
-        undefined,
-        KOHARU_LAYOUT_INPUT_SIZE,
+      await withInput(request, (chw) =>
+        writeFile(path, Buffer.from(chw.buffer)),
       );
-      await writeFile(path, Buffer.from(chw.buffer));
       return null;
     }
     const bytes = await readFile(path);

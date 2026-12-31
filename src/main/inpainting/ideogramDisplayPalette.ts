@@ -1,3 +1,4 @@
+import { tryDisplayBins } from "../runtimeSupport/nativePrint";
 import type { PixelRect } from "./maskGeometry";
 // A gradient can change its intensity without changing the order of its
 // channels. Bin by the brightest and darkest channels, saving zero for neutrals.
@@ -56,6 +57,7 @@ export function displayToneBins(
 ) {
   const { bitmap: m, sourceRect: b, width } = o;
   const hist = new Uint32Array(512);
+  if (tryDisplayBins(m, width, b, selected, hist)) return hist;
   for (let i = 0; i < selected.length; i++) {
     if (!selected[i]) continue;
     const p = ((b.y + Math.floor(i / b.w)) * width + b.x + (i % b.w)) * 4;

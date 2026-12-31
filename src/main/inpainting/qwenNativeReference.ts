@@ -1,3 +1,7 @@
+import {
+  fullTensor,
+  tryScaledReference,
+} from "../runtimeSupport/nativeModelResize";
 import { measuredGuide } from "./qwenGuideContinuity";
 import { writeFile } from "node:fs/promises";
 import { nativeSettings } from "./qwenNativeFrame";
@@ -18,7 +22,10 @@ import type { QwenControlCrop } from "./qwenControlCrop";
 import type { FluxWorkerRequest } from "./fluxWorkerTypes";
 import { nativePrintedStock } from "./qwenPrintedStock";
 import { restoreStoneTexture } from "./qwenStoneTexture";
-import { conditionReferences } from "../runtimeSupport/nativeModelFrame";
+import {
+  conditionReferences,
+  pairConditionRgb,
+} from "../runtimeSupport/nativeModelFrame";
 import {
   qwenCropCompositeWeights,
   qwenTextArtworkWeights,
@@ -125,8 +132,15 @@ export class QwenNativeReference extends QwenSubstrate {
     }: Awaited<ReturnType<QwenNativeReference["prepareCrop"]>>,
     target: Size,
   ) {
-    const image = prior.resize({ ...target, quality: "best" }).toBitmap();
-    const refs = conditionReferences(image, condition, size, target);
+    const scaled = tryScaledReference(prior, fullTensor(target), 3);
+    const refs = scaled
+      ? pairConditionRgb(scaled, condition, size, target)
+      : conditionReferences(
+          prior.resize({ ...target, quality: "best" }).toBitmap(),
+          condition,
+          size,
+          target,
+        );
     if (!refs) return;
     // Retry the same tensors with the current encoder placement after a pressure signal.
     return {

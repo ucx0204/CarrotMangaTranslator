@@ -1,4 +1,5 @@
 import type { ClippedReading } from "../bubbleLayout/contracts";
+import type { DialogueColumnPass } from "./workflowOmittedColumn";
 import {
   verifiedCaptionOutlines,
   type ConfirmedClippedReading,
@@ -100,7 +101,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
           translateWorkflowPage(context, chapter, page),
         );
       if (stage === "typography") return typography?.apply(page) ?? page;
-      if (stage === "erase") return images.erase(page);
+      if (stage === "erase") return images.erase(page, ocr.column(page));
       if (stage === "layout") return images.layout(page, ocr.outlines(page));
       return applyWorkflowRuleStage(context, chapter, page, stage);
     },
@@ -160,19 +161,58 @@ function takeOutlines(
   return verifiedCaptionOutlines(page, outlines);
 }
 
+async function recognitionOptions(
+  context: PageWorkflowRuntimeContext,
+  chapter: ChapterSnapshot,
+  page: MangaPage,
+) {
+  const paths = await context.runPaths(chapter.id);
+  const base = buildBaseOptions(
+    context.runId,
+    paths.runDir,
+    context.settings,
+    context.paths,
+  );
+  const options = buildPageOptions(
+    base,
+    page,
+    chapter.pages.findIndex((p) => p.id === page.id),
+    1,
+  );
+  options.abortSignal = context.signal;
+  attachBaseProgress(
+    {
+      jobId: context.runId,
+      emit: context.emit,
+      pageTotal: chapter.pages.length,
+      progressTotal: chapter.pages.length,
+      ocrPipeline: options.ocrPipeline,
+    },
+    options,
+  );
+  return options;
+}
+
 function createWorkflowRecognition(
   context: PageWorkflowRuntimeContext,
   prepareRegions: ReturnType<typeof createWorkflowImages>["prepareRegions"],
 ) {
   let panelOrderChapter: string | undefined;
   const clips = new Map<string, ClippedReading[]>();
+  const columns = new Map<string, DialogueColumnPass>();
   const accepted = new Map<string, ConfirmedClippedReading[]>();
   const drawingHints = new Map<string, MangaPage["blocks"][number]["bbox"][]>();
   return {
     drawingHints,
+    column(page: MangaPage) {
+      const hit = columns.get(page.id)?.confirmed;
+      columns.delete(page.id);
+      return hit;
+    },
     outlines: (page: MangaPage) => takeOutlines(page, accepted),
     async prepare(chapter: ChapterSnapshot) {
       accepted.clear();
+      columns.clear();
       const direction = await getWorkReadingDirection(chapter.workId);
       panelOrderChapter = direction === "ltr" ? undefined : chapter.id;
     },
@@ -181,30 +221,7 @@ function createWorkflowRecognition(
       page: MangaPage,
       stage: "detect" | "ocr",
     ) {
-      const paths = await context.runPaths(chapter.id);
-      const base = buildBaseOptions(
-        context.runId,
-        paths.runDir,
-        context.settings,
-        context.paths,
-      );
-      const options = buildPageOptions(
-        base,
-        page,
-        chapter.pages.findIndex((p) => p.id === page.id),
-        1,
-      );
-      options.abortSignal = context.signal;
-      attachBaseProgress(
-        {
-          jobId: context.runId,
-          emit: context.emit,
-          pageTotal: chapter.pages.length,
-          progressTotal: chapter.pages.length,
-          ocrPipeline: options.ocrPipeline,
-        },
-        options,
-      );
+      const options = await recognitionOptions(context, chapter, page);
       if (stage === "detect") {
         return detectWorkflowBlocks(
           page,
@@ -216,6 +233,7 @@ function createWorkflowRecognition(
             drawingHints,
             prepareRegions,
             clips,
+            columns,
           ),
           panelOrderChapter === chapter.id,
           context,
@@ -232,6 +250,7 @@ function createWorkflowRecognition(
         context.settings.inpainting?.model,
         clips.get(page.id),
         captured,
+        columns.get(page.id),
       );
       clips.delete(page.id);
       if (captured.length && context.plan.bubbleLayout && context.plan.autoSize)

@@ -16,11 +16,11 @@ import { reviewedSoundInk, type SoundInk } from "./ideogramLetteringSoundInk";
 import {
   anchoredBeats,
   measureSoundTrail,
+  motionBeats,
   soundFrames,
-  sustainedSound,
 } from "./ideogramLetteringSoundTrail";
 import { motionFinish } from "./ideogramLetteringSoundFinish";
-import { motionInkField } from "./ideogramLetteringSoundVertical";
+import { motionInkField, motionLayout } from "./ideogramLetteringSoundVertical";
 
 type Grid = { width: number; height: number };
 type Field = NonNullable<ReturnType<typeof clearedPoints>>;
@@ -197,11 +197,8 @@ export function motionCells(
   rim: number,
   whole = false,
 ) {
-  const boxes = soundFrames(src, field.points, text.length, vertical);
-  if (!boxes) return;
-  const beats = vertical
-    ? boxes
-    : sustainedSound(src, field.points, text, boxes);
+  const beats = motionBeats(src, field.points, text, vertical);
+  if (!beats) return;
   const anchors = pose(src, beats, vertical, text, nib, whole);
   return fit(src, anchors, rim);
 }
@@ -239,11 +236,10 @@ function measuredNib(
   style: PNG,
   target: Grid,
   clean: PNG,
+  field: Omit<Field, "points"> & { sparse: boolean },
   styleClean?: PNG,
-  text?: string,
 ) {
-  const field = motionInkField(src, clean, target, text);
-  if (!field || (field.sparse && style !== src)) return;
+  if (field.sparse && style !== src) return;
   const paper = style === src ? clean : styleClean;
   if (!paper) return;
   const reference = style === src ? field : clearedPoints(style, paper, target);
@@ -255,7 +251,7 @@ function measuredNib(
       Math.abs(nib.across) + Math.abs(nib.stem) < 2)
   )
     return;
-  return { field, nib, reference, paper };
+  return { nib, reference, paper };
 }
 export function motionSound(
   ink: SoundInk,
@@ -268,10 +264,12 @@ export function motionSound(
 ): SoundComposition | undefined {
   if (!/^[가-힣]{1,4}[!?]?$/u.test(text) || (ink.pattern && !ink.hollow))
     return;
-  const sample = measuredNib(src, style, target, clean, styleClean, text);
-  if (!sample) return;
-  const { field, nib, reference, paper } = sample;
   const vertical = text.length > 1 && target.height > target.width * 1.04;
+  const field = motionLayout(src, clean, target, text, vertical);
+  if (!field) return;
+  const sample = measuredNib(src, style, target, clean, field, styleClean);
+  if (!sample) return;
+  const { nib, reference, paper } = sample;
   const unit = Math.min(
     src.width / (vertical ? 1 : text.length),
     src.height / (vertical ? text.length : 1),
@@ -281,15 +279,15 @@ export function motionSound(
     unit * (reference.outlined ? 0.052 : 0.019),
     unit * 0.08,
   );
-  const { frames } = field;
+  const { frames, beats } = field;
   // The recovered boxes measure black ink. Leave room for the white rim
   // and the ends of the angled strokes on the outside of the column.
   const place = (whole: boolean) => {
     const poses = frames && pose(src, frames, vertical, text, nib, whole);
     const cells = poses && fit(src, poses, rim * 1.5);
     // The sparse points alone omit at least one entire beat.
-    if (field.sparse) return cells;
-    return cells ?? motionCells(src, field, text, vertical, nib, rim, whole);
+    if (cells || !beats) return cells;
+    return fit(src, pose(src, beats, vertical, text, nib, whole), rim);
   };
   const cells = place(false);
   if (!cells) return;
@@ -380,7 +378,9 @@ export function phrasePen(
       ink && motionSound(ink, local, style, text, target, clean, styleClean)
     );
   if (run.cells.length !== sequence.length) return run;
-  const sample = measuredNib(local, style, target, clean, styleClean);
+  const field = motionInkField(local, clean, target);
+  if (!field) return run;
+  const sample = measuredNib(local, style, target, clean, field, styleClean);
   if (!sample) return run;
   const include = (_: unknown, i: number) => /[가-힣]/u.test(sequence[i]);
   const trail = measureSoundTrail(
@@ -389,7 +389,7 @@ export function phrasePen(
     target,
     text,
     block.sourceText,
-    sample.field.points,
+    field.points,
   );
   const layout = placeTrail(local, run.cells, sample.nib, letters, trail);
   const cells = layout.filter(include);

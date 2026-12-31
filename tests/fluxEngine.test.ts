@@ -123,11 +123,13 @@ describe("Flux inpainting engine change detection", () => {
     }));
     for (const [speechBubbleWindows, contextPx, expectedCalls] of [
       [[true, true], 16, 1],
+      [[true, false], 16, 2],
       [[false, false], 96, 1],
       [[false, false], 16, 2],
       [undefined, 16, 2],
     ] as Array<[boolean[] | undefined, number, number]>) {
       const diagnostics = { warn: vi.fn() };
+      const verify = !!speechBubbleWindows?.[0] && !speechBubbleWindows[1];
       const bitmap = createCoordinateBitmap(width, height);
       let calls = 0;
       await runFluxInpaint(
@@ -142,7 +144,9 @@ describe("Flux inpainting engine change detection", () => {
           isolateWindowMasks: true,
           cropStrategy: "native",
           runOptions: {
-            windowMasks: owners,
+            windowMasks: verify
+              ? [{ ...owners[0], verifyDialogue: true }, owners[1]]
+              : owners,
             compositeMasks: owners,
             speechBubbleWindows,
             contextPx,
@@ -153,6 +157,10 @@ describe("Flux inpainting engine change detection", () => {
           getWorker: () => ({
             inpaint: async (request) => {
               calls++;
+              if (verify)
+                expect(request.verifyDialogue).toBe(
+                  calls === 1 ? true : undefined,
+                );
               const src = images.createFromBuffer(readFileSync(request.input));
               const output = src.toBitmap();
               const mask = images

@@ -1,3 +1,4 @@
+import { visibleChapterIds } from "../lib/librarySync";
 import { useChapterResultProps } from "../hooks/useChapterResultProps";
 import { buildWorkContextCommand } from "../lib/workContextCommand";
 import type {
@@ -95,10 +96,7 @@ export const LibraryWorkGroup = React.memo(function LibraryWorkGroup(
   const selecting = selection?.work?.id === work.id;
   const isExpanded = expanded || selecting;
   const actionsBlocked = props.jobActive || Boolean(selection?.busy);
-  const chapterIds = React.useMemo(
-    () => work.chapters.map((chapter) => chapter.id),
-    [work.chapters],
-  );
+  const chapterIds = React.useMemo(() => visibleChapterIds(work), [work]);
   const listId = `library-work-${React.useId()}`;
   const heading = (
     <LibraryWorkHeader

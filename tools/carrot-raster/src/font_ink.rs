@@ -1,6 +1,6 @@
 //! Polarity-neutral measurements for font matching. This grayscale
 //! classifier is separate from the colour mask used by the model itself.
-use crate::components::{Component, Neighbors, plane, scan};
+use crate::components::{Component, Neighbors, Run, plane, scan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grayscale {
@@ -69,45 +69,35 @@ fn threshold(hist: &[u32; 256], n: usize) -> u8 {
     selected
 }
 
-fn grayscale_mask(rgb: &[u8], mode: Grayscale, gray: &mut [u8], mask: &mut [u8]) -> Polarity {
+pub(crate) fn classify(hist: &[u32; 256], n: usize) -> Polarity {
+    let threshold = threshold(hist, n);
+    let count = hist[..=threshold as usize].iter().sum::<u32>() as usize;
+    Polarity {
+        threshold,
+        dark: count <= n - count,
+    }
+}
+
+fn rgb_gray(rgb: &[u8], mode: Grayscale, gray: &mut [u8]) -> Polarity {
     let mut hist = [0; 256];
     for (p, dst) in rgb.as_chunks::<3>().0.iter().zip(gray.iter_mut()) {
         *dst = mode.convert(p);
         hist[*dst as usize] += 1;
     }
-    let threshold = threshold(&hist, gray.len());
-    let count = hist[..=threshold as usize].iter().sum::<u32>() as usize;
-    let dark = count <= gray.len() - count;
-    for (&value, bit) in gray.iter().zip(mask) {
-        *bit = u8::from((value <= threshold) == dark);
-    }
-    Polarity { threshold, dark }
+    classify(&hist, gray.len())
 }
 
-fn label(
-    rgb: &[u8],
+fn scan_ink(
+    gray: &[u8],
     width: usize,
-    mode: Grayscale,
-    gray: &mut [u8],
-    labels: &mut [i32],
-    mut visit: impl FnMut(Component) -> Option<()>,
-) -> Option<Polarity> {
-    let height = crop_shape(rgb.len(), width)?;
-    if gray.len() != height * width || labels.len() != gray.len() {
-        return None;
-    }
+    ink: Polarity,
+    visit: impl FnMut(Component, &[Run]) -> Option<()>,
+) -> Option<()> {
     let mut mask = plane(gray.len())?;
-    let polarity = grayscale_mask(rgb, mode, gray, &mut mask);
-    let mut index = 0;
-    labels.fill(0);
-    scan(&mut mask, width, Neighbors::Eight, 3, |c, runs| {
-        index += 1;
-        for run in runs {
-            labels[run.range()].fill(index);
-        }
-        visit(c)
-    })?;
-    Some(polarity)
+    for (&value, bit) in gray.iter().zip(&mut mask) {
+        *bit = u8::from((value <= ink.threshold) == ink.dark);
+    }
+    scan(&mut mask, width, Neighbors::Eight, 3, visit)
 }
 
 /// The output table starts with threshold and polarity, followed by
@@ -121,11 +111,17 @@ pub fn font_ink_components(
     labels: &mut [i32],
     words: &mut [u32],
 ) -> Option<usize> {
-    if words.len() < 2 {
+    let height = crop_shape(rgb.len(), width)?;
+    if words.len() < 2 || gray.len() != height * width || labels.len() != gray.len() {
         return None;
     }
     let mut count = 0;
-    let state = label(rgb, width, mode, gray, labels, |part| {
+    let state = rgb_gray(rgb, mode, gray);
+    labels.fill(0);
+    scan_ink(gray, width, state, |part, runs| {
+        for run in runs {
+            labels[run.range()].fill((count + 1) as i32);
+        }
         let start = 2 + count * 5;
         let dst = words.get_mut(start..start + 5)?;
         dst.copy_from_slice(&[
@@ -208,48 +204,68 @@ fn relax_inner(values: &mut [f32], width: usize, index: usize, back: bool) {
     );
 }
 
-fn sweep(values: &mut [f32], width: usize, back: bool) {
-    let height = values.len() / width;
-    let step = if back { -1 } else { 1 };
-    for line in 0..height {
-        let row = if back { height - 1 - line } else { line };
-        let start = row * width;
-        let index = |col| {
-            if back {
-                start + width - 1 - col
-            } else {
-                start + col
-            }
-        };
-        if line < 2 || width <= 4 {
-            for x in 0..width {
-                relax(values, width, index(x), step)
-            }
-        } else {
-            for x in 0..2 {
-                relax(values, width, index(x), step)
-            }
-            for x in 2..width - 2 {
-                relax_inner(values, width, index(x), back)
-            }
-            for x in width - 2..width {
-                relax(values, width, index(x), step)
+// One bit per selected pixel, without row padding. Sentence crops can be
+// very narrow and most of their cells are background. Independent scan
+// runs can arrive out of order, so visit by pixel offset for both sweeps
+// and for the exact f64 component reductions.
+struct StrokePixels(Vec<u64>);
+
+impl StrokePixels {
+    fn new(len: usize) -> Self {
+        Self(vec![0; len.div_ceil(64)])
+    }
+
+    fn include(&mut self, range: std::ops::Range<usize>) {
+        let mut at = range.start;
+        while at < range.end {
+            let count = (64 - at % 64).min(range.end - at);
+            self.0[at / 64] |= (u64::MAX >> (64 - count)) << (at % 64);
+            at += count;
+        }
+    }
+
+    fn visit(&self, back: bool, mut apply: impl FnMut(usize)) {
+        for step in 0..self.0.len() {
+            let block = if back { self.0.len() - 1 - step } else { step };
+            let mut bits = self.0[block];
+            while bits != 0 {
+                let bit = if back {
+                    63 - bits.leading_zeros()
+                } else {
+                    bits.trailing_zeros()
+                };
+                bits &= !(1 << bit);
+                apply(block * 64 + bit as usize);
             }
         }
     }
-}
 
-// OpenCV DIST_L2 mask size 5 uses the knight offsets as well as the
-// cardinal and diagonal neighbors. A three-by-three transform changes
-// the observed weight of rounded strokes.
-fn stroke_distances(labels: &[i32], width: usize) -> Vec<f32> {
-    let mut values: Vec<_> = labels
-        .iter()
-        .map(|&v| if v == 0 { 0. } else { f32::MAX })
-        .collect();
-    sweep(&mut values, width, false);
-    sweep(&mut values, width, true);
-    values
+    // OpenCV DIST_L2 mask size 5 uses the knight offsets as well as
+    // cardinal and diagonal neighbors. Omitted cells stay at distance 0.
+    fn distances(&self, len: usize, width: usize) -> Vec<f32> {
+        let mut values = vec![0.; len];
+        for back in [false, true] {
+            self.visit(back, |i| {
+                // Forward neighbors precede i in raster order, so the
+                // sentinel need only be written when a stroke is reached.
+                if !back {
+                    values[i] = f32::MAX;
+                }
+                let x = i % width;
+                let rows = if back {
+                    i + 2 * width < len
+                } else {
+                    i >= 2 * width
+                };
+                if rows && x >= 2 && x + 2 < width {
+                    relax_inner(&mut values, width, i, back);
+                } else {
+                    relax(&mut values, width, i, if back { -1 } else { 1 });
+                }
+            });
+        }
+        values
+    }
 }
 
 pub(crate) fn median(values: &mut [f64]) -> f64 {
@@ -276,29 +292,36 @@ fn mean(sum: f64, n: usize) -> f64 {
 pub fn font_morphology(rgb: &[u8], width: usize) -> Option<[f64; 9]> {
     let height = crop_shape(rgb.len(), width)?;
     let mut gray = plane(width * height)?;
-    let mut labels = vec![0; gray.len()];
+    let state = rgb_gray(rgb, Grayscale::OpenCv, &mut gray);
+    measure_gray(&gray, width, state)
+}
+
+pub(crate) fn measure_gray(gray: &[u8], width: usize, state: Polarity) -> Option<[f64; 9]> {
+    let mut labels = vec![0u16; gray.len()];
+    let mut pixels = StrokePixels::new(gray.len());
     let mut parts = Vec::new();
-    let state = label(rgb, width, Grayscale::OpenCv, &mut gray, &mut labels, |c| {
-        if parts.len() >= 65536 {
-            return None;
+    scan_ink(gray, width, state, |part, runs| {
+        // The bit plane distinguishes background from component zero.
+        // All 65,536 previously accepted identifiers still fit.
+        let id = u16::try_from(parts.len()).ok()?;
+        for run in runs {
+            labels[run.range()].fill(id);
+            pixels.include(run.range());
         }
-        parts.push(c);
+        parts.push(part);
         Some(())
     })?;
-    let distances = stroke_distances(&labels, width);
+    let distances = pixels.distances(gray.len(), width);
     let mut sums = vec![0.; parts.len()];
-    let (mut distance, mut count, mut light, mut paper) = (0., 0, 0., 0.);
-    for (i, &id) in labels.iter().enumerate() {
-        if id == 0 {
-            paper += f64::from(gray[i]);
-        } else {
-            let d = f64::from(distances[i]);
-            distance += d;
-            count += 1;
-            light += f64::from(gray[i]);
-            sums[id as usize - 1] += d;
-        }
-    }
+    let (mut distance, mut light) = (0., 0u64);
+    pixels.visit(false, |i| {
+        let d = f64::from(distances[i]);
+        distance += d;
+        light += u64::from(gray[i]);
+        sums[usize::from(labels[i])] += d;
+    });
+    let count = parts.iter().map(|c| c.area).sum::<usize>();
+    let paper = gray.iter().map(|&v| u64::from(v)).sum::<u64>() - light;
     let mut fills = Vec::with_capacity(parts.len());
     for (sum, c) in sums.iter_mut().zip(&parts) {
         *sum /= c.area as f64;
@@ -312,14 +335,56 @@ pub fn font_morphology(rgb: &[u8], width: usize) -> Option<[f64; 9]> {
         mean(distance, count),
         median(&mut sums),
         median(&mut fills),
-        mean(light, count),
-        mean(paper, gray.len() - count),
+        mean(light as f64, count),
+        mean(paper as f64, gray.len() - count),
     ])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stroke_distances(labels: &[i32], width: usize) -> Vec<f32> {
+        let mut pixels = StrokePixels::new(labels.len());
+        for (i, &id) in labels.iter().enumerate() {
+            if id != 0 {
+                pixels.include(i..i + 1);
+            }
+        }
+        pixels.distances(labels.len(), width)
+    }
+
+    #[test]
+    fn strokes_keep_raster_order_across_component_runs_and_word_boundaries() {
+        let mut pixels = StrokePixels::new(300);
+        let runs = [186..265, 61..79, 268..269, 0..29, 104..143];
+        for run in &runs {
+            pixels.include(run.clone());
+        }
+        let mut expected: Vec<_> = runs.into_iter().flatten().collect();
+        expected.sort_unstable();
+        for back in [false, true] {
+            let mut got = Vec::new();
+            pixels.visit(back, |i| got.push(i));
+            assert_eq!(got, expected);
+            expected.reverse();
+        }
+    }
+
+    #[test]
+    fn zero_based_labels_retain_the_last_valid_component() {
+        let state = Polarity {
+            threshold: 0,
+            dark: true,
+        };
+        let gray = [0, 0, 0, 255].repeat(65537);
+        let kept = &gray[..4 * 65536];
+        let stats = measure_gray(kept, kept.len(), state).unwrap();
+        assert_eq!(stats[2], (3 * 65536) as f64);
+        assert_eq!(stats[3], 65536.);
+        assert_eq!(&stats[7..], &[0., 255.]);
+        assert_eq!(measure_gray(&gray, gray.len(), state), None);
+    }
 
     #[test]
     fn polarity_and_labels_skip_two_pixel_dust() {

@@ -1,3 +1,4 @@
+import { editingStages } from "./nativeEditingStages";
 import { pageStages } from "./nativePageStages";
 type Ffi = typeof import("koffi", { with: { "resolution-mode": "import" } });
 type Library = ReturnType<Ffi["load"]>;
@@ -385,7 +386,7 @@ const signatures = {
   cropGlyph: ["uint8_t", "uint8_t", "uint32_t", "uint8_t"],
   cropRuns: ["uint32_t", "uint32_t", "uint8_t"],
 } as const satisfies Record<string, readonly Kind[]>;
-type Signatures = typeof signatures & typeof pageStages;
+type Signatures = typeof signatures & typeof pageStages & typeof editingStages;
 export type Stages = {
   [K in keyof Signatures]: (
     width: number,
@@ -438,8 +439,10 @@ export function bindRasterStages(
     };
   }
   return Object.fromEntries(
-    Object.entries(
-      abi >= 11 ? { ...signatures, ...pageStages } : signatures,
-    ).map(([name, types]) => [name, stage(name, types)]),
+    Object.entries({
+      ...signatures,
+      ...(abi >= 11 ? pageStages : {}),
+      ...(abi >= 12 ? editingStages : {}),
+    }).map(([name, types]) => [name, stage(name, types)]),
   ) as Partial<Stages>;
 }

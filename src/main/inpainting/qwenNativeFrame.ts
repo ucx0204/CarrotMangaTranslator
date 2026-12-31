@@ -1,3 +1,7 @@
+import {
+  fullTensor,
+  tryScaledOutput,
+} from "../runtimeSupport/nativeModelResize";
 import { prepareControlFrame, type QwenControlFrame } from "./qwenControlFrame";
 import type {
   QwenControlLaunch,
@@ -33,10 +37,10 @@ function decodeQwenFrame(
 ) {
   if (!pixels || pixels.length !== 3 * frame.width * frame.height)
     throw new Error("Qwen 출력 이미지 크기가 요청한 영역과 다릅니다.");
-  const bytes = decodeFrameTensor(pixels, {
-    frame,
-    crop: { ...frame, x: 0, y: 0 },
-  });
+  const geometry = fullTensor(frame);
+  const scaled = tryScaledOutput(pixels, geometry, target);
+  if (scaled) return scaled;
+  const bytes = decodeFrameTensor(pixels, geometry);
   if (frame.width === target.width && frame.height === target.height)
     return bytes;
   return nativeImage

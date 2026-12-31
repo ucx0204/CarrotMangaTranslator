@@ -1,6 +1,8 @@
 //! Page masks use a different distance convention from lettering. Nonzero
 //! pixels are seeds right up to the edge, including single-row images.
 
+mod disk;
+
 const DIAGONAL: f64 = std::f64::consts::SQRT_2;
 
 // The original stores a binary64 minimum in a Float32Array after *each*
@@ -72,6 +74,12 @@ pub fn mask_distances(mask: &[u8], width: usize, out: &mut [f32]) -> bool {
     for (&bit, value) in mask.iter().zip(out.iter_mut()) {
         *value = if bit == 0 { far } else { 0.0 };
     }
+    sweep_field(out, width);
+    true
+}
+
+fn sweep_field(out: &mut [f32], width: usize) {
+    let height = out.len() / width;
     first_row(&mut out[..width], false);
     for y in 1..height {
         let (prefix, suffix) = out.split_at_mut(y * width);
@@ -82,7 +90,53 @@ pub fn mask_distances(mask: &[u8], width: usize, out: &mut [f32]) -> bool {
         let (prefix, suffix) = out.split_at_mut(y * width);
         sweep(&mut prefix[(y - 1) * width..], &suffix[..width], true);
     }
-    true
+}
+
+/// A print detector samples only a narrow ring around actual strokes.
+/// A path leaving this window already costs at least pad + 1, since
+/// every step costs at least one. Within the requested radius retain the
+/// same two sweeps, original far value and per-step single precision.
+pub(crate) struct DistanceWindow {
+    pub bounds: crate::Rect,
+    pub data: Vec<f32>,
+}
+
+impl DistanceWindow {
+    pub(crate) fn around(mask: &[u8], width: usize, pad: usize) -> Option<Self> {
+        if width == 0 {
+            return None;
+        }
+        let height = mask.len() / width;
+        let frame = crate::Rect {
+            x: 0,
+            y: 0,
+            w: width,
+            h: height,
+        };
+        let ink = crate::mask_bounds(mask, width, frame)??;
+        let x = ink.x.saturating_sub(pad);
+        let y = ink.y.saturating_sub(pad);
+        let bounds = crate::Rect {
+            x,
+            y,
+            w: (ink.x + ink.w).saturating_add(pad).min(width) - x,
+            h: (ink.y + ink.h).saturating_add(pad).min(height) - y,
+        };
+        let far = (width + height + 1) as f32;
+        let mut data = Vec::new();
+        data.try_reserve_exact(bounds.pixels()?).ok()?;
+        for y in bounds.rows() {
+            let row = &mask[frame.row(y, bounds)];
+            data.extend(row.iter().map(|&v| if v == 0 { far } else { 0. }));
+        }
+        sweep_field(&mut data, bounds.w);
+        Some(Self { bounds, data })
+    }
+
+    pub(crate) fn row(&self, y: usize, x: usize, w: usize) -> &[f32] {
+        let start = (y - self.bounds.y) * self.bounds.w + (x - self.bounds.x);
+        &self.data[start..start + w]
+    }
 }
 
 /// Balloon fitting measures clearance *inside* the ink. Every pixel of
@@ -119,8 +173,9 @@ pub fn boundary_distances(mask: &[u8], width: usize, out: &mut [f32]) -> bool {
 
 const MAX_RADIUS: usize = 64;
 
-/// A horizontal run sweeps one interval on every row of the disk. Use
-/// integer square roots so the exact boundary is included on all hosts.
+/// Use packed strips for common small lettering disks. For other
+/// radii a horizontal run sweeps one interval on every row of the disk.
+/// Integer square roots include the exact boundary on all hosts.
 pub fn dilate_disk(mask: &[u8], width: usize, radius: usize, out: &mut [u8]) -> bool {
     if width == 0
         || mask.len() != out.len()
@@ -128,6 +183,9 @@ pub fn dilate_disk(mask: &[u8], width: usize, radius: usize, out: &mut [u8]) -> 
         || !(1..=MAX_RADIUS).contains(&radius)
     {
         return false;
+    }
+    if disk::paint(mask, width, radius, out) {
+        return true;
     }
     let mut reach = [0; MAX_RADIUS + 1];
     for (dy, r) in reach[..=radius].iter_mut().enumerate() {
@@ -148,10 +206,25 @@ fn paint_reach(mask: &[u8], width: usize, reach: &[usize], out: &mut [u8]) {
         let mut x = 0;
         while x < width {
             if row[x] == 0 {
-                x += 1;
-                continue;
+                // Skip blank paper a word at a time. The final short
+                // piece may contain the beginning of the next stroke.
+                while x + 8 <= width && row[x..x + 8] == [0; 8] {
+                    x += 8;
+                }
+                while x < width && row[x] == 0 {
+                    x += 1;
+                }
+                if x == width {
+                    break;
+                }
             }
             let left = x;
+            let ink = row[x];
+            while x + 8 <= width && row[x..x + 8] == [ink; 8] {
+                x += 8;
+            }
+            // Adjacent bytes with different nonzero values are still
+            // part of one interval.
             while x < width && row[x] != 0 {
                 x += 1;
             }
@@ -262,6 +335,29 @@ mod tests {
             }
         }
         dst
+    }
+
+    #[test]
+    fn print_windows_keep_the_original_chamfer_in_range() {
+        for (w, h) in [(1, 1), (1, 117), (95, 2), (85, 91), (643, 249)] {
+            let mut mask = vec![0; w * h];
+            assert!(DistanceWindow::around(&mask, w, 18).is_none());
+            for seed in [h / 2 * w + w / 2, w * h / 3, 0, w * h - 1] {
+                mask[seed] = 194;
+                let expected = reference(&mask, w);
+                for pad in [1, 13, 14, 18] {
+                    let field = DistanceWindow::around(&mask, w, pad).unwrap();
+                    assert!(field.data.len() <= mask.len());
+                    for (i, &d) in expected.iter().enumerate() {
+                        if d <= pad as f32 {
+                            let (x, y) = (i % w, i / w);
+                            assert!(field.bounds.contains(x, y, 0));
+                            assert_eq!(field.row(y, x, 1)[0].to_bits(), d.to_bits());
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

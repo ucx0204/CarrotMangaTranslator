@@ -4,6 +4,8 @@ import {
   tryOutlineInk,
 } from "../runtimeSupport/nativePrint";
 import { tryLetteringGray } from "../runtimeSupport/nativeRaster";
+import { tryDetectedLettering } from "../runtimeSupport/nativePaperDetail";
+import { hasDetectedLettering } from "./detectedLettering";
 import {
   brushPaper,
   sharedBrushRadius,
@@ -32,14 +34,7 @@ export function measureDetectedBrush(
   instance: InpaintingWindowMask,
   broadOnly = false,
 ) {
-  const { w, h } = instance.bounds;
-  if (
-    Math.min(w, h) < 95 ||
-    Math.max(w, h) < 145 ||
-    w * h > 600_000 ||
-    instance.data.reduce((n, v) => n + Number(!!v), 0) < 5000
-  )
-    return;
+  if (!hasDetectedLettering(instance, "brush")) return;
   const bounds = expandRect(instance.bounds, size.width, size.height, 84);
   const brush = measureNativeBrushInk(
     {
@@ -213,13 +208,17 @@ export function completeQwenDisplayInk(
   instance: InpaintingWindowMask,
   source: PixelRect,
 ): InpaintingWindowMask | undefined {
-  if (
-    instance.bounds.w * instance.bounds.h < 9_000 ||
-    instance.data.reduce((n, v) => n + Number(Boolean(v)), 0) < 4_300
-  )
-    return;
+  if (!hasDetectedLettering(instance, "display")) return;
   const box = expandRect(instance.bounds, size.width, size.height, 18);
   if (box.w * box.h > 1_500_000) return;
+  const reading = tryDetectedLettering(
+    bitmap,
+    size.width,
+    instance,
+    box,
+    source,
+  );
+  if (reading) return reading.mask;
   const gray = nativeLuminance(bitmap, size.width, box);
   const owned = projectWindowMask(instance, box);
   const native = tryDisplayInk(gray, owned, box, source);

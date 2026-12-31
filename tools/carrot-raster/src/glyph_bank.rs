@@ -6,7 +6,7 @@ pub(crate) const GLYPHS: usize = 24;
 pub(crate) const ROWS: usize = GLYPHS * SIDE;
 pub(crate) const VOLUME: usize = ROWS * SIDE;
 const STRIDE: usize = SIDE + 2;
-const AREA: usize = SIDE * SIDE;
+pub(crate) const AREA: usize = SIDE * SIDE;
 const PADDED: usize = STRIDE * STRIDE;
 const NORMAL: [f64; 256] = {
     let mut table = [0.; 256];
@@ -166,35 +166,31 @@ impl Cell {
     }
 }
 
-pub(crate) struct Features {
+/// Keep only the current glyph's generated features. The decoder's glyphs
+/// have independent zero padding, including the first and last scanline.
+pub(crate) struct GlyphFeatures {
+    cell: Cell,
     pub edges: Vec<f32>,
-    pub rows: Vec<f32>,
-    pub columns: Vec<f32>,
+    pub rows: [f32; SIDE],
+    pub columns: [f32; SIDE],
 }
 
-impl Features {
-    pub fn generated(volume: &[f32]) -> Self {
-        let mut scratch = Cell::new();
-        let mut result = Self {
-            edges: vec![0.; VOLUME],
-            rows: vec![0.; ROWS],
-            columns: vec![0.; ROWS],
-        };
-        for (g, glyph) in volume.as_chunks::<AREA>().0.iter().enumerate() {
-            let first = g * SIDE;
-            scratch.load(
-                glyph,
-                f64::from,
-                &mut result.rows[first..],
-                &mut result.columns[first..],
-                &mut 0.,
-            );
-            for y in 0..SIDE {
-                let i = (first + y) * SIDE;
-                scratch.edges(y, 0, &mut result.edges[i..i + SIDE]);
-            }
+impl GlyphFeatures {
+    pub fn new() -> Self {
+        Self {
+            cell: Cell::new(),
+            edges: vec![0.; AREA],
+            rows: [0.; SIDE],
+            columns: [0.; SIDE],
         }
-        result
+    }
+
+    pub fn load(&mut self, glyph: &[f32; AREA]) {
+        self.cell
+            .load(glyph, f64::from, &mut self.rows, &mut self.columns, &mut 0.);
+        for (y, row) in self.edges.as_chunks_mut::<SIDE>().0.iter_mut().enumerate() {
+            self.cell.edges(y, 0, row);
+        }
     }
 }
 

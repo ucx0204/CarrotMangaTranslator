@@ -142,7 +142,7 @@ export function findStrokes(
   vertical: boolean,
   src: Size,
   angle: number,
-) {
+): InkLine[] {
   const native = tryTitleLines(points, vertical, src, angle);
   if (native) return native;
   const extent = vertical ? src.width : src.height;
@@ -261,7 +261,7 @@ function reverseLines(src: PNG, clean: PNG, after: number) {
   );
 }
 
-function dominantColor(points: Samples) {
+function setDominantColor(points: Samples, lines: InkLine[]) {
   const color = points.filter((p) => p.hue >= 0);
   if (color.length < points.length * 0.9) return;
   const mean = color.reduce((s, p) => s + p.weight, 0);
@@ -271,7 +271,8 @@ function dominantColor(points: Samples) {
   const near = color.filter((p) =>
     p.rgb.every((v, j) => Math.abs(v - ink[j]) < 35),
   );
-  if (near.length > color.length * 0.85) return ink;
+  if (near.length <= color.length * 0.85) return;
+  for (const line of lines) line.ink ??= ink;
 }
 
 function reverseCaptions(src: PNG, clean: PNG, lines: InkLine[]) {
@@ -286,23 +287,22 @@ export function printedRows(
   samples: Samples,
   vertical: boolean,
   n: number,
+  preselected?: boolean,
 ) {
   if (!clean || src.width !== clean.width || src.height !== clean.height)
     return;
-  const changed = samples.filter((p) => {
-    if (p.hue < 0 && p.hue !== -2) return false;
-    return (
-      delta(4 * (Math.round(p.y) * src.width + Math.round(p.x)), src, clean) >
-      38
-    );
-  });
+  const changed = preselected
+    ? samples
+    : samples.filter((p) => {
+        if (p.hue < 0 && p.hue !== -2) return false;
+        const i = Math.round(p.y) * src.width + Math.round(p.x);
+        return delta(4 * i, src, clean) > 38;
+      });
   if (changed.length < Math.max(90, samples.length * 0.09)) return;
-  const angle = vertical ? 30 : 0;
-  const lines: InkLine[] = findStrokes(changed, vertical, src, angle);
+  const lines = findStrokes(changed, vertical, src, vertical ? 30 : 0);
   if (!vertical) reverseCaptions(src, clean, lines);
   if (lines.length < 2 || lines.length > Math.min(8, n / 2)) return;
-  const ink = dominantColor(changed);
-  if (ink) for (const line of lines) line.ink ??= ink;
+  setDominantColor(changed, lines);
   return { lines, changed };
 }
 

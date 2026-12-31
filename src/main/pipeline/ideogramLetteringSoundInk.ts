@@ -190,10 +190,12 @@ export function reviewedSoundInk(
   src: PNG,
   target: Size,
   sample?: InteriorSample,
+  read?: () => ReturnType<typeof originalInk> | null,
 ): SoundInk | undefined {
   const layout = reviewedSoundLayout(block, target);
   if (!layout) return;
-  const ink = originalInk(src, sample);
+  const reading = read?.();
+  const ink = reading === undefined ? originalInk(src, sample) : reading;
   if (!ink) return;
   const { stats, body } = estimateLetteringStyle(src);
   if (!stats.clear || stats.invert) return;

@@ -1,4 +1,5 @@
 import { tryDotMargins, tryDotRestore } from "../runtimeSupport/nativeScreen";
+import { tryDottedReading } from "../runtimeSupport/nativePaperDetail";
 import { detection, hasNeighbor } from "./qwenDialoguePaperRetry";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask as Mask } from "./inpaintingEngine";
@@ -106,7 +107,7 @@ type Field = Access & {
   distance: Float32Array;
   radius: number;
 };
-function lattice(f: Field) {
+function lattice(f: Omit<Field, "distance" | "radius">) {
   const {
     gray,
     patch: { data, bounds: r },
@@ -251,15 +252,24 @@ function matchingColumn(
   if (!dottedMargins(o, word, patch)) return;
   const proof = permission(o, b, word, r);
   if (!proof) return;
+  const radius = resolveKoharuTypographyCoreDilationPx(b, o.page);
+  const measured = tryDottedReading(
+    o.bitmap,
+    o.width,
+    patch,
+    word,
+    proof,
+    radius,
+  );
+  if (measured) return measured;
   const gray = neutralCrop(o, r);
   if (!gray) return;
   const core = ownedColumnInk(proof.text, patch);
   if (!core) return;
-  const distance = printMaskGrid(r.w, r.h).distance(core),
-    radius = resolveKoharuTypographyCoreDilationPx(b, o.page);
-  const f = { ...proof, gray, patch, distance, radius, word };
-  const screen = lattice(f);
+  const screen = lattice({ ...proof, gray, patch, word });
   if (!screen) return;
+  const distance = printMaskGrid(r.w, r.h).distance(core);
+  const f = { ...proof, gray, patch, distance, radius, word };
   const native = tryDotRestore(f, screen);
   if (native !== undefined) return native ?? undefined;
   if (agrees(f, screen)) return restore(f, screen);

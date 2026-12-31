@@ -125,7 +125,7 @@ function measureProjectionEvidence(
     bboxCross,
     bboxMajor,
   );
-  const faces = measureLineFaces(core, direction, expectedLines);
+  const faces = measureLineFaces(core, direction, expectedLines, glyphCount);
   if (faces.length === 0) return null;
 
   const coreFace = median(faces);

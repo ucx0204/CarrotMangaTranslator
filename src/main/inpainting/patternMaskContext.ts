@@ -1,3 +1,4 @@
+import { sharedAsidePaper } from "./sharedAsidePaper";
 import { finishBalloonScreen } from "./dialogueScreenRepair";
 import { finishColumnResidues } from "./qwenColumnPaper";
 import type { CoverChecks } from "./ideogramTitleTypes";
@@ -12,11 +13,15 @@ import { measureScreenedSound } from "./screenedSoundPaper";
 import * as sound from "./ideogramSoundPaper";
 import { crossedBalloonPaper } from "./crossedBalloonPaper";
 import { measureWorkflowPrint } from "./workflowPrintPaper";
+import { detectedText, refineWhitePrint } from "./workflowWhitePrint";
 import * as stops from "./qwenPaperStops";
 import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
 import { isIdeogramModel } from "../../shared/ideogramModels";
 import * as captions from "./qwenCaptionPaper";
-import type { InpaintingWindowMask } from "./inpaintingEngine";
+import type {
+  InpaintingWindowMask,
+  MeasuredPaperPatch,
+} from "./inpaintingEngine";
 import {
   bboxToPixelRect,
   resolveBlockSourceBboxInPixels as sourceBox,
@@ -31,7 +36,6 @@ import * as glyphs from "./qwenPaperLettering";
 import {
   pasteQwenPaperGradient,
   selectedPaperGradient,
-  type MeasuredPaperPatch,
 } from "./qwenPaperGradient";
 import {
   measureWhiteDialoguePaper as whitePaper,
@@ -152,8 +156,11 @@ export function collectPaperGradient(
     const print = measureWorkflowPrint(o, block, selection, patch);
     // Do not paint an earlier letter-colour guess over measured stock.
     // In white-on-red print it can mistake the counters for red letters.
-    if (!print) collectPaperCorrection(o, block, selection, context);
-    patch = print ?? patch;
+    if (!print) {
+      const stop = collectPaperCorrection(o, block, selection, context);
+      patch = refineWhitePrint(o, block, selection, patch, stop);
+    }
+    patch = print ?? patch ?? sharedAsidePaper(o, block, selection);
   }
   if (!patch) return false;
   (context.measuredPaper ??= []).push({ blockId: block.id, patch, evidence });
@@ -306,6 +313,7 @@ function collectPaperCorrection(
         ...correction,
         data: protectedPlan.compositeMask.data,
       });
+      return protectedPlan.compositeMask;
     }
   }
 }
@@ -317,29 +325,6 @@ function sharesStopCentre(options: Options, id: string, dot: PixelRect) {
       peer.id !== id &&
       pointInRect(center, bboxToPixelRect(peer.bbox, options.page)),
   );
-}
-
-function detectedText(
-  segmentation: KoharuTypographySegmentation,
-  word: PixelRect,
-) {
-  let text = false;
-  for (const d of segmentation.detections) {
-    const { label, mask, box } = d;
-    const [x, y, r, b] = box;
-    if (
-      label === "onomatopoeia" &&
-      rectsTouchOrOverlap(word, { x, y, w: r - x, h: b - y })
-    )
-      return false;
-    if (
-      label === "text" &&
-      mask &&
-      pointInRect({ x: (x + r) / 2, y: (y + b) / 2 }, word)
-    )
-      text = true;
-  }
-  return text;
 }
 
 function uniformGaps(

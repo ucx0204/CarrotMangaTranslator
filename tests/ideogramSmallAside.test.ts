@@ -1,3 +1,4 @@
+import { note } from "./fixtures/captionStrokes";
 import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -14,64 +15,6 @@ vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
 }));
 
-function note(turn = false, uniform = false) {
-  const width = 192,
-    height = 192,
-    size = width * height;
-  const stencil = new Uint8Array(size),
-    owner = new Uint8Array(size);
-  const original = Buffer.alloc(size * 4, 255);
-  const at = (x: number, y: number) => (turn ? x * width + y : y * width + x);
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const i = at(x, y),
-        k = i * 4;
-      if (x <= 32 || y <= 32 || x >= 160 || y >= 160) {
-        original.fill((y * 29 + x * 11) % 205, k, k + 3);
-        continue;
-      }
-      owner[i] = 1;
-      if (x === 64 && y >= 52 && y <= 132) original.fill(61, k, k + 3);
-    }
-  const stroke = (i: number, j: number) => {
-    const wide = !uniform && (j + i) % 2 === 1;
-    const right = wide ? 13 : 10;
-    for (let a = 0; a < right; a++)
-      for (let b = 0; b < 14; b++) {
-        const u = at(44 + i * 28 + a, 44 + j * 28 + b),
-          k = 4 * u;
-        stencil[u] = 255;
-        if (
-          a === 1 ||
-          a === 2 ||
-          b === 5 ||
-          b === 6 ||
-          (wide && ((a >= 9 && a <= 11) || b < 2))
-        )
-          original.fill(12, k, k + 3);
-      }
-  };
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) stroke(i, j);
-  for (const [u, v] of [
-    [40, 40],
-    [144, 144],
-  ])
-    stencil[at(u, v)] = 255;
-  for (let y = 36; y < 56; y++)
-    for (let x = 85; x < 151; x++) {
-      const q = at(x, y),
-        k = q * 4;
-      if (original[k] === 255)
-        original.fill(142 + ((x * 37 + y * 19) % 112), k, k + 3);
-    }
-  const inkBounds = { x: 40, y: 40, w: 105, h: 105 };
-  const crop = { width, height, original, stencil, inkBounds };
-  const copy = Buffer.from(original),
-    cleared = Buffer.from(original);
-  for (let i = 0; i < size; i++)
-    if (stencil[i]) cleared.fill(252, 4 * i, 4 * i + 3);
-  return { crop, owner, at, copy, cleared };
-}
 it.each([false, true])(
   "repairs a copied aside only in the granted area, transposed=%s",
   (turn) => {

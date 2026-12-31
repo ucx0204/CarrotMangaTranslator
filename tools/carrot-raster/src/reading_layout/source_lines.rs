@@ -270,14 +270,24 @@ pub fn line_faces(width: usize, mask: &[u8], plan: &[u32], out: &mut [f64]) -> O
     }
     let profile = source.profile();
     let bands = line_bands(&profile, source.lines);
-    let mut remaining = profile.clone();
+    let mut remaining = vec![0; source.cross];
+    Some(line_widths(&profile, &bands, &mut remaining, out))
+}
+
+pub(super) fn line_widths(
+    profile: &[u32],
+    bands: &[Band],
+    remaining: &mut [u32],
+    out: &mut [f64],
+) -> usize {
+    remaining.copy_from_slice(profile);
     let mut measured = Vec::with_capacity(bands.len());
-    for band in bands.into_iter().rev() {
+    for band in bands.iter().rev() {
         let counts = &mut remaining[band.clone()];
         let mass = counts.iter().sum::<u32>();
         if mass >= 3 {
             let raw = ink_span(counts, mass, band.start);
-            let dense = dense_span(&profile[band]) as f64 / DOMINANT_MASS;
+            let dense = dense_span(&profile[band.clone()]) as f64 / DOMINANT_MASS;
             measured.push((mass, raw.min(dense)));
         }
         counts.fill(0);
@@ -291,7 +301,7 @@ pub fn line_faces(width: usize, mask: &[u8], plan: &[u32], out: &mut [f64]) -> O
             count += 1;
         }
     }
-    Some(count)
+    count
 }
 
 #[cfg(test)]

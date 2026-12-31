@@ -1,0 +1,27 @@
+export const readingGeometryStages = {
+  readingStripMask: [
+    "float",
+    "uint32_t",
+    "double",
+    "uint8_t",
+    "uint8_t",
+    "double",
+  ],
+  bubblePadding: ["double", "double"],
+  sourceTrial: ["uint8_t", "uint32_t", "double"],
+  stripRows: ["float", "uint32_t"],
+  stripGutter: ["uint8_t", "uint32_t"],
+  readingBalloonGroup: [
+    "float",
+    "uint32_t",
+    "double",
+    "uint8_t",
+    "uint32_t",
+    "double",
+  ],
+  bubbleClaims: ["uint8_t", "uint32_t", "double", "double", "uint8_t"],
+  claimedPixels: ["uint8_t", "uint32_t", "double", "uint8_t", "uint8_t"],
+  fontMeasure: ["uint8_t", "uint32_t", "uint8_t", "double"],
+  fontSupport: ["uint8_t", "uint32_t", "uint32_t", "float"],
+  fontWindow: ["uint8_t", "uint8_t", "uint32_t", "double", "double", "float"],
+} as const;

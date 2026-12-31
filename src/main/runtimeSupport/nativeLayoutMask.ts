@@ -104,3 +104,36 @@ export function tryMergeLogits(logits: Float32Array, other: Float32Array) {
     return disableRaster(error);
   }
 }
+
+export function tryStripRows({ width, height, logits }: KoharuInstanceMask) {
+  if (
+    !localGrid(logits) ||
+    !isRasterSize(width, height) ||
+    width * height !== logits.length
+  )
+    return;
+  const trim = acquireRaster()?.stripRows;
+  if (!trim) return;
+  const interval = new Uint32Array(2);
+  if (trim(width, logits, interval) !== 1) return;
+  const [first, end] = interval;
+  if (first < end && end <= height) return { first, end };
+}
+
+export function tryStripGutter(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+  target: number,
+  minimum: number,
+) {
+  if (!isRasterSize(width, height) || pixels.length !== width * height * 4)
+    return;
+  const find = acquireRaster()?.stripGutter;
+  if (!find) return;
+  const plan = Uint32Array.of(target, minimum);
+  if (plan[0] !== target || plan[1] !== minimum) return;
+  const middle = find(width, pixels, plan);
+  if (middle === undefined || middle > height) return;
+  return middle === 0 ? null : middle - 1;
+}

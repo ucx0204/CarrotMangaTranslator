@@ -11,6 +11,7 @@ import {
   directionError,
 } from "../src/main/pipeline/ideogramLetteringSoundNib";
 import {
+  raisedSoundCells,
   motionCells,
   motionSound,
   phrasePen,
@@ -565,4 +566,13 @@ it("keeps the original strokes if the reference and background do not share a pi
   const padded = raster(clean.width, clean.height + 1);
   clean.data.copy(padded.data);
   expect(separateSoundInk(src, padded, src)).toBe(src);
+});
+
+it("rejects two raised sounds at the exact same anchor instead of stacking the letters", () => {
+  const cell = { x: 9, y: 14, w: 30, h: 40 };
+  const input = [{ ...cell }, { ...cell }];
+  expect(
+    raisedSoundCells({ width: 128, height: 112 }, input, 0, 3),
+  ).toBeUndefined();
+  expect(input).toEqual([cell, cell]);
 });

@@ -125,3 +125,51 @@ pub fn walk(width: usize, marks: &mut [u8], queue: &mut [u32]) -> Option<usize> 
     }
     Some(paper.tail)
 }
+
+/// Visit ink that may extend to the crop boundary. A one-pixel frame
+/// keeps the same four-neighbour order as an enclosed title island.
+/// Recycle the queue per island and size it from actual ink coverage.
+pub(crate) fn framed(
+    width: usize,
+    ink: &[u8],
+    scratch: &mut [u8],
+    mut visit: impl FnMut(&[u32]) -> Option<()>,
+) -> Option<()> {
+    let height = shape(ink.len(), width)?;
+    let w = width + 2;
+    if scratch.len() != (height + 2) * w {
+        return None;
+    }
+    scratch[..w].fill(1);
+    scratch[(height + 1) * w..].fill(1);
+    let mut count = 0u32;
+    for (row, src) in scratch[w..]
+        .chunks_exact_mut(w)
+        .zip(ink.chunks_exact(width))
+    {
+        row[0] = 1;
+        row[w - 1] = 1;
+        for (p, &value) in row[1..].iter_mut().zip(src) {
+            *p = u8::from(value < 128);
+            count += u32::from(value >= 128);
+        }
+    }
+    let mut queue = Vec::new();
+    queue.try_reserve_exact(count as usize + 1).ok()?;
+    queue.resize(count as usize + 1, 0);
+    let mut paper = Paper {
+        marks: scratch,
+        w,
+        queue: &mut queue,
+        tail: 0,
+    };
+    for i in w + 1..w * (height + 1) - 1 {
+        if paper.marks[i] != 0 {
+            continue;
+        }
+        paper.tail = 0;
+        paper.counter(i);
+        visit(&paper.queue[1..paper.tail])?;
+    }
+    Some(())
+}

@@ -10,7 +10,10 @@ type Join = {
   column: HayaiRegion["bbox"];
 };
 
-function ordinaryReading(region: HayaiRegion, h?: Hint): Reading | undefined {
+export function ordinaryReading(
+  region: HayaiRegion,
+  h?: Hint,
+): Reading | undefined {
   if (!h || region.recognitionBboxes?.length || h.recognitionSegments?.length)
     return;
   const text = h.ocrText;
@@ -45,7 +48,7 @@ function commonEdge(left: string, right: string) {
   return 0;
 }
 
-function pitch({ region, text }: Reading) {
+export function readingPitch({ region, text }: Reading) {
   const [x, y, r, d] = region.bbox;
   return Math.sqrt(((r - x) * (d - y)) / text.length);
 }
@@ -74,7 +77,7 @@ function junction(upper: Reading, lower: Reading): Join | undefined {
     return;
   // A detector may cut through both sides of the same stroke. Widen
   // only across the text column, never into a different row.
-  const glyph = Math.min(pitch(upper), pitch(lower));
+  const glyph = Math.min(readingPitch(upper), readingPitch(lower));
   const pad = Math.max(
     0,
     Math.round(Math.min(width * 0.5, (glyph * 0.9 - width) * 0.5)),

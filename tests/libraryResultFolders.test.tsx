@@ -1,3 +1,4 @@
+import { visibleChapterIds } from "../src/renderer/src/lib/librarySync";
 /** @vitest-environment jsdom */
 
 import React from "react";
@@ -688,4 +689,43 @@ it("uses the latest handlers even when the chapter row does not need repainting"
     id: "a2",
     title: "A-2",
   });
+});
+
+it("retains unchanged sortable chapter rows while accepting fresh order and metadata", () => {
+  const { result } = renderHook(useAppSessionCoreState);
+  const original = makeLibrary();
+  act(() => result.current.setLibrary(original));
+  const [a, b] = original.works;
+  const incoming = makeLibrary();
+  incoming.works[0].chapters[0].status = "running";
+  incoming.works[0].updatedAt = "2026-12-25T11:34:00Z";
+  incoming.works[0].readingDirection = "rtl";
+  incoming.works.reverse();
+  incoming.workOrder.reverse();
+  act(() => result.current.setLibrary(incoming));
+  const after = result.current.library;
+  expect(after).toEqual(incoming);
+  expect(after.works[0]).toBe(b);
+  expect(after.works[1].chapterOrder).toBe(a.chapterOrder);
+  expect(after.works[1].chapters[0]).not.toBe(a.chapters[0]);
+  expect(after.works[1].chapters[1]).toBe(a.chapters[1]);
+
+  const changed = makeLibrary();
+  changed.works[0].chapters.reverse();
+  changed.works[0].chapterOrder.reverse();
+  changed.works[1] = work("work-c", "Gamma", [chapter("c1", "work-c", "C-1")]);
+  changed.workOrder[1] = "work-c";
+  act(() => result.current.setLibrary(changed));
+  const reordered = result.current.library;
+  expect(reordered).toEqual(changed);
+  expect(reordered.works[0].chapters[0]).toBe(a.chapters[1]);
+  expect(reordered.works[0].chapterOrder).not.toBe(a.chapterOrder);
+  expect(visibleChapterIds(a)).toBe(a.chapterOrder);
+  expect(visibleChapterIds({ ...a, chapters: [a.chapters[1]] })).toEqual([
+    "a2",
+  ]);
+  expect(
+    visibleChapterIds({ ...a, chapters: [...a.chapters].reverse() }),
+  ).toEqual(["a2", "a1"]);
+  expect(original).toEqual(makeLibrary());
 });

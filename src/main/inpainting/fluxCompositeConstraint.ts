@@ -1,3 +1,4 @@
+import { tryBlendOwnedCrop } from "../runtimeSupport/nativeComposite";
 import { rasterStage } from "../runtimeSupport/nativeRaster";
 import type { PixelRect } from "./maskGeometry";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
@@ -8,6 +9,7 @@ import { compositeFluxOutput } from "./imageRaster";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
   expandWindowMaskToPage,
+  validateWindowMask,
   type ExclusiveInpaintingWindowMasks,
 } from "./inpaintingWindowMask";
 
@@ -71,16 +73,24 @@ export function prepareFluxComposite(options: {
 }) {
   const masks = resolveFluxCompositeMasks(options);
   const selection = isolatedArtwork(options);
+  const { width, height, featherPx, useGeneratedAlpha } = options;
+  // Older raster builds (and the optional edge repair) may need a full
+  // page view. Expand only on first use, sharing it across the two passes.
+  let pageCore: Uint8Array | undefined, pageLimit: Uint8Array | undefined;
+  const limit = () =>
+    masks?.constraint
+      ? (pageLimit ??= expandWindowMaskToPage(masks.constraint, width, height))
+      : undefined;
   return (
     bitmap: Buffer,
     generated: Buffer,
     crop: FluxPreparedCrop,
     finalSingleCrop = false,
   ) => {
-    const write = masks.bounds
+    const write = masks
       ? intersectFeatheredBounds(
           crop.writeBounds,
-          masks.bounds,
+          masks.core.bounds,
           options.featherPx,
         )
       : crop.writeBounds;
@@ -94,18 +104,34 @@ export function prepareFluxComposite(options: {
         width: options.width,
         height: options.height,
         feather: options.featherPx,
-        constraint: masks.constraint,
+        constraint: limit(),
       });
+    if (
+      masks &&
+      tryBlendOwnedCrop(
+        { width, height, crop: crop.paddedBounds, write },
+        bitmap,
+        generated,
+        masks.core,
+        masks.constraint,
+        featherPx,
+        useGeneratedAlpha,
+      )
+    )
+      return;
+    pageCore ??= masks
+      ? expandWindowMaskToPage(masks.core, width, height)
+      : options.effectiveMask;
     compositeFluxOutput(
       bitmap,
       generated,
-      masks.core,
-      options.width,
+      pageCore,
+      width,
       crop.paddedBounds,
-      options.featherPx,
+      featherPx,
       write,
-      masks.constraint,
-      options.useGeneratedAlpha,
+      limit(),
+      useGeneratedAlpha,
     );
   };
 }
@@ -148,24 +174,11 @@ function intersectFeatheredBounds(
   };
 }
 
-function resolveFluxCompositeMasks(options: {
-  compositeConstraints?: Array<InpaintingWindowMask | null>;
-  compositeMasks?: InpaintingWindowMask[];
-  coreWindowMasks?: InpaintingWindowMask[];
-  effectiveMask: Uint8Array;
-  height: number;
-  index: number;
-  width: number;
-  windowMask?: ExclusiveInpaintingWindowMasks;
-}): {
-  core: Uint8Array;
-  constraint?: Uint8Array;
-  bounds?: InpaintingWindowMask["bounds"];
-} {
-  const constraint = options.compositeConstraints?.[options.index] ?? null;
-  if (!options.compositeConstraints && !options.compositeMasks) {
-    return { core: options.effectiveMask };
-  }
+function resolveFluxCompositeMasks(
+  options: Parameters<typeof prepareFluxComposite>[0],
+) {
+  if (!options.compositeConstraints && !options.compositeMasks) return;
+  const constraint = options.compositeConstraints?.[options.index] ?? undefined;
   const coreWindow =
     options.compositeMasks?.[options.index] ??
     options.windowMask?.core ??
@@ -175,17 +188,7 @@ function resolveFluxCompositeMasks(options: {
       "Flux composite constraint is missing its owned core mask.",
     );
   }
-  return {
-    bounds: coreWindow.bounds,
-    core: expandWindowMaskToPage(coreWindow, options.width, options.height),
-    ...(constraint
-      ? {
-          constraint: expandWindowMaskToPage(
-            constraint,
-            options.width,
-            options.height,
-          ),
-        }
-      : {}),
-  };
+  validateWindowMask(coreWindow, options.width, options.height);
+  if (constraint) validateWindowMask(constraint, options.width, options.height);
+  return { core: coreWindow, constraint };
 }

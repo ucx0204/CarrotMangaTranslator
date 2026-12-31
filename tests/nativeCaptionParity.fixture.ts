@@ -21,8 +21,13 @@ import {
   measureSceneCaptionRings,
   measureVerticalCaptions,
 } from "../src/main/inpainting/qwenVerticalCaptionStock";
-import { it, expect } from "vitest";
-import { compare } from "./nativeRasterCompare.fixture";
+import { assert, it, expect, vi } from "vitest";
+import { deepStrictEqual } from "node:assert/strict";
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
+import {
+  compare,
+  useRuntime as setRuntime,
+} from "./nativeRasterCompare.fixture";
 import {
   measuredCaptionEnvelope,
   completeOutlinedWhitePrint,
@@ -30,6 +35,34 @@ import {
   measuredColouredCaption,
 } from "../src/main/inpainting/qwenCaptionEnvelope";
 import { distanceToMask } from "../src/main/inpainting/pageMaskComposite";
+
+function compareCaption<T>(
+  method: "captionReading" | "whiteReading",
+  read: () => T,
+) {
+  const found = compare([method], read);
+  const runtime = acquireRaster();
+  assert(runtime);
+  const captionEnvelope = vi.fn(runtime.captionEnvelope);
+  const whitePrint = vi.fn(runtime.whitePrint);
+  const earlier = setRuntime({
+    ...runtime,
+    captionReading: undefined,
+    whiteReading: undefined,
+    captionEnvelope,
+    whitePrint,
+  });
+  try {
+    deepStrictEqual(read(), found);
+    expect(
+      method === "captionReading" ? captionEnvelope : whitePrint,
+    ).toHaveBeenCalledTimes(1);
+  } finally {
+    earlier.mockRestore();
+  }
+  return found;
+}
+
 export function verifyCaptionStages() {
   it("limits the feather on a vertical caption to a confirmed pale bank", () => {
     const w = 126,
@@ -44,7 +77,7 @@ export function verifyCaptionStages() {
     for (const light of [255, 195]) {
       for (let i = 0; i < d.length; i++)
         page.fill(!d[i] ? 8 : d[i] < 4.1 ? light : 184, i * 4, i * 4 + 3);
-      const found = compare(["captionEnvelope"], () =>
+      const found = compareCaption("captionReading", () =>
         measuredCaptionEnvelope(
           page,
           { width: w, height: h },
@@ -80,7 +113,7 @@ export function verifyCaptionStages() {
         }
       }
     const run = () =>
-      compare(["whitePrint"], () =>
+      compareCaption("whiteReading", () =>
         completeOutlinedWhitePrint(
           page,
           w,

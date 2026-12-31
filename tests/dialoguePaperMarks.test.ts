@@ -353,3 +353,51 @@ it.each([
     expect(context.pageMask[i]).toBe(kind === "unpainted" ? 0 : 1);
   },
 );
+
+it.each([
+  "parallel",
+  "mirrored",
+  "single",
+  "opposite",
+  "supported",
+  "dark",
+  "short",
+  "wide",
+] as const)(
+  "preserves only repeated unregistered pale diagonals behind dark balloon text (%s)",
+  async (kind) => {
+    const { source, result, mark, erase, context } = printedBalloon();
+    const strokes: number[] = [];
+    const length = kind === "short" ? 6 : 10;
+    const thickness = kind === "wide" ? 2 : 1;
+    const line = (start: number, flip: boolean) => {
+      for (let t = 0; t < length; t++) {
+        const x = 59 + Math.floor(0.7 * (flip ? length - 1 - t : t));
+        const y = start + t;
+        mark(x, y, thickness, 1, true, kind === "supported" && t === 0);
+        const v = t ? 161 : kind === "dark" ? 111 : 112;
+        const i = index(x, y);
+        for (let k = i; k < i + thickness; k++) {
+          strokes.push(k);
+          source.fill(v, 4 * k, 4 * k + 3);
+          result.fill(v, 4 * k, 4 * k + 3);
+        }
+      }
+    };
+    line(35, kind === "mirrored");
+    if (kind !== "single") line(55, kind === "mirrored" || kind === "opposite");
+    const before = Buffer.from(source);
+    await erase();
+    const keep = kind === "parallel" || kind === "mirrored";
+    expect(
+      strokes.every((i) => result[4 * i] === (keep ? source[4 * i] : 255)),
+    ).toBe(true);
+    expect(strokes.every((i) => context.pageMask[i] === (keep ? 0 : 1))).toBe(
+      true,
+    );
+    // The adjacent kana stroke and actual punctuation still need finishing.
+    for (const i of [index(41, 123), index(83, 53)])
+      expect(result[4 * i]).toBe(255);
+    expect(source.equals(before)).toBe(true);
+  },
+);

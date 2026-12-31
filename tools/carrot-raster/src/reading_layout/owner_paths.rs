@@ -40,24 +40,23 @@ impl Frontier {
             pending -= 1;
             let i = id as usize;
             let distance = distances[i];
-            if distance as usize != bucket {
+            if distance < bucket as f64 {
                 // A shorter route scheduled this pixel in an earlier slot.
                 continue;
             }
             let base = f64::from(costs[i]);
             let mut visit = |j: usize, length: f64| {
-                if mask[j] == 0 || distances[j] <= distance {
-                    return;
-                }
                 let improved = distance + length * (base + f64::from(costs[j])) / 2.;
-                if improved >= distances[j] {
+                if improved >= distances[j] || mask[j] == 0 {
                     return;
                 }
-                let next = improved as usize;
+                // A simple path has fewer than one million edges of
+                // length <37, so the integer part fits exactly in u32.
+                let next = improved as u32;
                 // There is no edge within this bucket. A pending visit in
                 // the destination bucket will see the latest exact value.
-                if next != distances[j] as usize {
-                    self.locations[next % SLOTS].push(j as u32);
+                if distances[j] >= f64::from(next + 1) {
+                    self.locations[next as usize % SLOTS].push(j as u32);
                     pending += 1;
                 }
                 distances[j] = improved;

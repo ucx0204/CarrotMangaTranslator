@@ -189,6 +189,32 @@ it("runs the actual detector and Qwen process entries and returns errors over th
         error: expect.stringContaining("KoharuLayout"),
       }),
     );
+    const layout = await import("../src/main/bubbleLayout/nativeDetector");
+    const infer = vi
+      .spyOn(layout, "inferNativeLayout")
+      .mockRejectedValueOnce(new Error("layout session unavailable"));
+    try {
+      port.emit("message", {
+        data: {
+          bitmap: new Uint8Array(4 * 24 * 32).fill(255),
+          width: 24,
+          height: 32,
+          modelPath: "fixture.onnx",
+        },
+      });
+      await vi.waitFor(() =>
+        expect(port.postMessage).toHaveBeenCalledWith({
+          ok: false,
+          error: "layout session unavailable",
+        }),
+      );
+      const [[input, options]] = infer.mock.calls;
+      expect(options).toEqual({ modelPath: "fixture.onnx" });
+      expect([input.imageWidth, input.imageHeight]).toEqual([24, 32]);
+      expect(input.rgbChw).toBeInstanceOf(Float32Array);
+    } finally {
+      infer.mockRestore();
+    }
     port.removeAllListeners();
     await import("../src/main/inpainting/qwenFloatWorker");
     port.emit("message", {

@@ -1,3 +1,7 @@
+import {
+  tryTitlePoints,
+  tryTitleStacks,
+} from "../runtimeSupport/nativeInkColumns";
 import type { BBox } from "../../shared/textTypes";
 import type { PNG } from "pngjs";
 import {
@@ -13,6 +17,8 @@ import { visitLetteringCounters } from "./ideogramLetteringStroke";
 import { inkBands } from "./ideogramLetteringColors";
 
 export function columnSamples(src: PNG, vertical: boolean, cleared = false) {
+  const native = tryTitlePoints(src, vertical, cleared);
+  if (native) return native;
   const samples =
     sampleLetteringEdges(src, vertical, false, cleared)?.samples ?? [];
   return samples.map(
@@ -26,6 +32,73 @@ export function columnSamples(src: PNG, vertical: boolean, cleared = false) {
       ...(cleared && { flank: unpack(flank), opposite: unpack(opposite) }),
     }),
   );
+}
+
+export type Stack = {
+  x: number;
+  y: number;
+  size: number;
+  bottom: number;
+  count: number;
+};
+
+// A row of dark pixels alone can be a panel border. Look for light ink
+// inside a square whose other three sides are also nearly continuous.
+function tile(src: PNG, x: number, y: number, s: number) {
+  const { width: w, data } = src;
+  if (y + s > src.height) return false;
+  let sides = 0,
+    bottom = 0,
+    light = 0;
+  for (let i = 1; i < s - 1; i++) {
+    const k = (y + i) * w + x;
+    // A closing border can also span the whole width. Reject it as a
+    // start if both edges immediately break at the inter-tile gap.
+    const edges =
+      Number(data[4 * (k + 1)] < 92) + Number(data[4 * (k + s - 2)] < 92);
+    if (i <= s * 0.28 && edges === 0) return false;
+    sides += edges;
+    if (data[4 * ((y + s - 2) * w + x + i)] < 92) bottom++;
+    for (let j = 2; j < s - 2; j += 3) if (data[4 * (k + j)] > 168) light++;
+  }
+  return sides > s * 1.55 && bottom > s * 0.76 && light > s * s * 0.009;
+}
+
+export function titleStacks(src: PNG) {
+  return tryTitleStacks(src) ?? scanStacks(src);
+}
+
+function scanStacks(src: PNG) {
+  const { width: w, height: h, data } = src;
+  const hits: Stack[] = [];
+  for (let y = 0; y < h * 0.77; y++)
+    for (let x = 0; x < w; x++) {
+      if (data[4 * (y * w + x)] >= 92) continue;
+      const start = x;
+      while (x < w && data[4 * (y * w + x)] < 92) x++;
+      const size = x - start;
+      if (
+        size < Math.max(10, w * 0.055) ||
+        size > w * 0.32 ||
+        !tile(src, start, y, size)
+      )
+        continue;
+      const cx = start + size / 2;
+      const stack = hits.find(
+        (t) =>
+          Math.abs(t.x - cx) < t.size * 0.18 &&
+          Math.abs(t.size - size) < size * 0.2,
+      );
+      if (!stack) hits.push({ x: cx, y, size, bottom: y + size, count: 1 });
+      else if (
+        y >= stack.bottom - size * 0.025 &&
+        y < stack.bottom + size * 0.55
+      ) {
+        stack.bottom = y + size;
+        stack.count++;
+      }
+    }
+  return hits.filter((s) => s.count >= 2).sort((a, b) => b.x - a.x);
 }
 
 type Ink = LetteringPalette["inks"][number];

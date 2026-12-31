@@ -1,14 +1,21 @@
 import type { Letter } from "./ideogramLetteringHangul";
 import { writePen, type PenBox, type Brush } from "./ideogramLetteringPen";
 import { visitLetteringCounters } from "./ideogramLetteringStroke";
+import { tryPenProof } from "../runtimeSupport/nativeInkPen";
 type Raster = Parameters<typeof writePen>[0];
 
 // One workspace per block for counter detection, letter bodies, and
 // local thinning. Nothing survives across the model call.
 export function penWorkspace(size: number) {
+  let queue: Uint32Array | undefined;
+  let marked: Uint8Array | undefined;
   return {
-    queue: new Uint32Array(size),
-    marked: new Uint8Array(size),
+    get queue() {
+      return (queue ??= new Uint32Array(size));
+    },
+    get marked() {
+      return (marked ??= new Uint8Array(size));
+    },
     local: new Uint8Array(size),
   };
 }
@@ -116,10 +123,17 @@ export function writeChecked(
   const local = { ...box, x: w / 2, y: h / 2 };
   const x0 = Math.floor(box.x - w / 2),
     y0 = Math.floor(box.y - h / 2);
+  const place = (strict: boolean) =>
+    tryPenProof(dst, raster, glyph, x0, y0, strict) ??
+    (intact(raster, glyph, scratch, strict)
+      ? copyStroke(dst, raster, x0, y0)
+      : "retry");
   writePen(raster, local, glyph, brush, seed);
   let n = 0,
     lift = false;
-  while (!intact(raster, glyph, scratch, lift)) {
+  for (;;) {
+    const proof = place(lift);
+    if (proof !== "retry") return proof;
     if (n >= 2) return false;
     const retry =
       n === 0 && reference && Math.min(box.w, box.h) >= 108
@@ -131,7 +145,6 @@ export function writeChecked(
     writePen(raster, local, reduced.letter, reduced.brush, seed);
     n++;
   }
-  return copyStroke(dst, raster, x0, y0);
 }
 function copyStroke(dst: Raster, raster: Raster, x0: number, y0: number) {
   const { w, h } = raster;

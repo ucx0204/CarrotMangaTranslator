@@ -1,8 +1,10 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
 import type { TranslationBlock } from "../../shared/textTypes";
+import { tryWorkflowPrefix } from "../runtimeSupport/nativeWorkflowPrint";
 import { contourArc, contourEnds, rasterContour } from "./dialogueContourTrace";
 import { mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk as grow } from "./patternMaskMorphology";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
+
 import { maskComponents, visitMaskComponents } from "./rasterMasks";
 import { interpolatePaper, type PrintField } from "./workflowPrintDetail";
 import { tiltedPause } from "./workflowSideInk";
@@ -144,6 +146,24 @@ function sharpenBoundary(
   }
 }
 
+function prefixHoles(
+  f: PrintField,
+  paper: MeasuredPaperPatch,
+  registeredGray?: Uint8Array,
+) {
+  // Only a registered workflow surface has a gray plane guaranteed to
+  // represent the same samples as the field's custom accessor.
+  if (registeredGray) {
+    const result = tryWorkflowPrefix(f, registeredGray, paper.data);
+    if (result !== undefined) return result;
+  }
+  const above = leadingStrokes(counters(f, paper), f.em);
+  if (!above) return;
+  const holes = new Uint8Array(f.mark.length);
+  for (const part of above) for (const i of part.indices) holes[i] = 1;
+  return holes;
+}
+
 /** Recover a dropped first outlined character over the top of a detected
  * balloon. This is restricted to measured white dialogue, before peer clipping. */
 export function completeOutlineColumn(
@@ -151,10 +171,11 @@ export function completeOutlineColumn(
   b: TranslationBlock,
   ink: Uint8Array,
   paper: MeasuredPaperPatch,
+  registeredGray?: Uint8Array,
 ) {
   if (!outlinedColumn(f, b, paper)) return;
-  const above = leadingStrokes(counters(f, paper), f.em);
-  if (!above) {
+  const holes = prefixHoles(f, paper, registeredGray);
+  if (!holes) {
     if (
       f.o.sourceEraseConstraintsByBlock?.[b.id] &&
       /\.{2}|⋯|‥/u.test(b.sourceText.normalize("NFKC"))
@@ -162,8 +183,6 @@ export function completeOutlineColumn(
       restoreOutlinedPause(f, ink, paper);
     return;
   }
-  const holes = new Uint8Array(ink.length);
-  for (const part of above) for (const i of part.indices) holes[i] = 1;
   const extra = grow(holes, f.bounds.w, f.bounds.h, Math.ceil(0.2 * f.em));
   const pixels = interpolatePaper(f, extra, true);
   if (!pixels) return;

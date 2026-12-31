@@ -10,7 +10,7 @@ type Box = HayaiRegion["bbox"];
 function rect([x, y, r, b]: Box) {
   return { x, y, w: r - x, h: b - y };
 }
-function oneDetection(
+export function singleColumnDetection(
   page: ComicPageDetectionResult,
   region: HayaiRegion,
   label: ComicPageDetection["label"],
@@ -115,9 +115,9 @@ function completeColumn(
   all: HayaiRegion[],
 ) {
   if (row.detectorConfidence >= 0.7 || fx.detectorConfidence >= 0.6) return;
-  const text = oneDetection(page, row, "text");
+  const text = singleColumnDetection(page, row, "text");
   if (!text || !supportsColumn(text.box, row.bbox, fx.bbox)) return;
-  const effect = oneDetection(page, fx, "onomatopoeia");
+  const effect = singleColumnDetection(page, fx, "onomatopoeia");
   if (!effect || bboxOverlapRatio(rect(effect.box), rect(text.box)) < 0.9)
     return;
   const [x, y, r, b] = text.box;

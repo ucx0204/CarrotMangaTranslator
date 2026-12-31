@@ -1,5 +1,7 @@
 import { tryDetectorInput } from "../runtimeSupport/nativeDetectorInput";
+import { tryFrameOpacity } from "../runtimeSupport/nativeModelFrame";
 import { KOHARU_LAYOUT_INPUT_SIZE } from "./constants";
+import type { NativeLayoutRequest } from "./contracts";
 
 export type PreparedComicDetectorImage = {
   imageWidth: number;
@@ -10,6 +12,8 @@ export type PreparedComicDetectorImage = {
 
 export function opaquePage(bitmap: Uint8Array, width: number, height: number) {
   if (bitmap.length !== 4 * width * height) return false;
+  const native = tryFrameOpacity(bitmap);
+  if (native !== undefined) return native;
   for (let i = 3; i < bitmap.length; i += 4)
     if (bitmap[i] !== 255) return false;
   return true;
@@ -97,23 +101,56 @@ export function convertBgraBitmapToRgbChw(
   signal?: AbortSignal,
   canvasSide?: number,
 ): Float32Array {
-  assertBitmapDimensions(bitmap, width, height);
-  throwIfAborted(signal);
+  return renderBitmap({ bitmap, width, height }, signal, canvasSide);
+}
+
+type DetectorBitmap = Pick<NativeLayoutRequest, "bitmap" | "width" | "height">;
+
+/**
+ * Private to a detector utility process. The consumer must finish using
+ * the array before resolving. Idle pages must not pin a 44 MB tensor, so
+ * a weak reference allows the runtime to reclaim a completed buffer.
+ */
+export function createWorkerDetectorInput() {
+  let idle: WeakRef<Float32Array> | undefined;
+  return async function withInput<T>(
+    page: DetectorBitmap,
+    consume: (rgbChw: Float32Array) => Promise<T>,
+  ) {
+    const spare = idle?.deref();
+    idle = undefined;
+    const data = renderBitmap(page, undefined, KOHARU_LAYOUT_INPUT_SIZE, spare);
+    const result = await consume(data);
+    idle = new WeakRef(data);
+    return result;
+  };
+}
+
+function detectorSize(width: number, height: number, canvasSide?: number) {
   const scale = canvasSide ? canvasSide / Math.max(width, height) : 1;
   const resizedWidth = Math.max(1, roundEven(width * scale));
   const resizedHeight = Math.max(1, roundEven(height * scale));
   const stride = canvasSide ?? width;
   const lines = canvasSide ?? height;
+  return { width, height, stride, lines, resizedWidth, resizedHeight };
+}
+
+function renderBitmap(
+  { bitmap, width, height }: DetectorBitmap,
+  signal?: AbortSignal,
+  canvasSide?: number,
+  spare?: Float32Array,
+): Float32Array {
+  assertBitmapDimensions(bitmap, width, height);
+  throwIfAborted(signal);
+  const size = detectorSize(width, height, canvasSide);
+  const { stride, lines, resizedWidth, resizedHeight } = size;
   const plane = stride * lines;
-  const output = new Float32Array(plane * 3);
-  if (
-    tryDetectorInput(
-      bitmap,
-      output,
-      { width, height, stride, lines, resizedWidth, resizedHeight },
-      () => throwIfAborted(signal),
-    )
-  )
+  const output =
+    spare?.length === plane * 3 && spare.buffer !== bitmap.buffer
+      ? spare
+      : new Float32Array(plane * 3);
+  if (tryDetectorInput(bitmap, output, size, () => throwIfAborted(signal)))
     return output;
   const columns = resizeWeights(width, resizedWidth);
   const rows = resizeWeights(height, resizedHeight);

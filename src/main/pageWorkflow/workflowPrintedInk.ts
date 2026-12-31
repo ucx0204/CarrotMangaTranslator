@@ -1,3 +1,4 @@
+import { tryCaptionOutlines } from "../runtimeSupport/nativeSourcePaper";
 import { isDeepStrictEqual } from "node:util";
 import type { MangaPage } from "../../shared/libraryTypes";
 import { workflowRegionKey } from "../../shared/pageWorkflowPolicy";
@@ -149,14 +150,25 @@ function rimThickness(
   }
   if (widths.length >= 0.35 * length) return median(widths);
 }
-function outlinedType(raster: FontMatchingRasterPage, box: BBox, face: number) {
-  if (!(face >= 18 && box.w * box.h <= 262144)) return;
+function measureRim(raster: FontMatchingRasterPage, box: BBox, face: number) {
+  const measured = tryCaptionOutlines(
+    raster.bgra,
+    raster.width,
+    box,
+    face,
+    "dialogue",
+  );
+  if (measured !== undefined) return measured?.[3];
   const masks = inkMasks(raster, box);
   if (!masks) return;
   const { paper, ink } = masks;
   const core = significantCores(paper, ink, box.w, face);
   if (!core) return;
-  const rim = rimThickness(paper, ink, core, box, face);
+  return rimThickness(paper, ink, core, box, face);
+}
+function outlinedType(raster: FontMatchingRasterPage, box: BBox, face: number) {
+  if (!(face >= 18 && box.w * box.h <= 262144)) return;
+  const rim = measureRim(raster, box, face);
   if (!rim) return;
   return Math.min(
     2.25,

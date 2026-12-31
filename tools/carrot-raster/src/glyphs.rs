@@ -1,9 +1,11 @@
 //! Printed character observations for completing clipped dialogue. Extract
 //! connected ink and ownership together, before allocating any glyph crops.
 use crate::{
+    Rect,
     components::{Component, Neighbors, Records, Run, plane, scan},
     dilate_disk,
     pattern::{rounded_luma, rows},
+    white_paper::Region,
 };
 
 fn dark_ink(page: &[u8], pitch: usize, width: usize, mask: &mut [u8]) {
@@ -96,9 +98,229 @@ pub fn printed_glyphs(
     Some(records.used)
 }
 
+// In a reference scan only complete, well registered letters are needed.
+// A clipped selection instead needs two full anchors, then just the partial
+// components aligned with those anchors. Keep the other crops off the FFI.
+struct Reading<'a> {
+    frame: Rect,
+    instance: Region<'a>,
+}
+const SHOULDER: &[usize] = &[3, 2, 2, 0];
+const HALO: &[usize] = &[6, 5, 5, 5, 4, 3, 0];
+
+impl Rect {
+    pub(crate) fn run_span(self, run: Run) -> (usize, std::ops::Range<usize>) {
+        let r = run.range();
+        let y = self.y + r.start / self.w;
+        let x = self.x + r.start % self.w;
+        (y, x..x + r.len())
+    }
+}
+
+impl Region<'_> {
+    pub(crate) fn overlap_runs(self, frame: Rect, runs: &[Run]) -> usize {
+        let Region { bounds, data } = self;
+        let mut count = 0;
+        for &run in runs {
+            let (y, span) = frame.run_span(run);
+            let left = span.start.max(bounds.x);
+            let right = span.end.min(bounds.x + bounds.w);
+            if left >= right || !bounds.rows().contains(&y) {
+                continue;
+            }
+            let start = (y - bounds.y) * bounds.w + left - bounds.x;
+            count += data[start..start + (right - left)]
+                .iter()
+                .filter(|&&v| v != 0)
+                .count();
+        }
+        count
+    }
+
+    // Equivalent to a projected dilation when the crop contains the OCR
+    // instance or when the queried disk lies wholly inside the crop.
+    pub(crate) fn supports(self, x: usize, y: usize, reach: &[usize]) -> bool {
+        let Region { bounds, data } = self;
+        let radius = reach.len() - 1;
+        let lo = y.saturating_sub(radius).max(bounds.y);
+        let hi = (y + radius + 1).min(bounds.y + bounds.h);
+        for row in lo..hi {
+            let dx = reach[y.abs_diff(row)];
+            let left = x.saturating_sub(dx).max(bounds.x);
+            let right = (x + dx + 1).min(bounds.x + bounds.w);
+            if left < right {
+                let start = (row - bounds.y) * bounds.w + left - bounds.x;
+                if data[start..start + (right - left)].iter().any(|&v| v != 0) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+impl Reading<'_> {
+    fn full(&self, part: Component, runs: &[Run], owned: usize) -> bool {
+        let needed = 0.97 * part.area as f64;
+        if owned as f64 >= needed {
+            return true;
+        }
+        if (owned as f64) < 0.5 * part.area as f64 {
+            return false;
+        }
+        let mut possible = part.area;
+        for &run in runs {
+            let (y, span) = self.frame.run_span(run);
+            for x in span {
+                if !self.instance.contains(x, y) && !self.instance.supports(x, y, SHOULDER) {
+                    possible -= 1;
+                    if (possible as f64) < needed {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn near(&self, runs: &[Run]) -> bool {
+        let mut found = false;
+        for &run in runs {
+            let (y, span) = self.frame.run_span(run);
+            for x in span {
+                if self.instance.supports(x, y, HALO) {
+                    if found {
+                        return true;
+                    }
+                    found = true;
+                }
+            }
+        }
+        false
+    }
+
+    fn inside(&self, part: Component, word: Rect) -> bool {
+        let Rect { x, y, .. } = self.frame;
+        x + part.left + 2 >= word.x
+            && y + part.top + 2 >= word.y
+            && x + part.right <= word.x + word.w + 2
+            && y + part.bottom <= word.y + word.h + 2
+    }
+}
+
+fn aligned(part: Component, anchors: &[Component]) -> bool {
+    let w = part.width() as f64;
+    let h = part.height() as f64;
+    let mut horizontal = 0;
+    let mut vertical = 0;
+    for a in anchors {
+        let dx = (part.left + part.right).abs_diff(a.left + a.right) as f64 / (2. * w);
+        let dy = (part.top + part.bottom).abs_diff(a.top + a.bottom) as f64 / (2. * h);
+        horizontal += usize::from(dy < 0.46 && (0.6..=3.1).contains(&dx));
+        vertical += usize::from(dx < 0.46 && (0.6..=3.1).contains(&dy));
+        if horizontal >= 2 || vertical >= 2 {
+            return true;
+        }
+    }
+    false
+}
+
+pub(crate) fn candidates(
+    page: &[u8],
+    stride: usize,
+    frame: Rect,
+    instance: Region<'_>,
+    word: Option<Rect>,
+    output: &mut [u32],
+) -> Option<usize> {
+    let n = frame.pixels()?;
+    if n > 1_300_000 || frame.intersection(instance.bounds) != Some(instance.bounds) {
+        return None;
+    }
+    let (_, pitch) = rows(page, stride, frame.w, n)?;
+    let mut ink = plane(n)?;
+    dark_ink(page, pitch, frame.w, &mut ink);
+    let reading = Reading { frame, instance };
+    let limit = output.len() / 2;
+    let mut records = Records::new(output);
+    let mut anchors = Vec::new();
+    let mut pieces = Vec::new();
+    let mut spans = Vec::new();
+    scan(&mut ink, frame.w, Neighbors::Eight, 45, |part, runs| {
+        if !printable(part, frame.w, frame.h) {
+            return Some(());
+        }
+        let owned = reading.instance.overlap_runs(reading.frame, runs);
+        if reading.full(part, runs, owned) {
+            if word.is_none() {
+                records.push(part, runs, &[])?;
+            } else {
+                anchors.push(part);
+            }
+        } else if word.is_some_and(|w| reading.inside(part, w))
+            && owned as f64 <= 0.33 * part.area as f64
+            && (owned >= 2 || reading.near(runs))
+        {
+            // Bound temporary records by the same host-provided capacity.
+            if spans.len() + runs.len() > limit {
+                return None;
+            }
+            spans.extend_from_slice(runs);
+            pieces.push((part, spans.len()));
+        }
+        Some(())
+    })?;
+    if anchors.len() >= 2 {
+        let mut first = 0;
+        for (part, end) in pieces {
+            if aligned(part, &anchors) {
+                records.push(part, &spans[first..end], &[])?;
+            }
+            first = end;
+        }
+    }
+    Some(records.used)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detector_support_is_the_exact_clipped_disk_at_both_glyph_radii() {
+        let frame = Rect {
+            x: 1,
+            y: 2,
+            w: 101,
+            h: 83,
+        };
+        let bounds = Rect {
+            x: 6,
+            y: 4,
+            w: 79,
+            h: 81,
+        };
+        let mut source = vec![0; bounds.w * bounds.h];
+        for i in (0..source.len()).step_by(133) {
+            source[i] = if i.is_multiple_of(2) { 1 } else { 255 };
+        }
+        let field = Reading {
+            frame,
+            instance: Region {
+                bounds,
+                data: &source,
+            },
+        };
+        let mut projected = vec![0; frame.w * frame.h];
+        assert!(crate::project_mask(&source, bounds, frame, &mut projected));
+        for support in [&[1, 0][..], &[2, 1, 0], SHOULDER, HALO] {
+            let expected = expanded(&projected, frame.w, support.len() - 1).unwrap();
+            for (i, &hit) in expected.iter().enumerate() {
+                let (x, y) = (frame.x + i % frame.w, frame.y + i / frame.w);
+                assert_eq!(field.instance.supports(x, y, support), hit != 0);
+            }
+        }
+    }
 
     #[test]
     fn strided_page_includes_only_opaque_selected_print() {

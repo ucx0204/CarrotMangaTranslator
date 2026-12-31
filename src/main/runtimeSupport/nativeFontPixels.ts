@@ -26,6 +26,21 @@ function polarity(value: number) {
   return value === 1 ? ("dark" as const) : ("light" as const);
 }
 
+export function readFontMorphology(values: Float64Array) {
+  if (values.length !== 9 || !values.every(Number.isFinite)) return;
+  return {
+    otsuThreshold: values[0],
+    foregroundPolarity: polarity(values[1]),
+    foregroundPixelCount: values[2],
+    connectedComponentCount: values[3],
+    globalForegroundDistanceMean: values[4],
+    medianComponentDistanceMean: values[5],
+    medianComponentFill: values[6],
+    foregroundMeanLuma: values[7],
+    backgroundMeanLuma: values[8],
+  };
+}
+
 export function tryFontMorphology(image: Image) {
   if (!eligible(image)) return;
   const fn = acquireRaster()?.fontMorphology;
@@ -33,22 +48,10 @@ export function tryFontMorphology(image: Image) {
   const values = new Float64Array(9);
   try {
     if (
-      fn(image.data, image.data.length, image.width, values, values.length) !==
-        1 ||
-      !values.every(Number.isFinite)
+      fn(image.data, image.data.length, image.width, values, values.length) ===
+      1
     )
-      return;
-    return {
-      otsuThreshold: values[0],
-      foregroundPolarity: polarity(values[1]),
-      foregroundPixelCount: values[2],
-      connectedComponentCount: values[3],
-      globalForegroundDistanceMean: values[4],
-      medianComponentDistanceMean: values[5],
-      medianComponentFill: values[6],
-      foregroundMeanLuma: values[7],
-      backgroundMeanLuma: values[8],
-    };
+      return readFontMorphology(values);
   } catch (error) {
     disableRaster(error);
   }

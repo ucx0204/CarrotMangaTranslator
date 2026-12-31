@@ -38,7 +38,9 @@ export function tryScreenPrediction(width: number, n: number, fit: ScreenFit) {
 }
 
 type Axis = { x: number; y: number };
-const weights = Float64Array.from({ length: 9 }, (_, i) => Math.exp(-1.35 * i));
+export const screenWeights = Float64Array.from({ length: 9 }, (_, i) =>
+  Math.exp(-1.35 * i),
+);
 function axes(out: Float64Array) {
   return [
     { x: out[0], y: out[1] },
@@ -75,7 +77,7 @@ export function tryScreenFit(
     b.x,
     b.y,
     Number(interpolate),
-    ...weights,
+    ...screenWeights,
   );
   const shades = new Float32Array(bins * bins);
   const out = new Float64Array(8);

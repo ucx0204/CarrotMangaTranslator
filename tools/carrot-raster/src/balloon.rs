@@ -19,11 +19,21 @@ pub fn fill_enclosed(mask: &[u8], width: usize, dst: &mut [u8]) -> bool {
     let Some(mut empty) = plane(mask.len()) else {
         return false;
     };
-    for (pixel, &value) in empty.iter_mut().zip(mask) {
+    dst.copy_from_slice(mask);
+    fill_background(dst, width, &mut empty)
+}
+
+/// The layout guard overwrites its input after prompt coverage. Borrow
+/// that storage for the visited bytes instead of allocating a third mask.
+pub(crate) fn fill_background(dst: &mut [u8], width: usize, empty: &mut [u8]) -> bool {
+    if width == 0 || empty.len() != dst.len() || !dst.len().is_multiple_of(width) {
+        return false;
+    }
+    let height = dst.len() / width;
+    for (pixel, &value) in empty.iter_mut().zip(dst.iter()) {
         *pixel = u8::from(value == 0);
     }
-    dst.copy_from_slice(mask);
-    scan(&mut empty, width, Neighbors::Four, 1, |c, runs| {
+    scan(empty, width, Neighbors::Four, 1, |c, runs| {
         if c.interior(width, height) {
             for run in runs {
                 dst[run.range()].fill(1);
@@ -41,22 +51,27 @@ pub fn erode_one(mask: &[u8], width: usize, dst: &mut [u8]) -> bool {
         return false;
     }
     let height = mask.len() / width;
-    dst.fill(0);
     if width < 5 || height < 5 {
+        dst.fill(0);
         return true;
     }
+    dst[..2 * width].fill(0);
+    dst[(height - 2) * width..].fill(0);
     for y in 2..height - 2 {
         let start = y * width;
         let above = &mask[start - width..start];
         let line = &mask[start..start + width];
         let below = &mask[start + width..start + 2 * width];
+        let target = &mut dst[start..start + width];
+        target[..2].fill(0);
+        target[width - 2..].fill(0);
         for x in 2..width - 2 {
-            dst[start + x] = u8::from(
-                line[x] != 0
-                    && line[x - 1] != 0
-                    && line[x + 1] != 0
-                    && above[x] != 0
-                    && below[x] != 0,
+            target[x] = u8::from(
+                (line[x] != 0)
+                    & (line[x - 1] != 0)
+                    & (line[x + 1] != 0)
+                    & (above[x] != 0)
+                    & (below[x] != 0),
             );
         }
     }
@@ -164,6 +179,26 @@ mod tests {
             for (d, bit) in dist.into_iter().zip(out) {
                 assert_eq!(u8::from(d > 1.), bit);
             }
+        }
+    }
+
+    #[test]
+    fn guard_keeps_nonzero_neighbors_with_disjoint_channel_bits() {
+        let width = 65;
+        let mut mask = vec![0; width * 41];
+        for (i, v) in mask.iter_mut().enumerate() {
+            *v = if i % 61 == 7 { 0 } else { 1 << (i % 8) };
+        }
+        let mut erased = vec![55; mask.len()];
+        assert!(erode_one(&mask, width, &mut erased));
+        for (i, &value) in erased.iter().enumerate() {
+            let (x, y) = (i % width, i / width);
+            let inside = (2..width - 2).contains(&x) && (2..39).contains(&y);
+            let kept = inside
+                && [i - 1, i, i + 1, i - width, i + width]
+                    .into_iter()
+                    .all(|j| mask[j] != 0);
+            assert_eq!(value, u8::from(kept));
         }
     }
 

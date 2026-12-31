@@ -395,6 +395,10 @@ function unionWindowMasks(
   projectWindowMask(right, bounds, data);
   if (left.ideogramPrint === "balloon" || right.ideogramPrint === "balloon")
     return { bounds, data, ideogramPrint: "balloon" };
+  // A shared bubble is still a dialogue only when every contributing
+  // selection was an automatically recognized, unedited reading.
+  if (left.verifyDialogue && right.verifyDialogue)
+    return { bounds, data, verifyDialogue: true };
   return { bounds, data };
 }
 

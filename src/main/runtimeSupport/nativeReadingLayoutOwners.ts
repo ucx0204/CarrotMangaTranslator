@@ -5,25 +5,9 @@ import type {
 } from "../bubbleLayout/bubbleMaskTypes";
 import type { KoharuInstanceMask } from "../bubbleLayout/contracts";
 import { acquireRaster } from "./nativeRasterBinding";
+import { fieldGrid } from "./nativeReadingLayoutGrid";
 
 type OwnerWindow = NonNullable<BubbleMaskOwnership["window"]>;
-
-function fieldGrid(mask: KoharuInstanceMask) {
-  const { width, height: kept, strip } = mask;
-  const first = strip?.first ?? 0;
-  const height = strip?.rows ?? kept;
-  if (
-    ![width, kept, first, height].every(Number.isSafeInteger) ||
-    Math.min(width, kept) < 1 ||
-    first < 0 ||
-    first + kept > height ||
-    width * height < 8192 ||
-    width * height > 1_000_000 ||
-    mask.logits.length !== width * kept
-  )
-    return;
-  return { width, kept, first, height };
-}
 
 // The chamfer distance pass needs one background sample beyond each
 // active edge. Strip offsets refer to the untrimmed detector grid.
@@ -53,17 +37,16 @@ function occupiedWindow(
   };
 }
 
-export function tryReadingOwnerField(
+export function prepareOwnerWindow(
   mask: KoharuInstanceMask,
   owners: readonly BBox[],
-  scaleX: number,
-  scaleY: number,
-  originY: number,
-): Omit<BubbleMaskOwnership, "ownerIndex"> | null | undefined {
+) {
   const grid = fieldGrid(mask);
   if (!grid || owners.length < 2 || owners.length > 6) return;
+  const size = grid.width * grid.height;
+  if (size < 8192 || size > 1_000_000) return;
   const native = acquireRaster();
-  if (!native?.readingOwnerField || !native.readingMask) return;
+  if (!native?.readingMask) return;
   const { width, height, kept, first } = grid;
   const packed = new Uint8Array(Math.ceil(width / 8) * kept);
   const stats = new Float64Array(7);
@@ -89,23 +72,26 @@ export function tryReadingOwnerField(
     window.width,
     window.height,
   );
-  const plan = Float64Array.of(
-    scaleX,
-    scaleY,
-    originY,
-    ...owners.flatMap(({ x, y, w, h }) => [x, y, w, h]),
-  );
+  const boxes = owners.flatMap(({ x, y, w, h }) => [x, y, w, h]);
+  return { width, height, packed, frame, stats, window, n, boxes };
+}
+
+export function tryReadingOwnerField(
+  mask: KoharuInstanceMask,
+  owners: readonly BBox[],
+  scaleX: number,
+  scaleY: number,
+  originY: number,
+): Omit<BubbleMaskOwnership, "ownerIndex"> | null | undefined {
+  const solve = acquireRaster()?.readingOwnerField;
+  if (!solve) return;
+  const prepared = prepareOwnerWindow(mask, owners);
+  if (!prepared) return prepared;
+  const { width, height, packed, frame, stats, window, n, boxes } = prepared;
+  const plan = Float64Array.of(scaleX, scaleY, originY, ...boxes);
   const costs = new Float32Array(n);
   const all = new Float64Array(n * owners.length);
-  const status = native.readingOwnerField(
-    width,
-    packed,
-    frame,
-    stats,
-    plan,
-    costs,
-    all,
-  );
+  const status = solve(width, packed, frame, stats, plan, costs, all);
   if (status === 0) return null;
   if (status === 1) {
     const distances = owners.map((_, i) => all.subarray(i * n, (i + 1) * n));
@@ -117,27 +103,32 @@ type Partition = {
   plan: Float64Array;
   costs: Float32Array | null;
   all: Float64Array | null;
+  claims?: Uint8Array;
 };
 
 export function tryReadingOwnerClip(
   region: RefinedBubbleRegion,
   { x, y }: OwnerWindow,
-  { plan, costs, all }: Partition,
+  { plan, costs, all, claims }: Partition,
 ) {
-  if (!costs || !all) return;
-  const clip = acquireRaster()?.readingOwnerClip;
-  if (!clip) return;
+  const native = acquireRaster();
   const { mask, width, height } = region;
   const output = new Uint8Array(mask.length);
-  const area = clip(
-    width,
-    mask,
-    Uint32Array.of(x, y),
-    plan,
-    costs,
-    all,
-    output,
-  );
+  const origin = Uint32Array.of(x, y);
+  let area: number | undefined;
+  if (claims) {
+    area = native?.claimedPixels?.(width, mask, origin, plan, claims, output);
+  } else if (costs && all) {
+    area = native?.readingOwnerClip?.(
+      width,
+      mask,
+      origin,
+      plan,
+      costs,
+      all,
+      output,
+    );
+  }
   if (area !== undefined && area <= mask.length)
     return { bounds: { ...region.bounds }, width, height, area, mask: output };
 }

@@ -186,7 +186,14 @@ export function registeredReading(o: Reading, s: KoharuTypographySegmentation) {
     return registeredPrint(o, s);
 }
 
-export function registeredPrint(o: Reading, s: KoharuTypographySegmentation) {
+export function registeredPrint(
+  o: Reading,
+  s: KoharuTypographySegmentation,
+  purpose?: "shared-aside",
+) {
+  // A narrow aside has an independent paper and stroke check. Keep the
+  // original thresholds for callers which rely on the detector alone.
+  const aside = purpose === "shared-aside";
   const { word, page } = o;
   const area = word.w * word.h;
   if (
@@ -200,9 +207,13 @@ export function registeredPrint(o: Reading, s: KoharuTypographySegmentation) {
     if (label !== "text") return false;
     const rect = { x, y, w: r - x, h: b - y };
     const ratio = (rect.w * rect.h) / area;
-    return ratio > 0.7 && ratio < 1.38 && bboxOverlapRatio(word, rect) > 0.88;
+    return (
+      ratio > 0.7 &&
+      ratio < 1.38 &&
+      bboxOverlapRatio(word, rect) > (aside ? 0.78 : 0.88)
+    );
   });
-  if (matches.length !== 1 || matches[0].score < 0.34) return;
+  if (matches.length !== 1 || matches[0].score < (aside ? 0.28 : 0.34)) return;
   const print = nativeKoharuTextInstance(matches[0], page);
   if (!print) return;
   return { print, peers: reserveOtherReadings(o, s, matches[0]) };

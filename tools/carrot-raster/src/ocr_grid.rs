@@ -5,9 +5,29 @@ use crate::{
     ocr::{Projection, shape},
 };
 
+/// Reduce the whole group so the compiler can compare adjacent logits
+/// together. A NaN never satisfies the detector's strict positive test.
+#[inline]
+pub(crate) fn contains_positive(logits: &[f32]) -> bool {
+    let mut found = false;
+    for &v in logits {
+        found |= v > 0.;
+    }
+    found
+}
+
+#[inline]
+pub(crate) fn all_positive(logits: &[f32]) -> bool {
+    let mut full = true;
+    for &v in logits {
+        full &= v > 0.;
+    }
+    full
+}
+
 impl Projection {
-    /// Keep the threshold pass branchless. Most 16-pixel tiles of a text
-    /// instance are empty and must not update either projection.
+    /// A text instance typically occupies few cells. Zero empty tiles and
+    /// accumulate both projections while thresholding the remaining tiles.
     pub(crate) fn threshold(width: usize, logits: &[f32], mask: &mut [u8]) -> Option<Self> {
         let height = shape(logits.len(), width)?;
         if mask.len() != logits.len() {
@@ -18,24 +38,34 @@ impl Projection {
             .chunks_exact(width)
             .zip(mask.chunks_exact_mut(width).zip(&mut counts.rows))
         {
-            for (&value, bit) in src.iter().zip(row.iter_mut()) {
-                *bit = u8::from(value > 0.);
-            }
-            let (groups, rest) = row.as_chunks::<16>();
-            for (group, cols) in groups.iter().zip(counts.columns.as_chunks_mut::<16>().0) {
-                if *group == [0; 16] {
+            let (groups, tail) = src.as_chunks::<16>();
+            let (tiles, spare) = row.as_chunks_mut::<16>();
+            let (columns, rest) = counts.columns.as_chunks_mut::<16>();
+            for (input, (tile, cols)) in groups.iter().zip(tiles.iter_mut().zip(columns)) {
+                if !contains_positive(input) {
+                    *tile = [0; 16];
                     continue;
                 }
-                let mut n = 0usize;
-                for (&bit, col) in group.iter().zip(cols) {
-                    *col += bit as usize;
-                    n += bit as usize;
+                if all_positive(input) {
+                    *tile = [1; 16];
+                    for col in cols {
+                        *col += 1;
+                    }
+                    *total += 16;
+                    continue;
+                }
+                let mut n = 0;
+                for (i, (&value, bit)) in input.iter().zip(tile).enumerate() {
+                    *bit = u8::from(value > 0.);
+                    cols[i] += *bit as usize;
+                    n += *bit as usize;
                 }
                 *total += n;
             }
-            for (&v, col) in rest.iter().zip(&mut counts.columns[width - rest.len()..]) {
-                *col += v as usize;
-                *total += v as usize;
+            for ((&value, bit), col) in tail.iter().zip(spare).zip(rest) {
+                *bit = u8::from(value > 0.);
+                *col += *bit as usize;
+                *total += *bit as usize;
             }
             counts.size += *total;
         }

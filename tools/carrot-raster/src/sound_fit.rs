@@ -110,7 +110,7 @@ struct Template<'a> {
     size: Size,
     pen: f64,
     required: usize,
-    topology: Topology,
+    topology: Topology<'a>,
 }
 
 impl<'a> Template<'a> {

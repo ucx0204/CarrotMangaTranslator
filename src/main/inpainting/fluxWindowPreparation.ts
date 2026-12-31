@@ -93,6 +93,9 @@ function prepareWindowForProcessing(args: FluxWindowProcessArgs) {
     width,
     window,
     windowMask: windowMasks?.[index],
+    hasCompositeCore: !!(
+      args.compositeMasks || runOptions.compositeConstraints
+    ),
   });
   // With explicit composite cores the compositor ignores its fallback page mask.
   // Do not retain a full-page allocation for each member waiting in a group.
@@ -193,35 +196,28 @@ function prepareFluxWindow(options: {
   cropStrategy: FluxCropStrategy;
   width: number;
   window: PixelRect;
+  hasCompositeCore: boolean;
   isolatedReference?: boolean;
   windowMask?: ExclusiveInpaintingWindowMasks;
 }): { crops: FluxPreparedCrop[]; effectiveMask: Uint8Array } {
-  let effectiveMask = options.mask;
-  let inputMask: Uint8Array | undefined;
-  if (options.isolateWindowMasks) {
-    effectiveMask = options.windowMask
-      ? expandWindowMaskToPage(
-          options.windowMask.core,
-          options.width,
-          options.height,
-        )
-      : isolateMaskToWindow(options.mask, options.width, options.window);
-    inputMask = options.windowMask
-      ? expandWindowMaskToPage(
-          options.windowMask.input,
-          options.width,
-          options.height,
-        )
-      : undefined;
-  }
+  const owned = options.isolateWindowMasks ? options.windowMask : undefined;
+  const page =
+    options.isolateWindowMasks && !owned
+      ? isolateMaskToWindow(options.mask, options.width, options.window)
+      : options.mask;
+  // Only the legacy compositor without a separate write owner needs an
+  // isolated page. The model consumes local planes in either case.
+  const effectiveMask =
+    owned && !options.hasCompositeCore
+      ? expandWindowMaskToPage(owned.core, options.width, options.height)
+      : page;
   return {
     effectiveMask,
     crops: prepareFluxWindowCrops({
       ...options.cropOptions,
       height: options.height,
-      inputMask,
-      inputMaskPaddingPx: inputMask ? 0 : undefined,
-      mask: effectiveMask,
+      owned,
+      mask: page,
       cropStrategy: options.cropStrategy,
       width: options.width,
       window: options.window,
@@ -278,6 +274,22 @@ export function prepareFluxWindowMasks({
   return { windowMasks, compositeMasks };
 }
 
+function cropHints(
+  runOptions: FluxWindowProcessArgs["runOptions"],
+  index: number,
+) {
+  const ideogramPrint = runOptions.windowMasks?.[index]?.ideogramPrint;
+  return {
+    ...(ideogramPrint ? { ideogramPrint } : {}),
+    ...(runOptions.windowMasks?.[index]?.verifyDialogue
+      ? { verifyDialogue: true as const }
+      : {}),
+    ...(runOptions.illustratedTitleWindows?.[index]
+      ? { illustratedTitle: runOptions.illustratedTitleWindows[index] }
+      : {}),
+  };
+}
+
 export function prepareCropRequest(
   args: FluxWindowProcessArgs,
   crop: FluxCropInput,
@@ -285,7 +297,7 @@ export function prepareCropRequest(
   prepared: boolean,
 ): FluxWorkerRequest {
   const { runOptions, index, cropStrategy, options } = args;
-  const ideogramPrint = runOptions.windowMasks?.[index]?.ideogramPrint;
+
   return {
     input: paths.inputPath,
     mask: paths.maskPath,
@@ -303,9 +315,6 @@ export function prepareCropRequest(
       : options.maxPixels,
     maskPadding: FLUX_RUNNER_MASK_PADDING_PX,
     speechBubble: runOptions.speechBubbleWindows?.[index],
-    ...(ideogramPrint ? { ideogramPrint } : {}),
-    ...(runOptions.illustratedTitleWindows?.[index]
-      ? { illustratedTitle: runOptions.illustratedTitleWindows[index] }
-      : {}),
+    ...cropHints(runOptions, index),
   };
 }

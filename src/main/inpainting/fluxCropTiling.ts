@@ -1,3 +1,9 @@
+import { tryCropPlanes } from "../runtimeSupport/nativeComposite";
+import { projectWindowMask } from "./bubbleLayoutConstraintMask";
+import {
+  validateWindowMask,
+  type ExclusiveInpaintingWindowMasks,
+} from "./inpaintingWindowMask";
 import {
   FLUX_INPAINT_MULTIPLE,
   FLUX_LIGHT_MAX_PIXELS,
@@ -9,7 +15,6 @@ import {
   expandRect,
   mergeMaskIntoPage,
   rectsTouchOrOverlap,
-  rectHasMask,
   resolveContextTiles,
   resolveFluxProcessSize,
   unionRects,
@@ -133,6 +138,7 @@ export function prepareFluxWindowCrops(options: {
   contextPx: number;
   featherPx: number;
   height: number;
+  owned?: ExclusiveInpaintingWindowMasks;
   inputMask?: Uint8Array;
   inputMaskPaddingPx?: number;
   mask: Uint8Array;
@@ -143,14 +149,9 @@ export function prepareFluxWindowCrops(options: {
   window: PixelRect;
   isolatedReference?: boolean;
 }): FluxPreparedCrop[] {
-  if (!rectHasMask(options.mask, options.width, options.window)) {
-    return [];
-  }
-  const maskBounds = maskBoundsInRect(
-    options.mask,
-    options.width,
-    options.window,
-  );
+  const maskBounds = options.owned
+    ? ownedBounds(options, options.owned)
+    : maskBoundsInRect(options.mask, options.width, options.window);
   if (!maskBounds) {
     return [];
   }
@@ -169,18 +170,11 @@ export function prepareFluxWindowCrops(options: {
       );
   const tiles = resolveCropTiles(options, maskBounds, paddedBounds);
   return tiles.flatMap(({ cropBounds, writeBounds }) => {
-    const localMask = buildLocalMask(
-      options.inputMask ?? options.mask,
-      options.width,
-      cropBounds,
-      options.inputMaskPaddingPx ?? options.maskPaddingPx,
-    );
-    if (!localMask.some((value) => value > 0)) {
-      return [];
-    }
+    const planes = tileMasks(options, cropBounds, writeBounds);
+    if (!planes) return [];
     return [
       {
-        localMask,
+        ...planes,
         paddedBounds: cropBounds,
         processSize:
           options.cropStrategy !== "resize"
@@ -191,12 +185,6 @@ export function prepareFluxWindowCrops(options: {
                 options.maxPixels,
                 FLUX_INPAINT_MULTIPLE,
               ),
-        validationMask: buildValidationMask(
-          options.mask,
-          options.width,
-          cropBounds,
-          writeBounds,
-        ),
         writeBounds,
       },
     ];
@@ -225,23 +213,65 @@ function resolveCropTiles(
   );
 }
 
-function buildValidationMask(
-  mask: Uint8Array,
-  pageWidth: number,
-  cropBounds: PixelRect,
-  writeBounds: PixelRect,
-): Uint8Array {
-  const validationMask = buildLocalMask(mask, pageWidth, cropBounds, 0);
-  const startX = Math.max(0, writeBounds.x - cropBounds.x);
-  const startY = Math.max(0, writeBounds.y - cropBounds.y);
-  const endX = Math.min(cropBounds.w, startX + writeBounds.w);
-  const endY = Math.min(cropBounds.h, startY + writeBounds.h);
-  for (let y = 0; y < cropBounds.h; y += 1) {
-    for (let x = 0; x < cropBounds.w; x += 1) {
-      if (x < startX || x >= endX || y < startY || y >= endY) {
-        validationMask[y * cropBounds.w + x] = 0;
-      }
-    }
+type CropOptions = Parameters<typeof prepareFluxWindowCrops>[0];
+
+function ownedBounds(
+  { width, height, window }: CropOptions,
+  { core, input }: ExclusiveInpaintingWindowMasks,
+) {
+  validateWindowMask(core, width, height);
+  validateWindowMask(input, width, height);
+  const b = core.bounds;
+  const x = Math.max(0, window.x - b.x),
+    y = Math.max(0, window.y - b.y);
+  const w = Math.min(b.w, window.x + window.w - b.x) - x;
+  const h = Math.min(b.h, window.y + window.h - b.y) - y;
+  if (w <= 0 || h <= 0) return null;
+  const found = maskBoundsInRect(core.data, b.w, { x, y, w, h });
+  return found && { ...found, x: found.x + b.x, y: found.y + b.y };
+}
+
+function tileMasks(options: CropOptions, crop: PixelRect, write: PixelRect) {
+  const { owned, mask, width, height } = options;
+  if (owned) {
+    const localMask = new Uint8Array(crop.w * crop.h);
+    const validationMask = new Uint8Array(localMask.length);
+    const active = tryCropPlanes(
+      { width, height, crop, write },
+      owned,
+      localMask,
+      validationMask,
+    );
+    if (active === 0) return;
+    if (active === 1) return { localMask, validationMask };
+    projectWindowMask(owned.input, crop, localMask);
+    if (!localMask.includes(1)) return;
+    projectWindowMask(owned.core, crop, validationMask);
+    clipValidation(validationMask, crop, write);
+    return { localMask, validationMask };
   }
-  return validationMask;
+  const localMask = buildLocalMask(
+    options.inputMask ?? mask,
+    width,
+    crop,
+    options.inputMaskPaddingPx ?? options.maskPaddingPx,
+  );
+  if (!localMask.includes(1)) return;
+  const validationMask = buildLocalMask(mask, width, crop, 0);
+  clipValidation(validationMask, crop, write);
+  return { localMask, validationMask };
+}
+
+function clipValidation(mask: Uint8Array, crop: PixelRect, write: PixelRect) {
+  if (crop === write) return;
+  const x = Math.max(0, write.x - crop.x),
+    y = Math.max(0, write.y - crop.y);
+  const end = Math.min(crop.h, y + write.h),
+    right = Math.min(crop.w, x + write.w);
+  mask.fill(0, 0, y * crop.w);
+  for (let i = y * crop.w; i < end * crop.w; i += crop.w) {
+    mask.fill(0, i, i + x);
+    mask.fill(0, i + right, i + crop.w);
+  }
+  mask.fill(0, end * crop.w);
 }

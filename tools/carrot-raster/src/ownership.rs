@@ -1,6 +1,8 @@
 //! Page-space ownership for multiple OCR prompts sharing a balloon.
 //! A shortest-path field stays on the detector grid, before any font-
 //! specific inset. Unreachable areas use the original geometric comparison.
+pub(crate) mod claim_runs;
+mod geometry;
 use crate::{boundary_distances, reading_layout::owner_paths::Frontier};
 
 #[derive(Clone, Copy)]
@@ -113,6 +115,34 @@ pub(crate) fn ownership_values(
     distances: &mut [f64],
 ) -> Option<bool> {
     let n = mask.len();
+    if distances.len() != n.checked_mul(plan.len().checked_sub(3)? / 4)? {
+        return None;
+    }
+    let seeds = prepare_costs(mask, width, offset, plan, costs)?;
+    if seeds.is_empty() {
+        return Some(false);
+    }
+    let mut frontier = Frontier::new();
+    for (&seed, plane) in seeds.iter().zip(distances.chunks_exact_mut(n)) {
+        frontier.solve(mask, width, costs, seed, plane);
+        if seeds.iter().any(|&i| !plane[i].is_finite()) {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// Preserve seed ties and the minimum clearance across both the full
+/// distance output and the compact page-layout path. Empty means a
+/// missing or duplicate seed, while None declines an invalid plan.
+pub(crate) fn prepare_costs(
+    mask: &[u8],
+    width: usize,
+    offset: [usize; 2],
+    plan: &[f64],
+    costs: &mut [f32],
+) -> Option<Vec<usize>> {
+    let n = mask.len();
     let (&[x, y, origin], boxes) = plan.split_at_checked(3)? else {
         return None;
     };
@@ -127,7 +157,6 @@ pub(crate) fn ownership_values(
         || !valid_scale(x, y, origin)
         || !extra.is_empty()
         || !(2..=6).contains(&boxes.len())
-        || distances.len() != n * boxes.len()
     {
         return None;
     }
@@ -142,10 +171,10 @@ pub(crate) fn ownership_values(
     let mut seeds = Vec::with_capacity(boxes.len());
     for &rect in boxes {
         let Some(i) = scale.seed(BoxF::read(rect)?, mask) else {
-            return Some(false);
+            return Some(Vec::new());
         };
         if seeds.contains(&i) {
-            return Some(false);
+            return Some(Vec::new());
         }
         seeds.push(i);
     }
@@ -160,25 +189,45 @@ pub(crate) fn ownership_values(
     for c in costs.iter_mut() {
         *c = (1. + (clearance / (f64::from(*c) + clearance * 0.2)).powi(2)) as f32;
     }
-    let mut frontier = Frontier::new();
-    for (&seed, plane) in seeds.iter().zip(distances.chunks_exact_mut(n)) {
-        frontier.solve(mask, width, costs, seed, plane);
-        if seeds.iter().any(|&i| !plane[i].is_finite()) {
-            return Some(false);
-        }
-    }
-    Some(true)
+    Some(seeds)
+}
+
+#[derive(Clone, Copy)]
+enum Cells<'a> {
+    Paths { costs: &'a [f32], fields: &'a [f64] },
+    Claims(&'a [u8]),
 }
 
 struct Ownership<'a> {
     scale: Scale,
-    costs: &'a [f32],
-    fields: &'a [f64],
+    cells: Cells<'a>,
     owner: usize,
 }
 
 impl<'a> Ownership<'a> {
     fn new(descriptor: &[f64], costs: &'a [f32], fields: &'a [f64]) -> Option<Self> {
+        if costs.is_empty() || !fields.len().is_multiple_of(costs.len()) {
+            return None;
+        }
+        Self::read(
+            descriptor,
+            Cells::Paths { costs, fields },
+            costs.len(),
+            fields.len() / costs.len(),
+        )
+    }
+    fn claims(descriptor: &[f64], claims: &'a [u8], owners: usize) -> Option<Self> {
+        use crate::reading_geometry::claims::UNREACHABLE;
+        let field = Self::read(descriptor, Cells::Claims(claims), claims.len(), owners)?;
+        if claims.iter().any(|&v| {
+            let id = v & 15;
+            v != UNREACHABLE && (usize::from(id) > owners || (v >> 4 != 0 && v >> 4 != id))
+        }) {
+            return None;
+        }
+        Some(field)
+    }
+    fn read(descriptor: &[f64], cells: Cells<'a>, n: usize, owners: usize) -> Option<Self> {
         let &[w, h, x, y, origin, owner] = descriptor else {
             return None;
         };
@@ -190,13 +239,11 @@ impl<'a> Ownership<'a> {
             return None;
         }
         let (width, height, owner) = (w as usize, h as usize, owner as usize);
-        let n = costs.len();
         if n == 0
             || n > 1_000_000
             || width.checked_mul(height)? != n
-            || !fields.len().is_multiple_of(n)
-            || !(2..=6).contains(&(fields.len() / n))
-            || owner >= fields.len() / n
+            || !(2..=6).contains(&owners)
+            || owner >= owners
         {
             return None;
         }
@@ -209,8 +256,7 @@ impl<'a> Ownership<'a> {
                 y,
                 origin,
             },
-            costs,
-            fields,
+            cells,
             owner,
         })
     }
@@ -219,14 +265,23 @@ impl<'a> Ownership<'a> {
         self.owns_cell(index, gap)
     }
     fn owns_cell(&self, index: usize, gap: f64) -> Option<bool> {
-        let n = self.costs.len();
-        let own = self.fields[self.owner * n + index];
+        let (costs, fields) = match self.cells {
+            Cells::Claims(bytes) => {
+                let packed = bytes[index];
+                let claim = if gap == 0. { packed & 15 } else { packed >> 4 };
+                return (packed != crate::reading_geometry::claims::UNREACHABLE)
+                    .then_some(usize::from(claim) == self.owner + 1);
+            }
+            Cells::Paths { costs, fields } => (costs, fields),
+        };
+        let n = costs.len();
+        let own = fields[self.owner * n + index];
         if !own.is_finite() {
             return None;
         }
-        let gutter = gap * self.scale.x.max(self.scale.y) * f64::from(self.costs[index]);
+        let gutter = gap * self.scale.x.max(self.scale.y) * f64::from(costs[index]);
         Some(
-            self.fields
+            fields
                 .chunks_exact(n)
                 .enumerate()
                 .all(|(i, peer)| i == self.owner || own + gutter < peer[index]),
@@ -315,6 +370,114 @@ pub(crate) fn partition_window(
     offset: [usize; 2],
     out: &mut [u8],
 ) -> Option<usize> {
+    project_partition(partition, offset, None, out)
+}
+
+pub(crate) fn partition_claims(
+    width: usize,
+    source: &[u8],
+    offset: [usize; 2],
+    parameters: &[f64],
+    claims: &[u8],
+    out: &mut [u8],
+) -> Option<usize> {
+    let part = Partition {
+        width,
+        source,
+        parameters,
+        costs: &[],
+        fields: &[],
+    };
+    project_partition(part, offset, Some(claims), out)
+}
+
+struct OwnershipPolicy<'a> {
+    origin: [f64; 2],
+    gap: f64,
+    field: Option<Ownership<'a>>,
+    competitors: Vec<Pair>,
+    overlap: Option<Vec<BoxF>>,
+    bounded: bool,
+}
+
+impl<'a> OwnershipPolicy<'a> {
+    fn read(
+        parameters: &[f64],
+        offset: [usize; 2],
+        costs: &'a [f32],
+        fields: &'a [f64],
+        claims: Option<&'a [u8]>,
+    ) -> Option<Self> {
+        if parameters.len() > 1024 || parameters.iter().any(|v| !v.is_finite() || v.abs() > 1e8) {
+            return None;
+        }
+        let (&[x0, y0, gap, full, n, weight, minimum, maximum, gutter], tail) =
+            parameters.split_at_checked(9)?
+        else {
+            return None;
+        };
+        if n < 0.
+            || n.fract() != 0.
+            || !matches!(full, 0. | 1.)
+            || minimum <= 0.
+            || maximum < minimum
+            || !(0.0..=1.0).contains(&weight)
+            || gap < 0.
+        {
+            return None;
+        }
+        let (descriptor, boxes) = tail.split_at_checked(6)?;
+        let field = if let Some(bytes) = claims {
+            let mut field = Ownership::claims(descriptor, bytes, n as usize + 1)?;
+            field.scale.offset = offset;
+            Some(field)
+        } else if !costs.is_empty() || !fields.is_empty() {
+            let mut field = Ownership::new(descriptor, costs, fields)?;
+            field.scale.offset = offset;
+            Some(field)
+        } else if descriptor[0] == 0. {
+            None
+        } else {
+            return None;
+        };
+        let (records, extra) = boxes.as_chunks::<4>();
+        if !extra.is_empty() || n as usize >= records.len() {
+            return None;
+        }
+        let owner = BoxF::read(records[0])?;
+        let (peers, ellipses) = records[1..].split_at_checked(n as usize)?;
+        let competitors: Vec<_> = peers
+            .iter()
+            .map(|&p| {
+                Some(Pair::new(
+                    owner,
+                    BoxF::read(p)?,
+                    [weight, minimum, maximum, gutter],
+                    if full == 1. { gap } else { 0. },
+                ))
+            })
+            .collect::<Option<_>>()?;
+        let bubbles: Vec<_> = ellipses
+            .iter()
+            .map(|&p| BoxF::read(p))
+            .collect::<Option<_>>()?;
+        Some(Self {
+            origin: [x0, y0],
+            gap,
+            field,
+            competitors,
+            overlap: (full != 1.).then_some(bubbles),
+            bounded: gutter >= 0. && minimum >= 1e-6,
+        })
+    }
+}
+
+fn project_partition(
+    partition: Partition<'_>,
+    offset: [usize; 2],
+    claims: Option<&[u8]>,
+    out: &mut [u8],
+) -> Option<usize> {
     let Partition {
         source,
         width,
@@ -327,96 +490,124 @@ pub(crate) fn partition_window(
         || source.len() != out.len()
         || !out.len().is_multiple_of(width)
         || out.len() > 4_000_000
-        || parameters.len() > 1024
-        || parameters.iter().any(|v| !v.is_finite() || v.abs() > 1e8)
     {
         return None;
     }
-    let (&[x0, y0, gap, full, n, weight, minimum, maximum, gutter], tail) =
-        parameters.split_at_checked(9)?
-    else {
-        return None;
-    };
-    if n < 0.
-        || n.fract() != 0.
-        || !matches!(full, 0. | 1.)
-        || minimum <= 0.
-        || maximum < minimum
-        || !(0.0..=1.0).contains(&weight)
-        || gap < 0.
-    {
-        return None;
-    }
-    let (descriptor, boxes) = tail.split_at_checked(6)?;
-    let field = if !costs.is_empty() || !fields.is_empty() {
-        let mut field = Ownership::new(descriptor, costs, fields)?;
-        field.scale.offset = offset;
-        Some(field)
-    } else if descriptor[0] == 0. {
-        None
-    } else {
-        return None;
-    };
-    let (records, extra) = boxes.as_chunks::<4>();
-    if !extra.is_empty() || n as usize >= records.len() {
-        return None;
-    }
-    let owner = BoxF::read(records[0])?;
-    let (peers, ellipses) = records[1..].split_at_checked(n as usize)?;
-    let competitors: Vec<_> = peers
-        .iter()
-        .map(|&p| {
-            Some(Pair::new(
-                owner,
-                BoxF::read(p)?,
-                [weight, minimum, maximum, gutter],
-                if full == 1. { gap } else { 0. },
-            ))
-        })
-        .collect::<Option<_>>()?;
-    let bubbles: Vec<_> = ellipses
-        .iter()
-        .map(|&p| BoxF::read(p))
-        .collect::<Option<_>>()?;
-    let mut area = 0;
+    let OwnershipPolicy {
+        origin: [x0, y0],
+        gap,
+        field,
+        competitors,
+        overlap,
+        bounded,
+    } = OwnershipPolicy::read(parameters, offset, costs, fields, claims)?;
     out.fill(0);
-    if full == 1.
+    if overlap.is_none()
         && width <= 65535
         && let Some(ref field) = field
     {
         return field.project([x0, y0, gap], width, source, &competitors, out);
     }
-    for (y, row) in source.chunks_exact(width).enumerate() {
-        let v = y0 + y as f64 + 0.5;
-        'pixel: for (x, &on) in row.iter().enumerate() {
-            if on == 0 {
-                continue;
+    let mut clip = geometry::Mask::new([x0, y0], width, source, out);
+    // The bounds use nonnegative distances with finite axis ratios.
+    // Preserve the exact scalar path for nonstandard plan values.
+    if field.is_none() && bounded {
+        clip.bounded(&competitors, overlap.as_deref())
+    } else {
+        clip.exact(
+            &competitors,
+            overlap.as_deref(),
+            field.as_ref().map(|f| (f, gap)),
+        )
+    }
+}
+
+// All source pixels that sample the same detector cell share its vote.
+// Merge equal neighbors on the detector row once. Unmapped spans still
+// consult the original ellipse rule at each page pixel centre.
+// Both projection entry points cap the output width at 65,535 and
+// the detector field at one million cells.
+struct CellSpan {
+    end: u16,
+    column: Option<u32>,
+}
+
+struct VoteSpan {
+    end: u16,
+    keep: Option<bool>,
+}
+
+struct VoteRow {
+    cells: Vec<CellSpan>,
+    votes: Vec<VoteSpan>,
+    previous: Option<usize>,
+}
+
+impl VoteRow {
+    fn new(scale: Scale, x0: f64, width: usize) -> Self {
+        debug_assert!((1..=u16::MAX as usize).contains(&width));
+        let mut cells: Vec<CellSpan> = Vec::with_capacity(width.min(scale.width + 2));
+        for x in 0..width {
+            let column = scale.column(x0 + x as f64 + 0.5).map(|v| v as u32);
+            if let Some(last) = cells.last_mut()
+                && last.column == column
+            {
+                last.end = (x + 1) as u16;
+            } else {
+                cells.push(CellSpan {
+                    end: (x + 1) as u16,
+                    column,
+                });
             }
-            let u = x0 + x as f64 + 0.5;
-            if full == 1. || bubbles.iter().any(|b| b.contains(u, v)) {
-                match field.as_ref().and_then(|f| f.owns(u, v, gap)) {
-                    Some(false) => continue,
-                    Some(true) => (),
-                    None => {
-                        for pair in &competitors {
-                            if !pair.keep(u, v)? {
-                                continue 'pixel;
-                            }
-                        }
-                    }
-                }
-            }
-            out[y * width + x] = 1;
-            area += 1;
+        }
+        let mut votes = Vec::with_capacity(cells.len());
+        votes.push(VoteSpan {
+            end: width as u16,
+            keep: None,
+        });
+        Self {
+            cells,
+            votes,
+            previous: None,
         }
     }
-    Some(area)
+
+    fn row(&mut self, field: &Ownership<'_>, y: f64, gap: f64) -> &[VoteSpan] {
+        let next = field.scale.row(y);
+        if self.previous != next {
+            self.previous = next;
+            self.votes.clear();
+            for cell in &self.cells {
+                let keep = cell
+                    .column
+                    .zip(next)
+                    .and_then(|(x, y)| field.owns_cell(y * field.scale.width + x as usize, gap));
+                if let Some(last) = self.votes.last_mut()
+                    && last.keep == keep
+                {
+                    last.end = cell.end;
+                } else {
+                    self.votes.push(VoteSpan {
+                        end: cell.end,
+                        keep,
+                    });
+                }
+            }
+        }
+        &self.votes
+    }
+}
+
+fn wins(competitors: &[Pair], x: f64, y: f64) -> Option<bool> {
+    for pair in competitors {
+        if !pair.keep(x, y)? {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 impl Ownership<'_> {
-    // A detector cell usually covers several output pixels on each axis.
-    // Its decision can be reused, but unreachable cells still need the
-    // exact per-pixel ellipse test at the destination coordinates.
     fn project(
         &self,
         [x0, y0, gap]: [f64; 3],
@@ -425,11 +616,7 @@ impl Ownership<'_> {
         competitors: &[Pair],
         out: &mut [u8],
     ) -> Option<usize> {
-        let columns: Vec<_> = (0..width)
-            .map(|x| self.scale.column(x0 + x as f64 + 0.5))
-            .collect();
-        let mut decisions = vec![None; width];
-        let mut previous = None;
+        let mut votes = VoteRow::new(self.scale, x0, width);
         let mut area = 0;
         for (y, (row, target)) in source
             .chunks_exact(width)
@@ -437,37 +624,28 @@ impl Ownership<'_> {
             .enumerate()
         {
             let v = y0 + y as f64 + 0.5;
-            let next = self.scale.row(v);
-            if previous != next {
-                let mut column = None;
-                let mut vote = None;
-                for (decision, &x) in decisions.iter_mut().zip(&columns) {
-                    if x != column {
-                        column = x;
-                        vote = x
-                            .zip(next)
-                            .and_then(|(i, j)| self.owns_cell(j * self.scale.width + i, gap));
+            let mut left = 0;
+            for span in votes.row(self, v, gap) {
+                let end = usize::from(span.end);
+                let range = left..end;
+                match span.keep {
+                    Some(true) => {
+                        for (&bit, dst) in row[range.clone()].iter().zip(&mut target[range]) {
+                            *dst = u8::from(bit != 0);
+                            area += usize::from(bit != 0);
+                        }
                     }
-                    *decision = vote;
-                }
-                previous = next;
-            }
-            'pixel: for (x, ((dst, &bit), &vote)) in
-                target.iter_mut().zip(row).zip(&decisions).enumerate()
-            {
-                if bit == 0 || vote == Some(false) {
-                    continue;
-                }
-                if vote.is_none() {
-                    let u = x0 + x as f64 + 0.5;
-                    for pair in competitors {
-                        if !pair.keep(u, v)? {
-                            continue 'pixel;
+                    Some(false) => {}
+                    None => {
+                        for x in range {
+                            if row[x] != 0 && wins(competitors, x0 + x as f64 + 0.5, v)? {
+                                target[x] = 1;
+                                area += 1;
+                            }
                         }
                     }
                 }
-                *dst = 1;
-                area += 1;
+                left = end;
             }
         }
         Some(area)

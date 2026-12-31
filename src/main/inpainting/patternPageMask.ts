@@ -255,8 +255,8 @@ function mergeFluxRegionMask(
   const check = protectSelectedRegion(options, block, { plan, pen }, context);
   if (!pen && collectScreenedDialogue(options, block, plan, context, evidence))
     return;
-  const { compositeMask, featherPx, modelMask } = plan;
   options.margins.remember(options, block, plan);
+  const { compositeMask, featherPx, modelMask } = plan;
   context.usesKoharuTypographyComposite ||= plan.usesTypographySegmentation;
   const bounds = modelMask.bounds;
   mergeMaskIntoPage(context.pageMask, options.width, bounds, modelMask.data);

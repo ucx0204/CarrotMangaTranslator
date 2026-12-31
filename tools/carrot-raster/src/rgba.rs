@@ -6,6 +6,21 @@ pub(crate) type Rgb = [u8; 3];
 pub(crate) type Pixel = [u8; 4];
 pub(crate) type Histogram = [u32; 256];
 
+/// Compare R with G and G with B together. Ignore the alpha byte.
+#[inline]
+pub(crate) fn gray_block(block: &[Pixel]) -> bool {
+    block.iter().fold(0u32, |v, p| {
+        let word = u32::from_le_bytes(*p);
+        v | ((word ^ (word >> 8)) & 0xffff)
+    }) == 0
+}
+
+/// Transparent straight-alpha pixels may still carry an RGB colour.
+#[inline]
+pub(crate) fn transparent(block: &[Pixel]) -> bool {
+    block.iter().fold(0u32, |v, p| v | u32::from_le_bytes(*p)) >> 24 == 0
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Image<'a> {
     pub width: usize,
@@ -42,7 +57,7 @@ impl<'a> Image<'a> {
         }
     }
 
-    fn for_border(self, mut visit: impl FnMut(&Pixel)) {
+    pub(crate) fn for_border(self, mut visit: impl FnMut(&Pixel)) {
         let (w, h) = (self.width, self.height);
         let t = (w.min(h) / 30).max(1);
         for (y, row) in self.pixels.chunks_exact(w).enumerate() {

@@ -73,14 +73,54 @@ impl Filter {
     }
 }
 
-struct Columns {
-    source: Vec<usize>,
-    offsets: Vec<usize>,
-    weights: Vec<f64>,
+struct Pair {
+    left: usize,
+    weight: f64,
+}
+
+enum Columns {
+    Interpolate(Vec<Pair>),
+    Integrate {
+        source: Vec<usize>,
+        offsets: Vec<usize>,
+        weights: Vec<f64>,
+    },
+}
+
+#[inline]
+fn integrated_pixel<const C: usize>(src: &[[u8; 4]], weights: &[f64]) -> [f32; C] {
+    let mut result = [0.; C];
+    for (&weight, pixel) in weights.iter().zip(src) {
+        for c in 0..C {
+            result[c] += weight * f64::from(pixel[2 - c]);
+        }
+    }
+    result.map(|v| v as f32)
 }
 
 impl Columns {
     fn new(width: usize, scaled: usize) -> Self {
+        if width > 1 && scaled >= width {
+            let pairs = (0..scaled)
+                .map(|x| {
+                    let filter = Filter::new(width, scaled, x);
+                    if filter.first == width - 1 {
+                        // Repeat the right boundary with weight 1 on the
+                        // last pixel, keeping both source indices in range.
+                        Pair {
+                            left: width - 2,
+                            weight: 1.,
+                        }
+                    } else {
+                        Pair {
+                            left: filter.first,
+                            weight: filter.start,
+                        }
+                    }
+                })
+                .collect();
+            return Self::Interpolate(pairs);
+        }
         let mut weights = Vec::with_capacity(width + 2 * scaled);
         let mut source = Vec::with_capacity(scaled);
         let mut offsets = Vec::with_capacity(scaled + 1);
@@ -91,28 +131,62 @@ impl Columns {
             weights.extend(filter.indices().map(|i| filter.weight(i)));
             offsets.push(weights.len());
         }
-        Self {
+        Self::Integrate {
             source,
             offsets,
             weights,
         }
     }
 
-    // A single source traversal produces all three channels. Narrow the
-    // horizontal sums to f32 before applying the vertical weights, matching
-    // the portable intermediate Float32Array exactly.
-    fn sample(&self, src: &[[u8; 4]], horizontal: &mut [[f32; 3]]) {
-        for (x, dst) in horizontal.iter_mut().enumerate() {
-            let weights = &self.weights[self.offsets[x]..self.offsets[x + 1]];
-            let first = self.source[x];
-            let mut result = [0.; 3];
-            for (&weight, pixel) in weights.iter().zip(&src[first..]) {
-                result[0] += weight * f64::from(pixel[2]);
-                result[1] += weight * f64::from(pixel[1]);
-                result[2] += weight * f64::from(pixel[0]);
+    // Narrow horizontal sums before applying vertical weights, matching
+    // the intermediate Float32Array. For a neutral stripe C = 1, else 3.
+    fn sample<const C: usize>(&self, src: &[[u8; 4]], row: &mut [[f32; C]]) {
+        match self {
+            Self::Interpolate(pairs) => {
+                for (dst, &Pair { left, weight }) in row.iter_mut().zip(pairs) {
+                    let pair = &src[left..][..2];
+                    *dst = std::array::from_fn(|c| {
+                        ((1. - weight) * f64::from(pair[0][2 - c])
+                            + weight * f64::from(pair[1][2 - c])) as f32
+                    });
+                }
             }
-            *dst = result.map(|v| v as f32);
+            Self::Integrate {
+                source,
+                offsets,
+                weights,
+            } => {
+                for ((dst, &first), bounds) in row.iter_mut().zip(source).zip(offsets.windows(2)) {
+                    let weights = &weights[bounds[0]..bounds[1]];
+                    let pixels = &src[first..];
+                    // Small reductions mostly straddle two or three pixels.
+                    // Show both lengths to the compiler without changing tap order.
+                    *dst = match weights {
+                        [_, _] => integrated_pixel(&pixels[..2], weights),
+                        [_, _, _] => integrated_pixel(&pixels[..3], weights),
+                        _ => integrated_pixel(pixels, weights),
+                    };
+                }
+            }
         }
+    }
+}
+
+// All contributions are nonnegative and sum to at most 255 (up to
+// floating point error). At 2^52 the spacing between adjacent doubles
+// is one. Addition performs the ties-to-even rounding in that interval.
+fn level(value: f64) -> u8 {
+    const UNIT: f64 = (1_u64 << 52) as f64;
+    // A convex combination of bytes cannot round above 255. The low
+    // byte of the significand is therefore the entire rounded value.
+    (value + UNIT).to_bits() as u8
+}
+
+fn rgb<const C: usize>(value: [f64; C]) -> [u8; 3] {
+    if C == 1 {
+        [level(value[0]); 3]
+    } else {
+        [level(value[0]), level(value[1]), level(value[2])]
     }
 }
 
@@ -162,15 +236,95 @@ impl DetectorSize {
             && output == 3 * self.stride * self.lines
     }
 
-    fn write(self, output: &mut [f32], y: usize, row: &[[f64; 3]]) {
+    fn write(self, output: &mut [f32], y: usize, row: impl Iterator<Item = [u8; 3]>) {
         let plane = self.stride * self.lines;
-        for (c, table) in NORMALIZED.iter().enumerate() {
-            let start = c * plane + y * self.stride;
-            let line = &mut output[start..start + self.stride];
-            for (pixel, v) in line.iter_mut().zip(row) {
-                *pixel = table[v[c].round_ties_even().clamp(0., 255.) as usize];
+        let (r, tail) = output.split_at_mut(plane);
+        let (g, b) = tail.split_at_mut(plane);
+        let [red, green, blue] = [r, g, b].map(|part| &mut part[y * self.stride..][..self.stride]);
+        for (((r, g), b), [rv, gv, bv]) in red.iter_mut().zip(&mut *green).zip(&mut *blue).zip(row)
+        {
+            *r = NORMALIZED[0][usize::from(rv)];
+            *g = NORMALIZED[1][usize::from(gv)];
+            *b = NORMALIZED[2][usize::from(bv)];
+        }
+        for (line, table) in [red, green, blue].into_iter().zip(&NORMALIZED) {
+            line[self.scaled_width..].fill(table[255]);
+        }
+    }
+
+    fn resize<const C: usize>(self, src: &[[u8; 4]], rows: Range<usize>, output: &mut [f32]) {
+        let columns = Columns::new(self.width, self.scaled_width);
+        let source = |y: usize| &src[y * self.width..][..self.width];
+        let vertical = |y| Filter::new(self.height, self.scaled_height, y);
+        if self.height <= self.scaled_height {
+            // Two adjacent enlarging samples can share both source rows.
+            // Keep only those lines, and combine directly into the planes.
+            let mut cache = [(); 2].map(|_| (usize::MAX, vec![[0.; C]; self.scaled_width]));
+            for y in rows {
+                let filter = vertical(y);
+                if cache[1].0 == filter.first {
+                    cache.swap(0, 1);
+                }
+                for (i, (tag, row)) in filter.indices().zip(&mut cache) {
+                    if *tag != i {
+                        columns.sample(source(i), row);
+                        *tag = i;
+                    }
+                }
+                let [(_, top), (_, bottom)] = &cache;
+                let weight = filter.start;
+                self.write(
+                    output,
+                    y,
+                    top.iter().zip(bottom).map(|(a, b)| {
+                        rgb::<C>(std::array::from_fn(|c| {
+                            (1. - weight) * f64::from(a[c]) + weight * f64::from(b[c])
+                        }))
+                    }),
+                );
             }
-            line[row.len()..].fill(table[255]);
+            return;
+        }
+        // On reduction only the last contributing row can overlap the next
+        // destination. Stream even a very wide filter with bounded memory.
+        let mut line = vec![[0f32; C]; self.scaled_width];
+        let mut sums = vec![[0f64; C]; self.scaled_width];
+        let mut cached = usize::MAX;
+        for y in rows {
+            let filter = vertical(y);
+            // A reduction spans more than one source row. Start directly
+            // with its first term, then normalize as we add the last term.
+            let indices = filter.indices();
+            debug_assert!(indices.len() >= 2);
+            let last = indices.end - 1;
+            for i in indices {
+                if cached != i {
+                    columns.sample(source(i), &mut line);
+                    cached = i;
+                }
+                let weight = filter.weight(i);
+                if i == filter.first {
+                    for (sum, pixel) in sums.iter_mut().zip(&line) {
+                        *sum = std::array::from_fn(|c| weight * f64::from(pixel[c]));
+                    }
+                } else if i == last {
+                    self.write(
+                        output,
+                        y,
+                        sums.iter().zip(&line).map(|(sum, pixel)| {
+                            rgb::<C>(std::array::from_fn(|c| {
+                                sum[c] + weight * f64::from(pixel[c])
+                            }))
+                        }),
+                    );
+                } else {
+                    for (sum, pixel) in sums.iter_mut().zip(&line) {
+                        for c in 0..C {
+                            sum[c] += weight * f64::from(pixel[c]);
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -198,26 +352,23 @@ pub fn detector_input(
     if rows.start >= size.scaled_height {
         return true;
     }
-    let columns = Columns::new(size.width, size.scaled_width);
-    let mut horizontal = vec![[0f32; 3]; size.scaled_width];
-    let mut sums = vec![[0f64; 3]; size.scaled_width];
-    let mut cached = None;
-    for y in rows.start..size.scaled_height.min(rows.end) {
-        sums.fill([0.; 3]);
-        let vertical = Filter::new(size.height, size.scaled_height, y);
-        for i in vertical.indices() {
-            if cached != Some(i) {
-                columns.sample(&source[i * size.width..][..size.width], &mut horizontal);
-                cached = Some(i);
-            }
-            let weight = vertical.weight(i);
-            for (s, line) in sums.iter_mut().zip(&horizontal) {
-                for c in 0..3 {
-                    s[c] += weight * f64::from(line[c]);
-                }
-            }
+    let rows = rows.start..rows.end.min(size.scaled_height);
+    if size.width == size.scaled_width && size.height == size.scaled_height {
+        for y in rows {
+            let line = &source[y * size.width..][..size.width];
+            size.write(output, y, line.iter().map(|&[b, g, r, _]| [r, g, b]));
         }
-        size.write(output, y, &sums);
+        return true;
+    }
+    let first = Filter::new(size.height, size.scaled_height, rows.start).first;
+    let end = Filter::new(size.height, size.scaled_height, rows.end - 1)
+        .indices()
+        .end;
+    let pixels = &source[first * size.width..end * size.width];
+    if crate::model_frame::monochrome(pixels) {
+        size.resize::<1>(source, rows, output);
+    } else {
+        size.resize::<3>(source, rows, output);
     }
     true
 }
@@ -234,6 +385,86 @@ mod tests {
             lines: 4,
             scaled_width: 4,
             scaled_height: 4,
+        }
+    }
+
+    #[test]
+    fn every_quantization_boundary_and_adjacent_double_round_ties_to_even() {
+        for i in 0..255 {
+            let tie = f64::from(i) + 0.5;
+            for value in [tie.next_down(), tie, tie.next_up()] {
+                assert_eq!(level(value), value.round_ties_even() as u8);
+            }
+        }
+    }
+
+    #[test]
+    fn stripe_cache_matches_a_single_pixel_reference_for_mixed_scales() {
+        for (width, height, scaled_width, scaled_height) in [
+            (1, 1, 17, 19),
+            (1, 13, 1, 19),
+            (11, 17, 23, 4),
+            (4, 3, 31, 29),
+            (9, 23, 9, 23),
+            (11, 17, 5, 33),
+            (8, 8, 4, 4),
+            (24, 33, 16, 22),
+            (63, 96, 20, 21),
+            (31, 34, 30, 33),
+            (257, 263, 1, 2),
+        ] {
+            let stride = scaled_width + 3;
+            let lines = scaled_height + 4;
+            let plane = stride * lines;
+            let size = DetectorSize {
+                width,
+                height,
+                stride,
+                lines,
+                scaled_width,
+                scaled_height,
+            };
+            let mut page = Vec::new();
+            for i in 0..width * height {
+                let v = (i * 109 + i / width * 83) as u8;
+                page.extend_from_slice(&[v, v, v, i as u8]);
+            }
+            for colored in [false, true] {
+                if colored {
+                    let last = page.len() - 4;
+                    page[last] ^= 255;
+                }
+                let mut out = vec![-1.; plane * 3];
+                for row in (0..lines).step_by(3) {
+                    assert!(detector_input(
+                        &page,
+                        size,
+                        row..(row + 3).min(lines),
+                        &mut out
+                    ));
+                }
+                for y in 0..scaled_height {
+                    let fy = Filter::new(height, scaled_height, y);
+                    for x in 0..scaled_width {
+                        let fx = Filter::new(width, scaled_width, x);
+                        for (c, levels) in NORMALIZED.iter().enumerate() {
+                            let mut sum = 0.;
+                            for sy in fy.indices() {
+                                let mut line = 0.;
+                                for sx in fx.indices() {
+                                    let p = page[4 * (sy * width + sx) + 2 - c];
+                                    line += fx.weight(sx) * f64::from(p);
+                                }
+                                sum += fy.weight(sy) * f64::from(line as f32);
+                            }
+                            assert_eq!(
+                                out[c * plane + y * stride + x],
+                                levels[sum.round_ties_even() as usize]
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 

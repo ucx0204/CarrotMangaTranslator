@@ -47,6 +47,17 @@ export function soundFrames(
   if (lineOfTravel(along, vertical, pace)) return along;
 }
 
+export function motionBeats(
+  src: Size,
+  points: SoundPoint[],
+  text: string,
+  vertical: boolean,
+) {
+  const boxes = soundFrames(src, points, text.length, vertical);
+  if (!boxes || vertical) return boxes;
+  return sustainedSound(src, points, text, boxes);
+}
+
 function cleared(part: TitleIsland, image: PNG, clean: PNG) {
   let n = 0;
   for (const i of part.indices) {

@@ -6,8 +6,18 @@ import type {
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PatternSourceGlyphResidualDiagnostic } from "./sourceGlyphResidual";
 import type { PatternSourceGlyphEvidenceReceipt } from "./sourceGlyphEvidenceReceipt";
+import type { PixelRect } from "./maskGeometry";
 
 export type WorkflowDialogueSide = { regionId: string; blockId: string };
+/** Job-local evidence for the first column of a lower, joined utterance. */
+export type WorkflowDialogueColumn = {
+  upperId: string;
+  lowerId: string;
+  upperText: string;
+  lowerText: string;
+  bounds: PixelRect;
+  gray: Uint8Array;
+};
 
 export type PatternPageInpaintingResult = {
   page: MangaPage;
@@ -33,6 +43,7 @@ export type PatternPageInpaintingOptions = InpaintingBlockConstraints & {
   workflowPrintBlockIds?: readonly string[];
   /** Text independently confirmed on two crops before the layout prepass. */
   workflowDialogueSides?: readonly WorkflowDialogueSide[];
+  workflowDialogueColumn?: WorkflowDialogueColumn;
   signal?: AbortSignal;
   decodeFallback?: ImageDecodeFallback;
   inpaintingEngine?: InpaintingEngine;

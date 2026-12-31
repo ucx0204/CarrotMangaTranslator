@@ -16,8 +16,13 @@ struct Tangent {
     strength: f64,
 }
 impl Tangent {
-    fn sample(art: Image<'_>, i: usize, r: usize, channel: usize) -> Option<Self> {
-        let (w, p) = (art.width, art.pixels);
+    fn sample<const CHANNELS: usize>(
+        p: &[[u8; CHANNELS]],
+        w: usize,
+        i: usize,
+        r: usize,
+        channel: usize,
+    ) -> Option<Self> {
         let value = |i: usize| i32::from(p[i][channel]);
         let (mut x, mut y) = (0, 0);
         for d in 0..=2 * r {
@@ -78,11 +83,16 @@ pub fn directions(
     let h = pair.art.height;
     let p = pair.art.pixels;
     let step = if soft != 0 { r } else { 1 };
+    if w <= 2 * r {
+        return Some(1);
+    }
     for y in r..h.saturating_sub(r) {
-        for x in r..w.saturating_sub(r) {
+        let row = y * w + r..(y + 1) * w - r;
+        for (j, (pixel, clean)) in p[row.clone()].iter().zip(&pair.paper[row]).enumerate() {
+            let x = r + j;
             let i = y * w + x;
-            let value = p[i][1];
-            if value > 132 || pair.paper[i][1] < value + 52 {
+            let value = pixel[1];
+            if value > 132 || clean[1] < value + 52 {
                 continue;
             }
             if [i - step, i + step, i - step * w, i + step * w]
@@ -91,7 +101,7 @@ pub fn directions(
             {
                 continue;
             }
-            if let Some(edge) = Tangent::sample(pair.art, i, r, 1) {
+            if let Some(edge) = Tangent::sample(p, w, i, r, 1) {
                 edge.record(hist);
                 edge.track(tiles, x as f64 / w as f64, y as f64 / h as f64);
                 let j = (edge.angle + 45) as usize;
@@ -112,20 +122,50 @@ pub fn directions(
 pub fn outline(w: usize, layer: &[u8], params: &[u32], hist: &mut [f64]) -> Option<usize> {
     let art = Image::new(w, layer)?;
     let &[radius] = params else { return None };
-    let r = radius as usize;
+    scan(w, art.pixels, radius as usize, hist)
+}
+
+pub(crate) fn mask_outline(w: usize, mask: &[u8], pen: f64, hist: &mut [f64]) -> Option<usize> {
+    let radius = (pen * 0.23).round().clamp(3., 9.) as usize;
+    scan(w, mask.as_chunks::<1>().0, radius, hist)
+}
+
+fn scan<const CHANNELS: usize>(
+    w: usize,
+    p: &[[u8; CHANNELS]],
+    r: usize,
+    hist: &mut [f64],
+) -> Option<usize> {
     if !(3..=9).contains(&r) || hist.len() != SPECTRUM {
         return None;
     }
     hist.fill(0.);
-    let p = art.pixels;
-    for y in r..art.height.saturating_sub(r) {
-        for x in r..w.saturating_sub(r) {
-            let i = y * w + x;
-            if p[i][3] < 125 || [i - 1, i + 1, i - w, i + w].iter().all(|&j| p[j][3] > 104) {
+    if w <= 2 * r {
+        return Some(1);
+    }
+    let opacity = |i: usize| p[i][CHANNELS - 1];
+    const BLOCK: usize = 32;
+    for y in r..(p.len() / w).saturating_sub(r) {
+        let start = y * w + r;
+        let row = &p[start..(y + 1) * w - r];
+        for (block, cells) in row.chunks(BLOCK).enumerate() {
+            // Bitwise OR bounds the largest opacity. Skip blank stretches
+            // before reading either neighbouring row of the glyph.
+            if cells.iter().fold(0u8, |v, p| v | p[CHANNELS - 1]) < 125 {
                 continue;
             }
-            if let Some(edge) = Tangent::sample(art, i, r, 3) {
-                edge.record(hist);
+            for (k, pixel) in cells.iter().enumerate() {
+                let i = start + BLOCK * block + k;
+                if pixel[CHANNELS - 1] < 125
+                    || [i - 1, i + 1, i - w, i + w]
+                        .iter()
+                        .all(|&j| opacity(j) > 104)
+                {
+                    continue;
+                }
+                if let Some(edge) = Tangent::sample(p, w, i, r, CHANNELS - 1) {
+                    edge.record(hist);
+                }
             }
         }
     }

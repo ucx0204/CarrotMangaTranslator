@@ -1,9 +1,10 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { nativeKoharuTextInstance } from "./koharuTypographyMask";
 import { mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import type { PaperSelection } from "./qwenAutomaticDialogue";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
+
 import { shapeAgreement } from "./qwenRepeatedGlyphs";
 import { maskComponents } from "./rasterMasks";
 import { neutralCrop } from "./neutralBitmap";

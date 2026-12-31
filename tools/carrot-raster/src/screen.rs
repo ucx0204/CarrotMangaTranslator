@@ -2,6 +2,9 @@
 //! order stable: equal scores are common on perfectly periodic paper.
 use crate::ownership::length;
 
+pub(crate) const MAX_OFFSET: i32 = 76;
+pub(crate) const MIN_PAIRS: usize = 100;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Shift {
     pub dx: i32,
@@ -15,7 +18,7 @@ struct Point {
     contrast: f64,
 }
 
-struct Field<'a, T> {
+pub(crate) struct Field<'a, T> {
     width: i32,
     levels: &'a [T],
     bank: &'a [u8],
@@ -24,7 +27,7 @@ struct Field<'a, T> {
 }
 
 impl<'a, T: Copy + Into<f64>> Field<'a, T> {
-    fn new(
+    pub(crate) fn new(
         width: usize,
         levels: &'a [T],
         bank: &'a [u8],
@@ -62,7 +65,7 @@ impl<'a, T: Copy + Into<f64>> Field<'a, T> {
         })
     }
 
-    fn score(&self, dx: i32, dy: i32) -> f64 {
+    pub(crate) fn score(&self, dx: i32, dy: i32) -> f64 {
         let step = dy * self.width + dx;
         let (mut cross, mut left, mut right, mut count) = (0., 0., 0., 0);
         for p in &self.points {
@@ -77,7 +80,7 @@ impl<'a, T: Copy + Into<f64>> Field<'a, T> {
             right += b * b;
             count += 1;
         }
-        if count < 100 {
+        if count < MIN_PAIRS {
             0.
         } else {
             cross / (left * right).max(1.).sqrt()
@@ -85,11 +88,18 @@ impl<'a, T: Copy + Into<f64>> Field<'a, T> {
     }
 
     fn shifts(&self) -> Vec<Shift> {
+        self.shifts_if(|_| true)
+    }
+
+    pub(crate) fn shifts_if(&self, possible: impl Fn(i32) -> bool) -> Vec<Shift> {
         let mut result = Vec::new();
-        if self.points.len() < 100 {
+        if self.points.len() < MIN_PAIRS {
             return result;
         }
         let mut test = |dx, dy| {
+            if !possible(dx) {
+                return;
+            }
             let distance = length(dx as f64, dy as f64);
             if distance < 4.5 {
                 return;
@@ -108,7 +118,7 @@ impl<'a, T: Copy + Into<f64>> Field<'a, T> {
                 test(dx, dy);
             }
         }
-        for d in 23..=76 {
+        for d in 23..=MAX_OFFSET {
             for step in [-d, d] {
                 test(step, 0);
                 test(0, step);

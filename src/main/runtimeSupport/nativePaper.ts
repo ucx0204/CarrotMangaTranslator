@@ -1,5 +1,6 @@
 import { isBytePlane, isRasterSize } from "./nativeWindows";
 import type { paperRepairStages } from "./nativePaperRepairStages";
+import type { paperDetailStages } from "./nativePaperDetailStages";
 import type { PixelRect } from "../../shared/region";
 import { nativeBitmapView, isRasterRect } from "./nativeRaster";
 import {
@@ -179,10 +180,9 @@ function rectWords({ x, y, w, h }: PixelRect) {
 }
 
 /** Validate page geometry before narrowing any coordinate to a stage word. */
-export function paperRepair<K extends keyof typeof paperRepairStages>(
-  name: K,
-  ...boxes: PixelRect[]
-) {
+export function paperRepair<
+  K extends keyof typeof paperRepairStages | keyof typeof paperDetailStages,
+>(name: K, ...boxes: PixelRect[]) {
   const apply = acquireRaster()?.[name];
   if (apply && boxes.every(isRasterRect))
     return { apply, layout: Uint32Array.from(boxes.flatMap(rectWords)) };
@@ -274,17 +274,20 @@ export function tryClipPaper(
   const page = nativeBitmapView(bitmap, stride, patch.bounds);
   if (!page || (boundary && !isBytePlane(boundary.data, boundary.bounds)))
     return;
-  const clip = acquireRaster()?.clipPaper;
-  if (!clip) return;
-  const status = clip(
-    stride,
-    page,
-    patch.data,
-    patch.pixels,
-    patchWords(patch, boundary?.bounds),
-    boundary?.data ?? unbounded,
-    data,
-  );
+  const native = acquireRaster();
+  if (!native) return;
+  const { bounds, data: owner } = boundary ?? {
+    data: unbounded,
+    bounds: undefined,
+  };
+  const words = patchWords(patch, bounds);
+  // A private candidate needs a single mutable view. Only peer-clipped
+  // masks retain a separate original to detect a missing bold stroke.
+  const { data: original, pixels } = patch;
+  const status =
+    data === original
+      ? native.clipSelectedPaper?.(stride, page, pixels, words, owner, data)
+      : native.clipPaper?.(stride, page, original, pixels, words, owner, data);
   if (status === 0 || status === 1) return status === 1;
 }
 

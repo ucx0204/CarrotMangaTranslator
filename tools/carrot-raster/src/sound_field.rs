@@ -4,7 +4,7 @@ use crate::{
     Rect,
     letter_grid::interiors,
     rgba::{Image, Pair, quantile},
-    sound_contour::width_bins,
+    sound_contour::binary_bins,
     stroke::ink_pixels,
 };
 
@@ -64,11 +64,22 @@ pub fn shadows(w: usize, src: &[u8]) -> Option<usize> {
 
 pub(crate) struct Field {
     pub points: Vec<[f64; 2]>,
-    density: f64,
+    pub density: f64,
 }
 
 impl Field {
     pub fn sample(pair: &Pair<'_>, frame: Rect) -> Option<Self> {
+        let mut points = Vec::new();
+        let density = Self::visit(pair, frame, |x, y| {
+            points.push([
+                ((x - frame.x) * pair.art.width) as f64 / frame.w as f64,
+                ((y - frame.y) * pair.art.height) as f64 / frame.h as f64,
+            ]);
+        })?;
+        Some(Self { points, density })
+    }
+
+    fn visit(pair: &Pair<'_>, frame: Rect, mut point: impl FnMut(usize, usize)) -> Option<f64> {
         let w = pair.art.width;
         let h = pair.art.height;
         if !frame.inside(w, h) {
@@ -78,7 +89,7 @@ impl Field {
         let radius = step / 2;
         let mut colored = 0;
         let p = pair.art.pixels;
-        let mut points = Vec::new();
+        let mut count = 0;
         let area = (frame.w * frame.h) as f64;
         let square = (step * step) as f64;
         for y in (step.max(frame.y)..h.saturating_sub(step).min(frame.y + frame.h)).step_by(step) {
@@ -97,46 +108,52 @@ impl Field {
                 if pair_sum(radius) + pair_sum(radius * w) > 575 {
                     continue;
                 }
-                points.push([
-                    ((x - frame.x) * w) as f64 / frame.w as f64,
-                    ((y - frame.y) * h) as f64 / frame.h as f64,
-                ]);
-                if points.len() as f64 * square / area > 0.42 {
+                point(x, y);
+                count += 1;
+                if count as f64 * square / area > 0.42 {
                     return None;
                 }
             }
         }
-        let density = points.len() as f64 * square / area;
-        if f64::from(colored) > points.len() as f64 * 0.08 || density < 0.009 {
+        let density = count as f64 * square / area;
+        if f64::from(colored) > count as f64 * 0.08 || density < 0.009 {
             return None;
         }
-        Some(Self { points, density })
+        Some(density)
     }
 }
 
-fn pen(pair: &Pair<'_>, frame: Rect) -> Option<[f64; 3]> {
+/// Echo tracks use their own ordered points. Apply the same eligibility
+/// checks to the unpadded crop without building a second point cloud.
+pub(crate) fn echo_pen(pair: &Pair<'_>) -> Option<Option<[f64; 2]>> {
+    let full = pair.art.full();
+    if Field::visit(pair, full, |_, _| {}).is_none() {
+        return Some(None);
+    }
+    let [width, uniformity, _] = pen(pair, full)?;
+    Some(Some([width, uniformity]))
+}
+
+pub(crate) fn pen(pair: &Pair<'_>, frame: Rect) -> Option<[f64; 3]> {
     let n = pair.art.pixels.len();
     let mut mask = vec![0; n];
-    let (mut dark, mut ink, mut rim) = (0., 0., 0.);
-    for (i, dest) in mask.iter_mut().enumerate() {
-        let value = pair.art.pixels[i][1];
-        let delta = i16::from(pair.paper[i][1]) - i16::from(value);
-        if value < 115 {
-            if delta > 38 {
-                *dest = 255;
-                ink += 1.;
-            } else {
-                dark += 1.;
-            }
-        } else if value > 206 && delta < -65 {
-            rim += 1.;
-        }
+    let (mut low, mut ink, mut rim) = (0u32, 0u32, 0u32);
+    for ((dest, a), b) in mask.iter_mut().zip(pair.art.pixels).zip(pair.paper) {
+        let dark = a[1] < 115;
+        let removed = dark && b[1].saturating_sub(a[1]) > 38;
+        *dest = u8::from(removed) * 255;
+        low += u32::from(dark);
+        ink += u32::from(removed);
+        rim += u32::from(a[1] > 206 && a[1].saturating_sub(b[1]) > 65);
     }
+    // This mask has no fractional seeds. Reuse the run-based distance
+    // histogram directly, without a dense alpha pass over the white page.
     let mut histogram = [0; 768];
-    width_bins(pair.art.width, &mask, &mut histogram)?;
+    binary_bins(pair.art.width, &mask, &mut histogram)?;
     let broad = quantile(&histogram, 0.93) as f64 / 6.;
     let uniformity = (quantile(&histogram, 0.42) as f64 / 6.) / broad.max(1.);
-    let outlined = dark > n as f64 * 0.08 && rim > (n as f64 * 0.07).max(ink * 1.35);
+    let outlined = f64::from(low - ink) > n as f64 * 0.08
+        && f64::from(rim) > (n as f64 * 0.07).max(f64::from(ink) * 1.35);
     Some([
         broad.min(42.5) / ((frame.w * frame.h) as f64).sqrt(),
         uniformity,

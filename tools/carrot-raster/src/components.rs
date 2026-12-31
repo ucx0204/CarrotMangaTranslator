@@ -67,34 +67,96 @@ pub(crate) fn plane(len: usize) -> Option<Vec<u8>> {
     Some(mask)
 }
 
+/// Pack the ink flag of each nonzero byte into its own high bit.
+/// The low seven bits plus 127 cannot carry into the next lane.
+#[inline]
+pub(crate) fn marked_bytes(group: [u8; 8]) -> u64 {
+    const LOW: u64 = 0x7f7f_7f7f_7f7f_7f7f;
+    let bytes = u64::from_le_bytes(group);
+    (((bytes & LOW) + LOW) | bytes) & !LOW
+}
+
+#[inline]
+fn clear_flags(group: [u8; 8]) -> u64 {
+    0x8080_8080_8080_8080 ^ marked_bytes(group)
+}
+
+/// Find the maximal nonzero interval containing x. Looking only at complete
+/// groups keeps every load on the current row, even at clipped page edges.
+#[inline]
+fn extent(row: &[u8], x: usize) -> Range<usize> {
+    let mut left = x;
+    if left > 0 && row[left - 1] != 0 {
+        left -= 1;
+        while left >= 8 {
+            let flags = clear_flags(row[left - 8..left].try_into().unwrap());
+            left -= flags.leading_zeros() as usize / 8;
+            if flags != 0 {
+                break;
+            }
+        }
+        while left > 0 && row[left - 1] != 0 {
+            left -= 1;
+        }
+    }
+    let mut right = x + 1;
+    while let Some(&group) = row[right..].first_chunk::<8>() {
+        let flags = clear_flags(group);
+        right += flags.trailing_zeros() as usize / 8;
+        if flags != 0 {
+            return left..right;
+        }
+    }
+    while right < row.len() && row[right] != 0 {
+        right += 1;
+    }
+    left..right
+}
+
+// A work item can remember when it touches only its cleared parent on
+// one side. Both flags are removed before the visitor sees the run. The
+// plane bound leaves the top two bits unused even in the longest row.
+const SKIP_UP: u32 = 1 << 30;
+const SKIP_DOWN: u32 = 1 << 31;
+const _: () = assert!(MAX_PIXELS < SKIP_UP as usize);
+
 /// Enqueue every interval touching the search window, including the part of
 /// the interval outside that window. Clear on discovery, not on retrieval.
-fn collect(mask: &mut [u8], width: usize, window: Range<usize>, runs: &mut Vec<Run>) -> Option<()> {
-    let row = window.start - window.start % width;
+fn collect(
+    row: &mut [u8],
+    base: usize,
+    window: Range<usize>,
+    reach: usize,
+    parent: u32,
+    runs: &mut Vec<Run>,
+) -> Option<()> {
     let mut i = window.start;
     while i < window.end {
-        if mask[i] == 0 {
-            i += 1;
+        if row[i] == 0 {
+            i += row[i..].first_chunk().map_or(1, |&group| {
+                u64::from_le_bytes(group).trailing_zeros() as usize / 8
+            });
             continue;
         }
-        let mut start = i;
-        while start > row && mask[start - 1] != 0 {
-            start -= 1;
-        }
-        while i < row + width && mask[i] != 0 {
-            i += 1;
-        }
+        let range = extent(row, i);
+        let start = range.start;
+        i = range.end;
         if runs.len() == MAX_RUNS {
             return None;
         }
         if runs.len() == runs.capacity() {
             runs.try_reserve(1).ok()?;
         }
-        mask[start..i].fill(0);
+        row[start..i].fill(0);
+        // All columns in the search window on the previous row have
+        // been cleared, including its adjacent zeros in diagonal mode.
+        let contained = start >= window.start + reach && i + reach <= window.end;
         runs.push(Run {
-            start: start as u32,
-            end: i as u32,
+            start: (base + start) as u32 | if contained { parent } else { 0 },
+            end: (base + i) as u32,
         });
+        // The first pixel after a run is either clear or off this row.
+        i += 1;
     }
     Some(())
 }
@@ -127,26 +189,56 @@ pub(crate) fn scan(
             break;
         }
         runs.clear();
-        collect(mask, width, seed..seed + 1, &mut runs)?;
+        let top = seed / width;
+        let first = top * width;
+        let x = seed - first;
+        collect(
+            &mut mask[first..first + width],
+            first,
+            x..x + 1,
+            reach,
+            0,
+            &mut runs,
+        )?;
         let mut part = Component {
             left: width,
-            top: seed / width,
+            top,
             ..Component::default()
         };
         let mut cursor = 0;
         while cursor < runs.len() {
-            let span = runs[cursor].range();
+            // Only the run being consumed needs a row calculation.
+            // The two neighbouring rows share these horizontal bounds.
+            let skipped = runs[cursor].start & (SKIP_UP | SKIP_DOWN);
+            runs[cursor].start ^= skipped;
+            let run = runs[cursor];
             cursor += 1;
-            let x = span.start % width;
-            let row = span.start - x;
-            part.add(x, span.start / width, span.len());
-            let from = row.max(span.start.saturating_sub(reach));
-            let until = (row + width).min(span.end + reach);
-            if row > 0 {
-                collect(mask, width, from - width..until - width, &mut runs)?;
+            let y = (run.start / width as u32) as usize;
+            let row = y * width;
+            let x = run.start as usize - row;
+            part.add(x, y, run.range().len());
+            let from = x.saturating_sub(reach);
+            let until = width.min(run.end as usize - row + reach);
+            if skipped != SKIP_UP && row > 0 {
+                collect(
+                    &mut mask[row - width..row],
+                    row - width,
+                    from..until,
+                    reach,
+                    SKIP_DOWN,
+                    &mut runs,
+                )?;
             }
-            if row + width < mask.len() {
-                collect(mask, width, from + width..until + width, &mut runs)?;
+            if skipped != SKIP_DOWN && row + width < mask.len() {
+                let next = row + width;
+                collect(
+                    &mut mask[next..next + width],
+                    next,
+                    from..until,
+                    reach,
+                    SKIP_UP,
+                    &mut runs,
+                )?;
             }
         }
         if part.area >= minimum {
@@ -262,6 +354,92 @@ pub fn cropped_masks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn high_bits_are_independent_across_every_byte_boundary() {
+        for byte in 0..=u8::MAX {
+            for position in 0..8 {
+                let mut row = [0, 1, 127, 128, 255, 0, 0, 255];
+                row[position] = byte;
+                let flags = marked_bytes(row).to_le_bytes();
+                assert_eq!(flags, row.map(|v| if v == 0 { 0 } else { 128 }));
+            }
+        }
+    }
+
+    // Independent breadth-first traversal of an explicit graph of row
+    // intervals. Expanding in row-major order visits the upper row first.
+    fn interval_graph(source: &[u8], w: usize, neighbors: Neighbors) -> Vec<Vec<Range<usize>>> {
+        let mut unseen = Vec::new();
+        for (y, row) in source.chunks_exact(w).enumerate() {
+            let mut x = 0;
+            while x < w {
+                let left = x;
+                while x < w && row[x] != 0 {
+                    x += 1;
+                }
+                if left < x {
+                    unseen.push(y * w + left..y * w + x);
+                }
+                x += 1;
+            }
+        }
+        let delta = usize::from(neighbors == Neighbors::Eight);
+        let mut parts = Vec::new();
+        while !unseen.is_empty() {
+            let mut queue = vec![unseen.remove(0)];
+            let mut cursor = 0;
+            while cursor < queue.len() {
+                let r = queue[cursor].clone();
+                cursor += 1;
+                unseen.retain(|s| {
+                    if (r.start / w).abs_diff(s.start / w) == 1
+                        && r.start % w <= (s.end - 1) % w + delta
+                        && s.start % w <= (r.end - 1) % w + delta
+                    {
+                        queue.push(s.clone());
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
+            parts.push(queue);
+        }
+        parts
+    }
+
+    #[test]
+    fn scan_preserves_run_order_with_branches_nonbinary_and_partial_rows() {
+        let mut next = 45237u32;
+        for w in [1, 2, 7, 8, 9, 15, 16, 17, 33, 70] {
+            for density in [1, 14, 61, 126, 195, 240, 255] {
+                let source: Vec<_> = (0..w * 13)
+                    .map(|_| {
+                        next = next.wrapping_mul(1664525).wrapping_add(1013904223);
+                        if next >> 24 < density {
+                            (next as u8).max(1)
+                        } else {
+                            0
+                        }
+                    })
+                    .collect();
+                for neighbors in [Neighbors::Four, Neighbors::Eight] {
+                    let mut work = source.clone();
+                    let mut parts = Vec::new();
+                    scan(&mut work, w, neighbors, 1, |part, runs| {
+                        let rows: Vec<_> = runs.iter().map(|r| r.range()).collect();
+                        assert_eq!(part.area, rows.iter().map(Range::len).sum::<usize>());
+                        parts.push(rows);
+                        Some(())
+                    })
+                    .unwrap();
+                    assert_eq!(parts, interval_graph(&source, w, neighbors));
+                    assert!(work.iter().all(|&v| v == 0));
+                }
+            }
+        }
+    }
 
     #[test]
     fn cropped_masks_respect_capacity_and_clear_reused_bytes() {

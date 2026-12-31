@@ -2,17 +2,24 @@ import { tryMaskBounds } from "../runtimeSupport/nativeWindows";
 import { copyMaskCrop } from "../maskRowRuns";
 import { tryOwnershipPartition } from "../runtimeSupport/nativeOwnership";
 import type { BBox } from "../../shared/textTypes";
+
 import type {
+  RefinedBubbleRegion,
   BlockBubbleCandidate,
   BubbleOwnershipPartition,
-} from "./bubbleBlockAssociation";
-import type { RefinedBubbleRegion } from "./bubbleMaskTypes";
+} from "./bubbleMaskTypes";
 import { isMaskOwnedPoint } from "./bubbleMaskOwnership";
 
 const TEXT_SHAPE_WEIGHT = 0.78;
 const MIN_TEXT_RADIUS_SCALE = 0.55;
 const MAX_TEXT_RADIUS_SCALE = 1.8;
 const OWNERSHIP_GUTTER_SCALE = 1.5;
+export const BUBBLE_OWNERSHIP_POLICY = [
+  TEXT_SHAPE_WEIGHT,
+  MIN_TEXT_RADIUS_SCALE,
+  MAX_TEXT_RADIUS_SCALE,
+  OWNERSHIP_GUTTER_SCALE,
+] as const;
 
 export function resolveBubblePartitionGapPx(
   imageWidth: number,
@@ -91,12 +98,11 @@ function clipRegionToOwnershipCell(
   region: RefinedBubbleRegion,
   partition: BubbleOwnershipPartition,
 ): RefinedBubbleRegion | null {
-  const native = tryOwnershipPartition(region, partition, [
-    TEXT_SHAPE_WEIGHT,
-    MIN_TEXT_RADIUS_SCALE,
-    MAX_TEXT_RADIUS_SCALE,
-    OWNERSHIP_GUTTER_SCALE,
-  ]);
+  const native = tryOwnershipPartition(
+    region,
+    partition,
+    BUBBLE_OWNERSHIP_POLICY,
+  );
   if (native) return trimRegionToMask(native);
   const mask = new Uint8Array(region.width * region.height);
   let area = 0;

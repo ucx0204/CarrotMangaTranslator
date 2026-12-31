@@ -1,8 +1,12 @@
+import { completeSharedPauses } from "./sharedAsidePaper";
 import { tryMarginPrint } from "../runtimeSupport/nativePrintNoise";
 import { completeCrossingWhiteMargin } from "./crossingWhiteMargin";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
-import type { PaperSelection } from "./qwenAutomaticDialogue";
+import {
+  automaticIdeogramDialogue,
+  type PaperSelection,
+} from "./qwenAutomaticDialogue";
 import type { PatternMaskContext } from "./patternMaskContext";
 import { protectNeighboringCaptions } from "./framedDialoguePaper";
 import {
@@ -351,11 +355,26 @@ export class DialoguePrintMargins {
       );
   }
   remember(o: PaperSelection, b: TranslationBlock, plan: FluxPlan) {
+    if (
+      o.workflowDialogueRunId &&
+      automaticIdeogramDialogue(o, b) &&
+      b.textRole === "ordinary" &&
+      b.bubbleLayout?.origin !== "manual" &&
+      !o.page.inpaintedImagePath &&
+      verifiablePrint(plan) &&
+      /[\p{L}\p{N}][^\p{L}\p{N}]*[\p{L}\p{N}]/u.test(b.sourceText)
+    ) {
+      const source = plan.modelMask;
+      plan.modelMask = { ...source, verifyDialogue: true };
+      if (plan.compositeMask === source) plan.compositeMask = plan.modelMask;
+      if (plan.constraint === source) plan.constraint = plan.modelMask;
+    }
     if (independentDialoguePrint(o, b, plan))
       this.independent.set(plan.modelMask, b);
   }
   apply(o: PaperSelection, context: PatternMaskContext) {
     completeSharedDialoguePrint(o, context);
+    completeSharedPauses(o, context);
     completeCrossingWhiteMargin(o, context);
     const { independent } = this;
     if (!independent.size) return;
@@ -381,4 +400,13 @@ export class DialoguePrintMargins {
       context.inpaintWindowConstraints[i] = plan.constraint;
     }
   }
+}
+
+function verifiablePrint(p: FluxPlan) {
+  return (
+    (p.usesTypographySegmentation && p.modelMask !== p.compositeMask) ||
+    (p.isolatedTitleStock === true &&
+      p.modelMask === p.compositeMask &&
+      p.constraint === p.modelMask)
+  );
 }

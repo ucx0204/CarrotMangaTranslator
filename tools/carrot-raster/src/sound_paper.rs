@@ -1,14 +1,16 @@
 //! Separation of ink, paper, and dots for generated sound lettering.
 //! The visible layer and the spelling guide have independent opacity.
+mod coverage;
 use crate::{
+    OUTSIDE,
     components::{Run, plane},
     counter_walk::walk,
-    ink_distances,
     letter_grid::interiors,
-    rgba::{Image, Pair, Pixel, percentile},
-    sound_contour::depth,
+    rgba::{Image, Pair, Pixel, percentile, transparent},
+    sound_contour::{depth, strengthen_edges},
     stroke::ink_pixels,
 };
+use coverage::Coverage;
 
 pub fn proof(w: usize, src: &[u8], template: &[u8], output: &mut [u8]) -> Option<usize> {
     let image = Image::new(w, src)?;
@@ -16,19 +18,23 @@ pub fn proof(w: usize, src: &[u8], template: &[u8], output: &mut [u8]) -> Option
         return None;
     }
     let dst = output.as_chunks_mut::<4>().0;
-    let mut visible = 0usize;
-    for (&[r, g, b, a], p) in image.pixels.iter().zip(dst.iter_mut()) {
-        let mix = |v: u8| 255 - ((u16::from(255 - v) * u16::from(a) + 127) / 255) as u8;
-        *p = [mix(r), mix(g), mix(b), 255];
-        if p[0].min(p[1]).min(p[2]) < 178 {
-            visible += 1;
+    let mut visible = 0u32;
+    for (source, target) in image.pixels.chunks(16).zip(dst.chunks_mut(16)) {
+        if transparent(source) {
+            target.fill([255; 4]);
+            continue;
+        }
+        for (&[r, g, b, a], p) in source.iter().zip(target) {
+            let mix = |v: u8| 255 - ((u16::from(255 - v) * u16::from(a) + 127) / 255) as u8;
+            *p = [mix(r), mix(g), mix(b), 255];
+            visible += u32::from(p[0].min(p[1]).min(p[2]) < 178);
         }
     }
     // If a white guide would disappear against the paper, use only
     // its opacity. This substitution must not affect the displayed layer.
-    if template.len() == src.len() && visible * 5 < dst.len() {
+    if template.len() == src.len() && visible * 5 < dst.len() as u32 {
         let letters = template.as_chunks::<4>().0;
-        let solid = letters.iter().filter(|p| p[3] >= 128).count();
+        let solid = letters.iter().map(|p| u32::from(p[3] >= 128)).sum::<u32>();
         if visible * 5 < solid {
             for (p, letter) in dst.iter_mut().zip(letters) {
                 p[..3].fill(255 - letter[3]);
@@ -109,17 +115,16 @@ pub fn keyline(w: usize, src: &[u8], clean: &[u8], owned: &mut [u8]) -> Option<u
     if owned.len() != n {
         return None;
     }
-    let mut dark = 0usize;
-    let mut rim = 0usize;
+    let mut dark = 0u32;
+    let mut rim = 0u32;
     for ((a, b), v) in pair.art.pixels.iter().zip(pair.paper).zip(owned.iter_mut()) {
         *v = u8::from(a[1] < 125);
-        dark += *v as usize;
-        if a[1] > 170 && a[1] - 50 > b[1] {
-            rim += 1;
-        }
+        dark += u32::from(*v);
+        rim += u32::from((a[1] > 170) & (a[1].saturating_sub(b[1]) > 50));
     }
     let area = n as f64;
-    if (dark as f64) < area * 0.37 || (rim as f64) < area * 0.035 || rim as f64 > area * 0.4 {
+    if f64::from(dark) < area * 0.37 || f64::from(rim) < area * 0.035 || f64::from(rim) > area * 0.4
+    {
         return Some(0);
     }
     let mut active = owned.to_vec();
@@ -157,6 +162,18 @@ pub fn keyline(w: usize, src: &[u8], clean: &[u8], owned: &mut [u8]) -> Option<u
 // existing opacity first. A hollow fill then uses distance from the inverse
 // of the *original* stroke, with a pen cap measured on translated text.
 pub fn print(w: usize, values: &[f64], layer: &mut [u8]) -> Option<usize> {
+    render(w, values, layer, None, |_, _, _| 255.)
+}
+
+/// Plain paper, a measured screen and a hatch all use the same outside
+/// keyline and pen cap. Evaluate the chosen fill only on original ink.
+pub(crate) fn render(
+    w: usize,
+    values: &[f64],
+    layer: &mut [u8],
+    pressure: Option<f64>,
+    inner: impl Fn(usize, f64, f64) -> f64,
+) -> Option<usize> {
     let &[rim, tone, pen, hollow] = values else {
         return None;
     };
@@ -164,33 +181,57 @@ pub fn print(w: usize, values: &[f64], layer: &mut [u8]) -> Option<usize> {
         return None;
     }
     let image = Image::new(w, layer)?;
-    let alpha: Vec<_> = image.pixels.iter().map(|p| p[3]).collect();
-    let mut d = depth(&alpha, w, false)?;
+    if pressure.is_some() {
+        crate::flow::Size::from_plane(image.pixels.len(), w)?;
+    }
+    let mut alpha: Vec<_> = image.pixels.iter().map(|p| p[3]).collect();
+    if let Some(radius) = pressure {
+        let d = depth(&alpha, w, false)?;
+        strengthen_edges(w, &d, &[radius, (radius * 0.67).max(2.)], &mut alpha)?;
+    }
+    let cover = Coverage::new(w, alpha, rim);
+    let mut d = vec![0; cover.mask().len()];
+    cover.depth::<false>(&mut d);
+    // Distances are integer twelfths. Compute the rim ramp and the common
+    // fully opaque blends once per layer, preserving the original rounding.
+    let mut ramp = [0u8; OUTSIDE as usize + 1];
+    let limit = ((rim + 0.5) * 12.).ceil().clamp(0., f64::from(OUTSIDE)) as usize;
+    for (i, dst) in ramp[..=limit].iter_mut().enumerate() {
+        *dst = (255. * (rim + 0.5 - i as f64 / 12.)).round() as u8;
+    }
+    let full: [u8; 256] =
+        std::array::from_fn(|j| (255. - ((255. - tone) * j as f64) / 255.).round() as u8);
     let pixels = layer.as_chunks_mut::<4>().0;
-    for ((p, &a), &distance) in pixels.iter_mut().zip(&alpha).zip(&d) {
-        let opacity = a.max((255.0 * (rim + 0.5 - f64::from(distance) / 12.0)).round() as u8);
+    cover.paint(pixels, &d, |_, p, a, distance| {
+        let opacity = a.max(ramp[usize::from(distance)]);
         if opacity != 0 {
-            let v = (255.0 - ((255.0 - tone) * f64::from(a)) / f64::from(opacity)).round() as u8;
+            let v = if opacity == 255 || a == 0 {
+                full[usize::from(a)]
+            } else {
+                (255.0 - ((255.0 - tone) * f64::from(a)) / f64::from(opacity)).round() as u8
+            };
             *p = [v, v, v, opacity];
         }
-    }
+    });
     if hollow == 1.0 {
-        ink_distances(&alpha, w, true, &mut d);
+        cover.depth::<true>(&mut d);
         let mut widths = [0u32; 256];
-        for (&a, &depth) in alpha.iter().zip(&d) {
+        for (&a, &depth) in cover.mask().iter().zip(&d) {
             if a > 128 {
                 widths[depth.min(255) as usize] += 1;
             }
         }
         let cap = pen.min(1.5f64.max(f64::from(percentile(&widths, 0.91)) / 20.0));
-        for ((p, a), distance) in pixels.iter_mut().zip(alpha).zip(d) {
+        cover.paint(pixels, &d, |i, p, a, distance| {
             if a == 0 {
-                continue;
+                return;
             }
-            let amount = (f64::from(distance) / 12.0 - cap + 0.5).min(1.0);
-            let value = p[0].max((tone + (255.0 - tone) * amount).round() as u8);
+            let distance = f64::from(distance) / 12.;
+            let amount = (distance - cap + 0.5).min(1.0);
+            let fill = inner(i, distance, cap);
+            let value = p[0].max((tone + (fill - tone) * amount).round() as u8);
             p[..3].fill(value);
-        }
+        });
     }
     Some(1)
 }

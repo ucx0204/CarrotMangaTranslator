@@ -1,7 +1,8 @@
 import type { ColumnCell } from "./ideogramLetteringColumnInk";
 import type { PNG } from "pngjs";
 import type { RGB } from "./ideogramLetteringPixels";
-import type { columnSamples } from "./ideogramLetteringTitlePanels";
+import { columnSamples } from "./ideogramLetteringTitlePanels";
+import { tryTitleSurvey } from "../runtimeSupport/nativeInkColumns";
 import {
   delta,
   findStrokes,
@@ -151,6 +152,15 @@ function reversePrint(
     return vertical
       ? undefined
       : whiteOnColour(src, clean, points, bright, total, n);
+  return reverseLines(src, bright, vertical, n);
+}
+
+function reverseLines(
+  src: PNG,
+  bright: Samples,
+  vertical: boolean,
+  n: number,
+): Reading | undefined {
   const lines = visibleLines(bright, vertical, src, n);
   if (lines)
     return {
@@ -165,6 +175,9 @@ function reversePrint(
 function smallPrint(src: PNG, clean: PNG, points: Samples) {
   const hits = points.filter((s) => light(s.rgb) < 136 && contrast(s) < -54);
   if (mass(hits) < 50 || !hits.some((s) => s.hue === -3)) return;
+  return thinPrint(src, clean, hits);
+}
+function thinPrint(src: PNG, clean: PNG, hits: Samples) {
   const { width: w, height: h, data } = src;
   const small: Samples = [];
   const reach = Math.max(3, Math.round(Math.min(w, h) * 0.018));
@@ -215,6 +228,22 @@ export function titleTracks(
   const reverse = reversePrint(src, clean, points, vertical, n, samples);
   if (reverse) return reverse;
   const measured = printedRows(src, clean, samples, vertical, n);
+  return finishTracks(
+    src,
+    vertical,
+    n,
+    measured,
+    () => remainingColor(samples, points) ?? smallPrint(src, clean, points),
+  );
+}
+
+function finishTracks(
+  src: PNG,
+  vertical: boolean,
+  n: number,
+  measured: ReturnType<typeof printedRows>,
+  fallback: () => Samples | undefined,
+): Reading | undefined {
   if (measured) {
     // A partly erased border at the foot of a page is not a third row.
     const rows = measured.lines;
@@ -224,11 +253,43 @@ export function titleTracks(
     if (lines.length >= 2) return { lines, changed: measured.changed };
   }
   if (vertical) return;
-  const extra =
-    remainingColor(samples, points) ?? smallPrint(src, clean, points);
+  const extra = fallback();
   if (!extra) return;
   const lines = visibleLines(extra, false, src, n);
   if (lines) return { lines, changed: extra };
+}
+
+/** Within one layout the original points are shared by the anchor,
+ * measured-line, and fallback plans. Keep the unfiltered list compact
+ * until the winning plan actually needs it. */
+export function titleEvidence(
+  src: PNG,
+  clean: PNG | undefined,
+  vertical: boolean,
+) {
+  const raw = tryTitleSurvey(src, clean, vertical);
+  let all: Samples | undefined;
+  const samples = () =>
+    (all ??= raw?.all() ?? columnSamples(src, vertical, !!clean));
+  const tracks = (n: number) => {
+    if (!clean) return;
+    const chosen = raw?.select();
+    if (!chosen) return titleTracks(src, clean, samples(), vertical, n);
+    const bright = chosen.reverse();
+    if (bright) {
+      const reversed = chosen.white
+        ? whiteLines(src, bright, n)
+        : reverseLines(src, bright, vertical, n);
+      if (reversed) return reversed;
+    }
+    const rows = chosen.regular();
+    const measured = rows && printedRows(src, clean, rows, vertical, n, true);
+    return finishTracks(src, vertical, n, measured, () => {
+      const marks = chosen.extra();
+      return marks && chosen.thin ? thinPrint(src, clean, marks) : marks;
+    });
+  };
+  return { samples, tracks, band: raw?.band, tones: raw?.tones };
 }
 
 // Small type crossing inked artwork needs the same unbroken light edge

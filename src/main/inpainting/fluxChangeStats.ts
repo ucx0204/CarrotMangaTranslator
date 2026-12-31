@@ -1,4 +1,6 @@
 import { rasterStage } from "../runtimeSupport/nativeRaster";
+import type { PixelRect } from "./maskGeometry";
+import { cropBitmapFromPage } from "./imageRaster";
 import { tryMaskedChange } from "../runtimeSupport/nativeArtwork";
 export type MaskedRegionChangeStats = {
   maskedPixels: number;
@@ -25,9 +27,19 @@ export function measureMaskedRegionChange(
   after: Buffer,
   mask: Uint8Array,
   includeAlpha = false,
+  page?: { width: number; crop: PixelRect },
 ): MaskedRegionChangeStats {
-  const native = tryMaskedChange(before, after, mask, includeAlpha);
+  const native = tryMaskedChange(
+    before,
+    after,
+    mask,
+    includeAlpha,
+    page?.width,
+    page?.crop,
+    !!page,
+  );
   if (native) return summarize(native[0], native[1], native[2]);
+  if (page) before = cropBitmapFromPage(before, page.width, page.crop);
   let maskedPixels = 0;
   let changedPixels = 0;
   let totalDelta = 0;

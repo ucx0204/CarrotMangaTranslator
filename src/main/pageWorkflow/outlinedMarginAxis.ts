@@ -1,3 +1,4 @@
+import { tryCaptionOutlines } from "../runtimeSupport/nativeSourcePaper";
 import type { BBox } from "../../shared/textTypes";
 import { median } from "../pipeline/automaticFontMatchingV2PageConsistencyMorphology";
 import { visitLetteringCounters } from "../pipeline/ideogramLetteringStroke";
@@ -198,16 +199,26 @@ export function outlinedMarginAxis(
 ) {
   const { x, y, w: width, h: height } = box;
   const pixels = source.crop({ x, y, width, height }).toBitmap();
+  const measured =
+    pixels.length === 4 * width * height
+      ? tryCaptionOutlines(
+          pixels,
+          width,
+          { x: 0, y: 0, w: width, h: height },
+          face,
+          "margin",
+        )
+      : undefined;
+  if (measured === null) return;
+  if (measured)
+    return fittedAxis(measured[0], measured[1], measured[2], measured[3]);
   const scan = scanInk(pixels, width, height, face);
   if (!scan) return;
   const data = repeatedCores(scan) && samples(scan);
   if (!data) {
     if (!paperAtEdges(scan, width / 2, 0)) return;
-    return {
-      ...terminalInset(scan),
-      rotationDeg: 0,
-      outlineWidthScale: undefined,
-    };
+    const { center, bottom } = terminalInset(scan);
+    return fittedAxis(center, bottom, 0, 0);
   }
   const { centers, thickness } = data;
   // Fit distant sections so a single asymmetric glyph cannot tilt a caption.
@@ -226,11 +237,22 @@ export function outlinedMarginAxis(
     !paperAtEdges(scan, center, slope)
   )
     return;
+  return fittedAxis(center, 0, slope, thickness);
+}
+
+function fittedAxis(
+  center: number,
+  bottom: number,
+  slope: number,
+  thickness: number,
+) {
   return {
     center,
-    bottom: 0,
+    bottom,
     rotationDeg:
       Math.abs(slope) < 0.025 ? 0 : (-Math.atan(slope) * 180) / Math.PI,
-    outlineWidthScale: Math.min(3.15, Math.max(1.5, thickness / 0.044)),
+    outlineWidthScale: thickness
+      ? Math.min(3.15, Math.max(1.5, thickness / 0.044))
+      : undefined,
   };
 }

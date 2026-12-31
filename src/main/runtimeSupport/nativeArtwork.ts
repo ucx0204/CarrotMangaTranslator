@@ -286,6 +286,25 @@ export function tryInkCast(
   if (status === 0 || status === 1) return status === 1;
 }
 
+function changeViews(
+  before: Buffer,
+  after: Buffer,
+  stride: number,
+  localCandidate: boolean,
+  alpha: boolean,
+  bounds?: PixelRect,
+) {
+  if (!bounds)
+    return { a: before, b: after, args: Uint32Array.of(stride, Number(alpha)) };
+  return {
+    a: nativeBitmapView(before, stride, bounds),
+    b: localCandidate ? after : nativeBitmapView(after, stride, bounds),
+    args: localCandidate
+      ? Uint32Array.of(bounds.w, Number(alpha), 1)
+      : Uint32Array.of(bounds.w, Number(alpha)),
+  };
+}
+
 export function tryMaskedChange(
   before: Buffer,
   after: Buffer,
@@ -293,18 +312,20 @@ export function tryMaskedChange(
   includeAlpha: boolean,
   stride = mask.length,
   bounds?: PixelRect,
+  localCandidate = false,
 ) {
   const measure = acquireRaster()?.maskedChange;
   if (!measure || mask.length < 1024 || (bounds && !isBytePlane(mask, bounds)))
     return;
-  const [a, b] = bounds
-    ? [
-        nativeBitmapView(before, stride, bounds),
-        nativeBitmapView(after, stride, bounds),
-      ]
-    : [before, after];
+  const { a, b, args } = changeViews(
+    before,
+    after,
+    stride,
+    localCandidate,
+    includeAlpha,
+    bounds,
+  );
   if (!a || !b) return;
-  const args = Uint32Array.of(bounds ? bounds.w : stride, Number(includeAlpha));
   const stats = new Float64Array(3);
   if (measure(stride, a, b, mask, args, stats) !== 1) return;
   return stats;

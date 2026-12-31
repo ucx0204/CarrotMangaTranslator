@@ -4,23 +4,13 @@
 use crate::{
     letter_grid::interiors,
     rgba::{Image, Pair},
-    sound_contour::depth,
-    stroke::enclosed,
+    screen_sample::detail_row,
+    sound_contour::{
+        depth,
+        rows::{binary_spans, pairing::Contour},
+    },
+    sound_separation::neutral_prefix,
 };
-
-fn projections(first: &[f64], second: &[f64], rotation: &[f64; 2]) -> [f64; 4] {
-    let [a, b] = *rotation;
-    let (mut c, mut s) = (1., 0.);
-    let mut sum = [0.; 4];
-    for (&v, &w) in first.iter().zip(second) {
-        sum[0] += v * c;
-        sum[1] += v * s;
-        sum[2] += w * c;
-        sum[3] += w * s;
-        (c, s) = (c * a - s * b, s * a + c * b);
-    }
-    sum
-}
 
 pub fn harmonics(
     w: usize,
@@ -41,8 +31,36 @@ pub fn harmonics(
     {
         return None;
     }
-    for (pair, r) in out.as_chunks_mut::<4>().0.iter_mut().zip(list) {
-        *pair = projections(a, b, r);
+    // Run independent frequencies together so each input pair is loaded
+    // once per batch. Each oscillator and sum remains in sample order.
+    const BATCH: usize = 4;
+    for (dest, angles) in out
+        .as_chunks_mut::<4>()
+        .0
+        .chunks_mut(BATCH)
+        .zip(list.chunks(BATCH))
+    {
+        let [mut u, mut v] = [[0.; BATCH]; 2];
+        for (i, &[x, y]) in angles.iter().enumerate() {
+            u[i] = x;
+            v[i] = y;
+        }
+        let (mut c, mut s) = ([1.; BATCH], [0.; BATCH]);
+        let [mut a0, mut a1, mut b0, mut b1] = [[0.; BATCH]; 4];
+        for (&first, &second) in a.iter().zip(b) {
+            for i in 0..BATCH {
+                let (cos, sin) = (c[i], s[i]);
+                a0[i] += first * cos;
+                a1[i] += first * sin;
+                b0[i] += second * cos;
+                b1[i] += second * sin;
+                c[i] = cos * u[i] - sin * v[i];
+                s[i] = sin * u[i] + cos * v[i];
+            }
+        }
+        for (i, row) in dest.iter_mut().enumerate() {
+            *row = [a0[i], a1[i], b0[i], b1[i]];
+        }
     }
     Some(1)
 }
@@ -86,17 +104,13 @@ pub fn generated(w: usize, guide: &[u8], raw: &[u8]) -> Option<usize> {
 impl Pair<'_> {
     fn outline(&self, mask: &mut [u8]) -> bool {
         let n = mask.len();
+        let valid = neutral_prefix(self.art);
         let mut removed = 0;
-        for (i, (p, bit)) in self.art.pixels.iter().zip(mask.iter_mut()).enumerate() {
-            if Pair::chroma(p) > 40 {
-                return false;
-            }
+        for ((p, paper), bit) in self.art.pixels[..valid].iter().zip(self.paper).zip(mask) {
             *bit = u8::from(p[1] < 132);
-            if self.erased(i) {
-                removed += 1;
-            }
+            removed += u32::from((p[1] < 120) & (paper[1].saturating_sub(p[1]) > 45));
         }
-        f64::from(removed) >= n as f64 * 0.048
+        valid == n && f64::from(removed) >= n as f64 * 0.048
     }
 }
 
@@ -133,12 +147,29 @@ fn body(pair: &Pair<'_>, bits: &mut [u8], shell: &mut [u8]) -> Option<Option<[us
     if x1 <= x0 || (((x1 - x0) * (y1 - y0)) as f64) < n * 0.125 {
         return Some(None);
     }
-    // A visited background pixel is 1 in the stroke-width input, but a
-    // closed white counter must be solid in the distance and pitch input.
-    let solid = enclosed(shell, w)?;
-    for ((pixel, line), inside) in bits.iter_mut().zip(shell).zip(solid) {
+    if let Some(shape) = Contour::read(shell, w, 1) {
+        for (p, &v) in bits.iter_mut().zip(shell.iter()) {
+            *p = v.max(1);
+        }
+        shape.fill_counters(shell, 255);
+        return Some(Some([x0, y0, x1, y1]));
+    }
+    // The first component scan has consumed bits. Reuse both outputs as
+    // scratch for the paper scan instead of allocating two more planes.
+    for (pixel, line) in bits.iter_mut().zip(shell.iter_mut()) {
         *pixel = (*line).max(1);
-        *line = if inside != 0 { 255 } else { 0 };
+        *line = u8::from(*line == 0);
+    }
+    interiors(shell, w, 1, |_, runs| {
+        for run in runs {
+            bits[run.range()].fill(2);
+        }
+    })?;
+    // A white counter is background (1) in the stroke-width input but
+    // solid (255) in the distance and pitch input.
+    for (pixel, line) in bits.iter_mut().zip(shell) {
+        *line = u8::from(*pixel != 1) * 255;
+        *pixel = if *pixel == 255 { 255 } else { 1 };
     }
     Some(Some([x0, y0, x1, y1]))
 }
@@ -166,30 +197,46 @@ pub fn project(
     out.fill(0.);
     let (measure, axes) = out.split_at_mut(5);
     let (a, b) = axes.split_at_mut(w + h);
-    let (mut total, mut inner, mut count, mut dark, mut changed) = (0., 0., 0., 0., 0.);
-    let green = |i: usize| f64::from(pair.art.pixels[i][1]);
-    for y in y0.max(r)..y1.min(h - r) {
-        for x in x0.max(r)..x1.min(w - r) {
-            let i = y * w + x;
-            let shade = green(i);
-            let detail =
-                shade - 0.25 * (green(i - r) + green(i + r) + green(i - w * r) + green(i + w * r));
-            total += detail.abs();
-            if shell[i] == 0 {
-                continue;
-            }
-            count += 1.;
-            inner += detail.abs();
-            a[x + y] += detail;
-            b[x + h - y] += detail;
-            if shade < 120. {
-                dark += 1.;
-                if pair.erased(i) {
-                    changed += 1.;
-                }
-            }
-        }
+    let (mut total, mut inner) = (0u64, 0u64);
+    let (mut count, mut dark, mut changed) = (0u32, 0u32, 0u32);
+    let left = x0.max(r);
+    let len = x1.min(w - r).saturating_sub(left);
+    if len == 0 {
+        return Some(0);
     }
+    for y in y0.max(r)..y1.min(h - r) {
+        let start = y * w + left;
+        // Unprinted intervals contribute only to the total detail. Keep
+        // the two diagonal additions in their original raster order.
+        binary_spans(&shell[start..start + len], |lo, hi, inside| {
+            let x = left + lo;
+            let offset = start + lo;
+            let row = detail_row::<1>(pair.art, offset, hi - lo, r);
+            if !inside {
+                total += row
+                    .map(|(_, delta, _)| u64::from(delta.unsigned_abs()))
+                    .sum::<u64>();
+                return;
+            }
+            count += (hi - lo) as u32;
+            let axes = a[x + y..].iter_mut().zip(&mut b[x + h - y..]);
+            let mut strength = 0u64;
+            for (((shade, quarter, _), clean), (up, down)) in
+                row.zip(&pair.paper[offset..]).zip(axes)
+            {
+                strength += u64::from(quarter.unsigned_abs());
+                let detail = f64::from(quarter) * 0.25;
+                *up += detail;
+                *down += detail;
+                dark += u32::from(shade < 120);
+                changed += u32::from((shade < 120) & (clean[1].saturating_sub(shade) > 45));
+            }
+            total += strength;
+            inner += strength;
+        });
+    }
+    let [total, inner] = [total, inner].map(|v| v as f64 * 0.25);
+    let [count, dark, changed] = [count, dark, changed].map(f64::from);
     if count < (w * h) as f64 * 0.125
         || inner < total * 0.59
         || inner < count * 5.
@@ -199,4 +246,38 @@ pub fn project(
     }
     measure.copy_from_slice(&[x0 as f64, y0 as f64, x1 as f64, y1 as f64, inner * 1.5]);
     Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::harmonics;
+
+    #[test]
+    fn batched_harmonics_preserve_scalar_sample_order_and_short_tails() {
+        let a = [0., -1., 4.25, 300., -190., 30., 0.0625, 1.];
+        let b = [1., 8., -2.75, -3., 920., 0.5, -4., 8.];
+        let rotations = (1..=7)
+            .flat_map(|i| {
+                let t = f64::from(i) * 0.30;
+                [t.cos(), t.sin()]
+            })
+            .collect::<Vec<_>>();
+        let mut expected = Vec::new();
+        for &[u, v] in rotations.as_chunks::<2>().0 {
+            let (mut c, mut s) = (1., 0.);
+            let mut sums = [0.; 4];
+            for (x, y) in a.into_iter().zip(b) {
+                sums[0] += x * c;
+                sums[1] += x * s;
+                sums[2] += y * c;
+                sums[3] += y * s;
+                (c, s) = (c * u - s * v, s * u + c * v);
+            }
+            expected.extend(sums);
+            let mut out = vec![f64::NAN; expected.len()];
+            let angles = &rotations[..expected.len() / 2];
+            assert_eq!(harmonics(a.len(), &a, &b, angles, &mut out), Some(1));
+            assert_eq!(out, expected);
+        }
+    }
 }

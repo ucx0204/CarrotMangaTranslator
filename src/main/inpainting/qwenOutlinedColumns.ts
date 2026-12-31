@@ -1,4 +1,5 @@
 import { tryDisplayInk } from "../runtimeSupport/nativePrint";
+import { tryDetectedLettering } from "../runtimeSupport/nativePaperDetail";
 import type { NativeImage } from "electron";
 import { maskBoundsInRect } from "./imageRaster";
 import { fillEnclosedMaskHoles } from "../bubbleLayout/bubbleMaskComponents";
@@ -30,6 +31,15 @@ export function completeOutlinedColumns(
   )
     return;
   const bounds = expandRect(selected, size.width, size.height, 30);
+  const reading = tryDetectedLettering(
+    bitmap,
+    size.width,
+    instance,
+    bounds,
+    selected,
+    "columnReading",
+  );
+  if (reading) return reading.mask;
   const owned = projectWindowMask(instance, bounds);
   const tone = nativeLuminance(bitmap, size.width, bounds);
   const native = tryDisplayInk(tone, owned, bounds, selected, "columnInk");

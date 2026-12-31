@@ -1,8 +1,9 @@
+import type { BlockBubbleCandidate } from "./bubbleMaskTypes";
 import { bboxToPixels } from "../../shared/geometry";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import type { BubbleLayoutBlockPatch } from "../inpainting/bubbleLayoutRunnerPatches";
-import type { BlockBubbleCandidate } from "./bubbleBlockAssociation";
+
 import { erodeBinaryMask } from "./bubbleDistanceTransform";
 import { extractPromptedMaskRegions } from "./bubbleMaskComponents";
 import { buildBubbleShapeProfile } from "./bubbleShapeProfileBuilder";

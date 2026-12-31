@@ -3,17 +3,18 @@
 //! return the selected masks and prompt coverage in one call.
 use crate::{
     InstanceGrid, Rect,
+    balloon::fill_background,
     components::{Component, Neighbors, Run, plane, scan},
-    erode_one, fill_enclosed,
+    erode_one,
     flood::prompt_coverage,
     ocr::shape,
-    rasterize_instance,
+    windows::threshold_instance,
 };
 
-struct Region {
-    part: Component,
+pub(crate) struct Region {
+    pub(crate) part: Component,
     prompted: bool,
-    spans: Vec<Run>,
+    pub(crate) spans: Vec<Run>,
 }
 
 impl Region {
@@ -38,12 +39,7 @@ impl Region {
         let bytes = width * height;
         let target = out.get_mut(..bytes)?;
         target.fill(0);
-        for run in &self.spans {
-            let range = run.range();
-            let start =
-                (range.start / stride - part.top) * width + (range.start % stride - part.left);
-            target[start..start + range.len()].fill(1);
-        }
+        part.rect().paint_runs(&self.spans, stride, target)?;
         record.copy_from_slice(&[
             part.left as f64,
             part.top as f64,
@@ -55,44 +51,96 @@ impl Region {
     }
 }
 
-const LIMIT: usize = 4;
+pub(crate) const LIMIT: usize = 4;
+
+pub(crate) fn prepare(
+    output: &mut [u8],
+    logits: &[f32],
+    crop: Rect,
+    grid: InstanceGrid,
+    erase: bool,
+    accept: impl FnOnce(&[u8]) -> bool,
+) -> Option<usize> {
+    let width = crop.w;
+    if !threshold_instance(logits, grid, crop, output)? {
+        return Some(0);
+    }
+    let mut filled = Vec::new();
+    let raw = if erase {
+        filled = plane(output.len())?;
+        filled.copy_from_slice(output);
+        fill_background(&mut filled, width, output).then_some(())?;
+        &filled[..]
+    } else {
+        &*output
+    };
+    let area = raw.iter().map(|&v| u32::from(v)).sum::<u32>() as usize;
+    if area < 24 || !accept(raw) {
+        // No region was accepted. Leave the original projected plane
+        // available to callers, including the unfilled holes.
+        if erase {
+            threshold_instance(logits, grid, crop, output)?;
+        }
+        return Some(0);
+    }
+    if erase {
+        erode_one(&filled, width, output).then_some(())?;
+    }
+    // Minimum component area includes ink holes before the write guard.
+    Some(((area as f64 * 0.0125) as usize).max(16))
+}
+
+pub(crate) fn coverage(crop: Rect, prompts: &[[f64; 4]], raw: &[u8]) -> Option<f64> {
+    let fraction = prompt_coverage(crop, prompts, raw);
+    (fraction >= 0.12).then_some(fraction)
+}
 
 /// Stable descending area order. A new unprompted leader may replace
 /// another, but an unprompted runner-up can never survive selection.
+pub(crate) fn consider(
+    chosen: &mut Vec<Region>,
+    c: Component,
+    runs: &[Run],
+    crop: Rect,
+    prompts: &[[f64; 4]],
+) -> Option<()> {
+    let at = chosen.partition_point(|other| other.part.area >= c.area);
+    if at >= LIMIT {
+        return Some(());
+    }
+    let prompted = Region::overlaps(c, crop, prompts);
+    if at > 0 && !prompted {
+        return Some(());
+    }
+    if at == 0 && chosen.first().is_some_and(|r| !r.prompted) {
+        chosen.remove(0);
+    }
+    if chosen.len() == LIMIT {
+        chosen.pop();
+    }
+    let mut spans = Vec::new();
+    spans.try_reserve_exact(runs.len()).ok()?;
+    spans.extend_from_slice(runs);
+    chosen.insert(
+        at,
+        Region {
+            part: c,
+            prompted,
+            spans,
+        },
+    );
+    Some(())
+}
+
 fn select(
     mask: &mut [u8],
     crop: Rect,
     prompts: &[[f64; 4]],
     minimum: usize,
 ) -> Option<Vec<Region>> {
-    let mut chosen: Vec<Region> = Vec::with_capacity(LIMIT);
+    let mut chosen = Vec::with_capacity(LIMIT);
     scan(mask, crop.w, Neighbors::Four, minimum, |c, runs| {
-        let at = chosen.partition_point(|other| other.part.area >= c.area);
-        if at >= LIMIT {
-            return Some(());
-        }
-        let prompted = Region::overlaps(c, crop, prompts);
-        if at > 0 && !prompted {
-            return Some(());
-        }
-        if at == 0 && chosen.first().is_some_and(|r| !r.prompted) {
-            chosen.remove(0);
-        }
-        if chosen.len() == LIMIT {
-            chosen.pop();
-        }
-        let mut spans = Vec::new();
-        spans.try_reserve_exact(runs.len()).ok()?;
-        spans.extend_from_slice(runs);
-        chosen.insert(
-            at,
-            Region {
-                part: c,
-                prompted,
-                spans,
-            },
-        );
-        Some(())
+        consider(&mut chosen, c, runs, crop, prompts)
     })?;
     Some(chosen)
 }
@@ -122,31 +170,14 @@ pub fn refine(
     }
     let grid = InstanceGrid::read(&plan[4..11])?;
     let erase = plan[11] == 1;
-    output.fill(0);
-    if !rasterize_instance(logits, grid, crop, crop, output)? {
+    let mut found = None;
+    let minimum = prepare(output, logits, crop, grid, erase, |raw| {
+        found = coverage(crop, prompts, raw);
+        found.is_some()
+    })?;
+    let Some(coverage) = found else {
         return Some(0);
-    }
-    let mut filled = Vec::new();
-    let raw = if erase {
-        filled = plane(output.len())?;
-        fill_enclosed(output, width, &mut filled).then_some(())?;
-        &filled[..]
-    } else {
-        &*output
     };
-    let area = raw.iter().map(|&v| u32::from(v)).sum::<u32>() as usize;
-    if area < 24 {
-        return Some(0);
-    }
-    let coverage = prompt_coverage(crop, prompts, raw);
-    if coverage < 0.12 {
-        return Some(0);
-    }
-    if erase {
-        erode_one(&filled, width, output).then_some(())?;
-    }
-    // Minimum component area includes ink holes before the write guard.
-    let minimum = ((area as f64 * 0.0125) as usize).max(16);
     let regions = select(output, crop, prompts, minimum)?;
     stats[0] = coverage;
     let mut offset = 0;

@@ -39,45 +39,75 @@ fn inventory(n: usize, width: usize, records: &[u32], limit: usize) -> Option<Ve
         .collect()
 }
 
+// Both recipes visit adjacent source rows. Cache their horizontal
+// projections in two slots, indexed by row parity. Downscales can skip
+// arbitrary rows, while an upscale often reuses both at the next output.
+fn adjacent<T>(
+    slots: &mut [(i32, T); 2],
+    y: i32,
+    mut project: impl FnMut(i32, &mut T),
+) -> (&T, &T) {
+    let [a, b] = slots;
+    let (first, second) = if y & 1 == 0 { (a, b) } else { (b, a) };
+    if first.0 != y {
+        project(y, &mut first.1);
+        first.0 = y;
+    }
+    if second.0 != y + 1 {
+        project(y + 1, &mut second.1);
+        second.0 = y + 1;
+    }
+    (&first.1, &second.1)
+}
+
+#[derive(Clone, Copy, Default)]
 struct Point {
     i: usize,
     next: usize,
     fraction: f64,
 }
 
-fn resample_axis(source: usize, target: usize) -> Vec<Point> {
-    (0..target)
-        .map(|v| {
-            let u = (((v as f64 + 0.5) * source as f64) / target as f64 - 0.5)
-                .clamp(0., (source - 1) as f64);
-            let i = u as usize;
-            Point {
-                i,
-                next: (i + 1).min(source - 1),
-                fraction: u - i as f64,
-            }
-        })
-        .collect()
+fn point(v: usize, source: usize, target: usize) -> Point {
+    let u =
+        (((v as f64 + 0.5) * source as f64) / target as f64 - 0.5).clamp(0., (source - 1) as f64);
+    let i = u as usize;
+    Point {
+        i,
+        next: (i + 1).min(source - 1),
+        fraction: u - i as f64,
+    }
 }
 
-fn isolated_label(crop: &Crop, src: &[i32], stride: usize, out: &mut [f32]) {
-    let r = crop.bounds;
+pub(crate) fn isolated_label<T: Copy + Eq>(
+    r: Rect,
+    label: T,
+    src: &[T],
+    stride: usize,
+    out: &mut [f32],
+) {
     let scale = 48. / r.w.max(r.h) as f64;
     let size = |length: usize| ((length as f64 * scale).round_ties_even() as usize).max(1);
     let (w, h) = (size(r.w), size(r.h));
-    let xs = resample_axis(r.w, w);
-    let ys = resample_axis(r.h, h);
+    let mut xs = [Point::default(); 48];
+    for (x, position) in xs[..w].iter_mut().enumerate() {
+        *position = point(x, r.w, w);
+    }
+    let mut rows = [(i32::MAX, [0.; 48]); 2];
     let begin = (64 - h) / 2 * 64 + (64 - w) / 2;
-    for (y, v) in ys.iter().enumerate() {
+    for y in 0..h {
+        let v = point(y, r.h, h);
+        let (top, bottom) = adjacent(&mut rows, v.i as i32, |line, samples| {
+            let start = (r.y + (line as usize).min(r.h - 1)) * stride + r.x;
+            let row = &src[start..start + r.w];
+            for (sample, u) in samples.iter_mut().zip(&xs[..w]) {
+                let a = f64::from(row[u.i] == label);
+                let b = f64::from(row[u.next] == label);
+                *sample = a * (1. - u.fraction) + b * u.fraction;
+            }
+        });
         let start = begin + 64 * y;
-        for (x, u) in xs.iter().enumerate() {
-            let sample = |j: usize| {
-                let i = (r.y + j) * stride + r.x;
-                let a = f64::from(src[i + u.i] == crop.label);
-                let b = f64::from(src[i + u.next] == crop.label);
-                a * (1. - u.fraction) + b * u.fraction
-            };
-            out[start + x] = (sample(v.i) * (1. - v.fraction) + sample(v.next) * v.fraction) as f32;
+        for (x, value) in out[start..start + w].iter_mut().enumerate() {
+            *value = (top[x] * (1. - v.fraction) + bottom[x] * v.fraction) as f32;
         }
     }
 }
@@ -93,7 +123,7 @@ pub fn expression_cells(labels: &[i32], width: usize, records: &[u32], out: &mut
     }
     out.fill(0.);
     for (crop, plane) in crops.iter().zip(out.as_chunks_mut::<4096>().0) {
-        isolated_label(crop, labels, width, plane);
+        isolated_label(crop.bounds, crop.label, labels, width, plane);
     }
     true
 }
@@ -105,26 +135,58 @@ struct Texture<'a> {
     lut: [f32; 256],
 }
 
-impl Texture<'_> {
-    fn at(&self, x: i32, y: i32) -> f32 {
-        let (x, y) = (x as usize, y as usize);
-        if x >= self.w || y >= self.h {
-            return 0.;
-        }
-        self.lut[self.gray[y * self.w + x] as usize]
-    }
+// For nonnegative channel values up to 255 the interval starting at
+// 2^23 has f32 spacing 1. Addition rounds to the nearest integer, ties
+// to even. This lets the entire row use the same arithmetic on CPUs
+// without a packed round-to-nearest instruction.
+fn quantize(value: f32) -> f32 {
+    const UNIT: f32 = (1 << 23) as f32;
+    ((value * 255. + UNIT) - UNIT) / 255.
+}
 
-    fn sample(&self, fx: i32, fy: i32) -> f32 {
-        let x = fx >> 5;
-        let y = fy >> 5;
-        let dx = f64::from(fx & 31) / 32.;
-        let dy = f64::from(fy & 31) / 32.;
-        let weight = |v: f32, u: f64, t: f64| (f64::from(v) * u * t) as f32;
-        let total = weight(self.at(x, y), 1. - dx, 1. - dy)
-            + weight(self.at(x + 1, y), dx, 1. - dy)
-            + weight(self.at(x, y + 1), 1. - dx, dy)
-            + weight(self.at(x + 1, y + 1), dx, dy);
-        (total * 255.).round_ties_even() / 255.
+#[derive(Clone, Copy)]
+struct TextureRow {
+    left: [f64; 96],
+    right: [f64; 96],
+}
+
+impl TextureRow {
+    const ZERO: Self = Self {
+        left: [0.; 96],
+        right: [0.; 96],
+    };
+
+    fn vertical(&self, other: &Self, dy: f64, row: &mut [f32; 96]) {
+        // The frozen affine rounds each of its four weighted terms to
+        // f32 *before* adding them. Keep the horizontal products separate.
+        for (x, dst) in row.iter_mut().enumerate() {
+            let total = (self.left[x] * (1. - dy)) as f32
+                + (self.right[x] * (1. - dy)) as f32
+                + (other.left[x] * dy) as f32
+                + (other.right[x] * dy) as f32;
+            *dst = quantize(total);
+        }
+    }
+}
+
+impl Texture<'_> {
+    fn project(&self, y: i32, xs: &[i32; 96], dst: &mut TextureRow) {
+        if y as usize >= self.h {
+            *dst = TextureRow::ZERO;
+            return;
+        }
+        let start = y as usize * self.w;
+        let line = &self.gray[start..start + self.w];
+        let fetch = |x: i32| {
+            line.get(x as usize)
+                .map_or(0., |&v| f64::from(self.lut[v as usize]))
+        };
+        for (i, &fixed) in xs.iter().enumerate() {
+            let x = fixed >> 5;
+            let dx = f64::from(fixed & 31) / 32.;
+            dst.left[i] = fetch(x) * (1. - dx);
+            dst.right[i] = fetch(x + 1) * dx;
+        }
     }
 
     fn raster(&self, rect: Rect, ratio: f64, out: &mut [f32]) {
@@ -139,11 +201,13 @@ impl Texture<'_> {
         let x_shift = fixed(-tx / scale);
         let xs: [i32; 96] =
             std::array::from_fn(|x| ((fixed(x as f64 / scale) + x_shift + 16) as i32) >> 5);
+        let mut rows = [(i32::MAX, TextureRow::ZERO); 2];
         for (y, row) in out.as_chunks_mut::<96>().0.iter_mut().enumerate() {
             let fy = (fixed(y as f64 / scale - ty / scale) + 16) as i32 >> 5;
-            for (v, &fx) in row.iter_mut().zip(&xs) {
-                *v = self.sample(fx, fy);
-            }
+            let (top, bottom) = adjacent(&mut rows, fy >> 5, |line, samples| {
+                self.project(line, &xs, samples);
+            });
+            top.vertical(bottom, f64::from(fy & 31) / 32., row);
         }
     }
 }
@@ -188,6 +252,21 @@ pub fn texture_cells(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn quantization_matches_round_even_on_both_sides_of_each_tie() {
+        for level in 0..=255 {
+            let center = (level as f32 + 0.5) / 255.;
+            for value in [
+                center.next_down(),
+                center,
+                center.next_up(),
+                level as f32 / 255.,
+            ] {
+                assert_eq!(quantize(value), (value * 255.).round_ties_even() / 255.);
+            }
+        }
+    }
+
     #[test]
     fn separates_labels_in_same_bounds() {
         let mut labels = vec![1; 64];

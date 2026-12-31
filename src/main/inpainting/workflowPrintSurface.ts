@@ -1,5 +1,6 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
 import { dilateBinaryMaskDisk as grow } from "./patternMaskMorphology";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
+
 import { restoreLitPaper, type PrintField } from "./workflowPrintDetail";
 
 type Colour = number[];
@@ -339,15 +340,65 @@ function rampInk(f: PrintField, gray: Uint8Array, rows: Int16Array) {
     matched > 0.08 * f.word.w * f.word.h &&
     unmatched < 0.18 * matched
   )
-    return ink;
+    return { ink, matched };
 }
 
-function reverseRamp(f: PrintField, gray: Uint8Array): Stock | undefined {
+// A thick white outline can pass the white-ink test by itself. Look only
+// at detected strokes that the ramp paint would leave exposed. A lone
+// narrow rule across the letters is not evidence of dark lettering.
+function outlinedRampInk(
+  f: PrintField,
+  gray: Uint8Array,
+  rows: Int16Array,
+  ink: Uint8Array,
+  matched: number,
+) {
+  const { w, h } = f.bounds;
+  const white = (i: number) => ink[i] && gray[i] > 203;
+  // A wide crossbar can obscure two rows. Nearby levels are evidence
+  // only for rejecting that patch, never a replacement paint colour.
+  const tone = (y: number) =>
+    rows[y] < 0 ? Math.min(rows[y - 2] ?? -1, rows[y + 2] ?? -1) : rows[y];
+  const enclosed = (i: number, step: number, reach: number) => {
+    for (let d = 1; d <= Math.min(4, reach); d++)
+      if (white(i - step * d) && white(i + step * d)) return true;
+    return false;
+  };
+  let dark = 0,
+    strokes = 0,
+    left = w,
+    top = h,
+    right = 0,
+    bottom = 0;
+  for (let i = 0; i < gray.length; i++) {
+    if (!f.mark[i] || gray[i] >= 77 || !f.inWord(i) || !f.allowed(i)) continue;
+    const x = i % w,
+      y = Math.floor(i / w);
+    if (gray[i] >= tone(y) - 27) continue;
+    dark++;
+    if (
+      enclosed(i, 1, Math.min(x, w - 1 - x)) ||
+      enclosed(i, w, Math.min(y, h - 1 - y))
+    ) {
+      strokes++;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  if (right - left < 4 || bottom - top < 4) return false;
+  return strokes >= Math.max(16, 0.08 * matched, 0.4 * dark);
+}
+
+function reverseRamp(f: PrintField, gray: Uint8Array) {
   if (f.word.w < 32 || f.word.h < 30 || f.word.h > 4096) return;
   const rows = rampRows(f, gray);
   if (!rows) return;
-  const ink = rampInk(f, gray, rows);
-  if (!ink) return;
+  const print = rampInk(f, gray, rows);
+  if (!print) return;
+  const { ink, matched } = print;
+  if (outlinedRampInk(f, gray, rows, ink, matched)) return null;
   const paint: Paint = (_, data) => {
     const pixels = new Uint8Array(data.length * 3);
     for (let i = 0; i < data.length; i++) {
@@ -361,7 +412,7 @@ function reverseRamp(f: PrintField, gray: Uint8Array): Stock | undefined {
   return { colour: false, registered: ink, foreground: ink, padding: 3, paint };
 }
 
-export function measurePrintSurface(f: PrintField) {
+export function measurePrintSurface(f: PrintField): Stock | undefined {
   const { gray } = f;
   if (!gray) return colouredPanel(f) ?? litPaper(f);
   // Reverse print beside hair or a gutter needs the same closed-stroke
@@ -382,6 +433,8 @@ export function measurePrintSurface(f: PrintField) {
     );
   if (grayPaper > area * 0.35) {
     const ramp = reverseRamp(f, gray);
+    // A measured outline rules out both this patch and a plain paper fill.
+    if (ramp === null) return;
     if (ramp) return ramp;
   }
   const rule = ruleProfile(f, gray);

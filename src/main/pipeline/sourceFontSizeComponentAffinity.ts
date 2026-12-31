@@ -1,5 +1,8 @@
 import type { SourceTextDirection } from "../../shared/textTypes";
-import { trySourceComponentAffinity } from "../runtimeSupport/nativeReadingLayoutFont";
+import {
+  registerSourceTrials,
+  trySourceComponentAffinity,
+} from "../runtimeSupport/nativeReadingLayoutFont";
 import {
   buildCrossProfile,
   clamp,
@@ -59,7 +62,7 @@ type MeasuredCrop = SourceFontCoreMask & {
  * across punctuation, body and peer trials. No cache follows a caller's
  * writable mask or retains ink after this page. */
 export function forAffinityTrials(core: SourceFontCoreMask): MeasuredCrop {
-  return { ...core, [trials]: new Map() };
+  return registerSourceTrials({ ...core, [trials]: new Map() });
 }
 
 export function measureComponentAffinity(

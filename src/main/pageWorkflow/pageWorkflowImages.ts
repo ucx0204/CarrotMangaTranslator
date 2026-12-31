@@ -1,9 +1,11 @@
 import {
   DEFAULT_INPAINTING_MODEL,
+  type InpaintingModel,
   usesRegionInpainting,
   usesTypographyInpainting,
 } from "../../shared/inpaintingSettingsTypes";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
+import type { WorkflowDialogueColumn } from "../inpainting/inpaintingTypes";
 import type { BBox } from "../../shared/textTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
 import { PageWorkflowPartialFailure } from "../application/pageWorkflowPartialFailure";
@@ -135,13 +137,30 @@ export function createWorkflowImages(
         await layout.dispose();
       }
     },
-    erase: async (page: MangaPage) => {
+    erase: async (page: MangaPage, column?: WorkflowDialogueColumn) => {
       if (!preparedPaths) await prepare([page]);
-      return eraseWorkflowPage(context, page, runner, runtime);
+      return eraseWorkflowPage(context, page, runner, runtime, column);
     },
     layout: (page: MangaPage, outlines?: ReadonlyMap<string, BBox>) =>
       layoutWorkflowPage(context, page, runner, outlines),
   };
+}
+
+function erasureProof(
+  context: PageWorkflowRuntimeContext,
+  page: MangaPage,
+  blockIds: string[],
+  model: InpaintingModel | "codex",
+  column?: WorkflowDialogueColumn,
+) {
+  if (!usesRegionInpainting(model)) return {};
+  const proof = workflowDialogueProof(context, page, blockIds);
+  // Flux can use the original-page proof for measured ink. Separate side
+  // readings require the contextual masks of the typography editors.
+  if (model === "flux-klein") delete proof.workflowDialogueSides;
+  if (proof.workflowDialogueRunId && column && usesTypographyInpainting(model))
+    return { ...proof, workflowDialogueColumn: column };
+  return proof;
 }
 
 async function eraseWorkflowPage(
@@ -149,6 +168,7 @@ async function eraseWorkflowPage(
   page: MangaPage,
   runner: ReturnType<typeof workflowBubbleRunner>,
   runtime: typeof productionRuntime,
+  column?: WorkflowDialogueColumn,
 ): Promise<MangaPage> {
   const targets = workflowTargetBlocks(page, "erase", context.plan);
   if (!targets.length) return page;
@@ -156,15 +176,11 @@ async function eraseWorkflowPage(
   const lease = await acquireWorkflowErasure(context, runtime);
   try {
     const blockIds = targets.map((block) => block.id);
-    const proof = usesRegionInpainting(lease.engine.model)
-      ? workflowDialogueProof(context, page, blockIds)
-      : {};
-    // Flux can use the original-page proof for measured ink. Separate side
-    // readings require the contextual masks of the typography editors.
-    if (lease.engine.model === "flux-klein") delete proof.workflowDialogueSides;
-    const prepass = usesRegionInpainting(lease.engine.model)
+    const { model } = lease.engine;
+    const proof = erasureProof(context, page, blockIds, model, column);
+    const prepass = usesRegionInpainting(model)
       ? await runBubbleLayoutMaskPrepass({
-          model: lease.engine.model,
+          model,
           page: source,
           blockIds,
           config: { policy: "balanced", overwriteManual: false },

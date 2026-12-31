@@ -222,35 +222,43 @@ function intactStroke(o: Input, b: PixelRect, p: Piece, em: number) {
 // A genuine point or short stroke can be absent from the detector. For
 // such marks require both the detector and another erased stroke nearby.
 function candidate(f: Field, p: Piece, em: number) {
-  const r = p.rect,
-    b = f.frame;
   const signal = pixels(f, p);
   if (!signal) return false;
+  const r = p.rect,
+    b = f.frame,
+    { page } = f.o;
   const center = { x: b.x + r.x + r.w / 2, y: b.y + r.y + r.h / 2 };
+  const inside = (pad: number) =>
+    pointInRect(center, expandRect(f.word, page.width, page.height, pad));
   if (signal.support >= 0.3)
-    return (
-      signal.erased <= 1.2 * em &&
-      pointInRect(
-        center,
-        expandRect(
-          f.word,
-          f.o.page.width,
-          f.o.page.height,
-          Math.ceil(0.4 * em),
-        ),
-      )
-    );
+    return signal.erased <= 1.2 * em && inside(Math.ceil(0.4 * em));
   // A question mark's bottom dot may straddle the half-open source box.
   const margin = p.area < 0.12 * em * em ? 2 : 0;
   return (
-    pointInRect(
-      center,
-      expandRect(f.word, f.o.page.width, f.o.page.height, margin),
-    ) &&
+    inside(margin) &&
     signal.near <= 0.4 * em &&
     signal.erased <= 0.4 * em &&
     p.area <= 0.22 * em * em
   );
+}
+
+// Transparent balloons can show several parallel hair strands between
+// letters. A single detached diagonal can still be an unregistered kana.
+function penSlant(f: Field, { data, rect: r, area }: Piece, em: number) {
+  const span = Math.max(r.w, r.h);
+  if (Math.min(r.w, r.h) < 3 || area > 1.8 * span) return;
+  if (span < Math.max(7, 0.25 * em)) return;
+  const dx = data.indexOf(1) - (data.lastIndexOf(1) % r.w);
+  if (Math.abs(dx) < 0.6 * r.w) return;
+  const { o, frame } = f;
+  for (let i = 0; i < data.length; i++) {
+    if (!data[i]) continue;
+    const x = r.x + (i % r.w),
+      y = r.y + Math.floor(i / r.w);
+    const j = (frame.y + y) * o.page.width + frame.x + x;
+    if (f.print[y * frame.w + x] || o.original[4 * j + 1] < 112) return;
+  }
+  return dx / Math.hypot(dx, r.h - 1);
 }
 
 function patch(f: Field, p: Piece) {
@@ -403,19 +411,20 @@ export function findDialogueMarks(o: Input) {
   const word = sourceBox(o.block, o.page);
   const em = Math.min(60, o.block.sourceFontFacePx ?? 0);
   if (em < 10 || word.w * word.h > 180_000 || !retainedInk(o, word)) return [];
-  const frame = expandRect(
-    word,
-    o.page.width,
-    o.page.height,
-    Math.ceil(0.6 * em),
-  );
+  const pad = Math.ceil(0.6 * em);
+  const frame = expandRect(word, o.page.width, o.page.height, pad);
   const f = field(o, word, frame, em);
   if (!f) return [];
   const join = joinedPatch(f, em);
   const marks = f.pieces.filter((p) => candidate(f, p, em));
   const delta = marks.reduce((n, p) => n + p.area, 0);
   if (marks.length > 18 || delta > 0.32 * f.cleared) return [];
-  const patches = marks.map((p) => patch(f, p)).filter((p) => !!p);
+  const slants = marks.length > 1 ? marks.map((p) => penSlant(f, p, em)) : [];
+  const lettering = marks.filter((_, i) => {
+    const a = slants[i];
+    return !a || !slants.some((b, j) => b && j !== i && Math.abs(a - b) < 0.2);
+  });
+  const patches = lettering.map((p) => patch(f, p)).filter((p) => !!p);
   if (join) patches.push(join);
   return patches;
 }

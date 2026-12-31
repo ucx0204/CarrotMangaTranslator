@@ -1,45 +1,34 @@
 import { tryOpaqueMask } from "../runtimeSupport/nativePrintNoise";
+import { tryGradientReading } from "../runtimeSupport/nativePaperGradient";
 import {
   tryClipPaper,
   tryPastePaper,
   tryPaperFit,
 } from "../runtimeSupport/nativePaper";
 import { readWindowMaskPixel } from "./koharuTypographyMask";
+import { guardDialogueArt } from "./dialoguePaperArt";
 import { dottedColumn } from "./dottedDialoguePaper";
 import {
   type ReviewInk,
   cleanPrintDust,
   gradientStrokes,
-  paperBrushes,
   insideReading,
 } from "./dialogueRingingEvidence";
 import { clippedBalloonPrint } from "./clippedBalloonPrint";
 import { preserveBalloonAccents } from "./balloonAccents";
 import { measureShadedDialogue } from "./shadedDialoguePaper";
-import { measureRuledDisplay } from "./ruledDisplayPaper";
+import { dialogueStock, dialogueStockMask } from "./dialogueStock";
 import type { PixelRect, bboxToPixelRect } from "./maskGeometry";
-import { measureDetachedDialogue } from "./detachedDialoguePaper";
 import { ideogramRinging } from "./ideogramPaperRinging";
-import type { InpaintingWindowMask } from "./inpaintingEngine";
-import { protectUnselectedFluxPlan } from "./patternBlockEligibility";
+import type {
+  InpaintingWindowMask,
+  MeasuredPaperPatch,
+} from "./inpaintingEngine";
 import { measureRepeatingDialoguePaper } from "./repeatingDialoguePaper";
 import { retryDialoguePaper } from "./qwenDialoguePaperRetry";
-import {
-  canMeasurePaper,
-  type PaperSelection,
-  type InkSample,
-} from "./qwenAutomaticDialogue";
-import {
-  includePaperRinging,
-  measureFlatDialoguePaper,
-  preservePaperMarks,
-} from "./flatDialoguePaper";
+import { type PaperSelection, type InkSample } from "./qwenAutomaticDialogue";
+import { includePaperRinging, preservePaperMarks } from "./flatDialoguePaper";
 
-export type MeasuredPaperPatch = InpaintingWindowMask & {
-  /** BGR triplets for a solid, an exact repeat, or the full gradient. */
-  pixels: Uint8Array;
-  repeat?: "rows" | "columns";
-};
 type PaperField = Parameters<typeof preservePaperMarks>[1] & {
   word: PixelRect;
 };
@@ -213,13 +202,14 @@ function measureInk(
   field: PaperField,
   fit: Pick<InkSample, "pixels" | "residual">,
   selection: PixelRect | undefined,
-  complete: ReviewInk,
+  complete: ReviewInk | undefined,
+  prepared?: Parameters<typeof gradientStrokes>[3],
 ) {
   const { bounds, word } = field;
-  const strokes = gradientStrokes(bounds, word, fit.residual);
+  const strokes = gradientStrokes(bounds, word, fit.residual, prepared);
   if (!strokes) return;
   const { data, ink, protectedMarks } = strokes;
-  complete({ bounds, ink, data, ...fit }, protectedMarks);
+  complete?.({ bounds, ink, data, ...fit }, protectedMarks);
   if (protectedMarks) preservePaperMarks(protectedMarks, field, data);
   else if (selection)
     includePaperRinging({ ...field, data, pixels: fit.pixels, ink }, selection);
@@ -235,7 +225,7 @@ export function measureQwenPaperGradient(
   bounds: PixelRect,
   selection: PixelRect,
   cleanRinging = false,
-  complete: ReviewInk = () => undefined,
+  complete?: ReviewInk,
 ) {
   if (bounds.w * bounds.h > 260_000 || Math.min(selection.w, selection.h) < 8)
     return;
@@ -245,11 +235,25 @@ export function measureQwenPaperGradient(
     y: selection.y - bounds.y,
   };
   const field = { original, stride, bounds, word };
-  const best = bestPaperFit(field);
+  const review = cleanRinging
+    ? tryGradientReading(original, stride, bounds, word, !!complete)
+    : undefined;
+  if (review === null) return;
+  if (review && "patch" in review) return review.patch;
+  const { fit, strokes } = review ?? {
+    fit: bestPaperFit(field),
+    strokes: undefined,
+  };
   // Compression noise is never evidence to enlarge a detected balloon.
   const patch =
-    best &&
-    measureInk(field, best, cleanRinging ? selection : undefined, complete);
+    fit &&
+    measureInk(
+      field,
+      fit,
+      cleanRinging ? selection : undefined,
+      complete,
+      strokes,
+    );
   // A measured BGR colour would exceed the premultiplied limit here.
   if (!patch) return;
   return opaquePatch(original, stride, patch);
@@ -310,8 +314,13 @@ export function selectedPaperGradient(
   bounds: PixelRect,
   project?: typeof bboxToPixelRect,
 ) {
-  const display = measureRuledDisplay(options, block, project, paperBrushes);
-  if (!display && !canMeasurePaper(options, block)) return;
+  const stock = dialogueStock(options, block, selection, bounds, project);
+  if (!stock) return;
+  if (stock.final) {
+    if (stock.patch)
+      preserveBalloonAccents(options, block, selection, stock.patch);
+    return stock.patch;
+  }
   const { bitmap, width, height } = options;
   const finish = ideogramRinging(options, block, selection, bounds);
   let remeasure: ReturnType<NonNullable<typeof finish>>;
@@ -320,8 +329,18 @@ export function selectedPaperGradient(
     if (!remeasure && sample.bounds === bounds)
       cleanPrintDust(options, block, selection, sample, marks);
   };
-  const probe = (frame: PixelRect, word = selection) =>
-    measureQwenPaperGradient(bitmap, width, frame, word, true, complete);
+  let fresh: MeasuredPaperPatch | undefined;
+  const probe = (frame: PixelRect, word = selection) => {
+    fresh = measureQwenPaperGradient(
+      bitmap,
+      width,
+      frame,
+      word,
+      true,
+      frame === bounds ? complete : undefined,
+    );
+    return fresh;
+  };
   const repeat = () =>
     options.sharedInpaintGroupIdsByBlock?.[block.id]?.length
       ? undefined
@@ -333,28 +352,21 @@ export function selectedPaperGradient(
         clippedBalloonPrint(options, block, selection))
       : undefined;
   const boundary = options.sourceEraseConstraintsByBlock?.[block.id];
-  const title = () => boundary?.captionPaper ?? display;
-  const measured =
-    title() ??
-    measureDetachedDialogue(options, block, selection) ??
-    measureFlatDialoguePaper(bitmap, width, bounds, selection) ??
-    repeat() ??
-    retry();
+  const measured = stock.patch ?? repeat() ?? retry();
   if (!measured) return;
   const patch = dottedColumn(options, block, selection, measured);
-  const plan = {
-    modelMask: patch,
-    compositeMask: { ...patch, data: patch.data.slice() },
-    constraint: patch,
-    featherPx: 0,
-  };
-  protectUnselectedFluxPlan(plan, options, bitmap);
-  const data = plan.compositeMask.data;
-  if (!clipPaperOwnership(patch, data, boundary, options)) return;
+  const data = dialogueStockMask(
+    options,
+    patch,
+    boundary,
+    patch === fresh && !remeasure,
+    (mask) => clipPaperOwnership(patch, mask, boundary, options),
+  );
+  if (!data) return;
   const clipped: MeasuredPaperPatch = { ...patch, data };
   remeasure?.(clipped);
   preserveBalloonAccents(options, block, selection, clipped);
-  return clipped;
+  return guardDialogueArt(options, block, selection, clipped);
 }
 
 function isBoldChange(

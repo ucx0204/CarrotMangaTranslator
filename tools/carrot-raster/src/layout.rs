@@ -1,14 +1,133 @@
 //! Reproject one square detector plane onto the exact page aspect ratio.
 //! Ownership is resolved in the order chosen by the layout decoder.
-use crate::windows::Interpolation;
+use crate::windows::{InstanceRows, Interpolation};
 
-fn axis(n: usize, side: usize, extent: f64) -> Vec<Interpolation> {
-    (0..n)
-        .map(|i| {
-            let cell = (((i as f64 + 0.5) * extent) / n as f64 - 0.5).max(0.);
-            Interpolation::at(cell, side)
-        })
-        .collect()
+fn axis(n: usize, side: usize, extent: f64) -> impl Iterator<Item = Interpolation> {
+    (0..n).map(move |i| {
+        let cell = (((i as f64 + 0.5) * extent) / n as f64 - 0.5).max(0.);
+        Interpolation::at(cell, side)
+    })
+}
+
+// Between clamped edges and rounding boundaries, consecutive destination
+// cells use consecutive pairs of source pixels. Keep contiguous slices for
+// these stretches, using the exact fractional weight for each cell.
+struct Span {
+    start: usize,
+    before: usize,
+    after: usize,
+    len: usize,
+}
+
+struct Columns {
+    weights: Vec<f64>,
+    spans: Vec<Span>,
+}
+
+impl Columns {
+    fn new(w: usize, side: usize, extent: f64) -> Self {
+        let mut spans: Vec<Span> = Vec::new();
+        let mut weights = Vec::with_capacity(w);
+        for (start, col) in axis(w, side, extent).enumerate() {
+            weights.push(col.fraction);
+            if let Some(run) = spans.last_mut()
+                && col.before == run.before + run.len
+                && col.after == run.after + run.len
+            {
+                run.len += 1;
+            } else {
+                spans.push(Span {
+                    start,
+                    before: col.before,
+                    after: col.after,
+                    len: 1,
+                });
+            }
+        }
+        Self { weights, spans }
+    }
+
+    fn sample<T>(&self, source: &[f32], out: &mut [T], mut store: impl FnMut(f64) -> T) {
+        for &Span {
+            start,
+            before,
+            after,
+            len,
+        } in &self.spans
+        {
+            let weights = &self.weights[start..][..len];
+            let a = &source[before..][..len];
+            let b = &source[after..][..len];
+            let dst = &mut out[start..][..len];
+            for i in 0..len {
+                let t = weights[i];
+                dst[i] = store(f64::from(a[i]) * (1. - t) + f64::from(b[i]) * t);
+            }
+        }
+    }
+}
+
+// When an axis spans the whole detector, its weights are exactly 1 and 0.
+// All of its neighbours occur elsewhere in the same pass. A non-finite
+// value propagates there, and adding a zero-weight neighbour can only
+// change a negative zero to positive. Recheck such planes with both axes.
+fn needs_neighbour(v: f32) -> bool {
+    (v.abs().to_bits() >= f32::INFINITY.to_bits()) | (v.to_bits() == (-0_f32).to_bits())
+}
+
+fn blend_row<T: Copy + Into<f64>>(
+    row: &mut [f32],
+    top: &[T],
+    bottom: &[T],
+    t: f64,
+    reject: impl Fn(f64) -> bool,
+) -> bool {
+    let mut bad = false;
+    for ((dst, &a), &b) in row.iter_mut().zip(top).zip(bottom) {
+        let value = a.into() * (1. - t) + b.into() * t;
+        bad |= reject(value);
+        *dst = value as f32;
+    }
+    !bad
+}
+
+fn aligned_rows(input: &[f32], side: usize, columns: &Columns, out: &mut [f32]) -> bool {
+    for (src, dst) in input
+        .chunks_exact(side)
+        .zip(out.chunks_exact_mut(columns.weights.len()))
+    {
+        let mut bad = false;
+        columns.sample(src, dst, |v| {
+            let value = v as f32;
+            bad |= needs_neighbour(value);
+            value
+        });
+
+        if bad {
+            return false;
+        }
+    }
+    true
+}
+
+fn aligned_columns(input: &[f32], side: usize, extent: f64, out: &mut [f32]) -> bool {
+    if extent == side as f64 {
+        let mut bad = false;
+        for (dst, &v) in out.iter_mut().zip(input) {
+            bad |= needs_neighbour(v);
+            *dst = v;
+        }
+        return !bad;
+    }
+    let height = out.len() / side;
+    for (row, y) in out.chunks_exact_mut(side).zip(axis(height, side, extent)) {
+        let top = &input[y.before * side..][..side];
+        let bottom = &input[y.after * side..][..side];
+        if !blend_row(row, top, bottom, y.fraction, |v| needs_neighbour(v as f32)) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Resample only the selected query. Validate the bilinear result before
@@ -27,17 +146,23 @@ pub fn layout_mask(input: &[f32], side: usize, extent: [f64; 2], out: &mut [f32]
     if out.len() != w * h {
         return false;
     }
-    let xs = axis(w, side, extent[0]);
-    let ys = axis(h, side, extent[1]);
-    for (row, y) in out.chunks_exact_mut(w).zip(ys) {
-        let top = &input[y.before * side..][..side];
-        let bottom = &input[y.after * side..][..side];
-        for (dst, &x) in row.iter_mut().zip(&xs) {
-            let value = x.sample(top) * (1. - y.fraction) + x.sample(bottom) * y.fraction;
-            if !value.is_finite() {
-                return false;
-            }
-            *dst = value as f32;
+    let full_width = extent[0] == side as f64;
+    if full_width && aligned_columns(input, side, extent[1], out) {
+        return true;
+    }
+    let columns = Columns::new(w, side, extent[0]);
+    if !full_width && extent[1] == side as f64 && aligned_rows(input, side, &columns, out) {
+        return true;
+    }
+    let Some(mut samples) = InstanceRows::new(w) else {
+        return false;
+    };
+    for (row, y) in out.chunks_exact_mut(w).zip(axis(h, side, extent[1])) {
+        let (top, bottom) = samples.sample(y, |i, dst| {
+            columns.sample(&input[i * side..][..side], dst, |v| v);
+        });
+        if !blend_row(row, top, bottom, y.fraction, |v| !v.is_finite()) {
+            return false;
         }
     }
     true
@@ -45,9 +170,7 @@ pub fn layout_mask(input: &[f32], side: usize, extent: [f64; 2], out: &mut [f32]
 
 fn suppressed(row: &mut [f32]) {
     for v in row {
-        if *v > -1. {
-            *v = -1.;
-        }
+        *v = if *v > -1. { -1. } else { *v };
     }
 }
 
@@ -83,14 +206,23 @@ pub fn claim_logits(logits: &mut [f32], owners: &mut [u8]) -> bool {
     if logits.is_empty() || owners.len() != logits.len() {
         return false;
     }
-    for (v, taken) in logits.iter_mut().zip(owners) {
-        if *v <= 0. {
+    // Lettering is already clipped. Most consecutive pixels are outside
+    // that box, so skip touching the ownership map for whole empty spans.
+    const SPAN: usize = 128;
+    for (row, owner) in logits.chunks_mut(SPAN).zip(owners.chunks_mut(SPAN)) {
+        let mut empty = true;
+        for &v in row.iter() {
+            empty &= v <= 0.;
+        }
+        if empty {
             continue;
         }
-        if *taken == 0 {
-            *taken = 1;
-        } else {
-            *v = -*v;
+        for (v, taken) in row.iter_mut().zip(owner) {
+            let occupied = *taken != 0;
+            // The portable loop skips v <= 0, including both signed zeros.
+            let hit = (*v > 0.) | v.is_nan();
+            *taken = if hit & !occupied { 1 } else { *taken };
+            *v = if hit & occupied { -*v } else { *v };
         }
     }
     true
@@ -114,6 +246,50 @@ pub fn merge_logits(values: &mut [f32], addition: &[f32]) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn cached_spans_match_four_corner_sampling_without_narrowing_between_axes() {
+        let side = 73;
+        let edge = side as f64;
+        let input: Vec<_> = (0..side * side)
+            .map(|i| match i % 23 {
+                0..=1 => -0.,
+                2 => 0.,
+                3 => f32::MIN_POSITIVE,
+                _ => ((i * 1013 % 623) as f32 - 509.) / 117.,
+            })
+            .collect();
+        let finite: Vec<_> = input
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| if v == 0. { (i % 79) as f32 + 0.125 } else { v })
+            .collect();
+        for input in [input, finite] {
+            for extent in [
+                [edge, edge],
+                [edge, 54.5],
+                [54.499, edge],
+                [edge.next_down(), 42.16],
+                [22.1, edge.next_up()],
+                [edge.next_down(), edge],
+                [edge, edge.next_up()],
+                [0.1, 1.5],
+            ] {
+                let [w, h] = extent.map(|v| (v.round() as usize).max(1));
+                let mut out = vec![0.; w * h];
+                assert!(layout_mask(&input, side, extent, &mut out));
+                for (y, row) in axis(h, side, extent[1]).enumerate() {
+                    let top = &input[row.before * side..];
+                    let bottom = &input[row.after * side..];
+                    for (x, col) in axis(w, side, extent[0]).enumerate() {
+                        let v = col.sample(top) * (1. - row.fraction)
+                            + col.sample(bottom) * row.fraction;
+                        assert_eq!(out[y * w + x].to_bits(), (v as f32).to_bits());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rejects_invalid_interpolation_even_at_zero_weight() {
         let mut output = [0.; 6];
         let mut source = [1., 2., 3., 4., 5., 6., 7., 8., 9.];
@@ -121,6 +297,8 @@ mod tests {
         assert_eq!(output, [1., 2., 4., 5., 7., 8.]);
         source[8] = f32::NAN;
         assert!(!layout_mask(&source, 3, [2., 3.], &mut output));
+        assert!(!layout_mask(&source, 3, [3., 2.], &mut output));
+        assert!(!layout_mask(&source, 3, [3., 3.], &mut [0.; 9]));
         assert!(!layout_mask(&source, 3, [4., 3.], &mut output));
         assert!(!layout_mask(&source, 3, [1.6, 2.4], &mut output));
     }
@@ -130,6 +308,36 @@ mod tests {
         assert!(layout_mask(&[4.; 9], 3, [3., 0.04], &mut output));
         assert_eq!(output, [4.; 3]);
     }
+    #[test]
+    fn clipped_background_spans_skip_ownership_without_changing_signed_zero() {
+        let mut input = vec![-4.; 467];
+        let mut owners = vec![0; input.len()];
+        for i in [0, 127, 256, 257, 466] {
+            input[i] = 3.;
+            owners[i] = (i % 2) as u8 * 7;
+        }
+        input[128] = -0.;
+        input[129] = 0.;
+        input[451] = f32::NAN;
+        let mut expected = input.clone();
+        let mut expected_owners = owners.clone();
+        for (v, taken) in expected.iter_mut().zip(&mut expected_owners) {
+            if *v <= 0. {
+                continue;
+            }
+            if *taken == 0 {
+                *taken = 1;
+            } else {
+                *v = -*v;
+            }
+        }
+        assert!(claim_logits(&mut input, &mut owners));
+        assert_eq!(owners, expected_owners);
+        for (a, b) in input.iter().zip(expected) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+    }
+
     #[test]
     fn exact_centres_and_first_owner_win() {
         let mut values = [0.5, 2., 4., -3., 5., 4.];

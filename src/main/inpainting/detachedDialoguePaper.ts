@@ -1,4 +1,5 @@
 import type { TranslationBlock } from "../../shared/textTypes";
+import { tryDetachedReading } from "../runtimeSupport/nativePaperDetail";
 import {
   automaticIdeogramDialogue,
   originalQwenPage,
@@ -106,7 +107,14 @@ function registered(s: Selection) {
     pointInRect({ x, y }, reading) &&
     (!owner || !!readWindowMaskPixel(owner, x, y)) &&
     !reserve.some((box) => pointInRect({ x, y }, box));
-  return { text, permitted, reverse: !owner, adjacent: found.adjacent };
+  return {
+    text,
+    owner,
+    reserve,
+    permitted,
+    reverse: !owner,
+    adjacent: found.adjacent,
+  };
 }
 
 type Field = Selection & NonNullable<ReturnType<typeof registered>>;
@@ -123,15 +131,18 @@ function support(f: Field, { data, rect }: Part) {
   return { count, allowed };
 }
 
+function hasComma({ reverse, block }: Field) {
+  return (
+    reverse &&
+    block.sourceDirection === "horizontal" &&
+    /[、，,]/u.test(block.sourceText)
+  );
+}
+
 // Check the terminal Japanese comma against its preceding typeset row
 // when the segmentation only captures its leading edge.
 function finalComma(f: Field, p: Part, body: Part[]) {
-  if (
-    !f.reverse ||
-    f.block.sourceDirection !== "horizontal" ||
-    !/[、，,]/u.test(f.block.sourceText)
-  )
-    return false;
+  if (!hasComma(f)) return false;
   const r = p.rect;
   const end = r.x + r.w + f.bounds.x;
   if (
@@ -358,6 +369,16 @@ export function measureDetachedDialogue(
   const f = { ...info, ...native };
   const column = reversedColumn(f);
   if (column || native.adjacent) return column;
+  return measureIsolated(f);
+}
+
+function measureIsolated(f: Field) {
+  const { o, bounds } = f;
+  const measured = tryDetachedReading(o.bitmap, o.width, f, hasComma(f));
+  if (measured)
+    return measured.patch && originalQwenPage(o.page)
+      ? measured.patch
+      : undefined;
   const gray = neutralCrop(o, bounds);
   if (!gray) return;
   if (f.reverse) for (let i = 0; i < gray.length; i++) gray[i] = 255 - gray[i];

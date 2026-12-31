@@ -1,10 +1,6 @@
 import { backdropSound } from "./ideogramLetteringBackdrop";
 import { readRgbaPng } from "../runtimeSupport/rasterPng";
 import { PNG } from "pngjs";
-import {
-  clearedPoints,
-  type SoundPoint,
-} from "./ideogramLetteringSoundClusters";
 import { echoTracks } from "./ideogramLetteringEchoTracks";
 import {
   pressureSheet,
@@ -14,14 +10,12 @@ import {
 import { brushFibres } from "./ideogramLetteringFibres";
 import {
   sharedPen,
-  inkField,
-  outlined,
-  sampledDots,
+  measureEchoInk,
   isolatedInk,
   type StyleInk,
 } from "./ideogramLetteringEchoInk";
 import { printSoundInk, printWidths } from "./ideogramLetteringSoundInk";
-import { soundNib } from "./ideogramLetteringSoundNib";
+import { nibAngles } from "./ideogramLetteringSoundNib";
 import type { LetteringWork } from "./ideogramLetteringTemplate";
 import { soundGuards } from "./ideogramLetteringNeighbors";
 
@@ -42,65 +36,17 @@ function clearOfText(work: LetteringWork, poses: Impression[]) {
   );
 }
 
-// For a thin, doubled contour the local normals on the two edges
-// cancel. Accumulate supporting segments along the visible ink instead.
-function traceSlope(
-  mask: Uint8Array,
-  w: number,
-  points: SoundPoint[],
-  vertical: boolean,
-) {
-  const h = mask.length / w;
-  const size = Math.max(6, Math.min(21, Math.round(Math.min(w, h) * 0.1)));
-  function strength(p: SoundPoint, i: number) {
-    let hits = 0;
-    for (let j = 1; j <= size; j++) {
-      const shift = Math.round(j * i * 0.05);
-      const x = p.x + (vertical ? shift : j),
-        y = p.y + (vertical ? j : shift);
-      if (x < 0 || y < 0 || x >= w || y >= h) break;
-      if (mask[y * w + x]) hits++;
-    }
-    return hits / size;
-  }
-  let best = 0,
-    slope = 0,
-    total = 0;
-  for (let i = -12; i <= 12; i++) {
-    let score = 0;
-    for (let k = 0; k < points.length; k += Math.ceil(points.length / 1600)) {
-      const p = points[k];
-      const v = strength(p, i);
-      score += v * v * v * v * v;
-    }
-    if (score > best) {
-      best = score;
-      slope = i * 0.05;
-    }
-    total += score;
-  }
-  if (best > Math.max(18, total * 0.06)) return slope;
-}
-
 function samplePen(
   src: PNG,
   paper: PNG,
-  hollow: boolean,
-  mask: Uint8Array,
-  points: SoundPoint[],
+  sample: NonNullable<ReturnType<typeof measureEchoInk>>,
 ) {
-  const field = clearedPoints(src, paper, src);
+  const { hollow, nib: field } = sample;
   if (!field) return;
-  const nib = soundNib(src, paper, field);
+  const nib = nibAngles(src, paper, field);
   const radians = Math.PI / 180;
-  const through = hollow
-    ? traceSlope(mask, src.width, points, true)
-    : undefined;
-  const across = hollow
-    ? traceSlope(mask, src.width, points, false)
-    : undefined;
-  const dx = across ?? Math.tan(radians * nib.across);
-  const dy = through ?? -Math.tan(radians * nib.stem);
+  const dx = field.across ?? Math.tan(radians * nib.across);
+  const dy = field.through ?? -Math.tan(radians * nib.stem);
   const sharp = Math.min(1, nib.energy * 0.53 + Math.hypot(dx, dy) * 0.83);
   return {
     dx: Math.max(-0.64, Math.min(0.64, dx * 0.84)),
@@ -135,12 +81,10 @@ function measureEcho(
   work: LetteringWork,
 ) {
   const letters = run.replace(/[!?]$/u, "");
-  const field = inkField(source, clean);
-  if (!field) return;
-  const hollow = outlined(source, field);
-  const points = sampledDots(field, source.width);
-  if (points.length < 28) return;
-  const nib = samplePen(source, clean, hollow, field.mask, points);
+  const sample = measureEchoInk(source, clean, true);
+  if (!sample) return;
+  const { field, points } = sample;
+  const nib = samplePen(source, clean, sample);
   if (!nib) return;
   const tracks = echoTracks(points, run.length, nib, source);
   if (!tracks) return;

@@ -47,9 +47,13 @@ macro_rules! stage {
     };
 }
 
+mod editing;
+mod ink_shape;
 mod letter_art;
 mod page;
+mod paper_detail;
 mod paper_repair;
+mod reading_geometry;
 mod reading_layout;
 
 stage!(carrot_claim_window, crate::composite::claim_window,

@@ -2,6 +2,7 @@ import {
   tryFlatDialogue,
   tryPaperRinging,
 } from "../runtimeSupport/nativePaper";
+import { tryRingingSites } from "../runtimeSupport/nativePaperDetail";
 import type { PixelRect } from "./maskGeometry";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { printMaskGrid } from "./qwenPrintedPigment";
@@ -406,6 +407,20 @@ export function includePaperRinging(
       )
         data[i] = 1;
     }
+}
+
+/** Read-only registration checks can review a batch of faint sites.
+ * Arbitrary callbacks keep the per-pixel path above. */
+export function reviewPaperRinging(
+  sample: Ringing,
+  word: PixelRect,
+  support: (i: number, x: number, y: number) => boolean,
+) {
+  const sites = tryRingingSites(sample, word);
+  if (!sites) return includePaperRinging(sample, word, support);
+  const { bounds: b, data } = sample;
+  for (const i of sites)
+    if (support(i, b.x + (i % b.w), b.y + Math.floor(i / b.w))) data[i] = 1;
 }
 
 export function measureFlatDialoguePaper(

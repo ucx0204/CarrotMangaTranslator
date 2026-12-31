@@ -1,4 +1,5 @@
 import { titleIslands } from "./ideogramLetteringNumeralShape";
+import { measuredFill } from "../runtimeSupport/nativeScreenInk";
 import type { PNG } from "pngjs";
 import { byte } from "./ideogramLetteringColors";
 
@@ -128,7 +129,7 @@ function checkTone(x: number, y: number, step: number) {
   return byte(127.5 * (1 + a(x) * a(y)));
 }
 
-type Dot = { cx: number; cy: number; indices: Uint32Array };
+type Dot = { cx: number; cy: number; area: number; changed: boolean };
 type PairAngle = { length: number; angle: number };
 function nearest(points: Dot[], dot: Dot) {
   let length = Infinity,
@@ -162,14 +163,6 @@ function lattice(gaps: PairAngle[], radius: number) {
     pitch: close.reduce((a, v) => a + v.length, 0) / close.length,
   };
 }
-function changed(points: Dot[], clean: PNG) {
-  let hit = 0;
-  for (const { indices } of points) {
-    const i = indices[Math.floor(indices.length / 2)];
-    if (clean.data[4 * i + 1] > 150) hit++;
-  }
-  return hit >= points.length * 0.65;
-}
 function sparseHatch(mask: Uint8Array, clean: PNG): Hatch | undefined {
   const { width: w, height: h } = clean;
   const max = Math.min(w, h) * 0.105;
@@ -180,12 +173,27 @@ function sparseHatch(mask: Uint8Array, clean: PNG): Hatch | undefined {
       p.indices.length > p.w * p.h * 0.55,
   );
   if (dots.length < 16 || dots.length > 720) return;
-  const sizes = dots.map((p) => p.indices.length).sort((a, b) => a - b);
-  const area = sizes[Math.floor(sizes.length / 2)];
-  const main = dots.filter(
-    (p) => Math.abs(p.indices.length - area) < area * 0.38,
+  return dotPattern(
+    dots.map(({ cx, cy, indices }) => {
+      const i = indices[Math.floor(indices.length / 2)];
+      return {
+        cx,
+        cy,
+        area: indices.length,
+        changed: clean.data[4 * i + 1] > 150,
+      };
+    }),
   );
-  if (main.length < Math.max(16, dots.length * 0.72) || !changed(main, clean))
+}
+function dotPattern(dots: Dot[]): Hatch | undefined {
+  if (dots.length < 16 || dots.length > 720) return;
+  const sizes = dots.map((p) => p.area).sort((a, b) => a - b);
+  const area = sizes[Math.floor(sizes.length / 2)];
+  const main = dots.filter((p) => Math.abs(p.area - area) < area * 0.38);
+  if (
+    main.length < Math.max(16, dots.length * 0.72) ||
+    main.filter((p) => p.changed).length < main.length * 0.65
+  )
     return;
   const radius = Math.sqrt(area / Math.PI);
   const grid = lattice(
@@ -252,15 +260,23 @@ export function measureHatching(src: PNG, clean?: PNG) {
     pieces.push(gap);
     occupied += n;
   }
-  function result() {
-    const dots = paper?.result();
+  function result(measured?: {
+    dots: Dot[];
+    openings: Opening[];
+    occupied: number;
+  }) {
+    const dots = measured ? dotPattern(measured.dots) : paper?.result();
     if (dots) return dots;
-    if (occupied < src.width * src.height * 0.026) return;
-    const checks = chequered(pieces);
+    const { openings, occupied: area } = measured ?? {
+      openings: pieces,
+      occupied,
+    };
+    if (area < src.width * src.height * 0.026) return;
+    const checks = chequered(openings);
     if (checks) return checks;
-    const across = repeated(pieces, true);
+    const across = repeated(openings, true);
     const down = repeated(
-      pieces.map(({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w })),
+      openings.map(({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w })),
       false,
     );
     if (!across || !down) return across ?? down;
@@ -277,12 +293,19 @@ export function hatchFill(
 ) {
   const step = pitch * scale,
     half = (line * scale) / 2;
-  if (dots) return spacedDots(dots, step, width, scale);
-  return (i: number) => {
+  const lines = (i: number) => {
     if (checker)
       return checkTone((i % width) + 0.5, Math.floor(i / width) + 0.5, step);
     const v = (vertical ? i % width : Math.floor(i / width)) + 0.5;
     const d = Math.abs(v - Math.round(v / step) * step);
     return byte(255 * (d - half + 0.5));
   };
+  return measuredFill(dots ? spacedDots(dots, step, width, scale) : lines, {
+    width,
+    step,
+    half,
+    vertical,
+    checker,
+    dots: dots && { angle: dots.angle, radius: dots.radius * scale },
+  });
 }

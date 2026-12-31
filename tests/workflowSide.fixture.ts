@@ -1,5 +1,6 @@
 import type { ClippedReading } from "../src/main/bubbleLayout/contracts";
 import type { ConfirmedClippedReading } from "../src/main/pageWorkflow/workflowClippedReadings";
+import type { DialogueColumnPass } from "../src/main/pageWorkflow/workflowOmittedColumn";
 import type { RimReading } from "../src/shared/pageWorkflowBlockMetadata";
 import { strict as assert } from "node:assert";
 import { readFile } from "node:fs/promises";
@@ -132,6 +133,7 @@ export async function sideFixture(rimReadings?: RimReading[]) {
     id = runId,
     clips?: ClippedReading[],
     accepted?: ConfirmedClippedReading[],
+    column?: DialogueColumnPass,
   ) => {
     const next = await readWorkflowSource(
       page,
@@ -155,6 +157,7 @@ export async function sideFixture(rimReadings?: RimReading[]) {
       context.settings.inpainting?.model,
       clips,
       accepted,
+      column,
     );
     return completeWorkflowReceipt(
       workflowReceipt(context, page),

@@ -20,6 +20,50 @@ pub fn tone(width: usize, page: &[u8], layout: &[u32], out: &mut [f32]) -> Optio
     Some(out.len())
 }
 
+// The glow kernel covers whole print windows. Separate the inner rows from
+// the unfiltered rim so both passes run over contiguous taps. Retain the
+// Float32 rounding between passes and f64 evaluation inside each tap.
+#[inline]
+fn glow_tap([a, b, c, d, e]: [f32; 5]) -> f32 {
+    let [a, b, c, d, e] = [a, b, c, d, e].map(f64::from);
+    ((a + 3. * b + 4. * c + 3. * d + e) / 12.) as f32
+}
+fn glow_rows(w: usize, src: &[f32], out: &mut [f32]) {
+    if src.len() <= 4 * w {
+        out.copy_from_slice(src);
+        return;
+    }
+    let end = src.len() - 2 * w;
+    out[..2 * w].copy_from_slice(&src[..2 * w]);
+    out[end..].copy_from_slice(&src[end..]);
+    let mut ring = vec![0.; 5 * w];
+    for (y, row) in src.chunks_exact(w).enumerate() {
+        let j = y % 5 * w;
+        let dst = &mut ring[j..j + w];
+        if w <= 4 {
+            dst.copy_from_slice(row);
+        } else {
+            dst[..2].copy_from_slice(&row[..2]);
+            dst[w - 2..].copy_from_slice(&row[w - 2..]);
+            for (pixel, &v) in dst[2..w - 2].iter_mut().zip(row.array_windows::<5>()) {
+                *pixel = glow_tap(v);
+            }
+        }
+        if y < 4 {
+            continue;
+        }
+        let rows = [4, 3, 2, 1, 0].map(|back| {
+            let start = (y - back) % 5 * w;
+            &ring[start..start + w]
+        });
+        let [a, b, c, d, e] = rows;
+        let output = &mut out[(y - 2) * w..(y - 1) * w];
+        for x in 0..w {
+            output[x] = glow_tap([a[x], b[x], c[x], d[x], e[x]]);
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Kernel {
     Glow,
@@ -68,6 +112,10 @@ impl Kernel {
             || !src.len().is_multiple_of(w)
         {
             return None;
+        }
+        if matches!(self, Self::Glow) {
+            glow_rows(w, src, out);
+            return Some(());
         }
         let h = src.len() / w;
         out.copy_from_slice(src);

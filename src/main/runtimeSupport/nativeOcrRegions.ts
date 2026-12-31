@@ -97,12 +97,18 @@ export function tryMaskIntersection(a: Uint8Array, b: Uint8Array) {
   }
 }
 
-export function tryMaskUnion(masks: readonly Uint8Array[]) {
+/** An optional seed is private writable storage, consumed by this union. */
+export function tryMaskUnion(masks: readonly Uint8Array[], seed?: Uint8Array) {
   const n = masks[0]?.length;
-  if (!n || !masks.every((mask) => plane(mask, n))) return;
+  if (
+    !n ||
+    !masks.every((mask) => plane(mask, n) && mask.buffer !== seed?.buffer)
+  )
+    return;
+  if (seed && !plane(seed, n)) return;
   const merge = acquireRaster()?.maskUnion;
   if (!merge) return;
-  const result = new Uint8Array(n);
+  const result = seed ?? new Uint8Array(n);
   try {
     for (const src of masks) if (merge(src, result, n) !== 1) return;
     return result;

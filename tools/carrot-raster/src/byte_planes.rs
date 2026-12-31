@@ -9,6 +9,7 @@ pub fn reorder_byte_planes(input: &[u8], output: &mut [u8], inverse: bool) -> bo
     true
 }
 
+#[inline]
 fn reorder_records(input: &[u8], output: &mut [u8], inverse: bool) {
     let n = input.len() / 4;
     if inverse {
@@ -41,15 +42,23 @@ pub fn cache_tiles(
     scratch: &mut [u8],
 ) -> Option<usize> {
     let &[mode @ 0..=1] = flags else { return None };
-    if tile != 32 * 1024 || scratch.len() < tile || bytes.len() > 2 * 1024 * 1024 || bytes.len() < 4
-    {
+    const TILE: usize = 32 * 1024;
+    if tile != TILE || !(4..=2 * 1024 * 1024).contains(&bytes.len()) {
         return None;
     }
+    let scratch = scratch.first_chunk_mut::<TILE>()?;
     let records = bytes.len() & !3;
-    for block in bytes[..records].chunks_mut(tile) {
-        let buf = &mut scratch[..block.len()];
-        reorder_records(block, buf, mode == 1);
-        block.copy_from_slice(buf);
+    // Expose the fixed plane offsets to the vectorizer for every full tile.
+    // Only the last tile can have an arbitrary number of records.
+    let (blocks, tail) = bytes[..records].as_chunks_mut::<TILE>();
+    for block in blocks {
+        reorder_records(block, scratch, mode == 1);
+        block.copy_from_slice(scratch);
+    }
+    if !tail.is_empty() {
+        let buf = &mut scratch[..tail.len()];
+        reorder_records(tail, buf, mode == 1);
+        tail.copy_from_slice(buf);
     }
     Some(1)
 }
@@ -73,6 +82,34 @@ mod tests {
             assert_eq!(result, raw);
             assert_eq!((temp[0], temp[n + 1]), (211, 211));
         }
+    }
+
+    #[test]
+    fn cache_keeps_independent_planes_and_the_last_metadata_bytes() {
+        const TILE: usize = 32 * 1024;
+        let mut work = vec![0; TILE + 1];
+        let mut data: Vec<u8> = (0..2 * TILE + 41)
+            .map(|i| ((i * 11 + i / 23) % 251) as u8)
+            .collect();
+        let src = data.clone();
+        let end = data.len() - 1;
+        let records = &mut data[1..end];
+        assert_eq!(
+            cache_tiles(TILE, &[0], records, &mut work[..TILE - 1]),
+            None
+        );
+        assert_eq!(cache_tiles(TILE, &[2], records, &mut work), None);
+        assert_eq!(records, &src[1..end]);
+        assert_eq!(cache_tiles(TILE, &[0], records, &mut work[1..]), Some(1));
+        for (raw, packed) in src[1..end].chunks(TILE).zip(records.chunks(TILE)) {
+            let n = raw.len() / 4;
+            for (i, &v) in raw[..4 * n].iter().enumerate() {
+                assert_eq!(packed[i % 4 * n + i / 4], v);
+            }
+            assert_eq!(&packed[4 * n..], &raw[4 * n..]);
+        }
+        assert_eq!(cache_tiles(TILE, &[1], records, &mut work[1..]), Some(1));
+        assert_eq!(data, src);
     }
 
     #[test]

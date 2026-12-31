@@ -1,11 +1,12 @@
 import type { BubbleLayoutPolicy } from "../../shared/inpaintingTypes";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
+
+import { refineBubbleSafeMask } from "./bubbleMaskRefinement";
 import type {
+  RefinedBubbleRegion,
   BlockBubbleCandidate,
   BubbleOwnershipPartition,
-} from "./bubbleBlockAssociation";
-import { refineBubbleSafeMask } from "./bubbleMaskRefinement";
-import type { RefinedBubbleRegion } from "./bubbleMaskTypes";
+} from "./bubbleMaskTypes";
 import { clipRegionsToOwnershipPartition } from "./bubbleRegionPartition";
 
 const MAX_AUTOMATIC_REGION_COUNT = 2;

@@ -5,12 +5,12 @@ use crate::{
     sound_contour::depth,
 };
 
-struct Wave<'a> {
+pub(crate) struct Wave<'a> {
     positive: &'a [f64],
     negative: &'a [f64],
 }
 impl<'a> Wave<'a> {
-    fn read(w: usize, h: usize, values: &'a [f64]) -> Option<Self> {
+    pub(crate) fn read(w: usize, h: usize, values: &'a [f64]) -> Option<Self> {
         if values.len() != 2 * (w + h) || values.iter().any(|v| !v.is_finite() || v.abs() > 1.) {
             return None;
         }
@@ -18,7 +18,7 @@ impl<'a> Wave<'a> {
         Some(Self { positive, negative })
     }
     #[inline]
-    fn at(&self, x: usize, y: usize, h: usize) -> (f64, f64) {
+    pub(crate) fn at(&self, x: usize, y: usize, h: usize) -> (f64, f64) {
         (self.positive[x + y], self.negative[x + h - y])
     }
 }

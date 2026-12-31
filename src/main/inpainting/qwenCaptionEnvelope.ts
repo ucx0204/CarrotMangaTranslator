@@ -4,6 +4,10 @@ import {
   tryLayeredTitle,
 } from "../runtimeSupport/nativePrint";
 import {
+  tryCaptionReading,
+  tryWhiteReading,
+} from "../runtimeSupport/nativePaperDetail";
+import {
   isVerticalDisplayCaption,
   measureSceneCaptionRings,
 } from "./qwenVerticalCaptionStock";
@@ -160,6 +164,8 @@ export function measuredCaptionEnvelope(
     return;
   const bounds = expandRect(instance.bounds, page.width, page.height, 12);
   const { w, h } = bounds;
+  const reading = tryCaptionReading(bitmap, page.width, bounds, instance);
+  if (reading !== undefined) return reading ?? undefined;
   const gray = nativeLuminance(bitmap, page.width, bounds);
   const mask = projectWindowMask(instance, bounds);
   const native = tryCaptionEnvelope(gray, mask, bounds);
@@ -352,6 +358,9 @@ export function completeOutlinedWhitePrint(
 ) {
   if (bounds.w * bounds.h > 1_300_000 || Math.min(bounds.w, bounds.h) < 42)
     return instance;
+  const reading = tryWhiteReading(bitmap, stride, bounds, instance);
+  if (reading !== undefined)
+    return reading ? unionWindowMasks(instance, reading) : instance;
   const field = nativeLuminance(bitmap, stride, bounds);
   const core = projectWindowMask(instance, bounds);
   const native = tryWhitePrint(field, core, bounds);

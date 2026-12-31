@@ -7,7 +7,7 @@ import {
   isPrivateView,
   separate,
 } from "./nativeRasterBinding";
-import { isBytePlane, isRasterSize } from "./nativeWindows";
+import { isBytePlane, isRasterSize, pairFrames } from "./nativeWindows";
 
 type Mask = { data: Uint8Array; bounds: PixelRect };
 type Layer = {
@@ -321,4 +321,72 @@ export function tryBlendPatch(
   } catch (error) {
     return disableRaster(error);
   }
+}
+
+type Tile = {
+  width: number;
+  height: number;
+  crop: PixelRect;
+  write: PixelRect;
+};
+
+function tilePlan(
+  { width, height, crop, write }: Tile,
+  a: Mask,
+  b: Mask,
+  ...flags: number[]
+) {
+  if (
+    !isRasterSize(width, height) ||
+    ![crop, write, a.bounds, b.bounds].every(isRasterRect)
+  )
+    return;
+  return Uint32Array.of(
+    ...pairFrames(crop, write),
+    ...pairFrames(a.bounds, b.bounds),
+    height,
+    ...flags,
+  );
+}
+
+// These are validated window masks. Keep the unpadded validation ownership
+// separate from the padded model input through every tile boundary.
+export function tryCropPlanes(
+  tile: Tile,
+  { input, core }: { input: Mask; core: Mask },
+  local: Uint8Array,
+  validation: Uint8Array,
+) {
+  const stage = acquireRaster()?.cropPlanes;
+  if (!stage) return;
+  const plan = tilePlan(tile, input, core);
+  if (plan)
+    return stage(tile.width, input.data, core.data, plan, local, validation);
+}
+
+export function tryBlendOwnedCrop(
+  tile: Tile,
+  bitmap: Buffer,
+  generated: Buffer,
+  core: Mask,
+  allowed: Mask | undefined,
+  feather: number,
+  alpha = false,
+) {
+  const stage = acquireRaster()?.blendOwnedCrop;
+  if (!stage || !Number.isSafeInteger(feather) || feather < 0 || feather > 255)
+    return false;
+  const limit = allowed ?? core;
+  const plan = tilePlan(
+    tile,
+    core,
+    limit,
+    feather,
+    Number(alpha),
+    Number(!!allowed),
+  );
+  return (
+    !!plan &&
+    stage(tile.width, generated, core.data, limit.data, plan, bitmap) === 1
+  );
 }

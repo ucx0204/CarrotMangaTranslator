@@ -3,7 +3,8 @@
 //! and secondary (ruby) measurements use their complete original ink.
 use super::{
     groups::Groups,
-    source_lines::{Band, Source, ink_span, line_bands},
+    source_lines::{Band, Source, ink_span, line_bands, line_widths},
+    source_pitch::pitch_from_bands,
 };
 use crate::{
     components::{Component, Neighbors, Run, scan},
@@ -240,16 +241,58 @@ pub fn component_affinity(
         return None;
     }
     let ink = Ink::collect(&source)?;
-    if ink.parts.is_empty() {
-        return Some(0);
-    }
     let mut counts = vec![0; source.cross];
+    let bands = line_bands(&ink.profile, source.lines);
+    Some(measure_affinity(&source, &ink, &bands, &mut counts, out))
+}
+
+/// The page estimator asks for three independent observations of the same
+/// immutable crop. Collect the ink once, then share its projection and
+/// band boundaries. Only the writing-axis calculation depends on glyphs.
+/// Status header: number of faces, number of pitch bands, affinity present.
+/// The payload uses the same three layouts as the single-observation ABI.
+pub fn source_trial(width: usize, mask: &[u8], plan: &[u32], out: &mut [f64]) -> Option<usize> {
+    let (&glyphs, dimensions) = plan.split_last()?;
+    let source = Source::read(width, mask, dimensions)?;
+    if !(2..=160).contains(&glyphs) || out.len() != 9 + 3 * source.lines {
+        return None;
+    }
+    let ink = Ink::collect(&source)?;
+    let bands = line_bands(&ink.profile, source.lines);
+    let mut counts = vec![0; source.cross.max(source.major)];
+    let (header, data) = out.split_at_mut(3);
+    let (affinity, data) = data.split_at_mut(6);
+    let (faces, pitch) = data.split_at_mut(source.lines);
+    header[2] =
+        measure_affinity(&source, &ink, &bands, &mut counts[..source.cross], affinity) as f64;
+    header[0] = line_widths(&ink.profile, &bands, &mut counts[..source.cross], faces) as f64;
+    header[1] = pitch_from_bands(
+        &source,
+        glyphs,
+        &ink.profile,
+        &bands,
+        &mut counts[..source.major],
+        pitch,
+    ) as f64;
+    Some(1)
+}
+
+fn measure_affinity(
+    source: &Source<'_>,
+    ink: &Ink,
+    bands: &[Band],
+    counts: &mut [u32],
+    out: &mut [f64],
+) -> usize {
+    if ink.parts.is_empty() {
+        return 0;
+    }
     let minimum = (source.cross as f64 / source.lines as f64 * 0.22).max(4.);
     let mut primary = Vec::with_capacity(source.lines);
     let mut mass = 0;
     let mut secondary = Vec::new();
-    for band in line_bands(&ink.profile, source.lines) {
-        let clusters = ink.clusters(&source, band, &mut counts);
+    for band in bands {
+        let clusters = ink.clusters(source, band.clone(), counts);
         let selected = clusters.iter().position(|c| c.face >= minimum);
         let mut threshold = 4.;
         if let Some(i) = selected {
@@ -265,7 +308,7 @@ pub fn component_affinity(
         }
     }
     if primary.is_empty() {
-        return Some(0);
+        return 0;
     }
     let face = median(&mut primary);
     for v in &mut primary {
@@ -273,7 +316,7 @@ pub fn component_affinity(
     }
     let dispersion = median(&mut primary) / face.max(1.);
     if face < 4. || dispersion > 0.45 {
-        return Some(0);
+        return 0;
     }
     secondary.retain(|&v| v <= face * 0.78);
     out.copy_from_slice(&[
@@ -284,7 +327,7 @@ pub fn component_affinity(
         dispersion,
         median(&mut secondary),
     ]);
-    Some(1)
+    1
 }
 
 #[cfg(test)]
@@ -321,6 +364,41 @@ mod tests {
             component_affinity(119, &[0; 119], &[0, 1], &mut out),
             Some(0)
         );
+    }
+
+    #[test]
+    fn a_trial_shares_the_same_bands_for_width_affinity_and_major_pitch() {
+        use crate::reading_layout::{source_lines::line_faces, source_pitch::major_pitch};
+
+        let mut mask = vec![0; 71 * 127];
+        for (i, v) in mask.iter_mut().enumerate() {
+            if (i % 71) % 25 < 12 && (i / 71) % 17 < 12 {
+                *v = (i % 255 + 1) as u8;
+            }
+        }
+        let before = mask.clone();
+        for vertical in [0, 1] {
+            for lines in 1..=12 {
+                let dimensions = [vertical, lines as u32];
+                let plan = [vertical, lines as u32, 19];
+                let mut actual = vec![7.; 9 + 3 * lines];
+                let mut reference = actual.clone();
+                reference[0] = line_faces(71, &mask, &dimensions, &mut reference[9..9 + lines])
+                    .unwrap() as f64;
+                reference[1] =
+                    major_pitch(71, &mask, &plan, &mut reference[9 + lines..]).unwrap() as f64;
+                reference[2] = component_affinity(71, &mask, &dimensions, &mut reference[3..9])
+                    .unwrap() as f64;
+                assert_eq!(source_trial(71, &mask, &plan, &mut actual), Some(1));
+                assert_eq!(actual, reference);
+            }
+        }
+        assert_eq!(mask, before);
+        let mut out = [7.; 12];
+        for plan in [[0, 1, 1], [0, 1, 161], [0, 2, 4], [2, 1, 10]] {
+            assert_eq!(source_trial(71, &mask, &plan, &mut out), None);
+        }
+        assert_eq!(out, [7.; 12]);
     }
 
     #[test]

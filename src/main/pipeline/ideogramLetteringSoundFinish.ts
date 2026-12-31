@@ -1,5 +1,6 @@
 import type { PNG } from "pngjs";
 import { tryMotionMarks, tryWordRim } from "../runtimeSupport/nativeLetterArt";
+import { tryHollowPrint } from "../runtimeSupport/nativeScreenInk";
 import { sampleLetteringPlane } from "./ideogramLetteringAlignment";
 import { byte } from "./ideogramLetteringColors";
 import { printColumnInk, type ColumnCell } from "./ideogramLetteringColumnInk";
@@ -9,7 +10,7 @@ import {
   type TitleIsland,
 } from "./ideogramLetteringNumeralShape";
 import { printSoundInk, type SoundInk } from "./ideogramLetteringSoundInk";
-import { strengthenEdges } from "./ideogramLetteringSoundContour";
+import { motionOutline } from "./ideogramLetteringSoundContour";
 import type { SoundCell } from "./ideogramLetteringSoundLayout";
 import { soundPressure } from "./ideogramLetteringSoundPen";
 
@@ -254,13 +255,6 @@ function decorate(layer: PNG, mask: Uint8Array, marks: Ring[]) {
   }
 }
 
-// Split a keyline across the original edge. Drawing all of it inwards
-// turns a thin white stroke into solid black after page downsampling.
-function outside(mask: Uint8Array, w: number, layer: PNG, pen: number) {
-  const d = letteringDistances(mask, w);
-  strengthenEdges(mask, w, d, pen, Math.max(2, pen * 0.67));
-  for (let i = 0; i < mask.length; i++) layer.data[i * 4 + 3] = mask[i];
-}
 export function motionFinish(
   style: PNG,
   paper: PNG,
@@ -282,12 +276,11 @@ export function motionFinish(
     const scale = mask.width / (model?.width ?? mask.width);
     const pen = Math.min(ink.pen, unit * 0.032) * scale;
     const layer = soundPressure(mask);
-    if (!marks && !ink.hollow)
-      return printSoundInk(layer, { ...ink, pen, rim: rim * scale });
-    const a = new Uint8Array(mask.width * mask.height);
-    for (let i = 0; i < a.length; i++) a[i] = mask.data[i * 4 + 3];
-    if (ink.hollow) outside(a, mask.width, layer, pen * 0.62);
-    const finished = printSoundInk(layer, { ...ink, pen, rim: rim * scale });
+    const print = { ...ink, pen, rim: rim * scale };
+    if (!marks && !ink.hollow) return printSoundInk(layer, print);
+    if (!marks && tryHollowPrint(layer, print)) return layer;
+    const a = motionOutline(layer, ink.hollow ? pen * 0.62 : undefined);
+    const finished = printSoundInk(layer, print);
     if (marks) decorate(finished, a, marks);
     return finished;
   };

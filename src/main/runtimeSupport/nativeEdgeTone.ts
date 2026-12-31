@@ -251,3 +251,27 @@ export function tryPaintPrediction(
     ) === 1
   );
 }
+
+export function tryBalloonOpacity(
+  crop: Crop,
+  b: PixelRect,
+  decoded: Buffer,
+  pixels: Buffer,
+  core?: Uint8Array,
+) {
+  if (!exactCrop(crop) || !isRasterRect(b)) return false;
+  const stage = rasterStage("balloonOpacity");
+  if (!stage) return false;
+  // A valid zero means the proposal was rejected. Preserve that decision.
+  return (
+    stage(
+      crop.width,
+      crop.original,
+      decoded,
+      crop.stencil,
+      core ?? crop.stencil,
+      new Uint32Array([b.x, b.y, b.w, b.h, Number(!!core)]),
+      pixels,
+    ) !== undefined
+  );
+}

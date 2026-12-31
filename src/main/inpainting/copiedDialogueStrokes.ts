@@ -1,3 +1,4 @@
+import { tryCopiedStrokes } from "../runtimeSupport/nativeWorkflowPrint";
 import { registeredDialoguePrint } from "./dialoguePause";
 import { readWindowMaskPixel as read } from "./koharuTypographyMask";
 import {
@@ -76,10 +77,12 @@ function sameLine(above: boolean, cell: Rect, em: number, strokes: Stroke[]) {
     );
   });
 }
+const printThreshold = 196;
 // A detached glyph requires several separate pieces of original print,
 // and the adjacent characters on its writing axis must both be gone.
-function group(f: Field, paper: Uint8Array) {
+function group(f: Field) {
   const { bounds: r, em } = f;
+  const paper = f.gray.map((v) => Number(v < printThreshold));
   const strokes = maskComponents(paper, r.w, r.h, 6)
     .filter((p) => Math.max(p.rect.w, p.rect.h) < 1.06 * em)
     .map((p) => measure(f, p))
@@ -182,11 +185,11 @@ function permitted(f: Field, index: number) {
     Math.abs(result[p + 1] - result[p + 2]) <= 8
   );
 }
-function trace(f: Field, paper: Uint8Array, print: Uint8Array) {
+function trace(f: Field, print: Uint8Array) {
   const { w, h } = f.bounds,
     near = distanceToMask(print, w, h),
     edge = distanceToMask(
-      paper.map((v, i) => (print[i] ? 0 : v)),
+      f.gray.map((v, i) => Number(!print[i] && v < printThreshold)),
       w,
       h,
     );
@@ -209,12 +212,12 @@ function trace(f: Field, paper: Uint8Array, print: Uint8Array) {
   if (n >= 12 && white > 0.68 * n && original > 0.8 * n) return writes;
 }
 function finish(f: Field) {
-  const paper = f.gray.map((v) => Number(v < 196)),
-    glyph = group(f, paper);
+  const native = tryCopiedStrokes(f);
+  const glyph = native === undefined ? group(f) : native;
   if (!glyph) return;
   const arc = crossing(f, glyph.cell);
   if (!arc) return;
-  const writes = trace(f, paper, glyph.print);
+  const writes = trace(f, glyph.print);
   if (!writes) return;
   const { page, options, working } = f.input.edit,
     result = f.input.result;

@@ -1,3 +1,4 @@
+import { tryDialogueScreen } from "../runtimeSupport/nativeWorkflowPrint";
 import { recoverFadingDots } from "./fadingDialogueScreen";
 import { usesTypographyInpainting } from "../../shared/inpaintingSettingsTypes";
 import { sameSoundFrame } from "../ideogramReviewedSound";
@@ -27,7 +28,7 @@ function identical(a: Mask, b: Mask) {
   return (
     sameSoundFrame(a.bounds, b.bounds) &&
     a.data.length === b.data.length &&
-    a.data.every((v, i) => v === b.data[i])
+    Buffer.compare(a.data, b.data) === 0
   );
 }
 function target(c: SoundWindows, b: Block) {
@@ -95,6 +96,19 @@ function plate(o: PaperSelection, c: SoundWindows, b: Block, result: Buffer) {
     word = bboxToPixelRect(b.bbox, o.page);
   const source = detection(o, word, frame);
   if (!source || source.peers.length) return;
+  const native = tryDialogueScreen(
+    o,
+    result,
+    frame,
+    window,
+    source.text,
+    owner.data,
+  );
+  if (native !== undefined) {
+    if (!native) return;
+    const { gray, current, core, active } = native;
+    return { gray, current, frame, word, core, active, owner: owner.data };
+  }
   const active = projectWindowMask(window.checked, frame),
     core = projectWindowMask(window.model, frame);
   const hard = projectWindowMask(window.hard, frame),
@@ -303,6 +317,18 @@ function alignedFade(
   }
   return true;
 }
+function fadeMasks(v: FadeWindow, frame: Rect, text: Mask, free: Uint8Array) {
+  const active = projectWindowMask(v.checked, frame),
+    owner = projectWindowMask(v.hard, frame),
+    comp = projectWindowMask(v.composite, frame),
+    core = projectWindowMask(text, frame);
+  for (let i = 0; i < active.length; i++) {
+    if (!free[i]) owner[i] = 0;
+    if (active[i] && !comp[i]) return;
+  }
+  if (alignedFade(v, frame, active, core, owner))
+    return { active, owner, comp, core };
+}
 function fadingField(
   o: PaperSelection,
   b: Block,
@@ -316,15 +342,12 @@ function fadingField(
     source = detection(o, word, frame);
   if (!source || source.peers.length) return;
   const free = allowed(o, b.id, frame, permit);
-  const active = projectWindowMask(v.checked, frame),
-    owner = projectWindowMask(v.hard, frame),
-    comp = projectWindowMask(v.composite, frame),
-    core = projectWindowMask(source.text, frame);
-  for (let i = 0; i < active.length; i++) {
-    if (!free[i]) owner[i] = 0;
-    if (active[i] && !comp[i]) return;
-  }
-  if (!alignedFade(v, frame, active, core, owner)) return;
+  const native = tryDialogueScreen(o, result, frame, v, source.text, free);
+  if (native !== undefined)
+    return native ? { frame, word, ...native } : undefined;
+  const masks = fadeMasks(v, frame, source.text, free);
+  if (!masks) return;
+  const { active, owner, comp, core } = masks;
   const gray = neutralCrop(o, frame),
     current = neutralCrop({ bitmap: result, width: o.width }, frame);
   if (!gray || !current) return;

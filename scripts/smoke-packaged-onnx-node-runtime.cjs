@@ -149,8 +149,35 @@ function smokePackagedRaster(modulePath) {
   verifyPackagedRegions(dirname(modulePath));
   verifyPackagedPrint(dirname(modulePath));
   verifyPackagedPageChannels(modulePath);
+  verifyPackagedReadingProof(modulePath);
 }
 
+/** @param {string} modulePath */
+function verifyPackagedReadingProof(modulePath) {
+  const verify = require(modulePath).rasterStage("readingProof");
+  const side = 96,
+    n = side * side;
+  const scan = Buffer.alloc(n * 4, 255),
+    select = new Uint8Array(n).fill(1);
+  for (const x of [7, 33, 64]) {
+    for (let y = 16; y < 64; y++)
+      for (let dx = 0; dx < 8; dx++) {
+        const start = 4 * (y * side + x + dx);
+        scan.fill(21, start, start + 3);
+      }
+  }
+  const counts = new Uint32Array(9),
+    retained = 8 * 48 * 3;
+  if (
+    verify?.(side, scan, scan, select, select, counts) !== 1 ||
+    counts[0] !== n ||
+    counts[1] !== retained ||
+    counts[5] !== 3 ||
+    counts[7] !== 3 ||
+    counts[8] !== retained
+  )
+    throw new Error("Packaged native reading verification failed");
+}
 /** @param {string} modulePath */
 function verifyPackagedPageChannels(modulePath) {
   const channels = require(modulePath).rasterStage("pageChannels");

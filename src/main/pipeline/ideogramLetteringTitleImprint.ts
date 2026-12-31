@@ -2,6 +2,10 @@ import type { PNG } from "pngjs";
 import type { ColumnCell } from "./ideogramLetteringColumnInk";
 import type { RGB } from "./ideogramLetteringPixels";
 import {
+  tryTitleStripes,
+  tryImprintInks,
+} from "../runtimeSupport/nativeInkColumns";
+import {
   delta,
   splitTitle,
   type InkLine,
@@ -279,13 +283,23 @@ function letters(
   const reverse = row.tag === 4;
   const step = row.w / group.reduce((n, c) => n + (c.space ? 0.25 : 0) + 1, 0);
   const height = Math.min(step * 1.35, row.h * (reverse ? 0.79 : 0.91));
-  const tone = inks(src, clean, row, row.x, row.x + row.w);
-  if (!tone || height < 8 || step < 7) return [];
+  if (height < 8 || step < 7) return [];
   let x = row.x;
-  return group.map((c) => {
+  const positions = group.map((c) => {
     const start = x;
     if (c.space) x += step * 0.25;
-    const paint = inks(src, clean, row, x, x + step) ?? tone;
+    const from = x;
+    x += step;
+    return { start, from, to: x };
+  });
+  const spans = [{ from: row.x, to: row.x + row.w }, ...positions];
+  const colors =
+    tryImprintInks(src, clean, row, spans) ??
+    spans.map(({ from, to }) => inks(src, clean, row, from, to));
+  const tone = colors[0];
+  if (!tone) return [];
+  return positions.map(({ start, from, to }, j) => {
+    const paint = colors[j + 1] ?? tone;
     const whiteType =
       tone.accent > 0.385 &&
       paint.accent > 0.31 &&
@@ -293,14 +307,13 @@ function letters(
     const ink = reverse || whiteType ? white : paint.pen;
     const width = step * (reverse ? 0.78 : 0.9);
     const box = {
-      x: x + (step - width) / 2,
+      x: from + (step - width) / 2,
       y: row.y + (row.h - height) / 2,
       w: width,
       h: height,
     };
-    x += step;
     const panel = reverse
-      ? { x: start, y: row.y, w: x - start, h: row.h }
+      ? { x: start, y: row.y, w: to - start, h: row.h }
       : undefined;
     return {
       ...box,
@@ -312,6 +325,13 @@ function letters(
     };
   });
 }
+
+function imprintLines(src: PNG, clean: PNG) {
+  const native = tryTitleStripes(src, clean);
+  if (native !== undefined) return native;
+  const plan = masthead(src, clean);
+  if (plan) return { lines: plan.lines, foot: bylines(src, clean, plan.top) };
+}
 export function titleImprint(src: PNG, clean: PNG, read: Reading, set: Setter) {
   if (
     !read.heading ||
@@ -320,9 +340,9 @@ export function titleImprint(src: PNG, clean: PNG, read: Reading, set: Setter) {
     src.width < 140
   )
     return;
-  const plan = masthead(src, clean);
+  const plan = imprintLines(src, clean);
   if (!plan) return;
-  const foot = bylines(src, clean, plan.top);
+  const { foot } = plan;
   const counts = distribution(read, foot);
   if (!counts) return;
   const groups = splitTitle(read.heading, plan.lines, 3.25);

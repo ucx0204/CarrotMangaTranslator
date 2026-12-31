@@ -5,6 +5,7 @@ import {
   tryStrokePress,
   tryStrengthenEdges,
 } from "../runtimeSupport/nativeSound";
+import { sheetTrials } from "../runtimeSupport/nativeInkShape";
 import { alpha, setLetterAlpha } from "./ideogramLetteringPixels";
 import { PNG } from "pngjs";
 import {
@@ -196,6 +197,7 @@ function legibility(
   text: string,
   scale: number,
 ) {
+  const native = tryStrokeCounts(mask, w, pen, scale);
   const body = text.replace(/[^가-힣]/gu, "");
   const glyphs = composeHangul(body, 10);
   // Spaces don't mark the page. A length mark, an exclamation and an ellipsis
@@ -209,7 +211,6 @@ function legibility(
   const score = ({ gaps, parts }: ReturnType<typeof observed>) =>
     (Math.abs(parts - count) * 0.38 + Math.abs(gaps - holes) * 0.68) /
     Math.sqrt(Math.max(1, glyphs.length));
-  const native = tryStrokeCounts(mask, w, pen, scale);
   const cost = score(native?.full ?? observed(mask, w, pen));
   if (scale > 0.82) return cost;
   if (native) return cost * 0.55 + score(native.small) * 0.45;
@@ -251,6 +252,24 @@ function register(
   return fit;
 }
 
+// Split a keyline across the original edge. Drawing all of it inwards
+// turns a thin white stroke into solid black after page downsampling.
+export function motionOutline(layer: PNG, expansion?: number) {
+  const mask = alpha(layer);
+  if (expansion !== undefined) {
+    const d = letteringDistances(mask, layer.width);
+    strengthenEdges(
+      mask,
+      layer.width,
+      d,
+      expansion,
+      Math.max(2, expansion * 0.67),
+    );
+    setLetterAlpha(layer, mask);
+  }
+  return mask;
+}
+
 // Estimate available paper in the direction perpendicular to each edge.
 // Pressure can open up on the outside of a letter while two nearby strokes
 // keep their separation. Reject the entire change if a counter closes.
@@ -288,10 +307,37 @@ export function strengthenEdges(
     mask[i] = Math.max(mask[i], byte(255 * (0.73 + r * pressure - d[i] / 12)));
   }
 }
-export function strokeDrawing(ink: PNG) {
+export type StrokeTrial = {
+  guide: Uint8Array;
+  base: Widths;
+  histogram: () => Float64Array | undefined;
+  loss: () => number;
+};
+
+export function measureStrokeTrials(
+  width: number,
+  height: number,
+  text: string,
+  scale: number,
+) {
+  const read = sheetTrials(width, height);
+  if (!read) return;
+  return (guide: Uint8Array): StrokeTrial => {
+    const base = widths(guide, width);
+    return {
+      guide,
+      base,
+      histogram: () => read(guide, base.broad),
+      loss: () => legibility(guide, width, base.broad, text, scale),
+    };
+  };
+}
+
+export function strokeDrawing(ink: PNG, trial?: StrokeTrial) {
   const { width: w, height: h } = ink;
-  const guide = alpha(ink);
-  const base = widths(guide, w);
+  const guide = trial?.guide ?? alpha(ink);
+  if (trial) setLetterAlpha(ink, guide);
+  const base = trial?.base ?? widths(guide, w);
   const fit = (raw: PNG) => {
     const native = tryStrokeFit(guide, w, raw.data, base);
     if (native === null) return;

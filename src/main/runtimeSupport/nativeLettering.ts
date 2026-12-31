@@ -6,6 +6,7 @@ import {
 } from "./nativeRasterBinding";
 import { isRasterSize } from "./nativeWindows";
 import type { letterArtStages } from "./nativeLetterArtStages";
+import type { inkShapeStages } from "./nativeInkShapeStages";
 
 function plane(mask: Uint8Array, width: number, height: number) {
   return (
@@ -220,11 +221,9 @@ function sameCanvas(a: Image, b: Image) {
 
 /** Check the geometry of the lettering source and any matching layer
  * before allocating scratch space or submitting their RGBA views. */
-export function letterArtStage<K extends keyof typeof letterArtStages>(
-  key: K,
-  source?: Image,
-  layer?: Image,
-) {
+export function letterArtStage<
+  K extends keyof typeof letterArtStages | keyof typeof inkShapeStages,
+>(key: K, source?: Image, layer?: Image) {
   if (source && !(layer ? sameCanvas(source, layer) : isRgba(source))) return;
   return acquireRaster()?.[key];
 }

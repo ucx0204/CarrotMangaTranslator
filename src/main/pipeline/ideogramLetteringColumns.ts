@@ -7,7 +7,7 @@ import {
   titleLength,
 } from "./ideogramLetteringTitleReading";
 import {
-  titleTracks,
+  titleEvidence,
   printReverseLine,
   preservePaperEdge,
 } from "./ideogramLetteringTitleTrack";
@@ -29,7 +29,12 @@ import { strokeCenter, mapPrintedRows } from "./ideogramLetteringTitleEvidence";
 import type { RGB } from "./ideogramLetteringPixels";
 import type { BBox } from "../../shared/textTypes";
 import type { SoundComposition } from "./ideogramLetteringSoundLayout";
-import { columnSamples, panelCells } from "./ideogramLetteringTitlePanels";
+import {
+  type columnSamples,
+  panelCells,
+  titleStacks,
+  type Stack,
+} from "./ideogramLetteringTitlePanels";
 import {
   measureColumnInk,
   printColumnInk,
@@ -37,6 +42,8 @@ import {
 } from "./ideogramLetteringColumnInk";
 
 type Samples = ReturnType<typeof columnSamples>;
+type Evidence = ReturnType<typeof titleEvidence>;
+type Points = Pick<Evidence, "samples" | "tones">;
 type Lane = BBox & {
   capacity: number;
   slope?: number;
@@ -47,69 +54,6 @@ type Lane = BBox & {
   flank?: boolean;
   reverse?: boolean;
 };
-type Stack = {
-  x: number;
-  y: number;
-  size: number;
-  bottom: number;
-  count: number;
-};
-
-// A row of dark pixels alone can be a panel border. Look for light ink
-// inside a square whose other three sides are also nearly continuous.
-function tile(src: PNG, x: number, y: number, s: number) {
-  const { width: w, data } = src;
-  if (y + s > src.height) return false;
-  let sides = 0,
-    bottom = 0,
-    light = 0;
-  for (let i = 1; i < s - 1; i++) {
-    const k = (y + i) * w + x;
-    // A closing border can also span the whole width. Reject it as a
-    // start if both edges immediately break at the inter-tile gap.
-    const edges =
-      Number(data[4 * (k + 1)] < 92) + Number(data[4 * (k + s - 2)] < 92);
-    if (i <= s * 0.28 && edges === 0) return false;
-    sides += edges;
-    if (data[4 * ((y + s - 2) * w + x + i)] < 92) bottom++;
-    for (let j = 2; j < s - 2; j += 3) if (data[4 * (k + j)] > 168) light++;
-  }
-  return sides > s * 1.55 && bottom > s * 0.76 && light > s * s * 0.009;
-}
-
-function stacks(src: PNG) {
-  const { width: w, height: h, data } = src;
-  const hits: Stack[] = [];
-  for (let y = 0; y < h * 0.77; y++)
-    for (let x = 0; x < w; x++) {
-      if (data[4 * (y * w + x)] >= 92) continue;
-      const start = x;
-      while (x < w && data[4 * (y * w + x)] < 92) x++;
-      const size = x - start;
-      if (
-        size < Math.max(10, w * 0.055) ||
-        size > w * 0.32 ||
-        !tile(src, start, y, size)
-      )
-        continue;
-      const cx = start + size / 2;
-      const stack = hits.find(
-        (t) =>
-          Math.abs(t.x - cx) < t.size * 0.18 &&
-          Math.abs(t.size - size) < size * 0.2,
-      );
-      if (!stack) hits.push({ x: cx, y, size, bottom: y + size, count: 1 });
-      else if (
-        y >= stack.bottom - size * 0.025 &&
-        y < stack.bottom + size * 0.55
-      ) {
-        stack.bottom = y + size;
-        stack.count++;
-      }
-    }
-  return hits.filter((s) => s.count >= 2).sort((a, b) => b.x - a.x);
-}
-
 function continues(src: PNG, t: Stack) {
   const { width: w, data } = src;
   let ink = 0;
@@ -133,10 +77,24 @@ function printedEnd(rays: Samples, h: number) {
   return Math.min(h * 0.942, ((end + 0.25) * h) / density.length);
 }
 
+function columnBand(samples: Samples, left: number, end: number, h: number) {
+  const width = end - left;
+  const rays = samples.filter(
+    (s) => s.x >= left && s.x < end && s.width < width * 0.5,
+  );
+  const weight = rays.reduce((sum, s) => sum + s.weight, 0);
+  const center =
+    weight > 10
+      ? rays.reduce((sum, s) => sum + s.x * s.weight, 0) / weight
+      : (left + end) / 2;
+  const bottom = weight > 10 ? printedEnd(rays, h) : h * 0.93;
+  return { center, bottom };
+}
+
 // Use the measured columns of reverse type as anchors. Text may continue
 // below a strip, or the next column may broaden into the free space.
-function anchored(src: PNG, n: number, samples: Samples) {
-  const columns = stacks(src);
+function anchored(src: PNG, n: number, evidence: Evidence) {
+  const columns = titleStacks(src);
   if (!columns.length) return;
   const { width: w, height: h } = src,
     lanes: Lane[] = [];
@@ -144,16 +102,10 @@ function anchored(src: PNG, n: number, samples: Samples) {
     extra = 0;
   function body(left: number, end: number) {
     const width = end - left;
-    const rays = samples.filter(
-      (s) => s.x >= left && s.x < end && s.width < width * 0.5,
-    );
-    const weight = rays.reduce((sum, s) => sum + s.weight, 0);
-    const center =
-      weight > 10
-        ? rays.reduce((sum, s) => sum + s.x * s.weight, 0) / weight
-        : (left + end) / 2;
+    const { center, bottom } =
+      evidence.band?.(left, end) ??
+      columnBand(evidence.samples(), left, end, h);
     const start = Math.max(left, center - width * 0.5);
-    const bottom = weight > 10 ? printedEnd(rays, h) : h * 0.93;
     const height = Math.max(h * 0.48, bottom - h * 0.077);
     lanes.push({
       x: start,
@@ -226,7 +178,7 @@ function balanceWords(items: Item[]) {
 }
 
 function bodyCells(
-  samples: Samples,
+  points: Points,
   lane: Lane,
   group: Group,
   vertical: boolean,
@@ -236,18 +188,30 @@ function bodyCells(
   const across = vertical ? w : h,
     along = vertical ? h : w;
   const gap = vertical ? 0.15 : 0.32;
-  const items = group.map(({ c, space }, i) => {
+  const windows = group.map((_, i) => {
     const u = (along * (i + 0.5)) / group.length;
     const center = vertical ? y + u : x + u;
     const laneCenter = strokeCenter(lane, vertical, center);
-    const style = measureColumnInk(
-      samples,
-      vertical ? laneCenter : center,
-      vertical ? center : laneCenter,
-      vertical ? across : along / group.length,
-      vertical ? along / group.length : across,
-      !!lane.flank,
-    );
+    return {
+      x: vertical ? laneCenter : center,
+      y: vertical ? center : laneCenter,
+      w: vertical ? across : along / group.length,
+      h: vertical ? along / group.length : across,
+    };
+  });
+  const tones = points.tones?.(windows, !!lane.flank);
+  const items = group.map(({ c, space }, i) => {
+    const window = windows[i];
+    const style =
+      tones?.[i] ??
+      measureColumnInk(
+        points.samples(),
+        window.x,
+        window.y,
+        window.w,
+        window.h,
+        !!lane.flank,
+      );
     if (!lane.extra) style.scale = Math.min(1.12, style.scale);
     const punctuation = /^[.。,，、]$/u.test(c);
     const scale = punctuation ? 0.44 : style.scale;
@@ -298,24 +262,28 @@ function linePlan(
   vertical: boolean,
   n: number,
   target: { width: number; height: number },
-): { samples: Samples; lanes: Lane[]; aspect: number; measured?: boolean } {
+): { points: Points; lanes: Lane[]; aspect: number; measured?: boolean } {
   const ratio = vertical
     ? target.width / target.height
     : target.height / target.width;
-  const samples = columnSamples(src, vertical, !!clean);
-  const stacks = vertical && anchored(src, n, samples);
+  const evidence = titleEvidence(src, clean, vertical);
+  const stacks = vertical && anchored(src, n, evidence);
   const aspect =
     (vertical ? src.width / src.height : src.height / src.width) / ratio;
-  if (stacks) return { lanes: stacks, samples, aspect };
-  const rows = titleTracks(src, clean, samples, vertical, n);
+  if (stacks) return { lanes: stacks, points: evidence, aspect };
+  const rows = evidence.tracks(n);
   if (rows)
     return {
       lanes: rows.lines,
       measured: true,
       aspect: 1,
-      samples: rows.changed,
+      points: { samples: () => rows.changed, tones: undefined },
     };
-  return { lanes: regularTitleLines(src, n, vertical, ratio), samples, aspect };
+  return {
+    lanes: regularTitleLines(src, n, vertical, ratio),
+    points: evidence,
+    aspect,
+  };
 }
 export function titleColumns(
   src: PNG,
@@ -355,7 +323,7 @@ function composeColumns(
 ): SoundComposition | undefined {
   const { reference, clean } = input;
   const plan = linePlan(src, clean, vertical, n, target);
-  const { samples, measured, aspect } = plan;
+  const { points, measured, aspect } = plan;
   const plate = measured && input.local;
   const local = vertical ? undefined : input.local;
   const flat = measured ? local : undefined;
@@ -371,7 +339,12 @@ function composeColumns(
   if (reserveTitleBreaks(text, lanes, !!measured, input)) return;
   const groups = titleGroups(text, original, lanes, !!measured);
   if (!groups) return;
-  const frame = { lanes, samples };
+  const frame = {
+    lanes,
+    get samples() {
+      return points.samples();
+    },
+  };
   const cells =
     ruledTitleCells(src, flat, target, frame, original, text, groups) ??
     lanes.flatMap<ColumnCell>((lane, i) => {
@@ -379,19 +352,19 @@ function composeColumns(
       if (measured && !vertical && !lane.reverse) {
         const parts = emphasizedRow(
           { ...lane, slope: lane.slope ?? 0 },
-          samples,
+          points.samples(),
           groups[i],
         );
         if (parts) return parts;
       }
-      const row = bodyCells(samples, lane, groups[i], vertical, aspect);
-      if (lane.reverse) printReverseLine(row, lane, samples, vertical);
-      else if (flat) applyTitleGradient(src, flat, lane, samples, row);
+      const row = bodyCells(points, lane, groups[i], vertical, aspect);
+      if (lane.reverse) printReverseLine(row, lane, points.samples(), vertical);
+      else if (flat) applyTitleGradient(src, flat, lane, points.samples(), row);
       return row;
     });
   cells.push(...copy.cells);
   if (reference) matchTitleStyle(cells, reference);
-  if (plate) preservePaperEdge(cells, samples, plate);
+  if (plate) preservePaperEdge(cells, points.samples(), plate);
   if (measured || copy.cells.length) mapPrintedRows(cells, src, target);
   mapPrintedRows(
     copy.cells.flatMap((c) => (c.panel ? [c.panel] : [])),
@@ -407,9 +380,24 @@ function composeColumns(
     fontFamily,
     keepText: true,
     title: true,
-    display: (layer, model) => {
-      const ink = printColumnInk(layer, cells, model);
-      return flat ? printTitleRules(ink, src, flat, target, lanes) : ink;
-    },
+    display: columnDisplay(cells, src, flat, target, lanes),
+  };
+}
+
+// Render can be deferred until the model replies. Only a ruled title needs
+// the original plate. Do not retain the evidence or the compact scan arrays.
+function columnDisplay(
+  cells: ColumnCell[],
+  src: PNG,
+  flat: PNG | undefined,
+  target: { width: number; height: number },
+  lanes: Lane[],
+): SoundComposition["display"] {
+  const paper = flat && { src, flat, target, lanes };
+  return (layer, model) => {
+    const ink = printColumnInk(layer, cells, model);
+    return paper
+      ? printTitleRules(ink, paper.src, paper.flat, paper.target, paper.lanes)
+      : ink;
   };
 }

@@ -12,6 +12,9 @@ import type { HayaiRegionManifest, HayaiRegion } from "./hayaiRegionManifest";
 export function buildStripManifest(
   page: ComicPageDetectionResult,
   build: (part: ComicPageDetectionResult) => HayaiRegionManifest,
+  tryCompact: (
+    part: ComicPageDetectionResult,
+  ) => HayaiRegionManifest | undefined,
 ) {
   const merged = build({ ...page, detections: [] });
   const groups = new Map<
@@ -33,17 +36,23 @@ export function buildStripManifest(
     groups.get(strip.y)?.members.push({ item, mask: item.mask, index });
   });
   for (const [y, { height, members }] of groups) {
-    const band = build({
+    const local = {
       imageWidth: page.imageWidth,
       imageHeight: height,
-      detections: members.map(({ item, mask }) => {
-        return {
-          ...item,
-          box: translate(item.box, -y),
-          mask: restoreStripMask(mask),
-        };
-      }),
-    });
+      detections: members.map(({ item }) => ({
+        ...item,
+        box: translate(item.box, -y),
+      })),
+    };
+    let band = tryCompact(local);
+    if (!band) {
+      // Older runtimes and the portable path compare uniform full grids.
+      // Expand only the private detection list belonging to this band.
+      local.detections.forEach((d, i) => {
+        d.mask = restoreStripMask(members[i].mask);
+      });
+      band = build(local);
+    }
     for (const key of Object.keys(
       band.diagnostics,
     ) as (keyof HayaiRegionManifest["diagnostics"])[])

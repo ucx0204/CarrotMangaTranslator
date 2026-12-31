@@ -1,3 +1,4 @@
+import { caption } from "./fixtures/captionStrokes";
 import {
   mkdtemp,
   readFile,
@@ -23,51 +24,6 @@ import {
 vi.mock("electron", async () => ({
   nativeImage: (await import("./mcpImageNative.fixture")).imageNativeBoundary,
 }));
-
-type Layout = {
-  transposed?: boolean;
-  repeated?: boolean;
-  sparse?: boolean;
-};
-function caption({ transposed, repeated, sparse }: Layout = {}) {
-  const width = transposed ? 236 : 184,
-    height = transposed ? 184 : 236;
-  const inkBounds = { x: 20, y: 20, w: width - 40, h: height - 40 };
-  const idx = (x: number, y: number) =>
-    transposed ? (x + 20) * width + y + 20 : (y + 20) * width + x + 20;
-  const original = Buffer.alloc(width * height * 4, 255);
-  const owner = new Uint8Array(width * height),
-    stencil = new Uint8Array(width * height);
-  for (let v = 0; v < 196; v++)
-    for (let u = 0; u < 144; u++) {
-      const k = idx(u, v);
-      owner[k] = 1;
-      stencil[k] = 255;
-      if (
-        v % 31 < 25 &&
-        v >= 8 &&
-        v < 188 &&
-        ((u >= 10 && u < 31) || (u >= 106 && u < 127))
-      )
-        original.fill(4, k * 4, k * 4 + 3);
-    }
-  const result = Buffer.alloc(original.length, 255);
-  function glyphs(target: Buffer, x: number, count = 4, tone = 9) {
-    for (let i = 0; i < count; i++) {
-      const top = 26 + (sparse ? 50 : 14) * i;
-      const heavy = !repeated && i % 2 === 1;
-      for (let v = 0; v < 9; v++)
-        for (let u = 0; u < 8; u++) {
-          if (u === 1 || v === 5 || (heavy && (u === 6 || v === 1))) {
-            const k = idx(x + u, top + v);
-            target.fill(tone, 4 * k, 4 * k + 3);
-          }
-        }
-    }
-  }
-  const crop = { width, height, inkBounds, original, stencil };
-  return { crop, owner, result, glyphs, idx };
-}
 
 it.each([false, true])(
   "finds the small original reading left after the large glyphs disappear (transpose=%s)",

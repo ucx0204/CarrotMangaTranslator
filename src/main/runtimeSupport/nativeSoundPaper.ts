@@ -1,5 +1,6 @@
 import type { PNG } from "pngjs";
-import { rasterStage } from "./nativeRaster";
+import { rasterStage, isRasterRect } from "./nativeRaster";
+import { trySoundPattern } from "./nativeScreenInk";
 
 const empty = Uint8Array.of(0);
 
@@ -35,7 +36,7 @@ export function trySoundPrint(
     pattern?: unknown;
   },
 ) {
-  if (ink.hollow && ink.pattern) return false;
+  if (ink.hollow && ink.pattern) return trySoundPattern(layer, ink);
   return (
     rasterStage("soundPrint")?.(
       layer.width,
@@ -181,4 +182,69 @@ export function tryScreenedPeer(
       model: { bounds: box, data: model },
       paste: { bounds: box, data: paste },
     };
+}
+
+// A negative decision about the measured paper must not retry a different
+// reconstruction. Unsupported layouts still go through the portable path.
+export function trySoundBackdrop(
+  page: { width: number; bitmap: Uint8Array },
+  bounds: SavedFrame["box"],
+  { ink, open }: { ink: Uint8Array; open: Uint8Array },
+) {
+  const restore = rasterStage("restoreBackdrop");
+  if (!restore || !isRasterRect(bounds) || ink.length > 2_000_000) return;
+  const { x, y, w, h } = bounds;
+  const pixels = new Uint8Array(3 * ink.length);
+  const status = restore(
+    page.width,
+    page.bitmap,
+    Uint32Array.of(x, y, w, h),
+    ink,
+    open,
+    pixels,
+  );
+  if (status === 0) return null;
+  if (status === 1) return { bounds, data: ink, pixels };
+}
+
+export function trySoundSpeedLines(
+  gray: Uint8Array,
+  bounds: SavedFrame["box"],
+  { ink, open }: { ink: Uint8Array; open: Uint8Array },
+) {
+  const restore = rasterStage("restoreSpeedLines");
+  if (
+    !restore ||
+    gray.length !== bounds.w * bounds.h ||
+    gray.length > 2_000_000
+  )
+    return;
+  const data = new Uint8Array(gray.length);
+  const pixels = new Uint8Array(3 * gray.length);
+  if (restore(bounds.w, gray, ink, open, data, pixels) === 1)
+    return { bounds, data, pixels };
+}
+
+// The caller owns a single opaque frame, with no condition/owner split.
+export function trySceneLines({
+  original,
+  stencil,
+  width,
+  height,
+}: {
+  original: Buffer;
+  stencil: Uint8Array;
+  width: number;
+  height: number;
+}) {
+  const trace = rasterStage("restoreSceneLines");
+  if (
+    !trace ||
+    width * height !== stencil.length ||
+    stencil.length > 1_048_576 ||
+    original.length !== 4 * stencil.length
+  )
+    return;
+  const pixels = Buffer.allocUnsafeSlow(original.length);
+  if (trace(width, original, stencil, pixels) === 1) return pixels;
 }

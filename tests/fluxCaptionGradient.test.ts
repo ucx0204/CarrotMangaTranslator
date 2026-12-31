@@ -1,44 +1,6 @@
+import { caption } from "./fixtures/flatPaper";
 import { describe, expect, it } from "vitest";
 import { restoreVerifiedFluxCaptionGradient } from "../src/main/inpainting/fluxCaptionGradient";
-
-function caption(across = true, lightInk = false) {
-  const width = 48,
-    height = 44;
-  const bounds = { x: 4, y: 6, w: 36, h: 32 };
-  const mask = { bounds, data: new Uint8Array(bounds.w * bounds.h).fill(1) };
-  const core = {
-    bounds: { x: 14, y: 14, w: 12, h: 14 },
-    data: new Uint8Array(168).fill(1),
-  };
-  const source = Buffer.alloc(width * height * 4, 255);
-  for (let y = 0; y < bounds.h; y++)
-    for (let x = 0; x < bounds.w; x++) {
-      const at = 4 * ((bounds.y + y) * width + bounds.x + x),
-        level = lightInk
-          ? 160 - (across ? x : y) * 2
-          : 100 + (across ? x : y) * 2;
-      source.fill(level, at, at + 3);
-    }
-  const clean = Buffer.from(source);
-  for (let y = 15; y < 26; y++)
-    for (let x = 16; x < 19; x++) {
-      const at = (y * width + x) * 4;
-      source.fill(lightInk ? 250 : 15, at, at + 3);
-    }
-  const generated = Buffer.alloc(width * height * 4, 42);
-  for (let i = 3; i < generated.length; i += 4) generated[i] = 255;
-  return {
-    input: {
-      source,
-      generated,
-      width,
-      crop: { x: 0, y: 0, w: width, h: height },
-    },
-    mask,
-    core,
-    clean,
-  };
-}
 
 describe("verified FLUX caption gradients", () => {
   it.each([

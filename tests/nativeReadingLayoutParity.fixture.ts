@@ -125,6 +125,58 @@ function verifySourceSizeStages() {
     expect(measureComponentAffinity(separate, "vertical", 3)).toBeNull();
   });
 
+  it("shares one private line observation but recomputes pitch when glyph count changes", () => {
+    for (const direction of ["vertical", "horizontal"] as const) {
+      const core = printedColumns(direction === "vertical", true);
+      const before = core.mask.slice();
+      const expected = observations(core, direction, 3);
+      const result = compare(["sourceTrial", "sourceMajorPitch"], () => {
+        const crop = forAffinityTrials(core);
+        const first = measureLineFaces(crop, direction, 3, 15);
+        first.fill(99);
+        return {
+          repeated: observations(crop, direction, 3),
+          short: measureMajorAxisPitch(crop, direction, 5, 3),
+          changed: measureLineFaces(crop, direction, 2, 15),
+          estimate: estimateSourceFontFace(crop, direction, 15, {
+            geometryConsensus: true,
+          }),
+        };
+      });
+      deepStrictEqual(result.repeated, expected);
+      deepStrictEqual(core.mask, before);
+    }
+  });
+
+  it("does not cache a declined trial or a malformed face, band or component count", () => {
+    const core = printedColumns(true, false);
+    const expected = measureLineFaces(core, "vertical", 3);
+    for (const header of [
+      undefined,
+      [4, 3, 1],
+      [0, 0, 0],
+      [0, 4, 0],
+      [1, 2, 3],
+      [0, 1, 0, NaN],
+    ]) {
+      const crop = forAffinityTrials(core);
+      const spy = stubRaster({
+        sourceTrial: (_width, _mask, _plan, out) => {
+          if (!header) return;
+          out.set(header);
+          return 1;
+        },
+      });
+      try {
+        expect(measureLineFaces(crop, "vertical", 3, 1)).toEqual(expected);
+        expect(measureLineFaces(crop, "vertical", 3, 15)).toEqual(expected);
+        expect(trySourceLineFaces(crop, "vertical", 3)).toBeUndefined();
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  });
+
   it("declines invalid host dimensions, unsupported trials, non-private planes and incomplete results", () => {
     const core = printedColumns(true, false);
     const reject = (crop: SourceFontCoreMask, lines: number) => {

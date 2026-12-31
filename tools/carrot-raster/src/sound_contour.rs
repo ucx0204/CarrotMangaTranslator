@@ -17,8 +17,15 @@ pub fn width_bins(w: usize, mask: &[u8], bins: &mut [u32]) -> Option<usize> {
     if bins.len() != 768 || mask.len() > 16 << 20 {
         return None;
     }
-    // Fractional alpha is still a seed in the continuous distance map.
-    // Callers that have a binary mask use binary_bins directly.
+    // Paper marked during a counter walk has value 1. Its inverse seed
+    // rounds to the same zero as blank paper. Only solid strokes may use
+    // the sparse sweep since fractional ink is not a histogram sample.
+    if mask
+        .chunks(1024)
+        .all(|block| block.iter().fold(0u8, |m, &v| m.max(v.wrapping_add(1))) <= 11)
+    {
+        return binary_bins(w, mask, bins);
+    }
     let d = depth(mask, w, true)?;
     bins.fill(0);
     for (&v, x) in mask.iter().zip(d) {
@@ -154,30 +161,40 @@ impl Labels {
     }
 }
 
-pub(crate) struct Topology {
+pub(crate) struct Topology<'a> {
     w: usize,
     min: usize,
-    marks: Labels,
-    counters: Labels,
+    guide: &'a [u8],
+    contour: Option<rows::pairing::Contour>,
 }
 
-impl Topology {
-    pub fn new(guide: &[u8], w: usize, pen: f64) -> Option<Self> {
+impl<'a> Topology<'a> {
+    pub fn new(guide: &'a [u8], w: usize, pen: f64) -> Option<Self> {
+        Size::from_plane(guide.len(), w)?;
         let min = (pen * pen * 0.041).round().clamp(4., 58.) as usize;
-        let marks = Labels::new(guide, w, true, min)?;
-        let counters = Labels::new(guide, w, false, min)?;
         Some(Self {
             w,
             min,
-            marks,
-            counters,
+            guide,
+            contour: rows::pairing::Contour::read(guide, w, min),
         })
     }
     pub fn intact(&self, next: &[u8]) -> Option<bool> {
-        Some(
-            self.marks.paired(next, self.w, true, self.min)?
-                && self.counters.paired(next, self.w, false, self.min)?,
-        )
+        if next.len() != self.guide.len() {
+            return None;
+        }
+        if let Some(before) = &self.contour
+            && let Some(after) = rows::pairing::Contour::read(next, self.w, self.min)
+        {
+            return Some(before.paired(&after));
+        }
+        for inside in [true, false] {
+            let labels = Labels::new(self.guide, self.w, inside, self.min)?;
+            if !labels.paired(next, self.w, inside, self.min)? {
+                return Some(false);
+            }
+        }
+        Some(true)
     }
 }
 
@@ -251,24 +268,23 @@ fn offset(v: f64) -> isize {
     floor as isize + isize::from(v - floor >= 0.5)
 }
 
-fn strengthen(mask: &mut [u8], size: Size, d: &[u16], r: f64, guard: f64) -> Option<()> {
-    let inside = depth(mask, size.w, true)?;
-    let signed = |i: usize| f64::from(d[i]) - f64::from(inside[i]);
+fn strengthen(mask: &mut [u8], size: Size, d: &[u16], inside: &[u16], r: f64, guard: f64) {
+    let signed = |i: usize| i32::from(d[i]) - i32::from(inside[i]);
     let reach = (1.28 * r + guard).ceil();
     let half = (reach * 0.36).round().max(1.) as usize;
     if half * 2 >= size.w.min(size.h) || reach == 0. {
-        return Some(());
+        return;
     }
     let dy = half * size.w;
-    let limit = (r + 1.) * 12.;
+    let limit = ((r + 1.) * 12.) as u16;
     for y in half..size.h - half {
         for x in half..size.w - half {
             let i = y * size.w + x;
-            if f64::from(d[i]) > limit || mask[i] == 255 {
+            if d[i] > limit || mask[i] == 255 {
                 continue;
             }
-            let gx = signed(i + half) - signed(i - half);
-            let gy = signed(i + dy) - signed(i - dy);
+            let gx = f64::from(signed(i + half) - signed(i - half));
+            let gy = f64::from(signed(i + dy) - signed(i - dy));
             let mag = length(gx, gy);
             if mag < (half * 5) as f64 {
                 continue;
@@ -285,7 +301,6 @@ fn strengthen(mask: &mut [u8], size: Size, d: &[u16], r: f64, guard: f64) -> Opt
                 mask[i].max((255. * (0.73 + r * pressure - f64::from(d[i]) / 12.)).round() as u8);
         }
     }
-    Some(())
 }
 
 pub fn strengthen_edges(w: usize, d: &[u16], args: &[f64], mask: &mut [u8]) -> Option<usize> {
@@ -294,7 +309,8 @@ pub fn strengthen_edges(w: usize, d: &[u16], args: &[f64], mask: &mut [u8]) -> O
     if d.len() != mask.len() || !(0.0..=65535.).contains(&r) || !(0.0..=65535.).contains(&guard) {
         return None;
     }
-    strengthen(mask, size, d, r, guard)?;
+    let inside = depth(mask, size.w, true)?;
+    strengthen(mask, size, d, &inside, r, guard);
     Some(1)
 }
 
@@ -312,12 +328,14 @@ pub fn press(w: usize, guide: &[u8], args: &[f64], ink: &mut [u8]) -> Option<usi
     }
     let intact = Topology::new(guide, w, pen)?;
     let d = depth(guide, w, false)?;
+    // Every pressure attempt restarts from the same untouched mask.
+    let inside = depth(guide, w, true)?;
     let guard = if hollow != 0. { 2.2 } else { 1.05 } / scale.clamp(0.2, 1.);
     let mut next = vec![0; guide.len()];
     let mut reference = None;
     while r >= 0.68 {
         next.copy_from_slice(guide);
-        strengthen(&mut next, size, &d, r, guard)?;
+        strengthen(&mut next, size, &d, &inside, r, guard);
         r *= 0.63;
         if !intact.intact(&next)? {
             continue;
@@ -334,4 +352,26 @@ pub fn press(w: usize, guide: &[u8], args: &[f64], ink: &mut [u8]) -> Option<usi
         return crate::rgba::set_alpha(w, &next, ink);
     }
     Some(0)
+}
+
+#[cfg(test)]
+mod histogram_tests {
+    use super::{depth, width_bins};
+
+    #[test]
+    fn paper_marks_and_fractional_seeds_preserve_the_inverse_distance_histogram() {
+        let mut mask = vec![255; 47 * 35];
+        for paper in [0, 1, 10, 11, 48, 128, 208, 254, 255] {
+            mask[1488] = paper;
+            let mut expected = [0; 768];
+            for (&m, d) in mask.iter().zip(depth(&mask, 47, true).unwrap()) {
+                if m == 255 {
+                    expected[usize::from(d.min(767))] += 1;
+                }
+            }
+            let mut result = [u32::MAX; 768];
+            assert_eq!(width_bins(47, &mask, &mut result), Some(1));
+            assert_eq!(result, expected);
+        }
+    }
 }

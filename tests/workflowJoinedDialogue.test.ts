@@ -1,6 +1,7 @@
+import type { BlockBubbleCandidate } from "../src/main/bubbleLayout/bubbleMaskTypes";
 import { strict as assert } from "node:assert";
 import { describe, expect, it, vi } from "vitest";
-import type { BlockBubbleCandidate } from "../src/main/bubbleLayout/bubbleBlockAssociation";
+
 import { fitWorkflowDialogue } from "../src/main/bubbleLayout/workflowDialogueLayout";
 import {
   joinedDialogueGroups,

@@ -1,14 +1,19 @@
 //! Colour foreground and SigLIP model views for the font selector.
 //! Grayscale measurements intentionally live in a separate module.
 use crate::{
-    components::{Neighbors, plane, scan},
+    components::{Component, Neighbors, plane, scan},
     font_ink::crop_shape,
 };
 
 const SIDE: usize = 224;
 const PLANE: usize = SIDE * SIDE;
 
-fn border_color(rgb: &[[u8; 3]], width: usize, height: usize) -> [i32; 3] {
+fn border_color<const C: usize>(
+    rgb: &[[u8; C]],
+    stride: usize,
+    width: usize,
+    height: usize,
+) -> [i32; 3] {
     let mut channels = [[0usize; 256]; 3];
     let mut count = 0;
     let mut add = |i: usize| {
@@ -20,13 +25,13 @@ fn border_color(rgb: &[[u8; 3]], width: usize, height: usize) -> [i32; 3] {
     for x in 0..width {
         add(x);
         if height > 1 {
-            add((height - 1) * width + x);
+            add((height - 1) * stride + x);
         }
     }
     for y in 1..height - 1 {
-        add(y * width);
+        add(y * stride);
         if width > 1 {
-            add(y * width + width - 1);
+            add(y * stride + width - 1);
         }
     }
     // Twice the median preserves the half-integer background exactly.
@@ -105,17 +110,37 @@ fn threshold(hist: &[u32; 256], n: usize) -> u8 {
 /// requests the portable path, including numerical boundary cases.
 pub fn font_foreground(rgb: &[u8], width: usize, output: &mut [u8]) -> Option<bool> {
     let height = crop_shape(rgb.len(), width)?;
-    let pixels = width * height;
-    if output.len() != pixels {
+    window_foreground(rgb.as_chunks::<3>().0, width, width, height, output)
+        .map(|bounds| bounds.is_some())
+}
+
+/// The border median is channel-wise, and the distance is symmetric in
+/// those three medians. A BGRA window can keep its BGR order throughout
+/// this pass. The alpha channel never participates in the selection.
+pub(crate) fn window_foreground<const C: usize>(
+    source: &[[u8; C]],
+    stride: usize,
+    width: usize,
+    height: usize,
+    output: &mut [u8],
+) -> Option<Option<Component>> {
+    let pixels = width.checked_mul(height)?;
+    if !matches!(C, 3 | 4)
+        || width > stride
+        || pixels == 0
+        || output.len() != pixels
+        || (height - 1).checked_mul(stride)?.checked_add(width)? > source.len()
+    {
         return None;
     }
-    let source = rgb.as_chunks::<3>().0;
-    let background = border_color(source, width, height);
+    let background = border_color(source, stride, width, height);
     let mut hist = [0; 256];
     let mut work = plane(pixels)?;
-    for (&pixel, v) in source.iter().zip(work.iter_mut()) {
-        *v = color_distance(pixel, background)?;
-        hist[*v as usize] += 1;
+    for (y, row) in work.chunks_exact_mut(width).enumerate() {
+        for (p, v) in source[y * stride..].iter().zip(row) {
+            *v = color_distance([p[0], p[1], p[2]], background)?;
+            hist[*v as usize] += 1;
+        }
     }
     let limit = threshold(&hist, pixels);
     let mut selected = 0;
@@ -124,10 +149,14 @@ pub fn font_foreground(rgb: &[u8], width: usize, output: &mut [u8]) -> Option<bo
         selected += usize::from(*v);
     }
     if !(0.003..=0.78).contains(&(selected as f64 / pixels as f64)) {
-        return Some(false);
+        return Some(None);
     }
     output.fill(0);
-    let mut kept = 0;
+    let mut bounds = Component {
+        left: width,
+        top: height,
+        ..Component::default()
+    };
     scan(&mut work, width, Neighbors::Four, 1, |part, runs| {
         let edges = usize::from(part.left == 0)
             + usize::from(part.top == 0)
@@ -137,11 +166,15 @@ pub fn font_foreground(rgb: &[u8], width: usize, output: &mut [u8]) -> Option<bo
             for r in runs {
                 output[r.range()].fill(1);
             }
-            kept += part.area;
+            bounds.left = bounds.left.min(part.left);
+            bounds.top = bounds.top.min(part.top);
+            bounds.right = bounds.right.max(part.right);
+            bounds.bottom = bounds.bottom.max(part.bottom);
+            bounds.area += part.area;
         }
         Some(())
     })?;
-    Some(kept as f64 / pixels as f64 >= 0.002)
+    Some((bounds.area as f64 / pixels as f64 >= 0.002).then_some(bounds))
 }
 
 #[derive(Clone, Copy)]
@@ -190,7 +223,50 @@ fn sample_across(line: &[[u8; 3]], columns: &[Kernel<'_>], channel: usize, out: 
 
 // Every row shares the horizontal filter. Keep the individual accumulators
 // independent and round each addition to f32, just as the model expects.
-const LANES: usize = 8;
+pub(crate) const LANES: usize = 8;
+
+// A tile is already transposed when read from the original BGRA page.
+// Legacy RGB buffers use the same filter and f32 rounding order.
+#[inline]
+fn sample_tile(
+    tile: &[[u8; LANES]],
+    columns: &[Kernel<'_>],
+    out: &mut [f32],
+    white: Option<&[f32]>,
+) {
+    let mut scanned = 0;
+    let mut last_ink = 0;
+    for (x, kernel) in columns.iter().enumerate() {
+        let end = kernel.first + kernel.taps.len();
+        if white.is_some() {
+            // A non-white input anywhere in the eight rows rules out a
+            // shared result for that span. Visit each source column once.
+            scanned = scanned.max(kernel.first);
+            while scanned < end {
+                if tile[scanned] != [255; LANES] {
+                    last_ink = scanned + 1;
+                }
+                scanned += 1;
+            }
+        }
+        let sums = if let Some(levels) = white
+            && last_ink <= kernel.first
+        {
+            [levels[x]; LANES]
+        } else {
+            let mut values = [0f32; LANES];
+            for (&tap, pixels) in kernel.taps.iter().zip(&tile[kernel.first..end]) {
+                for (v, &pixel) in values.iter_mut().zip(pixels) {
+                    *v = (f64::from(*v) + f64::from(pixel) * tap) as f32;
+                }
+            }
+            values
+        };
+        for (lane, sum) in sums.into_iter().enumerate() {
+            out[lane * columns.len() + x] = sum;
+        }
+    }
+}
 
 fn sample_rows(
     source: &[[u8; 3]],
@@ -211,17 +287,7 @@ fn sample_rows(
                 slot[lane] = pixel[channel];
             }
         }
-        for (x, kernel) in columns.iter().enumerate() {
-            let mut sums = [0f32; LANES];
-            for (&tap, pixels) in kernel.taps.iter().zip(&transposed[kernel.first..]) {
-                for (v, &pixel) in sums.iter_mut().zip(pixels) {
-                    *v = (f64::from(*v) + f64::from(pixel) * tap) as f32;
-                }
-            }
-            for (row, sum) in out.chunks_exact_mut(columns.len()).zip(sums) {
-                row[x] = sum
-            }
-        }
+        sample_tile(&transposed[..stride], columns, out, None);
         return;
     }
     for (x, kernel) in columns.iter().enumerate() {
@@ -275,25 +341,19 @@ impl<'a> RowCache<'a> {
     fn row(
         &mut self,
         index: usize,
-        source: &[[u8; 3]],
-        stride: usize,
-        columns: &[Kernel<'_>],
+        w: usize,
         channel: usize,
+        project: &mut impl FnMut(usize, usize, &mut [f32]),
     ) -> &[f32] {
         let block = index / LANES;
         let slot = block % self.tags.len();
-        let w = columns.len();
         let base = slot * LANES * w;
         if self.tags[slot] != block {
-            let lines = &source[block * LANES * stride..];
-            let target = &mut self.samples[base..base + LANES * w];
-            if lines.len() >= LANES * stride {
-                sample_rows(lines, stride, columns, channel, target);
-            } else {
-                for (line, dst) in lines.chunks_exact(stride).zip(target.chunks_exact_mut(w)) {
-                    sample_across(line, columns, channel, dst);
-                }
-            }
+            project(
+                block * LANES,
+                channel,
+                &mut self.samples[base..base + LANES * w],
+            );
             self.tags[slot] = block;
         }
         let start = base + index % LANES * w;
@@ -336,14 +396,87 @@ fn render(
     count: usize,
     output: &mut [f32],
 ) -> bool {
-    let (w, h) = (columns.len(), rows.len());
+    let source = rgb.as_chunks::<3>().0;
+    render_rows(columns.len(), rows, count, output, |y, channel, target| {
+        project_rgb(&source[y * width..], width, columns, channel, target);
+    })
+}
+
+fn project_rgb(
+    lines: &[[u8; 3]],
+    width: usize,
+    columns: &[Kernel<'_>],
+    channel: usize,
+    target: &mut [f32],
+) {
+    if lines.len() >= LANES * width {
+        sample_rows(lines, width, columns, channel, target);
+    } else {
+        for (line, dst) in lines
+            .chunks_exact(width)
+            .zip(target.chunks_exact_mut(columns.len()))
+        {
+            sample_across(line, columns, channel, dst);
+        }
+    }
+}
+
+/// Read an original window in horizontal stripes. Only the 8-row tile
+/// is materialized. Every vertical pass reuses the same bounded row cache.
+pub(crate) fn render_window(
+    [width, height]: [usize; 2],
+    [w, h]: [usize; 2],
+    (mut across, mut down): (&[f64], &[f64]),
+    channels: usize,
+    out: &mut [f32],
+    mut read: impl FnMut(usize, usize, &mut [[u8; LANES]]),
+) -> Option<usize> {
+    if w == 0
+        || h == 0
+        || w.max(h) > SIDE
+        || width.max(height) > 65535
+        || width.checked_mul(height)? > crate::font_ink::MAX_CROP
+        || !matches!(channels, 1 | 3)
+        || out.len() != 3 * PLANE
+    {
+        return None;
+    }
+    let columns = kernels(&mut across, width, w)?;
+    let rows = kernels(&mut down, height, h)?;
+    if !across.is_empty() || !down.is_empty() {
+        return None;
+    }
+    // A flat white input need not produce exactly 255. Each Lanczos tap
+    // rounds independently, so precompute its response for each column.
+    let mut white = [0f32; SIDE];
+    for (dst, col) in white.iter_mut().zip(&columns) {
+        *dst = col
+            .taps
+            .iter()
+            .fold(0f32, |sum, &tap| (f64::from(sum) + 255. * tap) as f32);
+    }
+    let mut tile = vec![[0; LANES]; width];
+    render_rows(w, &rows, channels, out, |y, channel, dst| {
+        read(y, channel, &mut tile);
+        sample_tile(&tile, &columns, dst, Some(&white));
+    })
+    .then_some(1)
+}
+
+fn render_rows(
+    w: usize,
+    rows: &[Kernel<'_>],
+    count: usize,
+    output: &mut [f32],
+    mut project: impl FnMut(usize, usize, &mut [f32]),
+) -> bool {
+    let h = rows.len();
     // For mono input the other planes are available until the final copy.
     let (active, spare) = output.split_at_mut(count * PLANE);
     let mut scratch = Vec::new();
     let Some(mut cache) = RowCache::new(w, rows, spare, &mut scratch) else {
         return false;
     };
-    let source = rgb.as_chunks::<3>().0;
     let margin = ((SIDE - h) / 2) * SIDE + (SIDE - w) / 2;
     let mut sums = [0f32; SIDE];
     active.fill(1.);
@@ -353,7 +486,7 @@ fn render(
             sums[..w].fill(0.);
             for (offset, &weight) in filter.taps.iter().enumerate() {
                 let index = filter.first + offset;
-                let values = cache.row(index, source, width, columns, channel);
+                let values = cache.row(index, w, channel, &mut project);
                 for (sum, &v) in sums.iter_mut().zip(values) {
                     *sum = (f64::from(*sum) + f64::from(v) * weight) as f32;
                 }
@@ -579,8 +712,8 @@ mod tests {
     #[test]
     fn keeps_half_integer_medians_and_unscaled_colour_values() {
         let colors = [[7, 19, 128], [8, 21, 129]];
-        assert_eq!(border_color(&colors, 1, 2), [15, 40, 257]);
-        assert_eq!(border_color(&colors, 2, 1), [15, 40, 257]);
+        assert_eq!(border_color(&colors, 1, 1, 2), [15, 40, 257]);
+        assert_eq!(border_color(&colors, 2, 2, 1), [15, 40, 257]);
         let mut out = vec![0.; PLANE * 3];
         let p = [1., 1., 3., 0., 2., 0.5, 0.5, 0., 1., 1.];
         assert!(font_view(&[0, 0, 0, 255, 200, 0], 2, &p, &mut out));
@@ -596,6 +729,30 @@ mod tests {
         assert!(!font_view(&[0; 6], 2, &partial, &mut out));
         assert_eq!(out[at], 0.);
     }
+    #[test]
+    fn white_tiles_preserve_per_tap_rounding_and_distinct_boundary_pixels() {
+        let taps = [-0.031, 0.14, 0.55331, 0.32, 0.0117, 0.00599];
+        let columns = [(0, 6), (0, 4), (2, 4), (7, 5), (8, 2), (11, 3)].map(|(first, n)| Kernel {
+            first,
+            taps: &taps[..n],
+        });
+        let white = columns.map(|col| {
+            col.taps
+                .iter()
+                .fold(0f32, |sum, &tap| (f64::from(sum) + 255. * tap) as f32)
+        });
+        let mut tile = [[255; LANES]; 14];
+        for i in 0..14 {
+            tile[i][i % LANES] = 254;
+            let mut expected = [0.; 6 * LANES];
+            let mut sampled = expected;
+            sample_tile(&tile, &columns, &mut expected, None);
+            sample_tile(&tile, &columns, &mut sampled, Some(&white));
+            assert_eq!(sampled, expected);
+            tile[i][i % LANES] = 255;
+        }
+    }
+
     #[test]
     fn interleaved_rows_match_scalar_at_block_and_crop_boundaries() {
         let taps = [-0.0003, 0.063, 0.83111, -0.37, 0.82, 0.01333];
@@ -627,7 +784,16 @@ mod tests {
                     cache.tags.fill(usize::MAX);
                     for row in &rows {
                         for y in (row.first..row.first + row.taps.len()).rev() {
-                            let actual = cache.row(y, &rgb, stride, &columns, channel);
+                            let actual =
+                                cache.row(y, columns.len(), channel, &mut |start, color, dst| {
+                                    project_rgb(
+                                        &rgb[start * stride..],
+                                        stride,
+                                        &columns,
+                                        color,
+                                        dst,
+                                    );
+                                });
                             sample_across(
                                 &rgb[y * stride..(y + 1) * stride],
                                 &columns,

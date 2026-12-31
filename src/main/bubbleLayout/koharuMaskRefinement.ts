@@ -1,8 +1,12 @@
 import {
+  gridInfo,
   tryInstanceMask,
   tryLayoutRegions,
 } from "../runtimeSupport/nativeWindows";
 import type { BubbleLayoutPolicy } from "../../shared/inpaintingTypes";
+import { trySharedBalloon } from "../runtimeSupport/nativeReadingGeometryBalloons";
+
+import { BUBBLE_OWNERSHIP_POLICY } from "./bubbleRegionPartition";
 import type { BBox } from "../../shared/textTypes";
 import { erodeBinaryMask } from "./bubbleDistanceTransform";
 import {
@@ -10,7 +14,11 @@ import {
   fillEnclosedMaskHoles,
 } from "./bubbleMaskComponents";
 import { maskRow, type KoharuInstanceMask } from "./contracts";
-import type { BubbleMaskRefinementResult } from "./bubbleMaskTypes";
+import type {
+  BubbleMaskRefinementResult,
+  BlockBubbleCandidate,
+  BlockBubbleCandidateOwnership,
+} from "./bubbleMaskTypes";
 
 /**
  * Converts KoharuLayout's page-aligned instance logits into the fitting
@@ -77,6 +85,99 @@ function result(
     promptCoverage,
     confidence: clamp(0.55 + promptCoverage * 0.45, 0, 1),
   };
+}
+
+type RefinementPage = {
+  imageWidth: number;
+  imageHeight: number;
+  sourceEraseMask?: boolean;
+};
+
+function sharedRefinement(
+  mask: KoharuInstanceMask,
+  members: readonly BlockBubbleCandidate[],
+  options: RefinementPage,
+) {
+  const { imageWidth: width, imageHeight: height } = options;
+  const grid = gridInfo(mask, { width, height });
+  if (!grid) return;
+  const crop = clampCrop(members[0].bubbleBox, width, height);
+  if (crop.width < 4 || crop.height < 4) return;
+  for (const member of members) {
+    const next = clampCrop(member.bubbleBox, width, height);
+    if (
+      next.x !== crop.x ||
+      next.y !== crop.y ||
+      next.width !== crop.width ||
+      next.height !== crop.height
+    )
+      return;
+  }
+  return trySharedBalloon(
+    mask,
+    crop,
+    grid,
+    Boolean(options.sourceEraseMask),
+    members,
+    BUBBLE_OWNERSHIP_POLICY,
+  );
+}
+
+/** The resolver is page-local. Process a shared mask at its first use,
+ * return private region arrays and release each result as it is consumed. */
+export function createSharedBubbleRefiner(
+  ownerships: readonly BlockBubbleCandidateOwnership<unknown>[],
+  page: RefinementPage,
+) {
+  const groups = new Map<KoharuInstanceMask, BlockBubbleCandidate[]>();
+  const pending = new Map<
+    BlockBubbleCandidate,
+    BubbleMaskRefinementResult | null
+  >();
+  for (const { candidates } of ownerships) {
+    for (const candidate of candidates) {
+      const mask = candidate.bubbleDetection.mask;
+      const field = candidate.ownershipPartition?.maskOwnership;
+      if (!mask || !field || !("claims" in field)) continue;
+      const group = groups.get(mask) ?? [];
+      group.push(candidate);
+      groups.set(mask, group);
+    }
+  }
+  return (candidate: BlockBubbleCandidate) => {
+    const mask = candidate.bubbleDetection.mask;
+    if (!mask) return;
+    const members = groups.get(mask);
+    if (members) {
+      groups.delete(mask);
+      const selected = sharedRefinement(mask, members, page);
+      selected?.forEach((value, index) =>
+        pending.set(
+          members[index],
+          value && result(value, page.sourceEraseMask ? 1 : 0),
+        ),
+      );
+    }
+    const refined = pending.get(candidate);
+    pending.delete(candidate);
+    return refined;
+  };
+}
+
+/** Only veto a centre-based claim on positive text evidence. Project both
+ * masks at the same page pixels even when their retained strip rows differ. */
+export function isTextInkOutsideBalloon(
+  text: KoharuInstanceMask,
+  balloon: KoharuInstanceMask,
+  reading: BBox,
+  page: RefinementPage,
+): boolean {
+  const crop = clampCrop(reading, page.imageWidth, page.imageHeight);
+  if (!crop.width || !crop.height) return false;
+  const ink = rasterizeMaskLogits(text, crop, page);
+  if (!ink.includes(1)) return false;
+  const shape = rasterizeMaskLogits(balloon, crop, page);
+  return !ink.some((marked, index) => marked && shape[index]);
 }
 
 function rasterizeMaskLogits(

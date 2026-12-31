@@ -6,6 +6,7 @@ use crate::{
     counter_walk::walk,
     ocr::shape,
     rgba::{Image, Pixel},
+    sound_separation::near_gray,
 };
 
 #[derive(Default)]
@@ -94,23 +95,33 @@ pub fn islands(
 
 pub fn ink(w: usize, src: &[u8], marks: &mut [u8], stats: &mut [u32]) -> Option<usize> {
     let img = Image::new(w, src)?;
-    if marks.len() != img.pixels.len() || stats.len() != 2 {
+    if stats.len() != 2 {
+        return None;
+    }
+    stats.copy_from_slice(&classify::<false>(img, marks)?);
+    Some(1)
+}
+
+/// The interior scan consumes paper. The counter walker consumes ink.
+/// Write in the requested polarity directly, including for coloured pages.
+pub(crate) fn classify<const PAPER: bool>(img: Image, marks: &mut [u8]) -> Option<[u32; 2]> {
+    if marks.len() != img.pixels.len() {
         return None;
     }
     let (mut color, mut dark) = (0, 0);
-    for (&[r, g, b, _], m) in img.pixels.iter().zip(marks) {
-        if r.max(g).max(b) - r.min(g).min(b) > 40 {
-            color += 1;
+    if img.pixels.chunks(1024).all(near_gray) {
+        for (p, m) in img.pixels.iter().zip(marks) {
+            dark += u32::from(p[1] < 125);
+            *m = u8::from((p[1] < 125) != PAPER) * 255;
         }
-        if g < 125 {
-            *m = 255;
-            dark += 1;
-        } else {
-            *m = 0;
-        }
+        return Some([0, dark]);
     }
-    stats.copy_from_slice(&[color, dark]);
-    Some(1)
+    for (&[r, g, b, _], m) in img.pixels.iter().zip(marks) {
+        color += u32::from(r.max(g).max(b) - r.min(g).min(b) > 40);
+        dark += u32::from(g < 125);
+        *m = u8::from((g < 125) != PAPER) * 255;
+    }
+    Some([color, dark])
 }
 
 /// Counter compactness uses the true four-way perimeter. Other

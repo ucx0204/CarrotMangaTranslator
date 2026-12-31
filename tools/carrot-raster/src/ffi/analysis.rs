@@ -146,7 +146,7 @@ pub unsafe extern "C" fn carrot_mask_bounds(
 
 /// # Safety
 /// The host pins the logit grid, an exclusive output mask and fifteen
-/// words describing both rectangles and the retained detector strip.
+/// words for both rectangles and the strip, plus an optional column pair.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn carrot_instance_mask(
     logits: *const f32,
@@ -163,7 +163,7 @@ pub unsafe extern "C" fn carrot_instance_mask(
     ) else {
         return -1;
     };
-    if count != 15 || !independent(&[a, b, c]) {
+    if !matches!(count, 15 | 17) || !independent(&[a, b, c]) {
         return -1;
     }
     // SAFETY: validated pinned, disjoint spans and scalar alignment.
@@ -171,17 +171,18 @@ pub unsafe extern "C" fn carrot_instance_mask(
     let (Some(bounds), Some(clip), Some(grid)) = (
         crate::Rect::read(plan),
         crate::Rect::read(&plan[4..]),
-        crate::InstanceGrid::read(&plan[8..]),
+        crate::InstanceGrid::read(&plan[8..15]),
     ) else {
         return -1;
     };
     // SAFETY: no mutable alias of either pinned input.
     unsafe {
-        crate::rasterize_instance(
+        crate::windows::project_instance::<true>(
             slice::from_raw_parts(logits, values),
             grid,
             bounds,
             clip,
+            &plan[15..],
             slice::from_raw_parts_mut(output, size),
         )
         .map_or(-1, i32::from)

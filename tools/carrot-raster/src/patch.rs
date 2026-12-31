@@ -1,30 +1,35 @@
 //! Restore a generated local patch to the original page. The region which
 //! may be written can be smaller than the generated image. Pixels outside
 //! both rectangles can seed the feather when the ownership mask permits.
-use crate::Rect;
+use crate::{Rect, white_paper::Region};
 
-pub struct Patch<'a> {
+pub struct Patch<'a, T = &'a [u8]> {
     pub width: usize,
     pub generated: &'a [u8],
     pub bounds: Rect,
     pub write: Rect,
-    pub mask: &'a [u8],
-    pub allowed: Option<&'a [u8]>,
+    pub mask: T,
+    pub allowed: Option<T>,
     pub feather: usize,
     pub generated_alpha: bool,
 }
 
-impl Patch<'_> {
+pub(crate) type LocalPatch<'a> = Patch<'a, Region<'a>>;
+
+impl LocalPatch<'_> {
     fn valid(&self, bytes: usize) -> bool {
         let w = self.width;
-        let n = self.mask.len();
+        let n = bytes / 4;
         if w == 0
             || w > 65535
             || !n.is_multiple_of(w)
             || n / w > 65535
             || self.feather > 255
             || n.checked_mul(4) != Some(bytes)
-            || self.allowed.is_some_and(|limit| limit.len() != n)
+            || !self.valid_plane(self.mask, n / w)
+            || self
+                .allowed
+                .is_some_and(|limit| !self.valid_plane(limit, n / w))
         {
             return false;
         }
@@ -39,12 +44,16 @@ impl Patch<'_> {
             && r.pixels().and_then(|p| p.checked_mul(4)) == Some(self.generated.len())
     }
 
-    fn permits(&self, i: usize) -> bool {
-        self.allowed.is_none_or(|a| a[i] != 0)
+    fn valid_plane(&self, plane: Region<'_>, height: usize) -> bool {
+        plane.bounds.inside(self.width, height) && plane.bounds.pixels() == Some(plane.data.len())
     }
 
-    fn seed(&self, i: usize) -> bool {
-        self.mask[i] != 0 && self.permits(i)
+    fn permits(&self, x: usize, y: usize) -> bool {
+        self.allowed.is_none_or(|a| a.contains(x, y))
+    }
+
+    fn seed(&self, x: usize, y: usize) -> bool {
+        self.mask.contains(x, y) && self.permits(x, y)
     }
 
     fn paint(&self, bitmap: &mut [u8], x: usize, y: usize, weight: f64) {
@@ -122,24 +131,27 @@ struct Nearest {
     segments: Vec<Segment>,
 }
 
-fn next_seed(patch: &Patch<'_>, x: usize, from: usize, end: usize) -> i32 {
-    for y in from..end {
-        if patch.seed(y * patch.width + x) {
-            return y as i32;
+fn next_seed(patch: &LocalPatch<'_>, x: usize, from: usize, end: usize) -> i32 {
+    let b = patch.mask.bounds;
+    if x.wrapping_sub(b.x) < b.w {
+        for y in from.max(b.y)..end.min(b.y + b.h) {
+            if patch.seed(x, y) {
+                return y as i32;
+            }
         }
     }
     (end + patch.feather) as i32
 }
 
 impl Nearest {
-    fn prepare(patch: &Patch<'_>) -> Option<Self> {
+    fn prepare(patch: &LocalPatch<'_>) -> Option<Self> {
         // Seeds exactly on the radius have zero weight.
         let halo = patch.feather - 1;
         let write = patch.write;
         let left = write.x.saturating_sub(halo);
         let right = (write.x + write.w + halo).min(patch.width);
         let top = write.y.saturating_sub(halo);
-        let bottom = (write.y + write.h + halo).min(patch.mask.len() / patch.width);
+        let bottom = write.y + write.h + halo;
         let mut columns = Vec::new();
         columns.try_reserve_exact(right - left).ok()?;
         let mut segments = Vec::new();
@@ -159,7 +171,7 @@ impl Nearest {
         })
     }
 
-    fn scan(&mut self, patch: &Patch<'_>, y: usize) {
+    fn scan(&mut self, patch: &LocalPatch<'_>, y: usize) {
         let y = y as i32;
         let radius = patch.feather as i32;
         for (i, c) in self.columns.iter_mut().enumerate() {
@@ -173,15 +185,14 @@ impl Nearest {
         envelope(&self.columns, radius * radius, &mut self.segments);
     }
 
-    fn paint_row(&self, patch: &Patch<'_>, bitmap: &mut [u8], y: usize) {
+    fn paint_row(&self, patch: &LocalPatch<'_>, bitmap: &mut [u8], y: usize) {
         if self.segments.is_empty() {
             return;
         }
         let limit = (patch.feather * patch.feather) as i64;
         let mut cursor = 0;
         for x in patch.write.x..patch.write.x + patch.write.w {
-            let i = y * patch.width + x;
-            if !patch.permits(i) {
+            if !patch.permits(x, y) {
                 continue;
             }
             let u = (x - self.left) as i32;
@@ -201,13 +212,47 @@ impl Nearest {
 /// Original bytes are not touched until all bounds are checked and scratch
 /// has been reserved. Rows are independent of output colour and alpha.
 pub fn blend_patch(bitmap: &mut [u8], patch: Patch<'_>) -> bool {
+    let width = patch.width;
+    let Some(h) = (bitmap.len() / 4).checked_div(width) else {
+        return false;
+    };
+    let bounds = Rect {
+        x: 0,
+        y: 0,
+        w: width,
+        h,
+    };
+    let plane = |data| Region { bounds, data };
+    blend_local(
+        bitmap,
+        Patch {
+            width,
+            generated: patch.generated,
+            bounds: patch.bounds,
+            write: patch.write,
+            mask: plane(patch.mask),
+            allowed: patch.allowed.map(plane),
+            feather: patch.feather,
+            generated_alpha: patch.generated_alpha,
+        },
+    )
+}
+
+/// Seeds and the write constraint may both use local storage. Keep distances
+/// in page coordinates so adjacent tiles can still influence one another.
+pub(crate) fn blend_local(bitmap: &mut [u8], patch: LocalPatch<'_>) -> bool {
     if !patch.valid(bitmap.len()) {
         return false;
     }
     if patch.feather <= 1 {
-        for y in patch.write.rows() {
-            for x in patch.write.x..patch.write.x + patch.write.w {
-                if patch.seed(y * patch.width + x) {
+        let Some(area) = patch.write.intersection(patch.mask.bounds) else {
+            return true;
+        };
+        for y in area.rows() {
+            let mask = &patch.mask.data[patch.mask.bounds.row(y, area)];
+            for (dx, &on) in mask.iter().enumerate() {
+                let x = area.x + dx;
+                if on != 0 && patch.permits(x, y) {
                     patch.paint(bitmap, x, y, 1.);
                 }
             }
@@ -401,7 +446,7 @@ mod tests {
         let generated = vec![197; 4 * rect.w * rect.h];
         for radius in [0usize, 1, 2, 3, 5, 7, 48, 255] {
             let mut bitmap = vec![36; 4 * mask.len()];
-            let patch = Patch {
+            let patch: Patch<'_> = Patch {
                 width,
                 generated: &generated,
                 bounds: rect,

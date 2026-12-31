@@ -1,9 +1,10 @@
 import { nativeBitmapView } from "./nativeRaster";
 import type { BBox } from "../../shared/textTypes";
-import type { BubbleOwnershipPartition } from "../bubbleLayout/bubbleBlockAssociation";
+
 import type {
-  BubbleMaskOwnership,
+  BubbleOwnerField,
   RefinedBubbleRegion,
+  BubbleOwnershipPartition,
 } from "../bubbleLayout/bubbleMaskTypes";
 import type { KoharuInstanceMask } from "../bubbleLayout/contracts";
 import {
@@ -67,13 +68,29 @@ export function tryOwnershipField(
 
 // Re-use only the contiguous, private maps returned by the native solver.
 // Older and portable distance arrays remain valid on their original path.
-function fieldViews(field: BubbleMaskOwnership) {
+function fieldViews(field: BubbleOwnerField, gapPx: number, owners: number) {
   const { width, height } = field.window ?? field;
-  const { costs, distances, scaleX, scaleY, originY, ownerIndex } = field;
+  const { scaleX, scaleY, originY, ownerIndex } = field;
+  const desc = [width, height, scaleX, scaleY, originY, ownerIndex];
+  if ("claims" in field) {
+    if ((field.gapPx !== gapPx && gapPx !== 0) || owners !== field.owners)
+      return;
+    return { desc, costs: null, all: null, claims: field.claims };
+  }
+  const { costs, distances } = field;
+  const all = pathViews(costs, distances, width * height);
+  if (all) return { desc, costs, all };
+}
+
+function pathViews(
+  costs: Float32Array,
+  distances: readonly Float64Array[],
+  pixels: number,
+) {
   if (
     !(costs instanceof Float32Array) ||
     !isPrivateView(costs) ||
-    costs.length !== width * height ||
+    costs.length !== pixels ||
     distances.length < 2 ||
     distances.length > 6
   )
@@ -89,20 +106,11 @@ function fieldViews(field: BubbleMaskOwnership) {
         base.byteOffset + i * n * Float64Array.BYTES_PER_ELEMENT,
   );
   if (!sequential || !isPrivateView(base)) return;
-  const all = new Float64Array(
-    base.buffer,
-    base.byteOffset,
-    n * distances.length,
-  );
-  return {
-    desc: [width, height, scaleX, scaleY, originY, ownerIndex],
-    costs,
-    all,
-  };
+  return new Float64Array(base.buffer, base.byteOffset, n * distances.length);
 }
 
 function clipParams(
-  region: RefinedBubbleRegion,
+  origin: Pick<BBox, "x" | "y">,
   partition: BubbleOwnershipPartition,
   policy: readonly number[],
 ) {
@@ -116,12 +124,12 @@ function clipParams(
   } = partition;
   if (peers.length + bubbles.length > 240 || policy.length !== 4) return;
   const fields = maskOwnership
-    ? fieldViews(maskOwnership)
+    ? fieldViews(maskOwnership, gapPx, peers.length + 1)
     : { desc: [0, 0, 0, 0, 0, 0], costs: null, all: null };
   if (!fields) return;
   const plan = Float64Array.of(
-    region.bounds.x,
-    region.bounds.y,
+    origin.x,
+    origin.y,
     gapPx,
     Number(scope === "full"),
     peers.length,
@@ -131,7 +139,29 @@ function clipParams(
     ...peers.flatMap(box),
     ...bubbles.flatMap(box),
   );
-  return { plan, costs: fields.costs, all: fields.all };
+  return {
+    plan,
+    costs: fields.costs,
+    all: fields.all,
+    claims: "claims" in fields ? fields.claims : undefined,
+  };
+}
+
+/** Origin is replaced by each selected component's page coordinates. */
+export function sharedClaimPlan(
+  partition: BubbleOwnershipPartition | undefined,
+  policy: readonly number[],
+) {
+  if (partition?.scope !== "full") return;
+  const field = partition.maskOwnership;
+  if (!field || !("claims" in field)) return;
+  const prepared = clipParams({ x: 0, y: 0 }, partition, policy);
+  if (prepared?.claims)
+    return {
+      plan: prepared.plan,
+      claims: prepared.claims,
+      window: field.window,
+    };
 }
 
 function validRegion({ width, height, mask }: RefinedBubbleRegion) {
@@ -151,7 +181,7 @@ export function tryOwnershipPartition(
   policy: readonly number[],
 ) {
   if (!validRegion(region)) return;
-  const data = clipParams(region, partition, policy);
+  const data = clipParams(region.bounds, partition, policy);
   if (!data) return;
   if (partition.maskOwnership?.window)
     return tryReadingOwnerClip(region, partition.maskOwnership.window, data);

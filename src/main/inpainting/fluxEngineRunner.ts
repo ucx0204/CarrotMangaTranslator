@@ -88,11 +88,13 @@ export async function runFluxInpaint(
   await mkdir(runDir, { recursive: true });
   try {
     const sourceBitmap = Buffer.from(bitmap);
+    // A single untiled crop never writes model context.
+    const single = windows.length === 1 && cropStrategy !== "native-tiled";
     const summary = await processFluxWindows(
       {
         bitmap,
         sourceBitmap,
-        contextBitmap: Buffer.from(bitmap),
+        contextBitmap: single ? sourceBitmap : Buffer.from(bitmap),
         getWorker,
         prepareOpaqueCrop:
           cropStrategy === "worker-resize" &&
@@ -151,18 +153,20 @@ async function processFluxWindows(
       : undefined;
     for (const member of members) {
       throwIfAborted(args.runOptions.signal);
-      const result = await processFluxWindow(member, shared).catch(
-        (error: unknown) => {
-          // A page job measures each block's changes itself. Keep this block's
-          // original pixels and finish the rest if a Qwen proposal was vetoed.
-          if (
-            error instanceof UnverifiedQwenCropError &&
-            args.runOptions.requirePixelChange === false
-          )
-            return { covered: false, eligible: false } as const;
-          throw error;
-        },
-      );
+      const result = await processFluxWindow(
+        member,
+        member.args.index === order.at(-1),
+        shared,
+      ).catch((error: unknown) => {
+        // A page job measures each block's changes itself. Keep this block's
+        // original pixels and finish the rest if a Qwen proposal was vetoed.
+        if (
+          error instanceof UnverifiedQwenCropError &&
+          args.runOptions.requirePixelChange === false
+        )
+          return { covered: false, eligible: false } as const;
+        throw error;
+      });
       recordWindowResult(summary, result);
     }
   }
@@ -240,6 +244,7 @@ async function generateSharedCrop(
 
 async function processFluxWindow(
   { args, crops, effectiveMask, featherPx }: PreparedFluxWindow,
+  finalWindow: boolean,
   shared?: Awaited<ReturnType<typeof generateSharedCrop>>,
 ): Promise<FluxWindowProcessResult> {
   const { bitmap, index, runOptions, width } = args;
@@ -286,15 +291,17 @@ async function processFluxWindow(
       nativePaper,
     );
     const stats = measureMaskedRegionChange(
-      cropBitmapFromPage(bitmap, width, crop.paddedBounds),
+      bitmap,
       candidates.generated,
       crop.validationMask,
       args.cropStrategy !== "worker-resize",
+      { width, crop: crop.paddedBounds },
     );
     if (stats.maskedPixels > 0) changeStats.push(stats);
     throwIfAborted(runOptions.signal);
     // Later crops use the inference context before final paper corrections.
-    composite(args.contextBitmap, candidates.contextGenerated, crop);
+    if (!finalWindow || tileIndex + 1 < crops.length)
+      composite(args.contextBitmap, candidates.contextGenerated, crop);
     matchIllustratedCrop(args, crop, candidates.generated);
     composite(
       bitmap,

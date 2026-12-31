@@ -1,3 +1,4 @@
+import { tryMaskUnion } from "../runtimeSupport/nativeOcrRegions";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { PNG } from "pngjs";
@@ -271,11 +272,13 @@ function unionMasks(left: Uint8Array, right: Uint8Array): Uint8Array {
   if (left.length !== right.length) {
     throw new Error("합칠 인페인팅 마스크의 크기가 일치하지 않습니다.");
   }
-  const result = new Uint8Array(left.length);
-  for (let index = 0; index < result.length; index += 1) {
-    result[index] = left[index] || right[index] ? 1 : 0;
-  }
-  return result;
+  // loadCurrentPageMask returns a freshly decoded, private plane. Reuse
+  // it rather than allocating a third full image alongside the two inputs.
+  const combined = tryMaskUnion([right], left);
+  if (combined) return combined;
+  for (let index = 0; index < left.length; index += 1)
+    left[index] = left[index] || right[index] ? 1 : 0;
+  return left;
 }
 
 function resolveCombinedProvenance(

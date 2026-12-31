@@ -22,6 +22,8 @@ export type InpaintingWindowMask = {
   data: Uint8Array;
   /** Image conditioning for verified Ideogram lettering and balloon edges. */
   ideogramPrint?: IdeogramPrint;
+  /** OCR-backed dialogue on the initial page pass, before any manual editing. */
+  verifyDialogue?: true;
   /** A verified two-column title. The outer blend also owns image samples. */
   slantedHalo?: true;
   /** Job-local unpadded page coordinates for the final FLUX artwork blend. */
@@ -41,6 +43,11 @@ export type InpaintingWindowMask = {
   captionPaper?: { bounds: PixelRect; data: Uint8Array; pixels: Uint8Array };
 };
 
+export type MeasuredPaperPatch = InpaintingWindowMask & {
+  /** BGR triplets for a solid, an exact repeat, or the full gradient. */
+  pixels: Uint8Array;
+  repeat?: "rows" | "columns";
+};
 /** Selection and ownership passed to an erasure. Manual sound checks only
  * need this geometry, never an entire page result or its evidence receipt. */
 export type InpaintingBlockConstraints = {

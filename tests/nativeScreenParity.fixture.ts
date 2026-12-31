@@ -20,8 +20,16 @@ import {
   screenLines,
   transferScreen,
 } from "../src/main/inpainting/ideogramScreen";
-import { it, expect } from "vitest";
-import { compare, width, n, frame } from "./nativeRasterCompare.fixture";
+import { it, expect, vi, assert } from "vitest";
+import { deepStrictEqual } from "node:assert/strict";
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
+import {
+  compare,
+  width,
+  n,
+  frame,
+  useRuntime as setRuntime,
+} from "./nativeRasterCompare.fixture";
 import { screenRepeatOffsets } from "../src/main/inpainting/qwenDotPrint";
 import { tryScreenPitch } from "../src/main/runtimeSupport/nativeScreen";
 export function verifyScreenStages() {
@@ -193,8 +201,27 @@ export function verifyScreenStages() {
 
   it("recovers dotted dialogue only inside the original balloon and owner", () => {
     const s = dottedPaperColumn(9.7);
-    const read = () =>
-      compare(["dotMargins", "screenPredict", "dotRestore"], s.run);
+    const read = () => {
+      const current = compare(["dotMargins", "dottedReading"], s.run);
+      const runtime = acquireRaster();
+      assert(runtime);
+      const screenPredict = vi.fn(runtime.screenPredict);
+      const dotRestore = vi.fn(runtime.dotRestore);
+      const prior = setRuntime({
+        ...runtime,
+        dottedReading: undefined,
+        screenPredict,
+        dotRestore,
+      });
+      try {
+        deepStrictEqual(s.run(), current);
+        expect(screenPredict).toHaveBeenCalledOnce();
+        expect(dotRestore).toHaveBeenCalledOnce();
+      } finally {
+        prior.mockRestore();
+      }
+      return current;
+    };
     expect(read()).not.toBe(s.patch);
     const i = s.data.findIndex(Boolean);
     const x = s.bounds.x + (i % s.bounds.w),

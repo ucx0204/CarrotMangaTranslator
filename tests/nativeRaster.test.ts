@@ -901,3 +901,19 @@ it("discards an incomplete print result and stops invoking a failing module", as
   expect(change).toHaveBeenCalledTimes(2);
   expect(warn).toHaveBeenCalledOnce();
 });
+
+it.each([10, 11, 12])(
+  "registers only the stages supported by ABI %s",
+  async (abi) => {
+    version.mockReturnValue(abi);
+    const { acquireRaster } =
+      await import("../src/main/runtimeSupport/nativeRasterBinding");
+    const api = acquireRaster();
+    expect(api?.smoothTone).toBeTypeOf("function");
+    expect(!!api?.brushLayers).toBe(abi >= 11);
+    expect(!!api?.readingProof).toBe(abi >= 12);
+    expect(!!api?.captionResidue).toBe(abi >= 12);
+    expect(!!api?.balloonAside).toBe(abi >= 12);
+    expect(unload).not.toHaveBeenCalled();
+  },
+);

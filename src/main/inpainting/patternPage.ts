@@ -1,3 +1,4 @@
+import { takeEraseSource } from "./erasePageSource";
 import { finishPatternChanges } from "./patternPageChanges";
 import {
   usesRegionInpainting,
@@ -14,7 +15,7 @@ import {
 } from "./patternBlockEligibility";
 import * as runner from "./patternEngineRunner";
 import type { PatternMaskContext } from "./patternPageMask";
-import { preparePatternPageMask } from "./patternMaskWorker";
+import { preparePatternPageMask, takePatternBitmap } from "./patternMaskWorker";
 import { pasteMeasuredPaper } from "./patternMaskContext";
 import {
   attachRequiredPatternSourceDiagnostics,
@@ -44,11 +45,10 @@ export async function inpaintPatternPage(
   const working = await loadPatternWorkingBitmap(page, options);
   const size = { width: working.width, height: working.height };
   assertProtectionDimensions(page, size, options.protectedMask);
-  // Raster planning only reads the page. Delay the writable copy until its
-  // worker has finished with the source and the page actually has edits.
+  // Mask planning only reads the scan. Reuse its private copy for editing.
   const maskContext = await planPageMasks(page, working.bitmap, size, options);
   if (maskContext.blocksErased === 0) return { page, blocksErased: 0 };
-  const bitmap = Buffer.from(working.bitmap);
+  const bitmap = takePatternBitmap(maskContext, working.bitmap);
   await runner.runPatternInpaintingEngine({
     ...options,
     ...size,
@@ -66,6 +66,7 @@ export async function inpaintPatternPage(
   });
   restoreHiddenPixels(working.bitmap, bitmap, options.protectedMask);
   const changes = finishPatternChanges({
+    assetPath: working.assetPath,
     page,
     options,
     source: working.bitmap,
@@ -223,6 +224,7 @@ function planPageMasks(
   const conditionOnTypography = usesTypographyInpainting(model);
   const { workflowDialogueRunId } = options;
   return preparePatternPageMask({
+    returnPage: true,
     blockId: options.blockId,
     blockIds: options.blockIds,
     ...(workflowDialogueRunId && { workflowDialogueRunId }),
@@ -275,6 +277,12 @@ async function loadPatternWorkingBitmap(
     );
     return { ...strictBaseline, strictBaseline };
   }
+  const prepared = await takeEraseSource(
+    page,
+    beforePath,
+    options.typographySegmentation,
+  );
+  if (prepared) return prepared;
   const image = await loadPageImage(beforePath, decodeFallback);
   const { width, height } = image.getSize();
   if (!width || !height) {

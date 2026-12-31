@@ -324,6 +324,10 @@ it("distinguishes an empty detection and a rejected cut from a missing backend",
   expect(cut()).toBeUndefined();
   left.protectedMask = shared();
   expect(cut()).toBeUndefined();
+  expect(ocr.tryMaskUnion([a], b)).toBe(b);
+  for (const invalid of [a, a.subarray(1), shared()]) {
+    expect(ocr.tryMaskUnion([a], invalid)).toBeUndefined();
+  }
   useRuntime({ maskUnion: () => 0 });
   expect(ocr.tryMaskUnion([a])).toBeUndefined();
 });

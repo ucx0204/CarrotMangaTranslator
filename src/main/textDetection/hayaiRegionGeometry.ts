@@ -169,24 +169,38 @@ const readingPolicy = [
   FX_PANEL_MIN_ALIGNED_OVERLAP,
 ] as const;
 
+function tryGridManifest(
+  result: ComicPageDetectionResult,
+): HayaiRegionManifest | undefined {
+  if (TEXT_FRAGMENT_REJOIN_ENABLED) return;
+  const page = tryReadingRegions(
+    result,
+    textMaskPolicy,
+    readingPolicy,
+    detectionId,
+  );
+  if (!page) return;
+  return {
+    schemaVersion: HAYAI_REGION_SCHEMA,
+    width: result.imageWidth,
+    height: result.imageHeight,
+    dialogueRegions: finalizeRegions(page.dialogue, "dialogue"),
+    effectRegions: finalizeRegions(page.effects, "effect"),
+    diagnostics: page.diagnostics,
+  };
+}
+
 export function buildHayaiRegionManifest(
   result: ComicPageDetectionResult,
 ): HayaiRegionManifest {
   if (result.detections.some((detection) => detection.mask?.strip))
-    return buildStripManifest(result, buildHayaiRegionManifest);
-  const page =
-    !TEXT_FRAGMENT_REJOIN_ENABLED &&
-    tryReadingRegions(result, textMaskPolicy, readingPolicy, detectionId);
-  if (page) {
-    return {
-      schemaVersion: HAYAI_REGION_SCHEMA,
-      width: result.imageWidth,
-      height: result.imageHeight,
-      dialogueRegions: finalizeRegions(page.dialogue, "dialogue"),
-      effectRegions: finalizeRegions(page.effects, "effect"),
-      diagnostics: page.diagnostics,
-    };
-  }
+    return buildStripManifest(
+      result,
+      buildHayaiRegionManifest,
+      tryGridManifest,
+    );
+  const page = tryGridManifest(result);
+  if (page) return page;
   const detections = prepareDetections(result);
   const rawText = trimBorrowedTextMaskTails(
     detections.filter(

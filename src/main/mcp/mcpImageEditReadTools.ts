@@ -1,3 +1,4 @@
+import { tryEditOverlay } from "../runtimeSupport/nativeMaskComponents";
 import { nativeImage } from "electron";
 import {
   McpImageEditMaskGetSchema,
@@ -78,12 +79,13 @@ function maskPng(
   height: number,
 ) {
   const bitmap = Buffer.alloc(width * height * 4);
-  for (let i = 0; i < mask.length; i++) {
-    bitmap[i * 4] = mask[i] || protectedMask[i] ? 255 : 0;
-    bitmap[i * 4 + 1] = mask[i] ? 255 : 0;
-    bitmap[i * 4 + 2] = mask[i] ? 255 : 0;
-    bitmap[i * 4 + 3] = 255;
-  }
+  if (!tryEditOverlay(mask, protectedMask, width, height, bitmap))
+    for (let i = 0; i < mask.length; i++) {
+      bitmap[i * 4] = mask[i] || protectedMask[i] ? 255 : 0;
+      bitmap[i * 4 + 1] = mask[i] ? 255 : 0;
+      bitmap[i * 4 + 2] = mask[i] ? 255 : 0;
+      bitmap[i * 4 + 3] = 255;
+    }
   const scale = Math.min(1, 1600 / Math.max(width, height));
   const preview = nativeImage
     .createFromBitmap(bitmap, { width, height })

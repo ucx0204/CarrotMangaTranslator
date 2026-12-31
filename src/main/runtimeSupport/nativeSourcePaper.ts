@@ -1,3 +1,4 @@
+import { pairFrames, type Window, isRasterSize } from "./nativeWindows";
 import { nativeBitmapView, isRasterRect, rasterStage } from "./nativeRaster";
 import { tryPastePaper } from "./nativePaper";
 import type { PixelRect } from "../../shared/region";
@@ -243,4 +244,162 @@ export function tryWhiteRinging(
       restored,
     ) !== undefined
   );
+}
+
+export function tryReadingProof(c: Crop, owner: Uint8Array, pixels: Buffer) {
+  const stage = rasterStage("readingProof");
+  if (
+    !stage ||
+    !exactCrop(c) ||
+    owner.length !== c.stencil.length ||
+    pixels.length !== c.original.length
+  )
+    return;
+  const counts = new Uint32Array(9);
+  const rc = stage(c.width, c.original, pixels, c.stencil, owner, counts);
+  if (rc === 0) return null;
+  if (rc === 1) return counts;
+}
+
+export function tryBalloonAside(f: {
+  bounds: PixelRect;
+  word: PixelRect;
+  em: number;
+  gray: Uint8Array;
+  print: Uint8Array;
+  owner: Uint8Array;
+  peers: Uint8Array;
+}) {
+  const run = rasterStage("balloonAside");
+  if (
+    !run ||
+    !isRasterRect(f.bounds) ||
+    !isRasterRect(f.word) ||
+    !Number.isSafeInteger(f.em)
+  )
+    return;
+  const { x, y, w, h } = f.word;
+  const data = new Uint8Array(f.gray.length);
+  const status = run(
+    f.bounds.w,
+    f.gray,
+    f.print,
+    f.owner,
+    f.peers,
+    Uint32Array.of(x, y, w, h, f.em),
+    data,
+  );
+  if (status === 0) return null;
+  if (status === 1) return { data, pixels: Uint8Array.of(255, 255, 255) };
+  if (status === 2) {
+    const pixels = new Uint8Array(3 * data.length);
+    for (let i = 0; i < data.length; i++) {
+      if (!data[i]) continue;
+      pixels.fill(data[i], 3 * i, 3 * i + 3);
+      data[i] = 1;
+    }
+    return { data, pixels };
+  }
+}
+
+export function tryCaptionResidue(
+  c: Crop,
+  owner: Uint8Array,
+  pixels: Buffer,
+  r: PixelRect,
+  mode: "caption" | "aside",
+) {
+  const check = rasterStage("captionResidue");
+  if (
+    !check ||
+    !exactCrop(c) ||
+    !isRasterRect(r) ||
+    owner.length !== c.stencil.length ||
+    pixels.length !== c.original.length
+  )
+    return;
+  const status = check(
+    c.width,
+    c.original,
+    pixels,
+    c.stencil,
+    owner,
+    Uint32Array.of(r.x, r.y, r.w, r.h, Number(mode === "aside")),
+  );
+  if (status === 0 || status === 1) return status === 1;
+}
+
+export function tryFlatCandidate(
+  input: {
+    source: Buffer;
+    generated: Buffer;
+    width: number;
+    height: number;
+    crop: PixelRect;
+    nativeFlux?: boolean;
+    speechBubble?: boolean;
+    core?: Window;
+  },
+  constraint: Window,
+  context?: Buffer,
+) {
+  const run = rasterStage("flatCandidate");
+  const { width, height, crop, core, source, generated } = input;
+  if (
+    !run ||
+    !isRasterSize(width, height) ||
+    source.length !== width * height * 4
+  )
+    return false;
+  const owned = core ?? constraint;
+  const b = owned.bounds;
+  if (![crop, constraint.bounds, b].every(isRasterRect)) return false;
+  const flags =
+    Number(!!input.nativeFlux) +
+    2 * Number(!!input.speechBubble) +
+    4 * Number(!!core) +
+    8 * Number(!!context);
+  const plan = Uint32Array.of(
+    ...pairFrames(crop, constraint.bounds),
+    b.x,
+    b.y,
+    b.w,
+    b.h,
+    flags,
+  );
+  return (
+    run(
+      width,
+      source,
+      constraint.data,
+      owned.data,
+      plan,
+      generated,
+      context ?? new Uint8Array(1),
+    ) === 1
+  );
+}
+
+// Undefined is the portable path. Null means no qualifying outline was found.
+export function tryCaptionOutlines(
+  pixels: Uint8Array,
+  stride: number,
+  box: PixelRect,
+  face: number,
+  mode: "dialogue" | "margin",
+) {
+  const run = rasterStage("captionOutlines");
+  if (!run || !Number.isFinite(face)) return;
+  const view = nativeBitmapView(pixels, stride, box);
+  if (!view) return;
+  const result = new Float64Array(4);
+  const status = run(
+    stride,
+    view,
+    Uint32Array.of(box.w, box.h, Number(mode === "margin")),
+    Float64Array.of(face),
+    result,
+  );
+  if (status === 0) return null;
+  if (status === 1) return result;
 }

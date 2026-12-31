@@ -32,15 +32,18 @@ pub fn measure(
     params: &[u32],
     out: &mut [f64],
 ) -> Option<usize> {
-    let &[w, alpha @ 0..=1] = params else {
-        return None;
+    // With a generated tile the original is strided page memory, the
+    // result is contiguous. The two-word full/full layout stays unchanged.
+    let (width, alpha, dst_pitch) = match *params {
+        [w, alpha @ 0..=1] => (w as usize, alpha, pitch),
+        [w, alpha @ 0..=1, 1] => (w as usize, alpha, w as usize),
+        _ => return None,
     };
-    let width = w as usize;
     if out.len() != 3 || mask.len() > u32::MAX as usize {
         return None;
     }
     let a = Frame::view(first, pitch, width, mask.len())?;
-    let b = Frame::view(last, pitch, width, mask.len())?;
+    let b = Frame::view(last, dst_pitch, width, mask.len())?;
     let mut counts = Counts::default();
     for ((before, after), bits) in a.lines().zip(b.lines()).zip(mask.chunks_exact(width)) {
         if alpha == 0 {
@@ -59,6 +62,27 @@ pub fn measure(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn page_and_tight_candidate_have_distinct_strides() {
+        let mut original = [0u8; 40];
+        original[12..28].fill(180);
+        let mut tile = [0u8; 24];
+        tile[19] = 8;
+        tile[20] = 7;
+        let mut out = [0.; 3];
+        let mask = [1, 1, 1, 1, 1, 1];
+        assert_eq!(
+            measure(7, &original, &tile, &mask, &[3, 1, 1], &mut out),
+            Some(1)
+        );
+        assert_eq!(out, [6., 1., 15.]);
+        assert_eq!(
+            measure(7, &original, &tile, &mask, &[3, 0, 1], &mut out),
+            Some(1)
+        );
+        assert_eq!(out, [6., 0., 7.]);
+        assert_eq!(measure(7, &original, &tile, &mask, &[3, 1], &mut out), None);
+    }
     #[test]
     fn ignores_padding_and_counts_eight_inclusively() {
         let mut out = [0.; 3];

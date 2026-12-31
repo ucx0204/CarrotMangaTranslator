@@ -10,10 +10,20 @@ import {
 import { printColumnInk, type ColumnCell } from "./ideogramLetteringColumnInk";
 import { mapPrintedRows, splitTitle } from "./ideogramLetteringTitleEvidence";
 import { byte } from "./ideogramLetteringColors";
+import {
+  tryBadgeDiscs,
+  tryBadgeRows,
+  tryBadgeShade,
+} from "../runtimeSupport/nativeInkShape";
 
 type Size = { width: number; height: number };
 type Chain = BBox & { count: number; ink: RGB; linked: boolean };
-type Run = BBox & { capacity: number; parts: TitleIsland[]; chain?: Chain };
+type Run = BBox & {
+  capacity: number;
+  parts: TitleIsland[];
+  chain?: Chain;
+  columns?: Uint32Array;
+};
 type Glyphs = ReturnType<typeof splitTitle>[number];
 
 // Work with complete connected strokes. A line or a ribbon that survives
@@ -205,6 +215,16 @@ function fitRuns(
 function color(src: PNG, row: Run, x: number, width: number) {
   const rgb: RGB = [0, 0, 0];
   let total = 0;
+  if (row.columns) {
+    for (let j = 0; j < src.width; j++) {
+      if (Math.abs(j - x) > width / 2) continue;
+      const i = 4 * j;
+      rgb[0] += row.columns[i];
+      rgb[1] += row.columns[i + 1];
+      rgb[2] += row.columns[i + 2];
+      total += row.columns[i + 3];
+    }
+  }
   for (const b of row.parts) {
     for (const k of b.indices) {
       if (Math.abs((k % src.width) - x) > width / 2) continue;
@@ -265,6 +285,7 @@ function layInk(
   const centers = dots.map((cell) => (cell.x + cell.w / 2) * scale);
   const cy = (dots[0].y + dots[0].h / 2) * sy;
   const r = (dots[0].w * scale) / 1.3;
+  if (tryBadgeDiscs(layer, cy, r, chain.ink, chain.linked, centers)) return;
   const first = centers[0],
     last = centers[centers.length - 1];
   for (
@@ -296,18 +317,22 @@ function layInk(
 
 function printedBands(src: PNG, clean: PNG, text: string) {
   if (src.width < src.height || !/^[가-힣 ]+$/u.test(text)) return;
+  const n = text.replaceAll(" ", "").length;
+  const native = tryBadgeRows(src, clean);
+  if (native !== undefined)
+    return native && native.rows.length <= n ? native : undefined;
   const islands = printIslands(src);
   const parts = erasedPrint(src, clean, islands);
   const rebuilt = locate(src, parts);
   const band = rebuilt ?? locate(src, islands);
   if (!band || (!rebuilt && !emptied(src, clean, band))) return;
   const rows = rowsOf(parts, band);
-  const n = text.replaceAll(" ", "").length;
   if (!rows || rows.length > n) return;
-  return { band, rows, rebuilt };
+  return { band, rows, rebuilt: !!rebuilt, strokes: undefined };
 }
 
 function bevel(layer: PNG, mask: PNG, shade: number, d: number) {
+  if (tryBadgeShade(layer, mask, shade, d)) return;
   for (let y = 0; y < layer.height - d; y++)
     for (let x = 0; x < layer.width - d; x++) {
       const i = 4 * (y * layer.width + x);
@@ -344,7 +369,7 @@ export function badgeTitle(
   mapPrintedRows(all, src, target);
   const brush = measurePrintedBrush(
     src,
-    rows.flatMap((r) => r.parts.map((part) => part.indices)),
+    bands.strokes ?? rows.flatMap((r) => r.parts.map((part) => part.indices)),
   );
   const label = new Set(discs);
   if (brush) for (const cell of all) if (!label.has(cell)) cell.glow = 0.103;

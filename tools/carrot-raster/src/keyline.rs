@@ -2,9 +2,10 @@
 //! An isolated sound effect requires agreement on all eight sides.
 use crate::{
     Component, Neighbors, Rect,
-    components::{Run, scan},
+    components::{Run, plane, scan},
     font_ink::median,
     mask_distances,
+    masks::DistanceWindow,
 };
 use std::f64::consts::{PI, TAU};
 
@@ -13,10 +14,16 @@ struct Stroke {
     runs: Vec<Run>,
 }
 
+#[derive(Default)]
+struct LocalField {
+    mask: Vec<u8>,
+    distance: Vec<f32>,
+}
+
 struct Grid<'a> {
     width: usize,
     tone: &'a [f32],
-    distance: &'a [f32],
+    distance: &'a DistanceWindow,
 }
 
 struct Sector {
@@ -109,47 +116,57 @@ fn octant(x: f64, y: f64) -> usize {
     }
 }
 
+// Read rings through distance 16.5. The widest confirmed rim reaches
+// only 15.5, so the same 18-pixel window covers both passes.
+const MARGIN: usize = 18;
+
 impl Stroke {
     fn scale(&self) -> usize {
         self.bounds.width().max(self.bounds.height())
     }
 
     // Compute the centroid on the local grid, including page-edge clipping.
-    fn local(&self, g: &Grid<'_>, pad: usize) -> (Rect, Center, Vec<f32>) {
+    fn local<'a>(
+        &self,
+        g: &Grid<'_>,
+        pad: usize,
+        field: &'a mut LocalField,
+    ) -> (Rect, Center, &'a [f32]) {
         let b = self.bounds;
         let x = b.left.saturating_sub(pad);
         let y = b.top.saturating_sub(pad);
         let w = (b.right + pad).min(g.width) - x;
         let h = (b.bottom + pad).min(g.tone.len() / g.width) - y;
-        let mut mask = vec![0; w * h];
+        field.mask.clear();
+        field.mask.resize(w * h, 0);
         let (mut sx, mut sy) = (0, 0);
         for &run in &self.runs {
             let span = run.range();
             let u = span.start % g.width - x;
             let v = span.start / g.width - y;
             let start = v * w + u;
-            mask[start..start + span.len()].fill(1);
+            field.mask[start..start + span.len()].fill(1);
             sx += (2 * u + span.len() - 1) * span.len() / 2;
             sy += v * span.len();
         }
-        let mut distance = vec![0.; mask.len()];
-        mask_distances(&mask, w, &mut distance);
+        field.distance.resize(w * h, 0.);
+        mask_distances(&field.mask, w, &mut field.distance);
         let center = Center {
             x: sx as f64 / b.area as f64,
             y: sy as f64 / b.area as f64,
         };
-        (Rect { x, y, w, h }, center, distance)
+        (Rect { x, y, w, h }, center, &field.distance)
     }
 
-    fn read(&self, g: &Grid<'_>) -> (Center, Vec<Sector>) {
-        let (rect, c, local) = self.local(g, 18);
+    fn read(&self, g: &Grid<'_>, field: &mut LocalField) -> (Center, Vec<Sector>) {
+        let (rect, c, local) = self.local(g, MARGIN, field);
         let mut rings: [Rings; 8] = std::array::from_fn(|_| Rings::default());
         for (v, row) in local.chunks_exact(rect.w).enumerate() {
             let base = (v + rect.y) * g.width + rect.x;
+            let nearest = g.distance.row(v + rect.y, rect.x, rect.w);
             for (u, &d) in row.iter().enumerate() {
                 let i = base + u;
-                if !(1.5..16.5).contains(&d)
-                    || (f64::from(d) - f64::from(g.distance[i])).abs() > 0.25
+                if !(1.5..16.5).contains(&d) || (f64::from(d) - f64::from(nearest[u])).abs() > 0.25
                 {
                     continue;
                 }
@@ -168,8 +185,8 @@ impl Stroke {
         )
     }
 
-    fn add(&self, g: &Grid<'_>, radius: f64, output: &mut [u8]) {
-        let (rect, _, local) = self.local(g, radius.ceil() as usize + 1);
+    fn add(&self, g: &Grid<'_>, radius: f64, output: &mut [u8], field: &mut LocalField) {
+        let (rect, _, local) = self.local(g, radius.ceil() as usize + 1, field);
         for (v, row) in local.chunks_exact(rect.w).enumerate() {
             let base = (v + rect.y) * g.width + rect.x;
             for (u, &d) in row.iter().enumerate() {
@@ -205,8 +222,15 @@ struct Readings {
 }
 
 impl Readings {
-    fn record(&mut self, stroke: &Stroke, index: usize, g: &Grid<'_>, sound: bool) {
-        let (center, rays) = stroke.read(g);
+    fn record(
+        &mut self,
+        stroke: &Stroke,
+        index: usize,
+        g: &Grid<'_>,
+        sound: bool,
+        field: &mut LocalField,
+    ) {
+        let (center, rays) = stroke.read(g, field);
         if sound
             && stroke.bounds.area >= 480
             && stroke.scale() >= 40
@@ -258,12 +282,19 @@ impl Readings {
         }
     }
 
+    // Each unmeasured stroke can contribute at most eight agreeing
+    // sectors. A perfect suffix must still be able to meet the ratios.
+    fn enough(&self, remaining: usize) -> bool {
+        let votes = remaining * 8;
+        self.stems.len() + remaining >= 3
+            && self.exterior + votes >= 8
+            && (self.agrees + votes) as f64 >= 0.74 * (self.exterior + votes) as f64
+            && (self.dark < 8
+                || (self.dark_agrees + votes) as f64 >= 0.7 * (self.dark + votes) as f64)
+    }
+
     fn supported(&self) -> bool {
-        if self.stems.len() < 3
-            || self.exterior < 8
-            || (self.agrees as f64) < 0.74 * self.exterior as f64
-            || (self.dark >= 8 && (self.dark_agrees as f64) < 0.7 * self.dark as f64)
-        {
+        if !self.enough(0) {
             return false;
         }
         let mut radii: Vec<_> = self
@@ -287,26 +318,89 @@ impl Readings {
     }
 }
 
+struct Support {
+    center: Center,
+    radius: f64,
+    strength: f64,
+    rows: std::ops::Range<usize>,
+    columns: std::ops::Range<usize>,
+}
+
 impl Witness {
-    fn accumulate(&mut self, g: &Grid<'_>, instance: &[u8], weights: &mut [[f32; 2]]) {
+    fn support(&mut self) -> Support {
         let Center { x, y } = self.center;
-        let radius = median(&mut self.radii) + 2.5;
-        let strength = self.radii.len().min(4) as f64;
-        let w = g.width;
-        let h = instance.len() / w;
-        for v in (y - 90.).floor() as usize..h.min((y + 91.).ceil() as usize) {
-            let dy = (v as f64 - y).powi(2);
-            for u in (x - 90.).floor() as usize..w.min((x + 91.).ceil() as usize) {
-                let i = v * w + u;
-                if g.distance[i] > 16. || instance[i] != 0 {
-                    continue;
-                }
-                let weight = strength * (-((u as f64 - x).powi(2) + dy) / 2888.).exp();
-                // The source accumulates into two float32 arrays after
-                // each witness, retaining double precision up to the store.
-                let pair = &mut weights[i];
-                pair[0] = (f64::from(pair[0]) + weight) as f32;
-                pair[1] = (f64::from(pair[1]) + weight * radius) as f32;
+        Support {
+            center: self.center,
+            radius: median(&mut self.radii) + 2.5,
+            strength: self.radii.len().min(4) as f64,
+            rows: (y - 90.).floor() as usize..(y + 91.).ceil() as usize,
+            columns: (x - 90.).floor() as usize..(x + 91.).ceil() as usize,
+        }
+    }
+}
+
+// Hold a single pixel's two Float32 accumulators instead of two full
+// image planes. The witness order and rounding after each vote matter.
+fn reaches(x: usize, d: f32, tone: f32, active: &[(&Support, f64)], [lo, hi]: [f64; 2]) -> bool {
+    if !exposed(d, hi, tone) {
+        return false;
+    }
+    // A witness within 60px alone has weight > 0.2. If even the
+    // smallest radius exposes this pixel, no further votes are needed.
+    let inner = exposed(d, lo, tone);
+    let mut mass = 0f32;
+    let mut reach = 0f32;
+    for &(support, dy) in active {
+        if !support.columns.contains(&x) {
+            continue;
+        }
+        let squared = (x as f64 - support.center.x).powi(2) + dy;
+        if inner && squared <= 3600. {
+            return true;
+        }
+        let weight = support.strength * (-squared / 2888.).exp();
+        mass = (f64::from(mass) + weight) as f32;
+        reach = (f64::from(reach) + weight * support.radius) as f32;
+    }
+    f64::from(mass) > 0.2 && exposed(d, f64::from(reach) / f64::from(mass), tone)
+}
+
+fn complete_rims(g: &Grid<'_>, confirmed: &mut [Witness], out: &mut [u8]) {
+    let votes: Vec<_> = confirmed.iter_mut().map(Witness::support).collect();
+    let mut active = Vec::with_capacity(votes.len());
+    let bounds = g.distance.bounds;
+    for y in bounds.rows() {
+        let mut left = g.width;
+        let mut right = 0;
+        let (mut low, mut high) = (f64::INFINITY, 0f64);
+        active.clear();
+        for vote in &votes {
+            if vote.rows.contains(&y) {
+                left = left.min(vote.columns.start);
+                right = right.max(vote.columns.end);
+                low = low.min(vote.radius);
+                high = high.max(vote.radius);
+                active.push((vote, (y as f64 - vote.center.y).powi(2)));
+            }
+        }
+        left = left.max(bounds.x);
+        right = right.min(bounds.x + bounds.w);
+        if left >= right {
+            continue;
+        }
+        // With positive weights the exact mean is between the extreme
+        // radii. Each accumulator has <=250 rounded additions, each within
+        // 2^-23 relative error. The quotient error is <0.001 px at a
+        // maximum radius of 15.5. Keep a wider margin and do the original
+        // ordered sum whenever the rounded vote could change the answer.
+        let range = [low - 0.01, high + 0.01];
+        let line = &mut out[y * g.width + left..y * g.width + right];
+        let nearby = g.distance.row(y, left, right - left);
+        for (j, pixel) in line.iter_mut().enumerate() {
+            let x = left + j;
+            let i = y * g.width + x;
+            if *pixel == 0 && reaches(x, nearby[j], g.tone[i], &active, range) {
+                *pixel = 1;
             }
         }
     }
@@ -331,14 +425,32 @@ pub fn printed_keyline(
     {
         return None;
     }
-    let ink: Vec<u8> = instance
-        .iter()
-        .zip(tone)
-        .map(|(&on, &t)| u8::from(on != 0 && t < 180.))
-        .collect();
+    let mut candidate = plane(n)?;
+    let selected = keyline_candidate(instance, tone, width, sound, &mut candidate)?;
+    if selected {
+        out.copy_from_slice(&candidate);
+    }
+    Some(selected)
+}
+
+/// For a validated crop, the same private plane can hold the destructive
+/// component pass, the exact dark ink and finally the accepted keyline.
+/// The standalone API above preserves its caller's buffer on rejection.
+pub(crate) fn keyline_candidate(
+    instance: &[u8],
+    tone: &[f32],
+    width: usize,
+    sound: bool,
+    out: &mut [u8],
+) -> Option<bool> {
+    let write_ink = |work: &mut [u8]| {
+        for ((bit, &on), &t) in work.iter_mut().zip(instance).zip(tone) {
+            *bit = u8::from(on != 0 && t < 180.);
+        }
+    };
+    write_ink(out);
     let mut strokes = Vec::new();
-    let mut work = ink.clone();
-    scan(&mut work, width, Neighbors::Eight, 20, |b, runs| {
+    scan(out, width, Neighbors::Eight, 20, |b, runs| {
         let w = b.width();
         let h = b.height();
         let max = if sound { 144 } else { 63 };
@@ -354,23 +466,23 @@ pub fn printed_keyline(
         }
         Some(())
     })?;
-    drop(work);
     if strokes.len() < if sound { 1 } else { 3 } || strokes.len() > 250 {
         return Some(false);
     }
-    let mut distance = vec![0.; n];
-    if !mask_distances(&ink, width, &mut distance) {
-        return None;
-    }
-    drop(ink);
+    write_ink(out);
+    let distance = DistanceWindow::around(out, width, MARGIN)?;
     let grid = Grid {
         width,
         tone,
         distance: &distance,
     };
     let mut readings = Readings::default();
+    let mut local = LocalField::default();
     for (i, stroke) in strokes.iter().enumerate() {
-        readings.record(stroke, i, &grid, sound);
+        readings.record(stroke, i, &grid, sound, &mut local);
+        if !sound && !readings.enough(strokes.len() - 1 - i) {
+            return Some(false);
+        }
     }
     let confirmed: &mut [Witness] = if readings.supported() {
         &mut readings.stems
@@ -383,21 +495,10 @@ pub fn printed_keyline(
     };
     out.copy_from_slice(instance);
     if !confirmed.is_empty() {
-        let mut weights = vec![[0f32; 2]; n];
-        for witness in confirmed {
-            witness.accumulate(&grid, instance, &mut weights);
-        }
-        for (i, [mass, reach]) in weights.into_iter().enumerate() {
-            if out[i] == 0
-                && f64::from(mass) > 0.2
-                && exposed(distance[i], f64::from(reach) / f64::from(mass), tone[i])
-            {
-                out[i] = 1;
-            }
-        }
+        complete_rims(&grid, confirmed, out);
     }
     for (index, radius) in readings.singles {
-        strokes[index].add(&grid, radius, out);
+        strokes[index].add(&grid, radius, out, &mut local);
     }
     Some(true)
 }
@@ -405,6 +506,151 @@ pub fn printed_keyline(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn radius_bounds_match_250_ordered_votes_at_both_exposure_thresholds() {
+        for radius in [4.5, 7.25, 15.5] {
+            let supports: Vec<_> = (0..250)
+                .map(|i| Support {
+                    center: Center {
+                        x: (i * 31 % 166) as f64 + 0.6,
+                        y: 0.,
+                    },
+                    strength: (1 + i % 4) as f64,
+                    radius,
+                    columns: 0..170,
+                    rows: 0..1,
+                })
+                .collect();
+            let active: Vec<_> = supports
+                .iter()
+                .enumerate()
+                .map(|(i, support)| (support, ((i * 13 % 90) as f64).powi(2)))
+                .collect();
+            let (mut mass, mut total) = (0f32, 0f32);
+            for &(vote, dy) in &active {
+                let weight = vote.strength * (-((83. - vote.center.x).powi(2) + dy) / 2888.).exp();
+                mass = (f64::from(mass) + weight) as f32;
+                total = (f64::from(total) + weight * radius) as f32;
+            }
+            for tone in [206., 207., 237., 238.] {
+                for cutoff in [2.5, radius - 2.4, radius] {
+                    for diff in [-0.02, -0.00001, 0., 0.00001, 0.02] {
+                        let d = (cutoff + diff) as f32;
+                        assert_eq!(
+                            reaches(83, d, tone, &active, [radius - 0.01, radius + 0.01]),
+                            exposed(d, f64::from(total) / f64::from(mass), tone)
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_possible_suffix_is_retained_even_on_the_ratio_boundary() {
+        let mut readings = Readings {
+            exterior: 26,
+            agrees: 13,
+            dark: 7,
+            dark_agrees: 0,
+            ..Readings::default()
+        };
+        // Three perfect strokes bring the agreement to exactly 37/50.
+        // Fewer than eight dark sectors don't veto this reading.
+        assert!(readings.enough(3));
+        readings.agrees -= 1;
+        assert!(!readings.enough(3));
+        readings.agrees += 1;
+        readings.dark = 11;
+        assert!(!readings.enough(3));
+        readings.dark_agrees = 1;
+        assert!(readings.enough(3));
+    }
+
+    #[test]
+    fn rejecting_a_keyline_never_consumes_the_public_destination() {
+        let mut out = [71; 1024];
+        for sound in [false, true] {
+            assert_eq!(
+                printed_keyline(&[255; 1024], &[20.; 1024], 32, sound, &mut out),
+                Some(false)
+            );
+            assert_eq!(out, [71; 1024]);
+        }
+    }
+
+    #[test]
+    fn row_votes_match_two_float_planes_at_page_and_sector_edges() {
+        let (width, height) = (229, 143);
+        let n = width * height;
+        let tone: Vec<f32> = (0..n)
+            .map(|i| [15., 206.99, 207., 237.9, 238., 255.][i % 6])
+            .collect();
+        let distance: Vec<f32> = (0..n)
+            .map(|i| [1., 2.5, 2.51, 3.5, 4., 4.5, 5., 7.1, 10., 13., 16., 16.1][(i / 7) % 12])
+            .collect();
+        let distance = DistanceWindow {
+            bounds: Rect {
+                x: 0,
+                y: 0,
+                w: width,
+                h: height,
+            },
+            data: distance,
+        };
+        let grid = Grid {
+            width,
+            tone: &tone,
+            distance: &distance,
+        };
+        let mut witnesses = vec![];
+        for (x, y, radii) in [
+            (0., 4., vec![2.]),
+            (65.2, 15.5, vec![5., 4.]),
+            (128., 142., vec![10., 7., 9., 9., 8.]),
+            (226.75, 114.3, vec![13.]),
+        ] {
+            witnesses.push(Witness {
+                center: Center { x, y },
+                radii,
+            });
+        }
+        let mut got: Vec<u8> = (0..n).map(|i| if i % 37 == 0 { 255 } else { 0 }).collect();
+        let mut expected = got.clone();
+        let mut weights = vec![[0f32; 2]; n];
+        for witness in &mut witnesses {
+            let Center { x, y } = witness.center;
+            let strength = witness.radii.len().min(4) as f64;
+            let radius = median(&mut witness.radii) + 2.5;
+            for v in (y - 90.).floor() as usize..height.min((y + 91.).ceil() as usize) {
+                for u in (x - 90.).floor() as usize..width.min((x + 91.).ceil() as usize) {
+                    let i = v * width + u;
+                    if expected[i] != 0 || distance.data[i] > 16. {
+                        continue;
+                    }
+                    let amount = strength
+                        * (-((u as f64 - x).powi(2) + (v as f64 - y).powi(2)) / 2888.).exp();
+                    weights[i][0] = (f64::from(weights[i][0]) + amount) as f32;
+                    weights[i][1] = (f64::from(weights[i][1]) + amount * radius) as f32;
+                }
+            }
+        }
+        for (i, [mass, reach]) in weights.into_iter().enumerate() {
+            if expected[i] == 0
+                && f64::from(mass) > 0.2
+                && exposed(
+                    distance.data[i],
+                    f64::from(reach) / f64::from(mass),
+                    tone[i],
+                )
+            {
+                expected[i] = 1;
+            }
+        }
+        complete_rims(&grid, &mut witnesses, &mut got);
+        assert_eq!(got, expected);
+    }
     #[test]
     fn bins_agree_with_angles_on_axes_and_near_diagonal_ties() {
         for x in -34..=34 {

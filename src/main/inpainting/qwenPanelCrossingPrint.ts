@@ -1,4 +1,5 @@
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
+import { tryDetectedLettering } from "../runtimeSupport/nativePaperDetail";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { expandRect, mergeMaskIntoPage, type PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
@@ -25,6 +26,15 @@ export function measurePanelCrossingPrint(
   )
     return;
   const bounds = expandRect(rect, page.width, page.height, 36);
+  const native = tryDetectedLettering(
+    bitmap,
+    page.width,
+    instance,
+    bounds,
+    rect,
+    "panelCrossing",
+  );
+  if (native) return native.mask && trimWindowMask(native.mask);
   const gray = nativeLuminance(bitmap, page.width, bounds);
   const selected = projectWindowMask(instance, bounds);
   const { ink, radii } = crossingInk(gray, bounds, rect, selected);
@@ -219,8 +229,25 @@ export function completePairedStops(
     page.height,
     3,
   );
+  const native = tryDetectedLettering(
+    bitmap,
+    page.width,
+    selected,
+    bounds,
+    rect,
+    "pairedStops",
+  );
+  if (native) return native.mask && trimWindowMask(native.mask);
   const gray = nativeLuminance(bitmap, page.width, bounds);
   const stencil = projectWindowMask(selected, bounds);
+  return pairedPunctuation(gray, stencil, bounds);
+}
+
+function pairedPunctuation(
+  gray: Uint8Array,
+  stencil: Uint8Array,
+  bounds: PixelRect,
+) {
   const parts = maskComponents(
     gray.map((v) => Number(v < 182)),
     bounds.w,

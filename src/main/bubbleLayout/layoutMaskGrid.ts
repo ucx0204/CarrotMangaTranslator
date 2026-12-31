@@ -14,7 +14,7 @@ export function clipLetteringMask(
   mask: KoharuInstanceMask,
   box: ComicDetectionBox,
   page: { width: number; height: number },
-): void {
+) {
   const width = box[2] - box[0],
     height = box[3] - box[1];
   const reach = Math.max(
@@ -27,7 +27,12 @@ export function clipLetteringMask(
   const x2 = ((box[2] + across) * mask.width) / page.width;
   const y1 = ((box[1] - down) * mask.height) / page.height;
   const y2 = ((box[3] + down) * mask.height) / page.height;
-  if (tryClipLogits(mask, [x1, y1, x2, y2])) return;
+  // Only these half-open rows can retain a positive logit. Keep the
+  // negative halo everywhere else for later mask interpolation.
+  const offset = (y: number) =>
+    Math.min(mask.height, Math.max(0, Math.ceil(y - 0.5))) * mask.width;
+  const span = { first: offset(y1), end: offset(y2) };
+  if (tryClipLogits(mask, [x1, y1, x2, y2])) return span;
   for (let y = 0; y < mask.height; y++) {
     for (let x = 0; x < mask.width; x++) {
       if (y + 0.5 < y1 || y + 0.5 >= y2 || x + 0.5 < x1 || x + 0.5 >= x2) {
@@ -36,6 +41,7 @@ export function clipLetteringMask(
       }
     }
   }
+  return span;
 }
 
 export function copyInstanceMask(

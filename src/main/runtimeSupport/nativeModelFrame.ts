@@ -2,7 +2,7 @@ import { type PixelRect } from "../../shared/region";
 import { acquireRaster } from "./nativeRasterBinding";
 import { exactCrop, type Crop } from "./nativeScreen";
 
-export function tryFrameOpacity(bitmap: Buffer) {
+export function tryFrameOpacity(bitmap: Uint8Array) {
   if (bitmap.length < 4096) return;
   const status = acquireRaster()?.frameOpaque?.(bitmap.length / 4, bitmap);
   if (status === 1 || status === 0) return status === 1;
@@ -139,11 +139,11 @@ export function tryFrameCorner({
 }
 
 type TensorSize = { width: number; height: number };
-type TensorWindow = {
+export type TensorWindow = {
   frame: TensorSize;
   crop: TensorSize & { x: number; y: number };
 };
-function rgbLayout({ frame, crop }: TensorWindow) {
+export function rgbLayout({ frame, crop }: TensorWindow) {
   const { x, y, width, height } = crop;
   if (
     ![x, y, width, height, frame.width, frame.height].every(
@@ -309,13 +309,26 @@ export function conditionReferences(
   size: TensorSize,
   target: TensorSize,
 ): [Buffer, Buffer] | undefined {
-  const render = acquireRaster()?.conditionRgb;
-  if (!render || mask.length !== size.width * size.height) return;
   const rgb = tryFrameTensor(source, {
     frame: target,
     crop: { ...target, x: 0, y: 0 },
   });
-  if (!rgb) return;
+  if (rgb) return pairConditionRgb(rgb, mask, size, target);
+}
+
+export function pairConditionRgb(
+  rgb: Buffer,
+  mask: Uint8Array,
+  size: TensorSize,
+  target: TensorSize,
+): [Buffer, Buffer] | undefined {
+  const render = acquireRaster()?.conditionRgb;
+  if (
+    !render ||
+    mask.length !== size.width * size.height ||
+    rgb.length !== target.width * target.height * 3
+  )
+    return;
   const pixels = Buffer.allocUnsafe(rgb.length);
   const plan = Uint32Array.of(target.width, target.height);
   if (render(size.width, mask, plan, pixels) === 1) return [rgb, pixels];

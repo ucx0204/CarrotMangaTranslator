@@ -1,6 +1,10 @@
-import { glyphBoxes, layGlyph } from "./ideogramLetteringGlyphProjection";
+import {
+  glyphBoxes,
+  layGlyph,
+  type GlyphMask,
+} from "./ideogramLetteringGlyphProjection";
 import { soundMarks } from "./ideogramLetteringSoundMarks";
-import { directionError } from "./ideogramLetteringSoundNib";
+import { directionError, spectrumError } from "./ideogramLetteringSoundNib";
 import { PNG } from "pngjs";
 import { soundClearance } from "./ideogramLetteringSoundClearance";
 import {
@@ -8,7 +12,11 @@ import {
   letteringOnPaper,
 } from "./ideogramLetteringSoundRetouch";
 import { printedDetail } from "./ideogramLetteringSoundCoverage";
-import { strokeDrawing } from "./ideogramLetteringSoundContour";
+import {
+  measureStrokeTrials,
+  strokeDrawing,
+  type StrokeTrial,
+} from "./ideogramLetteringSoundContour";
 import type { SoundComposition } from "./ideogramLetteringSoundLayout";
 import type {
   LetteringGuideRenderer,
@@ -101,17 +109,44 @@ async function renderSheet(
   };
 }
 
-// Compare the *laid out* Hangul to the observed pen. A complex syllable
-// can be much lighter than the same nominal brush on a simple kana.
-function deviation(
-  canvas: PNG,
+function metrics(
+  sample: StrokeTrial | undefined,
+  draw: () => PNG,
   hand: Hand,
-  face: Face,
   text: string,
   scale: number,
 ) {
-  const { base, loss } = strokeDrawing(canvas);
-  const area = canvas.width * canvas.height;
+  if (sample)
+    return {
+      base: sample.base,
+      area: sample.guide.length,
+      loss: sample.loss,
+      distance: () => {
+        if (!hand.profile) return 0;
+        const hist = sample.histogram();
+        return hist
+          ? spectrumError(hist, hand.profile)
+          : directionError(draw(), hand.profile, sample.base.broad);
+      },
+    };
+  const layer = draw();
+  const { base, loss } = strokeDrawing(layer);
+  return {
+    base,
+    area: layer.width * layer.height,
+    loss: () => loss(text, scale),
+    distance: () => directionError(layer, hand.profile, base.broad),
+  };
+}
+
+// Compare the *laid out* Hangul to the observed pen. A complex syllable
+// can be much lighter than the same nominal brush on a simple kana.
+function deviation(
+  { base, area, distance, loss }: ReturnType<typeof metrics>,
+  hand: Hand,
+  face: Face,
+  best: number,
+) {
   const broad = base.broad / Math.sqrt(area);
   const density = base.area / area;
   const pen = hand.hollow ? 0.1 : hand.pen;
@@ -123,20 +158,23 @@ function deviation(
   const weight = Math.abs(Math.log(density / fill));
   const tilt = Math.abs(base.variation - variation);
   const upright = face === "jua" || face === "black-han-sans";
-  const distance = directionError(canvas, hand.profile, base.broad);
   const penalty = !face ? 0 : upright ? 0.43 : 0.17;
-  return (
-    pressure * 0.71 +
-    weight * 0.63 +
-    tilt * 1.17 +
-    penalty +
-    distance * 1.25 +
-    loss(text, scale)
-  );
+  // The remaining errors are nonnegative. A tie cannot replace the first
+  // winner. Keep the original addition order for every competitive score.
+  const baseScore = pressure * 0.71 + weight * 0.63 + tilt * 1.17 + penalty;
+  if (baseScore >= best) return baseScore;
+  const gaps = loss();
+  if (baseScore + gaps >= best) return baseScore + gaps;
+  return baseScore + distance() * 1.25 + gaps;
 }
 
-function matchWeight(canvas: PNG, hand: Hand, scale: number) {
-  const { base, press } = strokeDrawing(canvas);
+function matchWeight(
+  canvas: PNG,
+  hand: Hand,
+  scale: number,
+  trial?: StrokeTrial,
+) {
+  const { base, press } = strokeDrawing(canvas, trial);
   const { width: w, height: h } = canvas;
   const a = w * h;
   const fill = hand.hollow ? Math.min(0.31, hand.density * 1.74) : hand.density;
@@ -149,27 +187,52 @@ function matchWeight(canvas: PNG, hand: Hand, scale: number) {
   return canvas;
 }
 
-async function soundSheet(
-  work: LetteringWork,
-  renderer: LetteringGuideRenderer,
+type Cells = SoundComposition["cells"];
+
+// Keep the best opacity plane and reuse the other one for the next face.
+// The renderer resolves equal scores in the original pose and font order.
+function chooseFace(
+  poses: Cells[],
+  fonts: Face[],
+  evaluate: (
+    row: number,
+    cells: Cells,
+    best: number,
+    spare?: Uint8Array,
+  ) => { score: number; trial?: StrokeTrial },
+) {
+  let best = Infinity,
+    index = 0,
+    chosen = poses[0];
+  let winner: StrokeTrial | undefined, spare: Uint8Array | undefined;
+  for (const cells of poses)
+    for (let j = 0; j < fonts.length; j++) {
+      const { score, trial } = evaluate(j, cells, best, spare);
+      if (score < best) {
+        spare = winner?.guide;
+        winner = trial;
+        best = score;
+        index = j;
+        chosen = cells;
+      } else spare = trial?.guide;
+    }
+  return { index, chosen, winner };
+}
+
+function sheetPainter(
+  { width, height }: LetteringWork["dimensions"],
+  { template, boxes, glyphs }: Awaited<ReturnType<typeof renderSheet>>,
   style: SoundComposition,
-  text: string,
   marks: ReturnType<typeof soundMarks>,
 ) {
-  const { width, height } = work.dimensions;
-  const sheet = await renderSheet(work, renderer, style, text);
-  const { template, boxes, glyphs, fonts } = sheet;
   style.shape?.(template, boxes.slice(0, glyphs.length));
-  const draw = (
+  const paint = (
+    canvas: PNG | GlyphMask,
     scale: number,
     row: number,
     cells = style.cells,
     sy = scale,
   ) => {
-    const canvas = new PNG({
-      width: Math.round(width * scale),
-      height: Math.round(height * sy),
-    });
     (marks?.layout ?? cells).forEach(({ x, y, w, h, angle, stretch }, i) => {
       if (i === marks?.index) return;
       layGlyph(
@@ -198,8 +261,29 @@ async function soundSheet(
         h: h * sy,
       });
     }
+  };
+  const draw = (scale: number, row: number, cells: Cells, sy = scale) => {
+    const canvas = new PNG({
+      width: Math.round(width * scale),
+      height: Math.round(height * sy),
+    });
+    paint(canvas, scale, row, cells, sy);
     return canvas;
   };
+  return { paint, draw };
+}
+
+async function soundSheet(
+  work: LetteringWork,
+  renderer: LetteringGuideRenderer,
+  style: SoundComposition,
+  text: string,
+  marks: ReturnType<typeof soundMarks>,
+) {
+  const { width, height } = work.dimensions;
+  const sheet = await renderSheet(work, renderer, style, text);
+  const { fonts } = sheet;
+  const { paint, draw } = sheetPainter(work.dimensions, sheet, style, marks);
   const { hand } = style;
   if (!hand)
     return (scale: number, sy = scale) => draw(scale, 0, style.cells, sy);
@@ -207,27 +291,30 @@ async function soundSheet(
     work.dimensions.target.width / width,
     work.dimensions.target.height / height,
   );
-  let best = Infinity,
-    index = 0,
-    chosen = style.cells;
   const poses =
     !marks && style.alternate ? [style.cells, style.alternate] : [style.cells];
-  for (const cells of poses)
-    for (let j = 0; j < fonts.length; j++) {
-      const value = deviation(
-        draw(1, j, cells),
-        hand,
-        j ? fonts[j] : undefined,
-        text,
-        scale,
-      );
-      if (value < best) {
-        best = value;
-        index = j;
-        chosen = cells;
-      }
+  const read = measureStrokeTrials(width, height, text, scale);
+  const selection = chooseFace(poses, fonts, (row, cells, best, spare) => {
+    let trial: StrokeTrial | undefined;
+    if (read) {
+      const mask = spare?.fill(0) ?? new Uint8Array(width * height);
+      paint({ width, height, mask }, 1, row, cells);
+      trial = read(mask);
     }
-  return (k: number) => matchWeight(draw(k, index, chosen), hand, scale / k);
+    const values = metrics(trial, () => draw(1, row, cells), hand, text, scale);
+    return {
+      trial,
+      score: deviation(values, hand, row ? fonts[row] : undefined, best),
+    };
+  });
+  return (k: number) => {
+    const { index, chosen, winner } = selection;
+    if (k === 1 && winner) {
+      selection.winner = undefined;
+      return matchWeight(new PNG({ width, height }), hand, scale, winner);
+    }
+    return matchWeight(draw(k, index, chosen), hand, scale / k);
+  };
 }
 
 function retouchStyle(

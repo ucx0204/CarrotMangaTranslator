@@ -130,17 +130,18 @@ impl Field<'_> {
         Some(())
     }
 
-    fn partial_bar(&self, p: Component, runs: &[Run]) -> bool {
+    fn bar_candidate(&self, p: Component) -> bool {
         let (w, h) = (p.width(), p.height());
-        if !(22..=95).contains(&w)
-            || !(2..=12).contains(&h)
-            || (w as f64) < 4.1 * h as f64
-            || (p.area as f64) < 0.54 * w as f64 * h as f64
-            || p.margin(self.window.w, self.window.h) < 7
-            || p.bottom + w + 7 > self.window.h
-        {
-            return false;
-        }
+        (22..=95).contains(&w)
+            && (2..=12).contains(&h)
+            && w as f64 >= 4.1 * h as f64
+            && p.area as f64 >= 0.54 * w as f64 * h as f64
+            && p.margin(self.window.w, self.window.h) >= 7
+            && p.bottom + w + 7 <= self.window.h
+    }
+
+    fn partial_bar(&self, p: Component, runs: &[Run]) -> bool {
+        let w = p.width();
         let mut touched = 0;
         for i in ink_pixels(runs) {
             let d = f64::from(self.distance[i]);
@@ -179,10 +180,14 @@ impl Field<'_> {
     }
 }
 
-fn paint(out: &mut [u8], runs: &[Run]) {
+fn paint(out: &mut Vec<u8>, len: usize, runs: &[Run]) -> Option<()> {
+    if out.is_empty() {
+        *out = plane(len)?;
+    }
     for run in runs {
         out[run.range()].fill(1);
     }
+    Some(())
 }
 
 pub fn complete(
@@ -192,22 +197,36 @@ pub fn complete(
     words: &[u32],
     out: &mut [u8],
 ) -> Option<usize> {
+    if tone.len() != out.len() || tone.len() != owned.len() {
+        return None;
+    }
+    let completed = selected(width, tone, words, || distances(owned, width))?;
+    finish(&completed, width, out)
+}
+
+/// Ordinary text windows often have no plausible title stroke. Defer
+/// projecting the owner, both distance fields and the completion plane
+/// until a connected shape can use them.
+pub(crate) fn selected(
+    width: usize,
+    tone: &[u8],
+    words: &[u32],
+    mut owner_distance: impl FnMut() -> Option<Vec<f32>>,
+) -> Option<Vec<u8>> {
     let (window, source) = frames(width, tone.len(), words)?;
-    if tone.len() > 1_500_000 || tone.len() != out.len() || tone.len() != owned.len() {
+    if tone.len() > 1_500_000 {
         return None;
     }
     let upright = source.h >= 320 && source.h as f64 >= 2.5 * source.w as f64;
     let mut dark = threshold(tone, 142)?;
-    let mut completed = plane(tone.len())?;
+    let mut completed = Vec::new();
     let mut letters = Vec::new();
-    let field = Field {
+    let mut field = Field {
         window,
         source,
         tone,
-        distance: distances(owned, width)?,
+        distance: Vec::new(),
     };
-    // Most windows contain no large, self-contained strokes. Defer the
-    // second distance field until the first plausible shape is found.
     let mut depth = None;
     scan(
         &mut dark,
@@ -215,10 +234,21 @@ pub fn complete(
         Neighbors::Eight,
         if upright { 65 } else { 360 },
         |p, runs| {
-            if upright && field.partial_bar(p, runs) && field.backed_by_print(p) {
-                paint(&mut completed, runs);
+            let bar = upright && field.bar_candidate(p);
+            let letter = p.area >= 360 && field.candidate(p);
+            if !bar && !letter {
+                return Some(());
             }
-            if p.area >= 360 && field.candidate(p) {
+            if field.distance.is_empty() {
+                field.distance = owner_distance()?;
+                if field.distance.len() != tone.len() {
+                    return None;
+                }
+            }
+            if bar && field.partial_bar(p, runs) && field.backed_by_print(p) {
+                paint(&mut completed, tone.len(), runs)?;
+            }
+            if letter {
                 if depth.is_none() {
                     let paper: Vec<_> = tone.iter().map(|&v| u8::from(v >= 142)).collect();
                     depth = Some(distances(&paper, width)?);
@@ -236,18 +266,34 @@ pub fn complete(
                 .nth(1)
                 .is_some()
         {
-            paint(&mut completed, &letter.runs);
+            paint(&mut completed, tone.len(), &letter.runs)?;
         }
     }
-    if !completed.contains(&1) {
+    Some(completed)
+}
+
+pub(crate) fn finish(completed: &[u8], width: usize, out: &mut [u8]) -> Option<usize> {
+    if completed.is_empty() {
         return Some(0);
     }
-    dilate_disk(&completed, width, 2, out).then_some(1)
+    dilate_disk(completed, width, 2, out).then_some(1)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_words_do_not_request_a_distance_plane() {
+        let words = [3, 7, 48, 52, 12, 10, 40, 36];
+        let mut tone = vec![255; 48 * 52];
+        // Large enough to be scanned, too narrow to be title lettering.
+        for y in 10..39 {
+            tone[48 * y + 12..48 * y + 26].fill(42);
+        }
+        let strokes = selected(48, &tone, &words, || panic!("unnecessary owner projection"));
+        assert_eq!(strokes, Some(vec![]));
+    }
 
     #[test]
     fn first_mode_and_split_ink_follow_print_ownership() {

@@ -37,6 +37,40 @@ export function trySoundField(src: Image, clean: Image, frame: PixelRect) {
   return { points, density, pen, uniformity, outlined: !!outlined };
 }
 
+export function tryMotionBeats(
+  src: Image,
+  clean: Image,
+  frame: PixelRect,
+  text: string,
+  vertical: boolean,
+) {
+  const box = crop(src, clean, frame, vertical);
+  if (!box || text.length < 1 || text.length > 5) return;
+  const read = acquireRaster()?.motionBeats;
+  if (!read) return;
+  const params = new Uint32Array([
+    ...box,
+    text.length,
+    Number(/[!?]$/u.test(text)),
+  ]);
+  const stats = new Float64Array(4);
+  const rects = new Float64Array(text.length * 4);
+  const status = read(src.width, src.data, clean.data, params, stats, rects);
+  if (status === 0) return null;
+  if (status !== 1 && status !== text.length + 1) return;
+  const [density, pen, uniformity, outlined] = stats;
+  const beats =
+    status === 1
+      ? undefined
+      : Array.from({ length: text.length }, (_, i) => ({
+          x: rects[4 * i],
+          y: rects[4 * i + 1],
+          w: rects[4 * i + 2],
+          h: rects[4 * i + 3],
+        }));
+  return { density, pen, uniformity, outlined: !!outlined, beats };
+}
+
 export function tryShadowLetters(src: Image) {
   if (!isRgba(src)) return;
   const status = acquireRaster()?.shadowLetters?.(src.width, src.data);

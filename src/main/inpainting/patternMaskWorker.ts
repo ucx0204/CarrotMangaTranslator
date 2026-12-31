@@ -1,3 +1,10 @@
+import { isRasterSize, tryWindowCrop } from "../runtimeSupport/nativeWindows";
+import { typographySampleBounds } from "./maskGeometry";
+import {
+  maskRow,
+  type KoharuInstanceMask,
+  type ComicDetectionBox,
+} from "../bubbleLayout/contracts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   isMainThread,
@@ -11,7 +18,11 @@ import {
 } from "./patternPageMask";
 
 type Options = Parameters<typeof buildPatternPageMask>[0];
-type Task = { kind: "pattern-page-mask"; options: Omit<Options, "signal"> };
+type Task = {
+  kind: "pattern-page-mask";
+  options: Omit<Options, "signal"> & { returnPage?: true };
+};
+type PlannedEdit = PatternMaskContext & { editingCopy?: Uint8Array };
 type Batch = {
   worker?: Worker;
   processedBytes: number;
@@ -50,13 +61,109 @@ function transferMasks(context: PatternMaskContext) {
   return [...buffers];
 }
 function build(options: Task["options"]) {
-  const context = buildPatternPageMask({
+  const context: PlannedEdit = buildPatternPageMask({
     ...options,
     bitmap: localBuffer(options.bitmap),
     sourceEvidenceBitmap:
       options.sourceEvidenceBitmap && localBuffer(options.sourceEvidenceBitmap),
   });
-  parentPort?.postMessage(context, transferMasks(context));
+  const transfer = transferMasks(context);
+  // The worker owns an exact-sized, private copy created by transferInputs.
+  // Return it to the compositor rather than allocating a second copy.
+  if (
+    options.returnPage &&
+    context.blocksErased &&
+    options.bitmap.byteLength === options.width * options.height * 4
+  ) {
+    context.editingCopy = options.bitmap;
+    transfer.push(options.bitmap.buffer as ArrayBuffer);
+  }
+  parentPort?.postMessage(context, transfer);
+}
+
+// Narrow vertical readings use a small fraction of the columns. Crop
+// the detector's Float32 samples bit-for-bit through the 4-byte row copy.
+// Leave the original grid in the strip metadata to preserve subpixel phase.
+function copyInstanceTile(
+  mask: KoharuInstanceMask,
+  samples: { x: number; w: number },
+  page: { width: number; height: number },
+  first: number,
+  end: number,
+) {
+  const { width, height: rows, logits } = mask;
+  const cell = (x: number) => Math.floor((x / page.width) * width - 0.5);
+  const x = Math.max(0, cell(samples.x + 0.5) - 1);
+  const stop = Math.min(
+    width,
+    Math.max(2, cell(samples.x + samples.w - 0.5) + 2),
+  );
+  const w = stop - x,
+    h = end - first;
+  if (w * 4 > width * 3 || h < 8 || w * h < 1024) return;
+  const plane = new Float32Array(w * h);
+  const input = new Uint8Array(
+    logits.buffer,
+    logits.byteOffset,
+    logits.byteLength,
+  );
+  if (
+    !tryWindowCrop(
+      input,
+      width,
+      { x, y: first, w, h },
+      new Uint8Array(plane.buffer),
+      "bitmap",
+    )
+  )
+    return;
+  const columns = { total: width, first: x };
+  return {
+    width: w,
+    height: h,
+    logits: plane,
+    strip: { y: 0, height: page.height, rows, first, columns },
+  };
+}
+
+// Detection masks are used here only by rasterizeInstanceMaskInto. Its
+// sample box includes two page pixels outside the OCR bounds. Preserve
+// those samples plus both interpolation rows. Retain the detector's original
+// grid and phase, including at the top of a page where the sampler clamps.
+function copyInstanceRows(
+  mask: KoharuInstanceMask,
+  box: ComicDetectionBox,
+  page: { width: number; height: number },
+) {
+  const { height } = page;
+  const { logits, width, height: rows } = mask;
+  const full = () => ({ ...mask, logits: logits.slice() });
+  if (
+    mask.strip ||
+    logits.length < 4096 ||
+    logits.length !== width * rows ||
+    !isRasterSize(page.width, height) ||
+    !isRasterSize(width, rows)
+  )
+    return full();
+  const samples = typographySampleBounds(box, page);
+  if (!samples) return full();
+  const a = samples.y,
+    b = samples.y + samples.h;
+  const first = Math.max(0, Math.floor(maskRow(mask, a + 0.5, height)) - 1);
+  const end = Math.min(
+    rows,
+    Math.max(2, Math.floor(maskRow(mask, b - 0.5, height)) + 2),
+  );
+  const tile = copyInstanceTile(mask, samples, page, first, end);
+  if (tile) return tile;
+  if (first === 0 && end === rows) return full();
+  return {
+    width,
+    height: end - first,
+    logits: logits.slice(first * width, end * width),
+    strip: { y: 0, height, rows, first },
+  };
 }
 
 // The persisted detector may expose a small typed view into the whole
@@ -81,11 +188,10 @@ function transferInputs(input: Task["options"]) {
   const segmentation = input.typographySegmentation;
   if (segmentation) {
     const detections = segmentation.detections.map((d) => {
-      const v = d.mask?.logits;
-      if (!d.mask || !v) return d;
-      const logits = v.slice();
-      transfer.push(logits.buffer);
-      return { ...d, mask: { ...d.mask, logits } };
+      if (!d.mask?.logits) return d;
+      const mask = copyInstanceRows(d.mask, d.box, input);
+      transfer.push(mask.logits.buffer);
+      return { ...d, mask };
     });
     input.typographySegmentation = { ...segmentation, detections };
   }
@@ -222,7 +328,7 @@ async function inBatch(batch: Batch, task: Task, signal?: AbortSignal) {
 /** The detector and final compositor share exactly the same mask builder.
  * Keep its long synchronous raster scans off the Electron window thread. */
 export async function preparePatternPageMask(
-  options: Options,
+  options: Options & { returnPage?: true },
 ): Promise<PatternMaskContext> {
   const { signal, ...input } = options;
   signal?.throwIfAborted();
@@ -249,6 +355,15 @@ export async function preparePatternPageMask(
   }
 }
 
+/** Take the scratch page once. Never reuse caller storage or changed bytes. */
+export function takePatternBitmap(plan: PlannedEdit, source: Buffer) {
+  const copy = plan.editingCopy;
+  if (!copy) return Buffer.from(source);
+  delete plan.editingCopy;
+  return copy.buffer !== source.buffer && source.equals(copy)
+    ? localBuffer(copy)
+    : Buffer.from(source);
+}
 function receive(
   worker: Worker,
   signal?: AbortSignal,

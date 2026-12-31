@@ -1,4 +1,5 @@
 import {
+  measuredFill,
   tryScreenInterior,
   tryScreenDots,
   tryScreenPaper,
@@ -46,27 +47,47 @@ export function interiorScreen({ width: w, height: h, data }: PNG) {
     if (local > size * 17) regions++;
   }
   function measure() {
-    if (regions < 2 || area < 0.065 * w * h || strength < area * 17) return;
-    const wave = screenFrequency(a, b, strength * 1.5, 333);
-    if (!wave) return;
-    const k = Math.PI * 2 * wave.rate,
-      contrast = Math.min(1, strength / (area * 55));
-    return (i: number, distance: number, pen: number) => {
-      const x = i % w,
-        y = (i - x) / w,
-        u =
-          Math.cos((x + y) * k - wave.ph1) +
-          Math.cos((x + h - y) * k - wave.ph2);
-      // Preserve a light margin between pale dots and the outside outline.
-      const fade = Math.min(
-        1,
-        Math.max(0, distance - pen * (1.8 - contrast * 0.65)),
-      );
-      const dark = byte((0.9 * contrast - 1.35 - u) * 240 + 107);
-      return 255 - fade * dark * (0.35 + 0.65 * contrast);
-    };
+    return interiorPattern(w, h, { a, b, area, strength, regions });
   }
   return { add, measure };
+}
+
+export function interiorPattern(
+  w: number,
+  h: number,
+  {
+    a,
+    b,
+    area,
+    strength,
+    regions,
+  }: {
+    a: Float64Array;
+    b: Float64Array;
+    area: number;
+    strength: number;
+    regions: number;
+  },
+) {
+  if (regions < 2 || area < 0.065 * w * h || strength < area * 17) return;
+  const wave = screenFrequency(a, b, strength * 1.5, 333);
+  if (!wave) return;
+  const k = Math.PI * 2 * wave.rate,
+    contrast = Math.min(1, strength / (area * 55));
+  const fill = (i: number, distance: number, pen: number) => {
+    const x = i % w,
+      y = (i - x) / w,
+      u =
+        Math.cos((x + y) * k - wave.ph1) + Math.cos((x + h - y) * k - wave.ph2);
+    // Preserve a light margin between pale dots and the outside outline.
+    const fade = Math.min(
+      1,
+      Math.max(0, distance - pen * (1.8 - contrast * 0.65)),
+    );
+    const dark = byte((0.9 * contrast - 1.35 - u) * 240 + 107);
+    return 255 - fade * dark * (0.35 + 0.65 * contrast);
+  };
+  return measuredFill(fill, { width: w, height: h, wave, contrast });
 }
 
 function touchesContour(contour: Uint8Array, i: number, w: number) {

@@ -1,11 +1,20 @@
+import type { BlockBubbleCandidate } from "../src/main/bubbleLayout/bubbleMaskTypes";
 import { deepStrictEqual } from "node:assert/strict";
 import { assert, expect, it, vi } from "vitest";
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
 import {
+  createBubbleClaimResolver,
   createBubbleMaskOwnershipResolver,
   isMaskOwnedPoint,
 } from "../src/main/bubbleLayout/bubbleMaskOwnership";
 import { clipRegionsToOwnershipPartition } from "../src/main/bubbleLayout/bubbleRegionPartition";
 import type { KoharuInstanceMask } from "../src/main/bubbleLayout/contracts";
+
+import {
+  createSharedBubbleRefiner,
+  isTextInkOutsideBalloon,
+  refineKoharuBubbleMask,
+} from "../src/main/bubbleLayout/koharuMaskRefinement";
 import {
   tryReadingOwnerField,
   tryReadingOwnerClip,
@@ -48,20 +57,19 @@ function localRegion() {
   };
 }
 
-function inspect(mask: KoharuInstanceMask) {
-  const resolve = createBubbleMaskOwnershipResolver(
-    imageWidth,
-    imageHeight,
-    "occupied",
-  );
+function inspect(mask: KoharuInstanceMask, compact = false) {
+  const resolve = compact
+    ? createBubbleClaimResolver(imageWidth, imageHeight)
+    : createBubbleMaskOwnershipResolver(imageWidth, imageHeight, "occupied");
   const group = owners.map((ownerBox, i) => {
     const competingOwnerBoxes = [owners[1 - i]];
-    const field = resolve(mask, ownerBox, competingOwnerBoxes);
+    const field = resolve(mask, ownerBox, competingOwnerBoxes, 3);
     assert(field);
     const points = [];
-    for (let y = 300; y < 710; y += 11)
-      for (let x = 75; x < 590; x += 13)
-        points.push(isMaskOwnedPoint(field, x, y, 3));
+    for (const gap of [0, 3, 3.75])
+      for (let y = 300; y < 710; y += 11)
+        for (let x = 75; x < 590; x += 13)
+          points.push(isMaskOwnedPoint(field, x, y, gap));
     const region = localRegion();
     const parts = clipRegionsToOwnershipPartition([region], {
       ownerBox,
@@ -150,6 +158,229 @@ function verifyFieldStorage() {
   });
 }
 
+function verifyClaims() {
+  it("retains both configured and zero-gap votes, and restores paths for another gutter", () => {
+    const mask = grid();
+    const before = mask.logits.slice();
+    const result = compare(
+      ["bubbleClaims", "claimedPixels", "readingOwnerField"],
+      () => inspect(mask, true),
+    );
+    deepStrictEqual(result, inspect(mask));
+    deepStrictEqual(mask.logits, before);
+    const resolve = createBubbleClaimResolver(imageWidth, imageHeight);
+    const a = resolve(mask, left, [right], 3);
+    const b = resolve(mask, right, [left], 3);
+    assert(a && "claims" in a && b && "claims" in b);
+    expect(a.claims).toBe(b.claims);
+    expect(a.claims.byteLength).toBe(a.window.width * a.window.height);
+    expect(a.paths()).toBe(b.paths());
+    const other = resolve(mask, right, [left], 7);
+    assert(other && "claims" in other);
+    expect(a.claims).not.toBe(other.claims);
+    expect(resolve(mask, left, [left], 3)).toBeUndefined();
+    expect(
+      resolve(
+        { ...mask, logits: new Float32Array(before.length) },
+        left,
+        [right],
+        3,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("uses the exact point path after a declined clip and falls back when claims are unavailable", () => {
+    const mask = grid();
+    const field = createBubbleClaimResolver(imageWidth, imageHeight)(
+      mask,
+      left,
+      [right],
+      3,
+    );
+    assert(field && "claims" in field);
+    const region = localRegion();
+    const clip = (gapPx: number) =>
+      clipRegionsToOwnershipPartition([region], {
+        ownerBox: left,
+        competingOwnerBoxes: [right],
+        competingBubbleBoxes: [],
+        clipBox: region.bounds,
+        scope: "full",
+        gapPx,
+        ownerCount: 2,
+        maskOwnership: field,
+        sharedGroupId: "field",
+      });
+    const reference = [0, 3, 7].map(clip);
+    const expected = inspect(mask, false);
+    const use = stubRaster({
+      bubbleClaims: () => undefined,
+      claimedPixels: () => undefined,
+    });
+    try {
+      deepStrictEqual([0, 3, 7].map(clip), reference);
+      deepStrictEqual(inspect(mask, true), expected);
+    } finally {
+      use.mockRestore();
+    }
+  });
+}
+
+function sharedCandidates(mask: KoharuInstanceMask) {
+  const resolve = createBubbleClaimResolver(imageWidth, imageHeight);
+  const bubbleBox = { x: 118.125, y: 320.25, w: 375.5, h: 380.875 };
+  return owners.map((ownerBox, i): BlockBubbleCandidate => {
+    const competingOwnerBoxes = [owners[1 - i]];
+    return {
+      bubbleBox,
+      bubbleDetection: {
+        labelId: 2,
+        label: "bubble",
+        box: [118, 320, 494, 701],
+        score: 0.95,
+        mask,
+      },
+      promptBoxes: [ownerBox],
+      score: 0.9,
+      ownershipPartition: {
+        ownerBox,
+        competingOwnerBoxes,
+        competingBubbleBoxes: [bubbleBox],
+        ownerCount: 2,
+        clipBox: bubbleBox,
+        scope: "full",
+        gapPx: 3,
+        sharedGroupId: "shared",
+        maskOwnership: resolve(mask, ownerBox, competingOwnerBoxes, 3),
+      },
+    };
+  });
+}
+
+function groupedPage(
+  mask: KoharuInstanceMask,
+  sourceEraseMask: boolean,
+  miss: boolean,
+) {
+  const page = { imageWidth, imageHeight, sourceEraseMask };
+  const candidates = sharedCandidates(mask);
+  if (miss) candidates[1].promptBoxes = [{ x: 2, y: 322, w: 5, h: 7 }];
+  const shared = createSharedBubbleRefiner([{ owner: 0, candidates }], page);
+  return candidates.map((candidate) => {
+    const item = shared(candidate);
+    if (item !== undefined) return item;
+    const raw = refineKoharuBubbleMask({
+      ...page,
+      mask,
+      bubbleBox: candidate.bubbleBox,
+      promptBoxes: candidate.promptBoxes,
+      policy: "balanced",
+      fontSizePx: 20,
+      outlineWidthPx: 1,
+    });
+    return (
+      raw && {
+        ...raw,
+        regions: clipRegionsToOwnershipPartition(
+          raw.regions,
+          candidate.ownershipPartition,
+        ),
+      }
+    );
+  });
+}
+
+function verifySharedBalloons() {
+  it("projects independently trimmed text and balloon masks into the same reading before rejecting a corner claim", () => {
+    const page = { imageWidth, imageHeight };
+    const reading = { x: 89.4, y: 392.2, w: 140.2, h: 157.3 };
+    const balloon = grid();
+    const text = { ...grid(), strip: { ...strip, first: 54 } };
+    text.logits.fill(-1);
+    for (let y = 22; y < 44; y++)
+      text.logits.fill(1, y * width + 19, y * width + 27);
+    const check = () =>
+      compare(["instanceMask"], () =>
+        isTextInkOutsideBalloon(text, balloon, reading, page),
+      );
+    expect(check()).toBe(true);
+    text.logits[23 * width + 32] = 1;
+    expect(check()).toBe(false);
+    expect(
+      isTextInkOutsideBalloon(
+        text,
+        balloon,
+        { ...reading, x: imageWidth },
+        page,
+      ),
+    ).toBe(false);
+  });
+
+  it("shares projection, threshold and components while keeping every owner's prompt coverage and crop", () => {
+    const mask = grid();
+    for (let y = 31; y < 38; y++)
+      mask.logits.fill(-1, y * width + 42, y * width + 48);
+    const original = mask.logits.slice();
+    for (const erase of [false, true]) {
+      const [a, b] = compare(
+        ["bubbleClaims", "readingBalloonGroup", "cropRuns"],
+        () => groupedPage(mask, erase, false),
+      );
+      assert(a && b);
+      expect(a.regions).toHaveLength(1);
+      expect(b.regions).toHaveLength(1);
+      expect(a.regions[0].mask.buffer).not.toBe(b.regions[0].mask.buffer);
+      const miss = compare(["readingBalloonGroup"], () =>
+        groupedPage(mask, erase, true),
+      );
+      expect(miss[1]).toBeNull();
+      deepStrictEqual(miss[0], a);
+      deepStrictEqual(mask.logits, original);
+    }
+  });
+
+  it("declines divergent crops, offset corruption and a missing run decoder", () => {
+    const mask = grid();
+    const candidates = sharedCandidates(mask);
+    const read = () =>
+      createSharedBubbleRefiner([{ owner: 0, candidates }], {
+        imageWidth,
+        imageHeight,
+      });
+    const box = candidates[1].bubbleBox;
+    candidates[1].bubbleBox = { ...box, y: 328 };
+    expect(read()(candidates[0])).toBeUndefined();
+    candidates[1].bubbleBox = box;
+    const variants: Parameters<typeof stubRaster>[0][] = [
+      { readingBalloonGroup: () => undefined },
+      { ...acquireRaster(), cropRuns: () => undefined },
+      {
+        ...acquireRaster(),
+        readingBalloonGroup: (
+          _w,
+          _logits,
+          _frame,
+          _plan,
+          _claims,
+          _spans,
+          rows,
+        ) => {
+          rows.set([0.95, 1, 154, 372, 12, 13, 15, 3]);
+          return 1;
+        },
+      },
+    ];
+    for (const variant of variants) {
+      const use = stubRaster(variant);
+      try {
+        expect(read()(candidates[0])).toBeUndefined();
+      } finally {
+        use.mockRestore();
+      }
+    }
+  });
+}
+
 function verifyFieldRejections() {
   it("declines non-private, invalid or incomplete detector records", () => {
     const mask = grid();
@@ -187,5 +418,7 @@ function verifyFieldRejections() {
 
 export function verifyReadingOwners() {
   verifyFieldStorage();
+  verifyClaims();
+  verifySharedBalloons();
   verifyFieldRejections();
 }

@@ -1,6 +1,11 @@
 import { PNG } from "pngjs";
+import { tryEchoInk, tryIsolateInk } from "../runtimeSupport/nativeInkEcho";
 import { titleIslands } from "./ideogramLetteringNumeralShape";
-import { soundExtent, type SoundPoint } from "./ideogramLetteringSoundClusters";
+import {
+  clearedPoints,
+  soundExtent,
+  type SoundPoint,
+} from "./ideogramLetteringSoundClusters";
 import { brushFibres } from "./ideogramLetteringFibres";
 import { printSoundInk, printWidths } from "./ideogramLetteringSoundInk";
 import type { PressureBrush } from "./ideogramLetteringPressureSheet";
@@ -108,6 +113,74 @@ export function sampledDots(
   return points;
 }
 
+// For a thin, doubled contour the local normals on the two edges
+// cancel. Accumulate supporting segments along the visible ink instead.
+function traceSlope(
+  mask: Uint8Array,
+  w: number,
+  points: SoundPoint[],
+  vertical: boolean,
+) {
+  const h = mask.length / w;
+  const size = Math.max(6, Math.min(21, Math.round(Math.min(w, h) * 0.1)));
+  function strength(p: SoundPoint, i: number) {
+    let hits = 0;
+    for (let j = 1; j <= size; j++) {
+      const shift = Math.round(j * i * 0.05);
+      const x = p.x + (vertical ? shift : j),
+        y = p.y + (vertical ? j : shift);
+      if (x < 0 || y < 0 || x >= w || y >= h) break;
+      if (mask[y * w + x]) hits++;
+    }
+    return hits / size;
+  }
+  let best = 0,
+    slope = 0,
+    total = 0;
+  for (let i = -12; i <= 12; i++) {
+    let score = 0;
+    for (let k = 0; k < points.length; k += Math.ceil(points.length / 1600)) {
+      const p = points[k];
+      const v = strength(p, i);
+      score += v * v * v * v * v;
+    }
+    if (score > best) {
+      best = score;
+      slope = i * 0.05;
+    }
+    total += score;
+  }
+  if (best > Math.max(18, total * 0.06)) return slope;
+}
+
+export function measureEchoInk(src: PNG, clean: PNG, local: boolean) {
+  const native = tryEchoInk(src, clean, local);
+  if (native !== undefined) return native ?? undefined;
+  const field = inkField(src, clean);
+  if (!field) return;
+  const points = sampledDots(field, src.width);
+  if (points.length < 28) return;
+  const extent = local ? undefined : soundExtent(points, 0.014);
+  const reading = local ? clearedPoints(src, clean, src) : undefined;
+  if (local && !reading) return;
+  const hollow = outlined(src, field);
+  const { mask, ink, rim, retained } = field;
+  const slope = (vertical: boolean) =>
+    hollow ? traceSlope(mask, src.width, points, vertical) : undefined;
+  return {
+    field: { mask, ink, rim, retained },
+    hollow,
+    points,
+    side: extent ? Math.min(extent.w, extent.h) : 0,
+    nib: reading && {
+      pen: reading.pen,
+      uniformity: reading.uniformity,
+      through: slope(true),
+      across: slope(false),
+    },
+  };
+}
+
 // Remove unrelated linework from the style reference without carrying
 // over its aspect or its source order into the target's placement.
 export function isolatedSample(
@@ -126,6 +199,7 @@ export function isolatedInk(
   { width, height }: { width: number; height: number },
 ) {
   const ref = new PNG({ width, height });
+  if (tryIsolateInk(source, mask, ref)) return ref;
   ref.data.fill(255);
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
@@ -148,14 +222,10 @@ export type StyleInk = {
 
 export function sharedPen(source: PNG, clean?: PNG): StyleInk | undefined {
   if (!clean) return;
-  const field = inkField(source, clean);
-  if (!field) return;
-  const points = sampledDots(field, source.width);
-  if (points.length < 28) return;
-  const extent = soundExtent(points, 0.014);
-  const side = Math.min(extent.w, extent.h);
+  const sample = measureEchoInk(source, clean, false);
+  if (!sample) return;
+  const { field, hollow, side } = sample;
   if (side < 12) return;
-  const hollow = outlined(source, field);
   const fibres = !hollow ? brushFibres(source, field.mask) : undefined;
   const measure = printWidths(field.mask, source.width);
   const width = measure(0.93);

@@ -1,3 +1,7 @@
+import {
+  fullTensor,
+  tryScaledReference,
+} from "../runtimeSupport/nativeModelResize";
 import type { NativeImage, Size } from "electron";
 import {
   conditionPlane,
@@ -23,9 +27,12 @@ export type QwenControlFrame = {
 };
 
 function pixels(image: NativeImage, target: Size) {
-  return packControlRgb(
-    image.resize({ ...target, quality: "best" }).toBitmap(),
-    target,
+  return (
+    tryScaledReference(image, fullTensor(target), 1) ??
+    packControlRgb(
+      image.resize({ ...target, quality: "best" }).toBitmap(),
+      target,
+    )
   );
 }
 

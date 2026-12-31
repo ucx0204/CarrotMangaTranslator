@@ -1,3 +1,4 @@
+import { tryCaptionResidue } from "../runtimeSupport/nativeSourcePaper";
 import {
   tryCaptionEvidence,
   tryCaptionGuide,
@@ -247,7 +248,10 @@ function match(s: Field) {
 // Never treat this evidence as permission to widen the compositor's mask.
 export function retainedCaption(c: Reading, owner: Uint8Array, pixels: Buffer) {
   const r = readingBounds(c, owner, pixels, 112);
-  if (!r || !printed(c, owner)) return false;
+  if (!r) return false;
+  const fast = tryCaptionResidue(c, owner, pixels, r, "caption");
+  if (fast !== undefined) return fast;
+  if (!printed(c, owner)) return false;
   return (
     match({ c, r, owner, pixels, original: true }) ||
     match({ c, r, owner, pixels, original: false })
@@ -338,7 +342,10 @@ export function retainedAside(c: Reading, owner: Uint8Array, pixels: Buffer) {
   if (!r || r.w * r.h > 24000 || Math.max(r.w, r.h) > 2 * Math.min(r.w, r.h))
     return;
   const field = { c, r, owner, pixels, original: true };
-  if (!copiedAside(field) || !variedMarks(field)) return;
+  const eligible =
+    tryCaptionResidue(c, owner, pixels, r, "aside") ??
+    (copiedAside(field) && variedMarks(field));
+  if (!eligible) return;
   const marks = c.stencil.map((v, i) =>
     Number(!!v && c.original[4 * i + 1] < 168),
   );

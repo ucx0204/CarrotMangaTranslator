@@ -1,7 +1,7 @@
 import type { PixelRect } from "./maskGeometry";
 import type { InkPart } from "./qwenBalloonStrokes";
 import { isStandaloneEllipsis } from "./qwenBalloonEllipsis";
-import { includePaperRinging } from "./flatDialoguePaper";
+import { reviewPaperRinging } from "./flatDialoguePaper";
 
 type Field = {
   o: { bitmap: Buffer; width: number };
@@ -81,7 +81,7 @@ export function denseColumnPaper(
     ),
   );
   const pixels = Uint8Array.of(255, 255, 255);
-  includePaperRinging(
+  reviewPaperRinging(
     { bounds, original: o.bitmap, stride: o.width, ink, data, pixels },
     word,
     (i) => !!inside[i] && barrier[i] > 4,

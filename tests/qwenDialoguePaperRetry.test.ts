@@ -1,3 +1,4 @@
+import type { MeasuredPaperPatch } from "../src/main/inpainting/inpaintingEngine";
 import { describe, expect, it } from "vitest";
 import { workflowRegionKey } from "../src/shared/pageWorkflowPolicy";
 import { makeFilledDetection, makePage } from "./koharuTypographyMask.fixture";
@@ -9,7 +10,6 @@ import {
 import {
   selectedPaperGradient,
   pasteQwenPaperGradient,
-  type MeasuredPaperPatch,
 } from "../src/main/inpainting/qwenPaperGradient";
 
 const size = 128;

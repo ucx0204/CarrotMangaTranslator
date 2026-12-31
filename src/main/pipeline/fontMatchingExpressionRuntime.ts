@@ -19,7 +19,10 @@ import type {
   FontMatchingPageInferenceBlock,
   VerifiedAutomaticFontPixelInferenceV2,
 } from "./fontMatchingPagePixelInferenceTypes";
-import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
+import {
+  createFontSupportReader,
+  type FontMatchingRasterPage,
+} from "./fontMatchingPagePixelPreprocessing";
 
 /** Code-owned small model, verified before handing bytes to the shared native gateway. */
 export async function loadFontExpressionModel(
@@ -59,17 +62,19 @@ export async function inferFontExpressionPage({
   signal?: AbortSignal;
 }) {
   const output = new Map(rows);
+  const prepare = createFontSupportReader(
+    raster,
+    "expression",
+    prepareFontExpressionSupport,
+    signal,
+  );
   for (const block of blocks) {
     signal?.throwIfAborted();
     const row = rows.get(block.blockId);
     // Pixel analysis must not depend on a different model accepting the block.
     // Selection still validates its own evidence; absent base rows stay absent.
     if (!row) continue;
-    const support = prepareFontExpressionSupport(
-      raster,
-      block.item.bbox,
-      signal,
-    );
+    const support = prepare(block.item.bbox);
     if (!support) continue;
     const probabilities = await runDisposableFloatTensorStage({
       session,

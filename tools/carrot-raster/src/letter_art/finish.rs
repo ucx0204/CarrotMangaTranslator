@@ -4,7 +4,7 @@ use crate::{
     letter_grid::interiors,
     rgba::{Image, Pair, quantile},
     sound_contour::{binary_bins, depth},
-    sound_separation::select,
+    sound_separation::selected_strokes,
 };
 
 /// Estimate the pen from entire connected strokes. Some parts of a thick
@@ -23,12 +23,12 @@ pub fn whole_pen(
     if result.len() != 1 || !pen.is_finite() || !density.is_finite() {
         return None;
     }
-    let mut mask = plane(pair.art.pixels.len())?;
-    for (m, p) in mask.iter_mut().zip(pair.art.pixels) {
-        *m = if p[1] < 120 { 255 } else { 0 };
+    let mut pending = plane(pair.art.pixels.len())?;
+    for (m, p) in pending.iter_mut().zip(pair.art.pixels) {
+        *m = u8::from(p[1] < 120);
     }
-    let mut totals = [0; 2];
-    select(w, src, clean, &mut mask, &mut totals)?;
+    let (mask, totals) = selected_strokes(&pair, &mut pending)?;
+    drop(pending);
     let [covered, votes] = totals.map(f64::from);
     let area = mask.len() as f64;
     result[0] = if votes < covered * 0.58 || covered > density * area * 1.4 {

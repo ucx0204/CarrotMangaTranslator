@@ -6,6 +6,8 @@ import {
 } from "./ideogramLetteringNumeralShape";
 import { letteringReferenceFrame } from "./ideogramLetteringTitleEvidence";
 import { clearedPoints } from "./ideogramLetteringSoundClusters";
+import { motionBeats } from "./ideogramLetteringSoundTrail";
+import { tryMotionBeats } from "../runtimeSupport/nativeSoundLayout";
 
 type Size = { width: number; height: number };
 type Mark = BBox & { hiddenInk: number; visible: boolean };
@@ -165,7 +167,22 @@ export function motionInkField(
   target: Size,
   text?: string,
 ) {
-  const field = clearedPoints(src, clean, target);
+  return verticalField(
+    src,
+    clean,
+    target,
+    clearedPoints(src, clean, target),
+    text,
+  );
+}
+
+function verticalField<F extends { density: number; outlined: boolean }>(
+  src: PNG,
+  clean: PNG,
+  target: Size,
+  field: F | undefined,
+  text?: string,
+) {
   if (!field || field.density > 0.34) return;
   const missing = 0.017 - field.density;
   const frames =
@@ -175,4 +192,26 @@ export function motionInkField(
   if (missing > 0 && !frames) return;
   // The measured density still governs nib width and ink pressure.
   return { ...field, frames, sparse: missing > 0 };
+}
+
+// Both pen variants use the same measured beats. The point cloud is
+// still available through motionInkField when a phrase needs its trail.
+export function motionLayout(
+  src: PNG,
+  clean: PNG,
+  target: Size,
+  text: string,
+  vertical: boolean,
+) {
+  const frame = letteringReferenceFrame(src, target);
+  const measured = tryMotionBeats(src, clean, frame, text, vertical);
+  if (measured === null) return;
+  if (measured) return verticalField(src, clean, target, measured, text);
+  const field = motionInkField(src, clean, target, text);
+  if (!field) return;
+  const { points, ...pen } = field;
+  const beats = pen.sparse
+    ? undefined
+    : motionBeats(src, points, text, vertical);
+  return { ...pen, beats };
 }

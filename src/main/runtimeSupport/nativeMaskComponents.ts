@@ -1,6 +1,7 @@
 import type { PixelRect } from "../../shared/region";
 
 import { nativeBitmapView, isRasterRect } from "./nativeRaster";
+import { paperRepair } from "./nativePaper";
 import {
   acquireRaster,
   disableRaster,
@@ -158,6 +159,32 @@ export function tryVisitComponents(
   );
 }
 
+/** Only materialize an aligned partial glyph or a usable page reference.
+ * Share the record buffer and validation with the full component scan. */
+export function tryGlyphCandidates(
+  bitmap: Buffer,
+  width: number,
+  box: PixelRect,
+  instance: { bounds: PixelRect; data: Uint8Array },
+  selection: PixelRect | undefined,
+  visit: Visitor,
+) {
+  const n = box.w * box.h;
+  if (n < 4096 || n > 1_300_000) return false;
+  const stage = selection
+    ? paperRepair("glyphCandidates", box, instance.bounds, selection)
+    : paperRepair("glyphCandidates", box, instance.bounds);
+  if (!stage) return false;
+  return records(
+    box.w,
+    box.h,
+    6,
+    visit,
+    (words) =>
+      stage.apply(width, bitmap, instance.data, stage.layout, words) ?? -1,
+  );
+}
+
 export function tryPrintedGlyphs(
   bitmap: Buffer,
   width: number,
@@ -276,4 +303,48 @@ export function tryCroppedMasks(
     spare = words;
     if (pooled) spareCrop = bytes;
   }
+}
+
+// The selection already belongs to this edit. A rejected scan leaves
+// both inputs unchanged so the caller can still use the crop visitor.
+export function trySelectEdit(
+  mask: Uint8Array,
+  protectedMask: Uint8Array,
+  width: number,
+  height: number,
+  minimum: 1 | 12,
+) {
+  const apply = acquireRaster()?.selectEdit;
+  if (
+    !apply ||
+    !eligible(mask, width, height) ||
+    !eligible(protectedMask, width, height)
+  )
+    return;
+  const totals = new Uint32Array(4);
+  if (apply(width, protectedMask, Uint32Array.of(minimum), mask, totals) !== 1)
+    return;
+  const [selectedPixels, protectedPixels, droppedPixels, components] = totals;
+  return {
+    width,
+    height,
+    selectedPixels,
+    protectedPixels,
+    droppedPixels,
+    components,
+  };
+}
+
+export function tryEditOverlay(
+  mask: Uint8Array,
+  protectedMask: Uint8Array,
+  width: number,
+  height: number,
+  output: Buffer,
+) {
+  return (
+    eligible(mask, width, height) &&
+    eligible(protectedMask, width, height) &&
+    acquireRaster()?.editOverlay?.(width, mask, protectedMask, output) === 1
+  );
 }

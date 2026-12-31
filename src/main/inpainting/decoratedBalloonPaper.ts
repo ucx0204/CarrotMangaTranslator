@@ -1,4 +1,5 @@
 import type { TranslationBlock } from "../../shared/textTypes";
+import { tryDecoratedReading } from "../runtimeSupport/nativePaperDetail";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { registeredPrint } from "./crossingDialogueInk";
@@ -175,18 +176,26 @@ function isolatedColumn(f: Field, parts: Part[]) {
   return { used, local };
 }
 
-function measuredColumn(f: Field) {
+function measuredColumn(f: Omit<Field, "covered">) {
   const {
     word,
     o: { bitmap: original, width: stride, height },
   } = f;
+  const measured = tryDecoratedReading(original, stride, f);
+  if (measured) return measured.patch;
   const seed = Uint8Array.from({ length: word.w * word.h }, (_, i) => {
     const x = word.x + (i % word.w),
       y = word.y + Math.floor(i / word.w);
     return Number(original[4 * (y * stride + x) + 1] < 207);
   });
   const { parts } = measurePaperInk(word, seed, 2);
-  const selected = isolatedColumn(f, parts);
+  const covered = dilateBinaryMaskDisk(
+    projectWindowMask(f.print, word),
+    word.w,
+    word.h,
+    2,
+  );
+  const selected = isolatedColumn({ ...f, covered }, parts);
   if (!selected) return;
   const { local, used } = selected;
   const type = { ...local, x: word.x + local.x, y: word.y + local.y };
@@ -264,12 +273,6 @@ export function decoratedBalloonPaper(o: PaperSelection, b: TranslationBlock) {
     owner,
     balloon,
     print: match.print,
-    covered: dilateBinaryMaskDisk(
-      projectWindowMask(match.print, word),
-      word.w,
-      word.h,
-      2,
-    ),
     em,
     reading,
   });

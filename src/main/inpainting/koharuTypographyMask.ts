@@ -5,6 +5,7 @@ import {
 } from "../runtimeSupport/nativeWindows";
 import { bboxOverlapRatio } from "../../shared/geometry";
 import {
+  maskColumns,
   maskRow,
   type KoharuTypographySegmentation,
 } from "../bubbleLayout/contracts";
@@ -14,6 +15,8 @@ import type { TranslationBlock } from "../../shared/textTypes";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
+  detectionBoxRect as boxToRect,
+  typographySampleBounds,
   expandRect,
   pointInRect,
   resolvePatternBlockMarginPx,
@@ -307,10 +310,9 @@ function rasterizeInstanceMaskInto(
   imageSize: { width: number; height: number },
   clipRect: PixelRect = { x: 0, y: 0, w: imageSize.width, h: imageSize.height },
 ): boolean {
-  const detectionBounds = boxToRect(detectionBox);
-  if (!detectionBounds) return false;
   const { width, height } = imageSize;
-  const sampleBounds = expandRect(detectionBounds, width, height, 2);
+  const sampleBounds = typographySampleBounds(detectionBox, imageSize);
+  if (!sampleBounds) return false;
   // A single detector instance may contain several separate SFX blocks.
   // Only the selected source region may claim it; detected balloon ownership
   // supplies its own hard constraint and may legitimately span two lobes.
@@ -329,12 +331,13 @@ function rasterizeInstanceMaskInto(
   const clip = { x: left, y: top, w: right - left, h: bottom - top };
   const native = tryInstanceMask(output, bounds, mask, imageSize, clip);
   if (native !== undefined) return native;
+  const { total: stride, first: origin } = maskColumns(mask);
   let found = false;
   for (let y = top; y < bottom; y += 1) {
     const maskY = maskRow(mask, y + 0.5, height);
     if (maskY < -0.5 || maskY >= mask.height - 0.5) continue;
     for (let x = left; x < right; x += 1) {
-      const maskX = ((x + 0.5) / width) * mask.width - 0.5;
+      const maskX = ((x + 0.5) / width) * stride - 0.5 - origin;
       if (!(bilinearSample(mask, maskX, maskY) > 0)) continue;
       if (!output) return true;
       found = true;
@@ -421,17 +424,6 @@ function clampDetectionBox(
   const right = clampInteger(rect.x + rect.w, x + 1, imageSize.width);
   const bottom = clampInteger(rect.y + rect.h, y + 1, imageSize.height);
   return { x, y, w: right - x, h: bottom - y };
-}
-
-function boxToRect(
-  box: readonly [number, number, number, number],
-): PixelRect | null {
-  if (!box.every(Number.isFinite)) return null;
-  const x = Math.floor(box[0]);
-  const y = Math.floor(box[1]);
-  const right = Math.ceil(box[2]);
-  const bottom = Math.ceil(box[3]);
-  return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null;
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

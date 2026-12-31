@@ -286,10 +286,37 @@ pub fn opaque(stride: usize, bitmap: &[u8], mask: &[u8], plan: &[u32]) -> Option
         return None;
     };
     let page = Frame::view(bitmap, stride, width as usize, mask.len())?;
-    let valid = page
-        .lines()
-        .flatten()
-        .zip(mask)
-        .all(|(p, &bit)| bit == 0 || p[3] == 255);
-    Some(usize::from(valid))
+    for (row, bits) in page.lines().zip(mask.chunks_exact(page.w)) {
+        let mut translucent = false;
+        for (p, &bit) in row.iter().zip(bits) {
+            translucent |= (bit != 0) & (p[3] != 255);
+        }
+        if translucent {
+            return Some(0);
+        }
+    }
+    Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opacity_only_checks_selected_pixels_inside_strided_crop() {
+        let (stride, width, height) = (129, 117, 7);
+        let mut page = vec![255; 4 * (stride * (height - 1) + width)];
+        let mut mask = vec![1; width * height];
+        for i in 0..height - 1 {
+            page[4 * (i * stride + width) + 3] = 0;
+        }
+        let last = mask.len() - 1;
+        *page.last_mut().unwrap() = 254;
+        for (bit, valid) in [(0, 1), (1, 0), (2, 0), (255, 0)] {
+            mask[last] = bit;
+            assert_eq!(opaque(stride, &page, &mask, &[width as u32]), Some(valid));
+        }
+        *page.last_mut().unwrap() = 255;
+        assert_eq!(opaque(stride, &page, &mask, &[width as u32]), Some(1));
+    }
 }

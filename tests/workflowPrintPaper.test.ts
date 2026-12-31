@@ -1,11 +1,22 @@
 import { expect, it } from "vitest";
-import { makeFilledDetection, makePage } from "./koharuTypographyMask.fixture";
+import { makeFilledDetection } from "./koharuTypographyMask.fixture";
 import { pixelsToBbox } from "../src/shared/bboxNormalization";
 import { readWindowMaskPixel } from "../src/main/inpainting/koharuTypographyMask";
+import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { pasteQwenPaperGradient } from "../src/main/inpainting/qwenPaperGradient";
 import type { PaperSelection } from "../src/main/inpainting/qwenAutomaticDialogue";
 import type { FluxPlan } from "../src/main/inpainting/qwenSelectedPlan";
-import type { PixelRect } from "../src/main/inpainting/maskGeometry";
+import {
+  width,
+  height,
+  word,
+  dialogue,
+  offset,
+  mask,
+  sample,
+  sampleRamp,
+  terminalSample,
+} from "./workflowPrint.fixture";
 import {
   collectPaperGradient,
   createEmptyPatternMaskContext,
@@ -15,93 +26,6 @@ import {
   completeWorkflowRim,
   measureWorkflowPrint,
 } from "../src/main/inpainting/workflowPrintPaper";
-
-const width = 220,
-  height = 260;
-const word = { x: 68, y: 64, w: 62, h: 128 };
-const dialogue = {
-  version: 1 as const,
-  direction: "vertical" as const,
-  origin: "detected" as const,
-  confidence: 0.97,
-  insetRatio: 0,
-  regions: [
-    { spans: [{ blockStart: 0, blockEnd: 1, inlineStart: 0, inlineEnd: 1 }] },
-  ],
-};
-const offset = (x: number, y: number) => (x + width * y) * 4;
-
-function mask(bounds: PixelRect) {
-  return { bounds, data: new Uint8Array(bounds.w * bounds.h).fill(1) };
-}
-
-function sample(rect = word) {
-  const page = makePage();
-  page.width = width;
-  page.height = height;
-  const b = page.blocks[0];
-  b.bbox = pixelsToBbox(rect, width, height);
-  b.textRole = "ordinary";
-  b.sourceFontFacePx = 20;
-  const bitmap = Buffer.alloc(4 * width * height, 255);
-  const detection = makeFilledDetection("text", 0, [
-    rect.x,
-    rect.y,
-    rect.x + rect.w,
-    rect.y + rect.h,
-  ]);
-  const segmentation = {
-    imageWidth: width,
-    imageHeight: height,
-    detections: [detection],
-  };
-  const o: PaperSelection = {
-    bitmap,
-    width,
-    height,
-    page,
-    typographySegmentation: segmentation,
-    mode: "flux-region",
-    measureIdeogramOutline: true,
-    conditionOnTypography: true,
-    blockIds: [b.id],
-    workflowPrintBlockIds: [b.id],
-  };
-  const paint = (
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    value: number | number[],
-  ) => {
-    const channels = typeof value === "number" ? [value, value, value] : value;
-    for (let v = y; v < y + h; v++)
-      for (let u = x; u < x + w; u++) bitmap.set(channels, offset(u, v));
-  };
-  const tiles = (value = 10) => {
-    for (let i = 0; i < 4; i++)
-      paint(rect.x + 12, rect.y + 10 + i * 25, 11, 14, value);
-  };
-  const measure = () => measureWorkflowPrint(o, b, rect);
-  const erase = () => {
-    const result = measure();
-    if (!result) throw Error("expected a measured paper patch");
-    const output = Buffer.from(bitmap);
-    pasteQwenPaperGradient(result, output, width);
-    return output;
-  };
-  return {
-    b,
-    bitmap,
-    detection,
-    segmentation,
-    o,
-    measure,
-    paint,
-    tiles,
-    erase,
-  };
-}
 
 it.each([0, 255])(
   "restores solid tone %i without clearing an adjacent panel rule",
@@ -126,19 +50,7 @@ it("keeps the vertical brightness of a shaded balloon instead of whitening it", 
 });
 
 it("recovers clipped white type on a changing grey background only with aligned ink", () => {
-  const rect = { x: 0, y: 56, w: 90, h: 80 };
-  const { paint, erase, detection, measure } = sample(rect);
-  const tone = (y: number) => 30 + Math.floor(y * 0.6);
-  for (let y = 0; y < height; y++) paint(0, y, width, 1, tone(y));
-  const logits = new Float32Array(width * height).fill(-10);
-  for (const x of [0, 20, 40, 68]) {
-    paint(x, 60, 8, 66, 255);
-    for (let y = 60; y < 126; y++) {
-      const i = y * width + x;
-      logits.fill(10, i, i + 9);
-    }
-  }
-  detection.mask = { logits, width, height };
+  const { paint, erase, measure, tone, logits } = sampleRamp();
   paint(35, 70, 2, 50, 4);
   const output = erase();
   for (const y of [60, 99, 125])
@@ -147,6 +59,41 @@ it("recovers clipped white type on a changing grey background only with aligned 
   expect(output[offset(36, 85)]).toBe(4);
   logits.fill(10);
   expect(measure()).toBeUndefined();
+});
+
+it("passes dark type and its white outline on a ramp to the model together", () => {
+  const { paint, columns, measure, bitmap, o } = sampleRamp();
+  for (const x of columns) paint(x + 3, 65, 2, 56, 4);
+  const before = Buffer.from(bitmap);
+  expect(measure()).toBeUndefined();
+  const plan = buildPatternPageMask({ ...o, mode: "flux-region" });
+  expect(plan.measuredPaper ?? []).toHaveLength(0);
+  expect(plan.inpaintCompositeMasks).toHaveLength(1);
+  const [composite] = plan.inpaintCompositeMasks;
+  for (const x of columns) {
+    expect(readWindowMaskPixel(composite, x + 3, 90)).toBe(1);
+    expect(readWindowMaskPixel(composite, x + 6, 90)).toBe(1);
+  }
+  expect(bitmap.equals(before)).toBe(true);
+});
+
+it("retains one narrow panel rule crossing white ramp lettering", () => {
+  const { paint, erase, tone } = sampleRamp();
+  paint(22, 60, 3, 66, 4);
+  const output = erase();
+  expect(output[offset(23, 98)]).toBe(4);
+  expect(output[offset(26, 98)]).toBe(tone(98));
+});
+
+it("removes both islands of a clipped question mark and keeps the neighbouring screen dot", () => {
+  const { erase, bitmap } = terminalSample();
+  const source = Buffer.from(bitmap);
+  const output = erase();
+  for (let y = 103; y < 120; y++)
+    for (let x = 15; x < 25; x++)
+      expect(output[offset(word.x + x, word.y + y)]).toBe(255);
+  expect(output[offset(word.x + 28, word.y + 115)]).toBe(10);
+  expect(bitmap.equals(source)).toBe(true);
 });
 
 it("retains a thin gray border, including where a letter crossed it", () => {
@@ -319,6 +266,21 @@ it("does not claim a partial glyph under a protected neighbour as completed", ()
   expect(measure()).toBeUndefined();
 });
 
+it("refuses to measure an entire splash page as a single patch of paper", () => {
+  const { o, b } = sample();
+  const large = { x: 0, y: 0, w: 904, h: 1024 };
+  const page = { ...o.page, width: large.w, height: large.h };
+  const bitmap = Buffer.alloc(large.w * large.h * 4, 255);
+  const splash = { ...o, page, width: page.width, height: page.height, bitmap };
+  const block = {
+    ...b,
+    sourceFontFacePx: undefined,
+    bbox: pixelsToBbox(large, large.w, large.h),
+  };
+  expect(measureWorkflowPrint(splash, block, large)).toBeUndefined();
+  expect(bitmap.every((v) => v === 255)).toBe(true);
+});
+
 it("recovers an aligned outlined prefix but not an isolated shape near the balloon", () => {
   const { paint, b, erase, o } = sample();
   b.bubbleLayout = dialogue;
@@ -335,6 +297,13 @@ it("recovers an aligned outlined prefix but not an isolated shape near the ballo
   o.sharedInpaintGroupIdsByBlock = { [b.id]: ["other"] };
   expect(erase()[offset(89, 41)]).toBe(0);
   delete o.sharedInpaintGroupIdsByBlock;
+  o.page.blocks.push({
+    ...b,
+    id: "separate-label",
+    bbox: pixelsToBbox({ x: 87, y: 38, w: 14, h: 22 }, width, height),
+  });
+  expect(measureWorkflowPrint(o, b, word)).toBeUndefined();
+  o.page.blocks.pop();
   paint(87, 48, 15, 15, 255);
   expect(erase()[offset(89, 41)]).toBe(0);
 });
@@ -362,6 +331,14 @@ it("expands only visible, high-contrast ink on an automatically clipped rim", ()
     rejected,
   );
   expect(rejected.compositeMask).toBe(owned);
+  // A block outside this scan and a nearby block in its right margin
+  // must not change which strokes can extend the left column.
+  for (const x of [188, 132])
+    o.page.blocks.push({
+      ...b,
+      id: "peer-" + x,
+      bbox: pixelsToBbox({ x, y: 118, w: 14, h: 44 }, width, height),
+    });
   completeWorkflowRim(o, b, word, plan);
   expect(plan.modelMask.ideogramPrint).toBe("balloon");
   expect(readWindowMaskPixel(plan.compositeMask, 83, 151)).toBeTruthy();

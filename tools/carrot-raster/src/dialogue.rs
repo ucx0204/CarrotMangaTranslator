@@ -3,8 +3,12 @@
 use crate::{
     Component, Neighbors, Rect,
     components::{Run, scan},
+    white_paper::Region,
 };
 use std::collections::HashMap;
+pub(crate) mod fringe;
+pub(crate) mod packed;
+use packed::PackedRows;
 
 struct Field<'a> {
     bitmap: &'a [u8],
@@ -49,40 +53,59 @@ pub(crate) fn detached(p: Component, bounds: Rect, word: Rect) -> bool {
 impl Field<'_> {
     fn color(&self) -> Option<[u8; 3]> {
         let word = self.word;
-        let mut histogram = [[0usize; 16]; 3];
-        let mut paper = 0;
-        let mut dark = 0;
-        let mut white = 0;
+        let (mut paper, mut dark, mut white) = (0u32, 0u32, 0u32);
+        // Count a possible white majority first. The channel histograms are
+        // only needed for coloured stock. The 16-bit page dimensions bound
+        // each counter, including a mask covering the entire page.
         for y in word.rows() {
             let start = 4 * (y * self.stride + word.x);
-            for p in self.bitmap[start..start + 4 * word.w].as_chunks::<4>().0 {
-                if *p == [255; 4] {
-                    white += 1;
-                    continue;
+            let line = self.bitmap[start..start + 4 * word.w].as_chunks::<4>().0;
+            // In one reduction compare B with G, G with R, and alpha with 255.
+            // Opaque grey rows can use the green channel for all three tests.
+            let mut mismatch = 0u32;
+            for p in line {
+                let t = u32::from_le_bytes(*p);
+                mismatch |= ((t ^ (t >> 8)) & 0xffff) | (!t & 0xff00_0000);
+            }
+            if mismatch == 0 {
+                for p in line {
+                    let g = p[1];
+                    dark += u32::from(g < 150);
+                    paper += u32::from(g >= 240);
+                    white += u32::from(g == 255);
                 }
-                let rgb = [p[0], p[1], p[2]];
-                if p[3] != 255 || !neutral(rgb, self.chroma) {
-                    return None;
-                }
-                dark += usize::from(p[0].max(p[1]).max(p[2]) < 150);
-                if p[0].min(p[1]).min(p[2]) >= 240 {
-                    paper += 1;
-                    for (row, value) in histogram.iter_mut().zip(rgb) {
-                        row[(value - 240) as usize] += 1;
-                    }
-                }
+                continue;
+            }
+            let mut invalid = false;
+            for &[b, g, r, a] in line {
+                let low = b.min(g).min(r);
+                let high = b.max(g).max(r);
+                invalid |= (a != 255) | (high - low > self.chroma);
+                dark += u32::from(high < 150);
+                paper += u32::from(low >= 240);
+                white += u32::from(low == 255);
+            }
+            if invalid {
+                return None;
             }
         }
-        paper += white;
         let area = (word.w * word.h) as f64;
-        if (paper as f64) < 0.4 * area || (dark as f64) < (0.025 * area).max(24.0) {
+        if f64::from(paper) < 0.4 * area || f64::from(dark) < (0.025 * area).max(24.0) {
             return None;
         }
         if white > paper / 2 {
             return Some([255; 3]);
         }
-        for bins in &mut histogram {
-            bins[15] += white;
+        let mut histogram = [[0u32; 16]; 3];
+        for y in word.rows() {
+            let start = 4 * (y * self.stride + word.x);
+            for p in self.bitmap[start..start + 4 * word.w].as_chunks::<4>().0 {
+                if p[0].min(p[1]).min(p[2]) >= 240 {
+                    for (bins, &value) in histogram.iter_mut().zip(p) {
+                        bins[(value - 240) as usize] += 1;
+                    }
+                }
+            }
         }
         let mut color = [0; 3];
         for (bins, level) in histogram.iter().zip(&mut color) {
@@ -99,9 +122,15 @@ impl Field<'_> {
         Some(color)
     }
 
-    fn overlap(&self, runs: &[Run]) -> usize {
+    fn overlap(&self, part: Component, runs: &[Run]) -> usize {
         let w = self.bounds.w;
         let word = self.word;
+        let Some(crossing) = word.intersection(part.rect()) else {
+            return 0;
+        };
+        if crossing == part.rect() {
+            return part.area;
+        }
         runs.iter()
             .map(|run| {
                 let r = run.range();
@@ -130,25 +159,30 @@ impl Field<'_> {
             && detached(p, self.bounds, self.word)
     }
 
-    fn selection(&self, green: u8, support: &mut [u8]) -> Option<PrintedInk> {
+    fn selection(&self, green: u8, seeds: &mut [u8]) -> Option<PrintedInk> {
         let w = self.bounds.w;
-        let mut seeds = vec![0; w * self.bounds.h];
         for (y, row) in seeds.chunks_exact_mut(w).enumerate() {
             let offset = 4 * y * self.stride;
-            for (hit, p) in row.iter_mut().zip(self.bitmap[offset..].as_chunks::<4>().0) {
+            // Deinterleave fixed groups of green samples without copying the crop.
+            let (runs, suffix) = row.as_chunks_mut::<16>();
+            let pixels = self.bitmap[offset..offset + 4 * w].as_chunks::<4>().0;
+            let (groups, tail) = pixels.as_chunks::<16>();
+            for (run, p) in runs.iter_mut().zip(groups) {
+                *run = p.map(|v| u8::from(v[1] < green - 48));
+            }
+            for (hit, p) in suffix.iter_mut().zip(tail) {
                 *hit = u8::from(p[1] < green - 48);
             }
         }
-        support.fill(0);
-        let mut ink = PrintedInk::new(self.bounds, seeds.len());
+        let mut ink = PrintedInk::new(self.bounds);
         let mut selected = 0;
         let mut letters = 0;
         let mut marks = Vec::new();
         let mut protruding: Option<Component> = None;
         let mut stop = None;
         let mut ambiguous = false;
-        scan(&mut seeds, w, Neighbors::Eight, 2, |p, runs| {
-            let overlap = self.overlap(runs);
+        scan(seeds, w, Neighbors::Eight, 2, |p, runs| {
+            let overlap = self.overlap(p, runs);
             if overlap == 0 {
                 // Components are visited in scanline order. A matching stop
                 // must begin below the bottom of the protruding character.
@@ -182,56 +216,59 @@ impl Field<'_> {
                 stop = None;
                 ambiguous = false;
             }
-            ink.paint(runs, support);
+            ink.paint(runs);
             Some(())
         })?;
         if letters < 3 || selected > 16 * letters || repeated(&marks) {
             return None;
         }
         if let Some(runs) = stop.filter(|_| !ambiguous) {
-            ink.paint(&runs, support);
+            ink.paint(&runs);
         }
         Some(ink)
     }
 }
 
-// Expand while the connected components are still in horizontal runs.
-// A radius-four circle has only four distinct horizontal reaches. Mark the
-// JPEG cells from the same runs so neither path has to rescan empty paper.
+// Each packed word covers seven page-aligned JPEG cells with four extra
+// pixels on either side. A radius-four disk fits in this overlap so the
+// analysis can dilate 56 pixels at a time without a second full mask.
+const SPAN: usize = PackedRows::<4>::SPAN;
+
 struct PrintedInk {
     bounds: Rect,
-    ink: Vec<u8>,
-    cells: Vec<bool>,
-    cols: usize,
+    rows: PackedRows<4>,
+    bands: Vec<u64>,
 }
 
 impl PrintedInk {
-    fn new(bounds: Rect, n: usize) -> Self {
-        let cols = (bounds.w + bounds.x % 8).div_ceil(8);
+    fn new(bounds: Rect) -> Self {
+        let rows = PackedRows::new(bounds.w + bounds.x % 8, bounds.h);
         Self {
             bounds,
-            ink: vec![0; n],
-            cols,
-            cells: vec![false; cols * (bounds.h + bounds.y % 8).div_ceil(8)],
+            bands: vec![0; rows.cols * (bounds.h + bounds.y % 8).div_ceil(8)],
+            rows,
         }
     }
 
-    fn paint(&mut self, runs: &[Run], support: &mut [u8]) {
-        let Rect { x, y, w, h } = self.bounds;
+    fn contains(&self, x: usize, y: usize) -> bool {
+        let u = x + self.bounds.x % 8;
+        self.rows.line(y)[u / SPAN] & (1 << (u % SPAN + 4)) != 0
+    }
+
+    fn paint(&mut self, runs: &[Run]) {
+        let w = self.bounds.w;
         for run in runs {
             let r = run.range();
-            let row = r.start / w;
-            let left = r.start % w;
-            let right = left + r.len();
-            self.ink[r].fill(1);
-            let bank = ((row + y % 8) / 8) * self.cols;
-            self.cells[bank + (left + x % 8) / 8..=bank + (right - 1 + x % 8) / 8].fill(true);
-            for dst in row.saturating_sub(4)..h.min(row + 5) {
-                let radius = [4, 3, 3, 2, 0][dst.abs_diff(row)];
-                support[dst * w + left.saturating_sub(radius)..dst * w + (right + radius).min(w)]
-                    .fill(1);
-            }
+            self.mark(r.start / w, r.start % w, r.len());
         }
+    }
+
+    fn mark(&mut self, row: usize, left: usize, len: usize) {
+        let bank = ((row + self.bounds.y % 8) / 8) * self.rows.cols;
+        self.rows
+            .mark(row, left + self.bounds.x % 8, len, |col, bits| {
+                self.bands[bank + col] |= bits
+            });
     }
 }
 
@@ -269,113 +306,219 @@ pub(crate) fn alignment(marks: &[Component]) -> impl Fn(Component) -> bool + use
 }
 
 impl Field<'_> {
-    // Only called outside occupied JPEG cells. The remaining possible
-    // contributor is a nearby dark stroke on this reading's ink grid.
-    fn fringe(&self, ink: &[u8], x: usize, y: usize, paper: [u8; 3]) -> bool {
-        let w = self.bounds.w;
-        let p = 4 * (y * self.stride + x);
-        let pixels = self.bitmap;
-        let level = pixels[p + 1];
-        if level < 224
-            || paper[1] < 247
-            || level > paper[1] - 6
-            || x < 8
-            || y < 8
-            || x + 8 >= w
-            || y + 8 >= self.bounds.h
-            || !neutral([pixels[p], level, pixels[p + 2]], 4)
-            || !neutral(paper, 4)
-        {
-            return false;
-        }
-        let mut blank = 0;
-        let mut darker = 0;
-        for v in y - 2..=y + 2 {
-            for u in x - 2..=x + 2 {
-                if ink[v * w + u] != 0 {
-                    continue;
-                }
-                let offset = 4 * (v * self.stride + u);
-                let g = pixels[offset + 1];
-                if g < 224 || pixels[offset + 3] != 255 {
-                    return false;
-                }
-                blank += usize::from(g.abs_diff(paper[1]) <= 3);
-                darker += usize::from(g <= paper[1] - 6);
-            }
-        }
-        if blank < 8 || darker > 7 {
-            return false;
-        }
-        for step in [1, self.stride - 1, self.stride, self.stride + 1] {
-            if (1..=8).any(|gap| {
-                let d = 4 * gap * step;
-                pixels[p + 1 - d] == level && pixels[p + 1 + d] == level
-            }) {
-                return false;
-            }
-        }
-        let dark =
-            |u: usize, v: usize| ink[v * w + u] != 0 && pixels[4 * (v * self.stride + u) + 1] < 188;
-        if (y - 5..=y + 5).any(|v| (x - 5..=x + 5).any(|u| dark(u, v))) {
-            return true;
-        }
-        // Only the gradient path can visit an occupied JPEG cell.
-        // The 8px inset above proves the complete page-aligned cell is local.
-        let x0 = x - ((self.bounds.x + x) % 8);
-        let y0 = y - ((self.bounds.y + y) % 8);
-        (y0..y0 + 8).any(|v| (x0..x0 + 8).any(|u| dark(u, v)))
-    }
-
-    fn support(&self, selected: &PrintedInk, color: [u8; 3], out: &mut [u8]) -> bool {
-        let ink = &selected.ink;
+    // Both scan() on success and selected_white() leave the output clear.
+    // Rows outside the sample and white cells need no write.
+    fn support(
+        &self,
+        selected: &PrintedInk,
+        color: [u8; 3],
+        out: &mut [u8],
+        owner: Option<Region<'_>>,
+    ) -> Flat {
         let Rect { x, y, w, .. } = self.bounds;
         let (mut samples, mut stable, mut marks, mut ring, mut clean) =
             (0usize, 0usize, 0usize, 0usize, 0usize);
         let word = self.word;
+        let mut blocked = false;
         for (v, row) in out.chunks_exact_mut(w).enumerate() {
-            let pixels = &self.bitmap[4 * v * self.stride..];
-            let cells = &selected.cells[((v + y % 8) / 8) * selected.cols..];
+            let offset = 4 * v * self.stride;
+            let pixels = self.bitmap[offset..offset + 4 * w].as_chunks::<4>().0;
+            let bands = &selected.bands[((v + y % 8) / 8) * selected.rows.cols..];
+            let current = selected.rows.line(v);
+            let owned = |u: usize| owner.is_none_or(|mask| mask.contains(u + x, v + y));
             let word_row = word.rows().contains(&v);
-            for (u, (value, p)) in row.iter_mut().zip(pixels.as_chunks::<4>().0).enumerate() {
-                let diff = p[0]
-                    .abs_diff(color[0])
-                    .max(p[1].abs_diff(color[1]))
-                    .max(p[2].abs_diff(color[2]));
-                let occupied = cells[(u + x % 8) / 8];
-                if *value == 0 && !occupied {
-                    if word_row && (word.x..word.x + word.w).contains(&u) {
-                        samples += 1;
-                        stable += usize::from(diff <= 3);
-                        marks += usize::from(diff > 12);
-                        if diff >= 6 {
-                            *value = u8::from(self.fringe(ink, u, v, color));
-                        }
+            for (col, &band) in bands[..selected.rows.cols].iter().enumerate() {
+                let expanded = selected.rows.dilated(v, col, 4);
+                let ink = current[col];
+                let width = (w + x % 8 - col * SPAN).min(SPAN);
+                for lane in (0..width).step_by(8) {
+                    let base = col * SPAN + lane;
+                    let start = base.saturating_sub(x % 8);
+                    let end = (base + 8 - x % 8).min(w);
+                    let mask = &mut row[start..end];
+                    let page = &pixels[start..end];
+                    let shift = 4 + lane + (x + start) % 8;
+                    let covered = (expanded >> shift) as u8;
+                    let occupied = (band >> (4 + lane)) as u8 != 0;
+                    if !occupied
+                        && covered == 0
+                        && (!word_row || end <= word.x || start >= word.x + word.w)
+                    {
+                        continue;
                     }
-                    continue;
+                    // A full white row of a JPEG cell contributes only clean
+                    // background. Keep its support and in-word sample counts.
+                    if color == [255; 3] && page == [[255; 4]; 8] {
+                        let painted = covered.count_ones() as usize;
+                        let edge = if occupied { 8 - painted } else { painted };
+                        ring += edge;
+                        clean += edge;
+                        if !occupied && word_row {
+                            let left = word.x.saturating_sub(start).min(8);
+                            let right = (word.x + word.w).saturating_sub(start).min(8);
+                            let count = if right - left == 8 {
+                                8 - painted
+                            } else {
+                                let inside = (1usize << right) - (1usize << left);
+                                (inside & !usize::from(covered)).count_ones() as usize
+                            };
+                            samples += count;
+                            stable += count;
+                        }
+                        continue;
+                    }
+                    let dots = (ink >> shift) as u8;
+                    // The complete word already passed the opacity and
+                    // chroma tests in color(). Inside a registered row of
+                    // an occupied cell every non-white difference counts.
+                    if occupied
+                        && color == [255; 3]
+                        && page.len() == 8
+                        && word_row
+                        && start >= word.x
+                        && end <= word.x + word.w
+                        && owner.is_none_or(|m| owns_row(m, start + x, v + y))
+                    {
+                        let values = page
+                            .first_chunk::<8>()
+                            .unwrap()
+                            .map(|[b, g, r, _]| b.min(g).min(r));
+                        let mut outside = 0u8;
+                        let mut dirty = 0u8;
+                        for (j, v) in values.into_iter().enumerate() {
+                            outside |= u8::from(v < 199) << j;
+                            dirty |= u8::from(v < 249) << j;
+                        }
+                        mask.copy_from_slice(&values.map(|v| u8::from(v < 254)));
+                        if outside & !dots != 0 {
+                            return Flat::Textured;
+                        }
+                        let dirty = (dirty & !covered).count_ones() as usize;
+                        let edge = 8 - covered.count_ones() as usize;
+                        ring += edge;
+                        clean += edge - dirty;
+                        continue;
+                    }
+                    for (j, (value, p)) in mask.iter_mut().zip(page).enumerate() {
+                        let u = start + j;
+                        let painted = covered & (1 << j) != 0;
+                        let diff = p[0]
+                            .abs_diff(color[0])
+                            .max(p[1].abs_diff(color[1]))
+                            .max(p[2].abs_diff(color[2]));
+                        if !painted && !occupied {
+                            if word_row && (word.x..word.x + word.w).contains(&u) {
+                                samples += 1;
+                                stable += usize::from(diff <= 3);
+                                marks += usize::from(diff > 12);
+                                if diff >= 6 {
+                                    *value = u8::from(
+                                        owned(u)
+                                            && self.fringe(
+                                                |x, y| selected.contains(x, y),
+                                                u,
+                                                v,
+                                                color,
+                                            ),
+                                    );
+                                }
+                            }
+                            continue;
+                        }
+                        if !painted || !occupied {
+                            ring += 1;
+                            clean += usize::from(diff <= 6);
+                        }
+                        if (diff > 56 && dots & (1 << j) == 0)
+                            || p[3] != 255
+                            || !neutral([p[0], p[1], p[2]], self.chroma)
+                        {
+                            return Flat::Textured;
+                        }
+                        *value = u8::from(diff > 1 && owned(u));
+                        blocked |= diff > 36 && *value == 0;
+                    }
                 }
-                if *value == 0 || !occupied {
-                    ring += 1;
-                    clean += usize::from(diff <= 6);
-                }
-                if (ink[v * w + u] == 0 && diff > 56)
-                    || p[3] != 255
-                    || !neutral([p[0], p[1], p[2]], self.chroma)
-                {
-                    return false;
-                }
-                *value = u8::from(diff > 1);
             }
         }
-        marks as f64 <= samples as f64 * 0.01
+        let eligible = marks as f64 <= samples as f64 * 0.01
             && ring >= 64
             && clean as f64 >= ring as f64 * 0.68
             && if samples >= 128 {
                 stable as f64 >= samples as f64 * 0.96
             } else {
                 clean as f64 >= ring as f64 * 0.99
-            }
+            };
+        // A failed stock test may retry a gradient. A genuine flat reading
+        // split by the owner must veto the whole repair, including retries.
+        if !eligible {
+            Flat::Textured
+        } else if blocked {
+            Flat::Blocked
+        } else {
+            Flat::Measured(color)
+        }
     }
+}
+
+fn owns_row(mask: Region<'_>, x: usize, y: usize) -> bool {
+    let b = mask.bounds;
+    if !b.contains(x, y, 0) || x + 8 > b.x + b.w {
+        return false;
+    }
+    let i = (y - b.y) * b.w + x - b.x;
+    let row = &mask.data[i..i + 8];
+    row == [1; 8] || row == [255; 8]
+}
+
+pub(crate) enum Flat {
+    Textured,
+    Blocked,
+    Measured([u8; 3]),
+}
+
+/// A detector has already chosen the isolated strokes. Check the white
+/// patch and its JPEG cells using the same rules as the whole reading.
+/// Coordinates in the supplied runs are absolute (x, y, length).
+pub(crate) fn selected_white(
+    bitmap: &[u8],
+    stride: usize,
+    bounds: Rect,
+    word: Rect,
+    runs: impl Iterator<Item = (usize, usize, usize)>,
+    out: &mut [u8],
+) -> Option<bool> {
+    let n = bounds.pixels()?;
+    if out.len() != n || n > 260_000 || bounds.intersection(word) != Some(word) {
+        return None;
+    }
+    crate::pattern::rows(bitmap, stride, bounds.w, n)?;
+    let field = Field {
+        bitmap,
+        stride,
+        bounds,
+        word: Rect {
+            x: word.x - bounds.x,
+            y: word.y - bounds.y,
+            ..word
+        },
+        chroma: 0,
+    };
+    if field.color() != Some([255; 3]) {
+        return Some(false);
+    }
+    let mut ink = PrintedInk::new(bounds);
+    for (x, y, len) in runs {
+        if !bounds.contains(x, y, 0) || len > bounds.x + bounds.w - x || len == 0 {
+            return None;
+        }
+        ink.mark(y - bounds.y, x - bounds.x, len);
+    }
+    out.fill(0);
+    Some(matches!(
+        field.support(&ink, [255; 3], out, None),
+        Flat::Measured(_)
+    ))
 }
 
 /// BGRA cropped at the top left of bounds, with a page stride in pixels.
@@ -390,11 +533,31 @@ pub fn flat_dialogue(
     out: &mut [u8],
     color: &mut [u8],
 ) -> Option<bool> {
+    if color.len() != 3 {
+        return None;
+    }
+    match flat_mask(bitmap, stride, bounds, word, chroma, out, None)? {
+        Flat::Measured(bgr) => {
+            color.copy_from_slice(&bgr);
+            Some(true)
+        }
+        _ => Some(false),
+    }
+}
+
+pub(crate) fn flat_mask(
+    bitmap: &[u8],
+    stride: usize,
+    bounds: Rect,
+    word: Rect,
+    chroma: u8,
+    out: &mut [u8],
+    owner: Option<Region<'_>>,
+) -> Option<Flat> {
     let n = bounds.pixels()?;
     word.pixels()?;
     if n > 260_000
         || n != out.len()
-        || color.len() != 3
         || !matches!(chroma, 8 | 18)
         || bounds.x + bounds.w > stride
         || word.x < bounds.x
@@ -424,17 +587,13 @@ pub fn flat_dialogue(
         chroma,
     };
     let Some(paper) = field.color() else {
-        return Some(false);
+        return Some(Flat::Textured);
     };
     let Some(ink) = field.selection(paper[1], out) else {
         out.fill(0);
-        return Some(false);
+        return Some(Flat::Textured);
     };
-    if !field.support(&ink, paper, out) {
-        return Some(false);
-    }
-    color.copy_from_slice(&paper);
-    Some(true)
+    Some(field.support(&ink, paper, out, owner))
 }
 
 /// A completion callback can supply an extra support test. The host
@@ -447,44 +606,13 @@ pub fn ringing(
     frames: &[u32],
     out: &mut [u8],
 ) -> Option<usize> {
-    let bounds = Rect::read(frames)?;
-    let word = Rect::read(frames.get(4..)?)?;
-    let n = bounds.pixels()?;
-    if n > 260_000
-        || frames.len() != 8
-        || !word.inside(bounds.w, bounds.h)
-        || bounds.x + bounds.w > stride
-        || out.len() != n
-        || ink.len() != n
-        || (pixels.len() != 3 && pixels.len() != 3 * n)
-    {
-        return None;
-    }
-    crate::pattern::rows(bitmap, stride, bounds.w, n)?;
-    let field = Field {
-        bitmap,
-        stride,
-        bounds,
-        word,
-        chroma: 4,
-    };
-    for y in word.rows() {
-        for x in word.x..word.x + word.w {
-            let i = y * bounds.w + x;
-            if out[i] != 0 {
-                continue;
-            }
-            let offset = if pixels.len() == 3 { 0 } else { 3 * i };
-            if field.fringe(
-                ink,
-                x,
-                y,
-                [pixels[offset], pixels[offset + 1], pixels[offset + 2]],
-            ) {
-                out[i] = 1;
-            }
+    let test = fringe::Fringe::read(stride, bitmap, ink, pixels, frames, out.len())?;
+    test.visit(|i, x, y| {
+        if out[i] == 0 && test.faint(i, x, y) {
+            out[i] = 1;
         }
-    }
+        Some(())
+    })?;
     Some(1)
 }
 
@@ -504,6 +632,46 @@ mod tests {
         h: 40,
     };
     const STRIDE: usize = 112;
+    #[test]
+    fn packed_disk_and_occupied_cells_match_pixel_planes_across_word_edges() {
+        for w in [12, 49, 52, 56, 57, 60, 111, 112, 119, 249] {
+            for offset in 0..8 {
+                let h = 25;
+                let mut ink = PrintedInk::new(Rect {
+                    x: offset,
+                    y: 7 - offset,
+                    w,
+                    h,
+                });
+                let source: Vec<u8> = (0..w * h)
+                    .map(|i| u8::from(i / w == 12 || (i * 61 + i / w * 3 + offset) % 97 < 3))
+                    .collect();
+                let mut expanded = vec![0; w * h];
+                assert!(crate::masks::dilate_disk(&source, w, 4, &mut expanded));
+                let mut seeds = source.clone();
+                scan(&mut seeds, w, Neighbors::Eight, 1, |_, runs| {
+                    ink.paint(runs);
+                    Some(())
+                })
+                .unwrap();
+                assert!(seeds.iter().all(|&v| v == 0));
+                for (i, &hit) in expanded.iter().enumerate() {
+                    let (x, y) = (i % w, i / w);
+                    let u = x + offset;
+                    let k = u / SPAN;
+                    let position = 4 + u % SPAN;
+                    let area = ink.rows.dilated(y, k, 4);
+                    assert_eq!(area >> position & 1, u64::from(hit));
+                    assert_eq!(ink.contains(x, y), source[i] != 0);
+                    let band = (y + 7 - offset) / 8;
+                    let marked = ink.bands[band * ink.rows.cols + k] >> position & 1;
+                    let on = (0..h).any(|v| (v + 7 - offset) / 8 == band && source[v * w + x] != 0);
+                    assert_eq!(marked, u64::from(on));
+                }
+            }
+        }
+    }
+
     fn scan_sample(page: &[u8], mask: &mut [u8]) -> Option<bool> {
         let mut tint = [0; 3];
         let result = flat_dialogue(page, STRIDE, CROP, WORD, 8, mask, &mut tint);
@@ -515,7 +683,7 @@ mod tests {
     #[test]
     fn strided_crop_keeps_frame_and_supported_residual() {
         let mut page = vec![255; 4 * (STRIDE * 55 + 74)];
-        let mut mask = vec![0; 74 * 56];
+        let mut mask = vec![0x77; 74 * 56];
         assert_eq!(scan_sample(&page, &mut mask), Some(false));
         for x in [16, 32, 49] {
             for y in 18..34 {
@@ -531,12 +699,58 @@ mod tests {
         assert_eq!(scan_sample(&page, &mut mask), Some(true));
         assert_eq!(mask.iter().filter(|&&b| b != 0).count(), 193);
         assert_eq!(mask[25 * 74 + 23], 1);
+        // Both adjacent-channel comparisons and alpha count at the tail
+        // of a strided, non-aligned word, even outside occupied cells.
+        let last = 4 * (47 * STRIDE + 60);
+        for channel in 0..3 {
+            page[last + channel] = 247;
+            assert_eq!(scan_sample(&page, &mut mask), Some(true));
+            page[last + channel] = 246;
+            assert_eq!(scan_sample(&page, &mut mask), Some(false));
+            page[last + channel] = 255;
+        }
+        page[last + 3] = 254;
+        assert_eq!(scan_sample(&page, &mut mask), Some(false));
+        page[last + 3] = 255;
         for y in 0..56 {
             page[4 * (y * STRIDE + 16) + 1] = 0;
         }
         assert_eq!(scan_sample(&page, &mut mask), Some(false));
         assert_eq!(scan_sample(&page[4..], &mut mask), None);
     }
+    #[test]
+    fn white_word_matches_scalar_support_at_every_contrast_boundary() {
+        let mut page = vec![255; 4 * (STRIDE * 55 + 74)];
+        for left in [16, 32, 49] {
+            for y in 18..34 {
+                for x in left..left + 4 {
+                    let i = 4 * (y * STRIDE + x);
+                    page[i..i + 3].fill(18);
+                }
+            }
+        }
+        let one = vec![1; CROP.pixels().unwrap()];
+        let other = vec![2; one.len()];
+        let measure = |source: &[u8], owner: &[u8]| {
+            let mut output = vec![0; owner.len()];
+            let region = Region {
+                bounds: CROP,
+                data: owner,
+            };
+            let result =
+                flat_mask(source, STRIDE, CROP, WORD, 8, &mut output, Some(region)).unwrap();
+            assert!(matches!(result, Flat::Measured([255, 255, 255])));
+            output
+        };
+        for shade in [0u8, 198, 199, 218, 219, 248, 249, 253, 254, 255] {
+            let i = 4 * (19 * STRIDE + 34);
+            page[i..i + 3].copy_from_slice(&[shade, shade.saturating_add(2), shade]);
+            let result = measure(&page, &one);
+            assert_eq!(result, measure(&page, &other));
+            assert_eq!(result[19 * 74 + 34], u8::from(shade < 254));
+        }
+    }
+
     #[test]
     fn dots_in_one_row_need_another_axis_to_count_as_screen() {
         let mut dots = Vec::new();

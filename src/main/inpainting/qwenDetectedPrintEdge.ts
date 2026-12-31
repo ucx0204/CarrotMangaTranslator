@@ -1,4 +1,5 @@
 import { tryExtendPrint } from "../runtimeSupport/nativeCaptions";
+import { hasOwnedReading } from "../runtimeSupport/nativePaperDetail";
 import { sharesDetectedBalloon } from "./qwenContextualTypography";
 import {
   isIsolatedBalloonType,
@@ -92,7 +93,8 @@ export function registerEnclosedType(
   if (
     !options.bitmap ||
     !options.conditionOnTypography ||
-    options.block.bubbleLayout?.origin !== "detected"
+    options.block.bubbleLayout?.origin !== "detected" ||
+    hasOwnedReading(options.width, typography.instance, owner)
   )
     return owner;
   const paper = selectedBalloonPaper(

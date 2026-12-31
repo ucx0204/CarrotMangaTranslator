@@ -226,11 +226,7 @@ function colorCorrection(
     if (mask[i] || src[p + 3] !== 255) continue;
     if (src[p] !== src[p + 1] || src[p + 1] !== src[p + 2]) grey = false;
     visible++;
-    if (
-      Math.max(...[0, 1, 2].map((c) => Math.abs(src[p + c] - decoded[p + c]))) >
-      32
-    )
-      continue;
+    if (delta(decoded, i, read(src, i)) > 32) continue;
     valid++;
     for (let c = 0; c < 3; c++)
       correction[c][src[p + c] - decoded[p + c] + 32]++;
@@ -292,15 +288,23 @@ function preparePaper(crop: Crop, decoded: Buffer, pixels: Buffer) {
   return { ...correction, repeat, coloured: undefined };
 }
 
+function fitPaint(
+  crop: Crop,
+  { grey, coloured }: ReturnType<typeof preparePaper>,
+  softComposite = false,
+) {
+  return softComposite || (!grey && (coloured ?? colouredPrint(crop)));
+}
+
 export function calibrateIdeogramCrop(
   crop: Crop,
   decoded: Buffer,
   owner?: Uint8Array,
-  edgeTone?: { signal: AbortSignal },
+  edgeTone?: { signal: AbortSignal; softComposite?: boolean },
 ) {
   const pixels = Buffer.from(crop.original);
   const correction = preparePaper(crop, decoded, pixels);
-  const { grey, offsets, checkScreen, repeat, coloured } = correction;
+  const { grey, offsets, checkScreen, repeat } = correction;
   if (repeat) return pixels;
   if (checkScreen && transferScreen(crop, decoded, pixels)) return pixels;
   if (!tryPaintPrediction(crop, decoded, pixels, offsets, grey))
@@ -309,11 +313,14 @@ export function calibrateIdeogramCrop(
     restorePaperTone(crop, pixels, owner);
     return pixels;
   }
-  if (edgeTone && !grey && (coloured ?? colouredPrint(crop)))
+  // The bright outline belongs to the text. Fit against exposed art
+  // outside its full ownership mask, not the white edge of the core glyphs.
+  if (edgeTone && fitPaint(crop, correction, edgeTone.softComposite))
     return (
       matchInpaintEdgeTone(crop, decoded, pixels, {
         offsets,
         signal: edgeTone.signal,
+        softComposite: edgeTone.softComposite,
       }) ?? pixels
     );
   return pixels;

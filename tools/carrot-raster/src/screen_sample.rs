@@ -1,9 +1,10 @@
 //! Halftone lettering. Measure the periodic detail inside a printed
 //! silhouette and check that it belongs to ink rather than panel paper.
 use crate::{
-    Rect,
-    components::plane,
+    Component, Rect,
+    components::{Run, plane},
     rgba::{Image, Pair, Pixel},
+    sound_separation::neutral_prefix,
     stroke::enclosed,
 };
 
@@ -16,18 +17,39 @@ fn detail<const C: usize>(pixels: &[Pixel], i: usize, w: usize) -> (f64, f64) {
     (mean, f64::from(pixels[i][C]) - mean)
 }
 
+/// Screen contrast in quarter levels. Both diagonal projections use
+/// the same four neighbours. Bound each scanline once and keep the
+/// reductions integral until the evidence thresholds are applied.
+pub(crate) fn detail_row<const C: usize>(
+    img: Image<'_>,
+    start: usize,
+    len: usize,
+    r: usize,
+) -> impl Iterator<Item = (u8, i16, i16)> + '_ {
+    let row = |offset: usize| &img.pixels[offset..offset + len];
+    let above = row(start - r * img.width);
+    let below = row(start + r * img.width);
+    let left = row(start - r);
+    let right = row(start + r);
+    row(start).iter().enumerate().map(move |(j, pixel)| {
+        let sum = i16::from(above[j][C])
+            + i16::from(below[j][C])
+            + i16::from(left[j][C])
+            + i16::from(right[j][C]);
+        (pixel[C], 4 * i16::from(pixel[C]) - sum, sum)
+    })
+}
+
 pub fn narrow_mask(w: usize, src: &[u8], out: &mut [u8]) -> Option<usize> {
     let image = Image::new(w, src)?;
     if image.pixels.len() != out.len() {
         return None;
     }
-    for (p, v) in image.pixels.iter().zip(out) {
-        if Pair::chroma(p) > 40 {
-            return Some(0);
-        }
+    let valid = neutral_prefix(image);
+    for (p, v) in image.pixels[..valid].iter().zip(out.iter_mut()) {
         *v = if p[0] < 132 { 255 } else { 0 };
     }
-    Some(1)
+    Some(usize::from(valid == out.len()))
 }
 
 struct Silhouette {
@@ -54,13 +76,26 @@ impl Silhouette {
             }
             data[(y + 1) * w + x + 1] = 255;
         }
-        Some(Self {
-            active: enclosed(&data, w)?,
-            rect,
-        })
+        Some(Self { active: data, rect })
     }
-    fn contains(&self, x: usize, y: usize) -> bool {
-        self.active[(y - self.rect.y + 1) * (self.rect.w + 2) + x - self.rect.x + 1] != 0
+
+    // Most candidate regions have no appreciable screen. Only fill the
+    // enclosed counters after the total detail and all five bands pass.
+    fn interior_strength(&self, img: Image) -> Option<f64> {
+        let r = self.rect;
+        let stride = r.w + 2;
+        let active = enclosed(&self.active, stride)?;
+        let mut strength = 0u64;
+        for y in 4..r.h - 4 {
+            let start = (r.y + y) * img.width + r.x + 4;
+            let row = &active[(y + 1) * stride + 5..];
+            for ((_, delta, _), &marked) in detail_row::<0>(img, start, r.w - 8, 2).zip(row) {
+                if marked != 0 {
+                    strength += u64::from(delta.unsigned_abs());
+                }
+            }
+        }
+        Some(strength as f64 * 0.25)
     }
 }
 
@@ -81,7 +116,54 @@ pub fn sample(
         return None;
     }
     let mask = Silhouette::new(image, words, indices)?;
-    let rect = mask.rect;
+    response(image, mask.rect, a, b, levels, || {
+        mask.interior_strength(image)
+    })
+}
+
+/// Candidate components already carry row spans. Reject low-frequency
+/// washes before projecting either axis or allocating the silhouette.
+pub(crate) fn sample_runs(
+    image: Image<'_>,
+    part: Component,
+    runs: &[Run],
+    a: &mut [f64],
+    b: &mut [f64],
+    levels: &mut [f64],
+) -> Option<usize> {
+    let rect = part.rect();
+    if !part.interior(image.width, image.height) {
+        return None;
+    }
+    if rect.w <= 8 || rect.h <= 8 {
+        return Some(0);
+    }
+    let mut strength = 0u64;
+    for y in rect.y + 4..rect.y + rect.h - 4 {
+        let start = y * image.width + rect.x + 4;
+        strength += detail_row::<0>(image, start, rect.w - 8, 2)
+            .map(|(_, delta, _)| u64::from(delta.unsigned_abs()))
+            .sum::<u64>();
+    }
+    if strength < 80 * rect.pixels()? as u64 {
+        return Some(0);
+    }
+    response(image, rect, a, b, levels, || {
+        let frame = part.padded(image.width, image.height, 1);
+        let active = frame.raster(runs, image.width)?;
+        Silhouette { active, rect }.interior_strength(image)
+    })
+}
+
+fn response(
+    image: Image<'_>,
+    rect: Rect,
+    a: &mut [f64],
+    b: &mut [f64],
+    levels: &mut [f64],
+    interior: impl FnOnce() -> Option<f64>,
+) -> Option<usize> {
+    let (w, h) = (image.width, image.height);
     if rect.w <= 8 || rect.h <= 8 {
         return Some(0);
     }
@@ -89,25 +171,28 @@ pub fn sample(
     b.fill(0.0);
     let mut shades = [0usize; 5];
     let mut counts = [0usize; 5];
-    let (mut total, mut interior) = (0., 0.);
+    let mut sum = 0u64;
     for y in rect.y + 4..rect.y + rect.h - 4 {
         let band = 5 * (y - rect.y) / rect.h;
-        for x in rect.x + 4..rect.x + rect.w - 4 {
-            let i = y * w + x;
-            let (mean, d) = detail::<0>(image.pixels, i, w);
-            a[x + y] += d;
-            b[x + h - y] += d;
-            total += d.abs();
-            if mask.contains(x, y) {
-                interior += d.abs();
-            }
-            if d.abs() > 32. || mean < 140. {
-                shades[band] += usize::from(image.pixels[i][0]);
-                counts[band] += 1;
-            }
+        let x = rect.x + 4;
+        let row = detail_row::<0>(image, y * w + x, rect.w - 8, 2);
+        let mut shade = 0usize;
+        let mut count = 0usize;
+        for (((value, delta, mean), up), down) in row.zip(&mut a[x + y..]).zip(&mut b[x + h - y..])
+        {
+            let d = f64::from(delta) * 0.25;
+            *up += d;
+            *down += d;
+            sum += u64::from(delta.unsigned_abs());
+            let sample = delta.unsigned_abs() > 32 * 4 || mean < 140 * 4;
+            shade += usize::from(value) * usize::from(sample);
+            count += usize::from(sample);
         }
+        shades[band] += shade;
+        counts[band] += count;
     }
-    if interior < total * 0.56 || total < 20. * rect.pixels()? as f64 || counts.contains(&0) {
+    let total = sum as f64 * 0.25;
+    if total < 20. * rect.pixels()? as f64 || counts.contains(&0) || interior()? < total * 0.56 {
         return Some(0);
     }
     for j in 0..5 {

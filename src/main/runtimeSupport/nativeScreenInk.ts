@@ -1,6 +1,6 @@
 import type { PixelRect } from "../../shared/region";
 import { isRasterRect, rasterStage } from "./nativeRaster";
-import type { Image } from "./nativeLettering";
+import { isRgba, type Image } from "./nativeLettering";
 
 type Island = PixelRect & { indices: Uint32Array };
 type Wave = { rate: number; ph1: number; ph2: number };
@@ -20,6 +20,47 @@ type Border = {
 
 function words(b: PixelRect) {
   return Uint32Array.of(b.x, b.y, b.w, b.h);
+}
+
+function screenRecord(row: Float64Array, pixels: Uint32Array, span: number) {
+  const [x, y, w, h, cx, cy, start, size] = row;
+  if (start + size > pixels.length) return;
+  // Placement can outlive the probe. Retain just the occupied indices
+  // and tones instead of pinning both full scratch buffers.
+  const indices = pixels.slice(start, start + size);
+  return {
+    box: { x, y, w, h, cx, cy, indices },
+    tones: row.slice(8, 13),
+    total: row[13],
+    a: row.subarray(14, 14 + span),
+    b: row.subarray(14 + span),
+  };
+}
+
+/** Bound retained sample indices and both diagonal projections. A crowded
+ * crop can still use the individual island and screen stages. */
+export function tryInkPrints(src: Image) {
+  const stage = rasterStage("inkPrints");
+  if (!stage || !isRgba(src)) return;
+  const { width, height, data } = src;
+  const n = width * height,
+    span = width + height;
+  if (n < 4096) return;
+  const stride = 14 + 2 * span;
+  const capacity = Math.min(8, Math.floor(n / (4 * stride)));
+  if (!capacity) return;
+  const records = new Float64Array(stride * capacity);
+  const pixels = new Uint32Array(Math.ceil(n / 2));
+  const count = stage(width, data, pixels, records);
+  if (count === undefined || count > capacity) return;
+  const candidates = [];
+  for (let i = 0; i < count; i++) {
+    const row = records.subarray(i * stride, (i + 1) * stride);
+    const sample = screenRecord(row, pixels, span);
+    if (!sample) return;
+    candidates.push(sample);
+  }
+  return candidates.sort((a, b) => a.box.x - b.box.x);
 }
 
 export function tryScreenSample(
@@ -97,6 +138,83 @@ function fillWave(table: Float64Array, span: number, { rate, ph1, ph2 }: Wave) {
   }
 }
 
+function phaseTable(span: number, wave: Wave) {
+  if (!Number.isSafeInteger(span) || span <= 0 || span > 131070) return;
+  const table = new Float64Array(2 * span);
+  fillWave(table, span, wave);
+  return table;
+}
+
+type PaperFill =
+  | { width: number; height: number; wave: Wave; contrast: number }
+  | {
+      width: number;
+      step: number;
+      half: number;
+      vertical: boolean;
+      checker?: boolean;
+      dots?: { angle: number; radius: number };
+    };
+
+// A custom callback must still be evaluated by the portable renderer.
+// Retain a measured pattern only for the lifetime of its original function.
+const paperFills = new WeakMap<object, PaperFill>();
+export function measuredFill<T extends (...args: number[]) => number>(
+  fill: T,
+  settings: PaperFill,
+) {
+  paperFills.set(fill, settings);
+  return fill;
+}
+
+type PatternInk = {
+  rim: number;
+  tone: number;
+  pen: number;
+  pattern?: unknown;
+};
+
+export function tryHollowPrint(layer: Image, ink: PatternInk) {
+  if (ink.pattern) return renderPattern(layer, ink, "hollowPrint");
+  return (
+    rasterStage("hollowPrint")?.(
+      layer.width,
+      Float64Array.of(ink.rim, ink.tone, ink.pen),
+      unused.waves,
+      layer.data,
+    ) === 1
+  );
+}
+
+export function trySoundPattern(layer: Image, ink: PatternInk) {
+  return renderPattern(layer, ink, "soundPattern");
+}
+
+function renderPattern(
+  layer: Image,
+  { rim, tone, pen, pattern }: PatternInk,
+  stage: "soundPattern" | "hollowPrint",
+) {
+  const paint = rasterStage(stage);
+  if (!paint || typeof pattern !== "function") return false;
+  const fill = paperFills.get(pattern);
+  if (!fill || fill.width !== layer.width) return false;
+  const args = [rim, tone, pen];
+  let table = unused.waves;
+  if ("wave" in fill) {
+    if (fill.height !== layer.height) return false;
+    const wave = phaseTable(layer.width + layer.height, fill.wave);
+    if (!wave) return false;
+    args.push(0, fill.contrast);
+    table = wave;
+  } else if (fill.dots) {
+    const { angle, radius } = fill.dots;
+    args.push(4, fill.step, radius, Math.cos(angle), Math.sin(angle));
+  } else if (fill.checker) args.push(3, fill.step);
+  else args.push(fill.vertical ? 2 : 1, fill.step, fill.half);
+  return paint(layer.width, Float64Array.from(args), table, layer.data) === 1;
+}
+
 export function tryScreenDots(
   w: number,
   data: Buffer,
@@ -109,10 +227,9 @@ export function tryScreenDots(
   const stage = rasterStage("screenDotSample");
   if (!stage) return;
   const span = w + contour.length / w;
-  if (!Number.isSafeInteger(span) || span > 131070 || span > queue.length * 4)
-    return;
-  const table = new Float64Array(2 * span);
-  fillWave(table, span, wave);
+  if (span > queue.length * 4) return;
+  const table = phaseTable(span, wave);
+  if (!table) return;
   const status = stage(w, data, contour, queue, table, shades, phases);
   if (status === 0) return null;
   if (status !== undefined)

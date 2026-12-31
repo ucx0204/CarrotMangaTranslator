@@ -360,3 +360,33 @@ export function tryPlateBacking(
   if (trace(bounds.w, gray, words, profile, data, preservedPen) === 1)
     return { bounds, data, preservedPen };
 }
+
+export function tryDarkStock(
+  width: number,
+  original: Buffer,
+  stencil: Uint8Array,
+) {
+  if (stencil.length < 1024) return;
+  const status = rasterStage("darkStock")?.(width, original, stencil);
+  if (status === 0 || status === 1) return status === 1;
+}
+
+// The caption reader already holds a tightly packed BGRA crop. Keep
+// strided title selections on their existing page-coordinate path.
+export function tryDisplayBins(
+  bitmap: Buffer,
+  width: number,
+  b: PixelRect,
+  selected: Uint8Array,
+  hist: Uint32Array,
+) {
+  if (
+    selected.length < 1024 ||
+    b.x !== 0 ||
+    b.y !== 0 ||
+    b.w !== width ||
+    b.h * width !== selected.length
+  )
+    return false;
+  return rasterStage("displayBins")?.(width, bitmap, selected, hist) === 1;
+}

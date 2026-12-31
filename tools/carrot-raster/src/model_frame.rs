@@ -1,5 +1,5 @@
-//! Model input pixels only. Encoding, colour profiles and high quality
-//! resampling stay with the host. All coordinates here are integer pixels.
+//! Model input pixels only. Encoding and colour profiles stay with the host.
+//! Optional resampling is in model_resize. These coordinates are integer pixels.
 use crate::{
     Rect,
     rgba::{Image, Pixel},
@@ -10,23 +10,53 @@ fn pixels(n: usize, src: &[u8]) -> Option<&[Pixel]> {
     let (p, tail) = src.as_chunks::<4>();
     (n > 0 && n == p.len() && tail.is_empty()).then_some(p)
 }
+
+const CHROMA: u32 = 0x0000_ffff;
+const ALPHA: u32 = 0xff00_0000;
+
+// In little-endian order, comparing [B,G,R,A] with [G,R,A,255] tests
+// B == G and G == R in the low two bytes. The third byte is ignored.
+// Accumulate differences in small groups so uniform pages vectorize and
+// colored or transparent input can still return early.
+fn channels_match<const CHECK: u32>(src: &[Pixel]) -> bool {
+    src.chunks(1024).all(|block| {
+        let mismatches = block.iter().fold(0, |bits, &pixel| {
+            let word = u32::from_le_bytes(pixel);
+            let expected = if CHECK == ALPHA {
+                ALPHA
+            } else {
+                (word >> 8) | ALPHA
+            };
+            bits | (word ^ expected)
+        });
+        mismatches & CHECK == 0
+    })
+}
+
+pub(crate) fn monochrome(src: &[Pixel]) -> bool {
+    channels_match::<CHROMA>(src)
+}
+
 pub fn opaque(n: usize, src: &[u8]) -> Option<usize> {
-    let p = pixels(n, src)?;
-    Some(usize::from(p.iter().all(|v| v[3] == 255)))
+    Some(usize::from(channels_match::<ALPHA>(pixels(n, src)?)))
 }
 
 pub fn convert(n: usize, mode: &[u32], scratch: &mut [u8]) -> Option<usize> {
     let &[gray @ 0..=1] = mode else { return None };
     let src = pixels(n, scratch)?;
-    if src
-        .iter()
-        .any(|&[b, g, r, a]| a != 255 || (gray == 1 && (b != g || b != r)))
-    {
+    let accepted = if gray == 1 {
+        channels_match::<{ ALPHA | CHROMA }>(src)
+    } else {
+        channels_match::<ALPHA>(src)
+    };
+    if !accepted {
         return Some(0);
     }
     if gray == 0 {
         for p in scratch.as_chunks_mut::<4>().0 {
-            p.swap(0, 2);
+            // Rotate R and B into place while retaining G and alpha.
+            let word = u32::from_le_bytes(*p);
+            *p = ((word & 0xff00_ff00) | (word.rotate_left(16) & 0x00ff_00ff)).to_le_bytes();
         }
     }
     Some(1)
@@ -287,6 +317,35 @@ pub fn solid_mask(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn color_and_alpha_are_independent_across_chunk_boundaries() {
+        let mut pixels = vec![[23, 23, 23, 255]; 2049];
+        assert!(monochrome(&pixels));
+        let n = pixels.len();
+        assert_eq!(convert(n, &[1], pixels.as_flattened_mut()), Some(1));
+        for i in [0, 1023, 1024, 2048] {
+            for channel in 0..4 {
+                pixels[i][channel] ^= 1;
+                assert_eq!(monochrome(&pixels), channel == 3);
+                assert_eq!(
+                    opaque(n, pixels.as_flattened()),
+                    Some(usize::from(channel != 3))
+                );
+                let before = pixels.clone();
+                assert_eq!(convert(n, &[1], pixels.as_flattened_mut()), Some(0));
+                assert_eq!(pixels, before);
+                let mut swapped = before;
+                assert_eq!(
+                    convert(n, &[0], pixels.as_flattened_mut()),
+                    Some(usize::from(channel != 3))
+                );
+                swapped[i].swap(0, 2);
+                assert_eq!(pixels, swapped);
+                pixels[i] = [23, 23, 23, 255];
+            }
+        }
+    }
+
     #[test]
     fn protected_input_has_precedence_over_a_small_surround() {
         let mut src = [255; 16];

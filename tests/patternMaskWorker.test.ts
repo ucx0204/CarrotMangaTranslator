@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, assert, expect, it, vi } from "vitest";
 import { makeFilledDetection, makePage } from "./koharuTypographyMask.fixture";
 import { pixelsToBbox } from "../src/shared/geometry";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
@@ -450,4 +450,158 @@ it("isolates a large Qwen raster scan and settles cancellation, exit, and errors
   const exited = preparePatternPageMask(large);
   workers[3].emit("exit", 1);
   await expect(exited).rejects.toThrow("종료");
+});
+
+it("keeps every bilinear edge sample when transferring narrow detector rows", async () => {
+  const {
+    preparePatternPageMask: run,
+    withPatternMaskBatch: batch,
+    workers,
+  } = await setupBatch();
+  const { nativeKoharuTextInstance, hasNativeKoharuInk } =
+    await import("../src/main/inpainting/koharuTypographyMask");
+  const req = batchRequest(),
+    ts = req.typographySegmentation;
+  const input = ts.detections[0];
+  const width = 121,
+    height = 107;
+  const logits = Float32Array.from(
+    { length: width * height },
+    (_, i) => (i % 17) - 8,
+  );
+  const list = (ts.detections = [
+    [0, 0, 34.2, 1.25],
+    [0.12, 156.2, 160.5, 234.99],
+    [77.125, 792, 800, 800],
+    [5, 0, 30, 800],
+    [5, 65, 17, 74],
+  ].map((box, i) => ({
+    ...input,
+    box: box as typeof input.box,
+    mask: {
+      width,
+      height,
+      logits,
+      ...(i === 4
+        ? { strip: { y: 32, first: 0, height: 702, rows: height } }
+        : {}),
+    },
+  })));
+  await batch(() => run(req));
+  const copy = workers[0].requests[0].typographySegmentation.detections;
+  for (const [i, d] of list.entries()) {
+    const next = copy[i],
+      m = next.mask;
+    assert(m);
+    expect(m.logits.buffer.byteLength).toBe(m.logits.byteLength);
+    expect(m.logits.buffer).not.toBe(logits.buffer);
+    if (i < 3) expect(m.logits.length).toBeLessThan(logits.length / 5);
+    else expect(m).toEqual(d.mask);
+    expect(nativeKoharuTextInstance(next, req)).toEqual(
+      nativeKoharuTextInstance(d, req),
+    );
+    for (const iy of [Math.floor(d.box[1]) - 2, Math.ceil(d.box[3]) + 1]) {
+      const clip = { x: 0, y: Math.max(0, Math.min(799, iy)), w: 800, h: 1 };
+      expect(hasNativeKoharuInk(next, req, clip)).toEqual(
+        hasNativeKoharuInk(d, req, clip),
+      );
+    }
+  }
+  expect(logits.length).toBe(width * height);
+});
+it("uses a returned page only once and keeps baseline bytes out of the result", async () => {
+  const opts = input(),
+    message = {
+      ...opts,
+      returnPage: true,
+      bitmap: Uint8Array.from(opts.bitmap),
+    };
+  const send = vi.fn((data: unknown, transfer: ArrayBuffer[]) =>
+    structuredClone(data, { transfer }),
+  );
+  vi.doMock("node:worker_threads", () => ({
+    isMainThread: false,
+    workerData: { kind: "pattern-page-mask", options: message },
+    parentPort: { postMessage: send },
+    Worker: class {},
+  }));
+  const { takePatternBitmap } =
+    await import("../src/main/inpainting/patternMaskWorker");
+  const result = send.mock.results[0].value;
+  expect(message.bitmap.length).toBe(0);
+  const page = result.editingCopy;
+  const target = takePatternBitmap(result, opts.bitmap);
+  expect(target.buffer).toBe(page.buffer);
+  target[0] = 17;
+  expect(opts.bitmap[0]).toBe(255);
+  expect(result).toEqual(buildPatternPageMask(opts));
+  expect(takePatternBitmap(result, opts.bitmap)[0]).toBe(255);
+  result.editingCopy = page;
+  expect(takePatternBitmap(result, opts.bitmap)[0]).toBe(255);
+  result.editingCopy = opts.bitmap;
+  expect(takePatternBitmap(result, opts.bitmap).buffer).not.toBe(
+    opts.bitmap.buffer,
+  );
+});
+
+it("transfers a detector tile without losing column offsets, float payloads or the source view", async () => {
+  const {
+    preparePatternPageMask: prepare,
+    withPatternMaskBatch: batch,
+    workers,
+  } = await setupBatch();
+  const windows = await import("../src/main/runtimeSupport/nativeWindows");
+  const request = batchRequest();
+  const detection = request.typographySegmentation.detections[0];
+  const width = 160,
+    height = 144;
+  const logits = Float32Array.from(
+    { length: width * height + 9 },
+    (_, i) => i / 13,
+  ).subarray(9);
+  detection.mask = { logits, width, height };
+  detection.box = [220, 100, 402, 653];
+  const other = {
+    ...detection,
+    box: [220, 100, 220, 150] as typeof detection.box,
+  };
+  request.typographySegmentation.detections.push(other);
+  const crop = vi
+    .spyOn(windows, "tryWindowCrop")
+    .mockImplementation((src, stride, r, dst, kind) => {
+      expect(kind).toBe("bitmap");
+      expect(src.byteOffset).toBe(logits.byteOffset);
+      for (let row = 0; row < r.h; row++) {
+        const start = 4 * ((r.y + row) * stride + r.x);
+        dst.set(src.subarray(start, start + 4 * r.w), 4 * r.w * row);
+      }
+      return true;
+    });
+  try {
+    await batch(async () => {
+      await prepare(request);
+      crop.mockReturnValue(false);
+      await prepare(request);
+    });
+    const [narrow, whole] = workers[0].requests.map(
+      (r) => r.typographySegmentation.detections,
+    );
+    const tile = narrow[0].mask;
+    assert(tile?.strip?.columns);
+    const { columns, first } = tile.strip;
+    expect(columns.total).toBe(width);
+    expect(columns.first).toBeGreaterThan(0);
+    expect(tile.width).toBeLessThan(width);
+    for (let row = 0; row < tile.height; row++) {
+      const start = (first + row) * width + columns.first;
+      expect(
+        tile.logits.subarray(row * tile.width, (row + 1) * tile.width),
+      ).toEqual(logits.subarray(start, start + tile.width));
+    }
+    expect(whole[0].mask?.width).toBe(width);
+    expect(narrow[1].mask?.logits.length).toBe(width * height);
+    expect(logits.buffer.byteLength).toBe(4 * (width * height + 9));
+  } finally {
+    crop.mockRestore();
+  }
 });

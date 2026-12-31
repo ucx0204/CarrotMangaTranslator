@@ -1,8 +1,17 @@
 import { screenedEffect } from "../src/main/pipeline/ideogramLetteringHalftone";
 import { screen, imprint } from "./letteringScreen.fixture";
 import { PNG } from "pngjs";
-import { it, expect } from "vitest";
-import { compare, size, width, height, n } from "./nativeRasterCompare.fixture";
+import { deepStrictEqual } from "node:assert/strict";
+import { assert, it, expect, vi } from "vitest";
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
+import {
+  compare,
+  size,
+  width,
+  height,
+  n,
+  useRuntime as setRuntime,
+} from "./nativeRasterCompare.fixture";
 import { printedStroke } from "../src/main/pipeline/ideogramLetteringPenAxis";
 import {
   soundExtent,
@@ -41,6 +50,14 @@ function rectangle(
 }
 
 export function verifySoundPaperStages() {
+  it("leaves a flat black title without an invented screen texture", () => {
+    const paper = sheet();
+    rectangle(paper, 14, 16, 40, 92, 5);
+    rectangle(paper, 70, 22, 39, 96, 5);
+    expect(
+      compare(["inkPrints"], () => screenedEffect(paper, "쿵쾅")),
+    ).toBeUndefined();
+  });
   it("keeps the measured screen on rotated, connected and vertical effects", () => {
     for (const vertical of [false, true]) {
       const src = imprint({
@@ -52,34 +69,60 @@ export function verifySoundPaperStages() {
       const options = { width: src.width, height: src.height };
       const paper = new PNG({ ...options });
       paper.data.fill(255);
-      compare(
+      const render = () =>
+        [src, flat].map((image) => {
+          const plan = screenedEffect(image, "콰앙", image, paper);
+          if (!plan) throw new Error("missing screen placement");
+          const layers = [undefined, flat].map((texture) => {
+            const layer = new PNG({ ...options });
+            for (let i = 0; i < layer.width * layer.height; i++) {
+              layer.data[4 * i + 3] =
+                (i % layer.width) % 70 < 19 ||
+                Math.floor(i / layer.width) % 85 < 20
+                  ? 0
+                  : 255;
+            }
+            return plan.display(layer, texture).data;
+          });
+          return { cells: plan.cells, layers };
+        });
+      const combined = compare(
         [
-          "screenMask",
-          "screenSample",
+          "inkPrints",
           "screenTilt",
           "screenPaper",
           "screenDotSample",
           "screenImprint",
         ],
-        () => {
-          return [src, flat].map((image) => {
-            const plan = screenedEffect(image, "콰앙", image, paper);
-            if (!plan) throw new Error("missing screen placement");
-            const layers = [undefined, flat].map((texture) => {
-              const layer = new PNG({ ...options });
-              for (let i = 0; i < layer.width * layer.height; i++) {
-                layer.data[4 * i + 3] =
-                  (i % layer.width) % 70 < 19 ||
-                  Math.floor(i / layer.width) % 85 < 20
-                    ? 0
-                    : 255;
-              }
-              return plan.display(layer, texture).data;
-            });
-            return { cells: plan.cells, layers };
-          });
-        },
+        render,
       );
+      const runtime = acquireRaster();
+      assert(runtime?.screenMask && runtime.screenSample);
+      const screenMask = vi.fn(runtime.screenMask),
+        screenSample = vi.fn(runtime.screenSample);
+      const previous = setRuntime({
+        ...runtime,
+        inkPrints: undefined,
+        screenMask,
+        screenSample,
+      });
+      try {
+        deepStrictEqual(render(), combined);
+        // Older libraries expose only the separated mask and sample stages.
+        // A coloured source must not be interpreted as a monochrome screen.
+        const tinted = new PNG({ ...options });
+        src.data.copy(tinted.data);
+        tinted.data.set([10, 160, 240, 255]);
+        expect(screenedEffect(tinted, "콰앙")).toBeUndefined();
+        expect(screenMask.mock.results.at(-1)?.value).toBe(0);
+        for (const stage of [screenMask, screenSample]) {
+          expect(stage.mock.results.some(({ value }) => value === 1)).toBe(
+            true,
+          );
+        }
+      } finally {
+        previous.mockRestore();
+      }
     }
   });
   it("splits lettering with equal coordinates in stable order on both tracks", () => {

@@ -612,7 +612,8 @@ describe("production cleanup coverage floor gate", () => {
     // Balloon refinement and the mask ownership contract retain the original floors.
     // The work center uses the shared clipped-text tooltip for multi-line labels.
     // Same-block region partitioning uses the two original file baselines.
-    expect(scope.existing).toHaveLength(937);
+    // Shared bubble contracts retain the original fragment and partition floors.
+    expect(scope.existing).toHaveLength(939);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -678,7 +679,8 @@ describe("production cleanup coverage floor gate", () => {
     // Automatic print selection, surface reconstruction and balloon detail.
     // ABI 11 native image, font, page and model runtime adapters.
     // Library snapshot comparison and stable result row props.
-    expect(scope.added).toHaveLength(2282);
+    // ABI 12 image stages, protected lettering, dialogue paper and library updates.
+    expect(scope.added).toHaveLength(2315);
     expect(scope.deleted).toHaveLength(12);
   });
 });

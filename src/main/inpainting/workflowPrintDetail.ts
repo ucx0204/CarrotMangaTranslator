@@ -1,4 +1,8 @@
-import type { PixelRect } from "./maskGeometry";
+import {
+  bboxToPixelRect,
+  rectsTouchOrOverlap,
+  type PixelRect,
+} from "./maskGeometry";
 import { dilateBinaryMaskDisk as grow } from "./patternMaskMorphology";
 import {
   createPoissonDomain,
@@ -19,7 +23,7 @@ export type PrintField = {
   allowed: (index: number) => boolean;
 };
 
-export function closedRails(
+function closedRails(
   stride: number,
   { x, y, w, h }: PixelRect,
   runs: readonly number[],
@@ -40,6 +44,59 @@ export function closedRails(
     if (l + length >= w - 2) ends[row] |= 2;
   }
   return top && bottom && ends.filter((v) => v === 3).length >= h * 0.85;
+}
+
+// A monochrome label can contain a gauge on the same line as the last
+// word. Its long top and bottom rails and both ends must belong to the
+// same component. A single dash or an open underline is still lettering.
+export function isFramedGauge(
+  f: PrintField,
+  box: PixelRect,
+  runs: readonly number[],
+  area: number,
+) {
+  const { w, h } = box;
+  if (
+    !f.gray ||
+    w < Math.max(50, h * 4, f.word.w * 0.28) ||
+    h < 8 ||
+    area > w * h * 0.89 ||
+    h > 0.45 * f.word.h
+  )
+    return false;
+  return closedRails(f.bounds.w, box, runs);
+}
+
+export function isolatedPrintColumn(f: PrintField, blockId: string) {
+  const { page } = f.o;
+  return (
+    f.em >= 25 &&
+    f.word.h >= 3 * f.em &&
+    !page.blocks.some(
+      (peer) =>
+        peer.id !== blockId &&
+        rectsTouchOrOverlap(f.word, bboxToPixelRect(peer.bbox, page)),
+    )
+  );
+}
+
+export function nearbyPeer(f: PrintField, blockId: string, ink: Uint8Array) {
+  const { o, bounds } = f;
+  for (const peer of o.page.blocks) {
+    if (peer.id === blockId) continue;
+    const r = bboxToPixelRect(peer.bbox, o.page);
+    if (!rectsTouchOrOverlap(bounds, r)) continue;
+    const right = Math.min(r.x + r.w, bounds.x + bounds.w),
+      bottom = Math.min(r.y + r.h, bounds.y + bounds.h);
+    for (let y = Math.max(bounds.y, r.y); y < bottom; y++) {
+      const start = (y - bounds.y) * bounds.w - bounds.x;
+      const left = start + Math.max(bounds.x, r.x);
+      const slice = ink.subarray(left, start + right);
+      if (slice.some((v, i) => !!v && !f.mark[left + i] && !f.inWord(left + i)))
+        return true;
+    }
+  }
+  return false;
 }
 
 // A long straight panel stroke can cross an otherwise reliable text mask.

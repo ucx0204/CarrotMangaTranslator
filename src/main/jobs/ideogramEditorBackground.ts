@@ -1,5 +1,15 @@
+import {
+  type ErasedPreviewSource,
+  prepareErasedSource,
+  previewErasedCrop,
+  stampErasedCrop,
+} from "../runtimeSupport/nativeEditorLayers";
 import { readNativeImagePng } from "../runtimeSupport/nativeImagePng";
-import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
+import {
+  readColorRows,
+  readRgbaPng,
+  writeRgbaPng,
+} from "../runtimeSupport/rasterPng";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { PNG } from "pngjs";
@@ -30,35 +40,21 @@ async function currentRaster(page: MangaPage, decode?: ImageDecodeFallback) {
   return readNativeImagePng(image);
 }
 
-function checkSize(page: MangaPage, image: PNG) {
+function checkSize(page: MangaPage, image: Pick<PNG, "width" | "height">) {
   if (image.width !== page.width || image.height !== page.height)
     throw new Error("미리보기와 현재 페이지의 크기가 다릅니다.");
 }
 
 function cropChanges(
   before: PNG,
-  after: PNG,
+  after: ErasedPreviewSource,
   mask: Uint8Array,
   rect: PixelRect,
 ) {
   // Merge at source resolution. Scaling a sparse alpha mask on top of the
   // separately resized scan would leave faint traces around the old strokes.
   const crop = new PNG({ width: rect.w, height: rect.h });
-  PNG.bitblt(before, crop, rect.x, rect.y, rect.w, rect.h, 0, 0);
-  let changed = false;
-  for (let y = 0; y < rect.h; y++) {
-    const row = (rect.y + y) * before.width + rect.x;
-    for (let x = 0; x < rect.w; x++) {
-      if (!mask[row + x]) continue;
-      const index = (row + x) * 4;
-      const color = after.data.readUInt32LE(index);
-      if (before.data.readUInt32LE(index) === color || !after.data[index + 3])
-        continue;
-      crop.data.writeUInt32LE(color, (y * rect.w + x) * 4);
-      changed = true;
-    }
-  }
-  if (changed)
+  if (previewErasedCrop(before, after, mask, rect, crop))
     return { rect, dataUrl: header + writeRgbaPng(crop).toString("base64") };
 }
 
@@ -72,22 +68,31 @@ export async function previewErasedLettering(
   decode?: ImageDecodeFallback,
 ) {
   if (!items.some((item) => item.guide)) return items;
+  const blocks = new Map(page.blocks.map((b) => [b.id, b]));
+  const frames = new Map<string, PixelRect>();
+  for (const item of items) {
+    const block = item.guide && blocks.get(item.blockId);
+    if (block)
+      frames.set(block.id, bboxToPixelRect(block.bbox, page, "center"));
+  }
   const [before, after, mask] = await Promise.all([
     currentRaster(page, decode),
     readFile(background.inpaintedImagePath, { signal }).then((data) =>
-      readRgbaPng(data),
+      prepareErasedSource(
+        page,
+        frames.values(),
+        () => readRgbaPng(data),
+        () => readColorRows(data),
+      ),
     ),
     loadMaskArtifact(background.inpaintMaskPath, page.width, page.height),
   ]);
   signal.throwIfAborted();
   checkSize(page, before);
   checkSize(page, after);
-  const blocks = new Map(page.blocks.map((b) => [b.id, b]));
   return attachErasedLettering(items, (id) => {
-    const block = blocks.get(id);
-    if (!block) return;
-    const rect = bboxToPixelRect(block.bbox, page, "center");
-    return cropChanges(before, after, mask, rect);
+    const rect = frames.get(id);
+    if (rect) return cropChanges(before, after, mask, rect);
   });
 }
 
@@ -132,18 +137,7 @@ function stamp(
     rect.y + rect.h > image.height
   )
     throw new Error("원문을 지울 영역이 페이지와 일치하지 않습니다.");
-  for (let y = 0; y < rect.h; y++) {
-    const row = (rect.y + y) * image.width + rect.x;
-    for (let x = 0; x < rect.w; x++) {
-      const index = (y * rect.w + x) * 4;
-      const color = crop.data.readUInt32LE(index);
-      const offset = (row + x) * 4;
-      if (!crop.data[index + 3] || color === original.readUInt32LE(offset))
-        continue;
-      image.data.writeUInt32LE(color, offset);
-      if (mask) mask[row + x] = 1;
-    }
-  }
+  stampErasedCrop(image, original, mask, rect, crop);
 }
 
 async function compose(

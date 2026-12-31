@@ -21,23 +21,24 @@ impl Field {
     fn new(pair: &Pair<'_>, frame: Rect) -> Option<Self> {
         let image = pair.art;
         let mut mask = plane(image.pixels.len())?;
-        let mut remaining = 0;
+        let mut remaining = 0u32;
         // Leave the outside row and column unpainted, including when
         // the source frame fills the reference.
         let left = frame.x.max(1);
-        let right = (frame.x + frame.w).min(image.width - 1);
+        let right = (frame.x + frame.w).min(image.width - 1).max(left);
         for y in frame.y.max(1)..(frame.y + frame.h).min(image.height - 1) {
-            for x in left..right {
-                let i = y * image.width + x;
-                if pair.paper[i][1] >= 180 {
-                    mask[i] = PAPER;
-                    remaining += usize::from(image.pixels[i][1] < 105);
-                }
+            let span = y * image.width + left..y * image.width + right;
+            let src = &image.pixels[span.clone()];
+            let clean = &pair.paper[span.clone()];
+            for ((m, p), q) in mask[span].iter_mut().zip(src).zip(clean) {
+                let paper = q[1] >= 180;
+                *m = u8::from(paper) * PAPER;
+                remaining += u32::from(paper & (p[1] < 105));
             }
         }
         Some(Self {
             mask,
-            remaining,
+            remaining: remaining as usize,
             spoken: 0,
             source_ink: 0,
         })
@@ -46,17 +47,24 @@ impl Field {
     fn mark(&mut self, pair: &Pair<'_>, area: Rect) {
         let page = pair.art.full();
         for y in area.rows() {
-            for i in page.row(y, area) {
+            let span = page.row(y, area);
+            let (mut ink, mut spoken, mut dropped) = (0u32, 0u32, 0u32);
+            for (p, m) in pair.art.pixels[span.clone()]
+                .iter()
+                .zip(&mut self.mask[span])
+            {
                 // Repeated detections vote independently, but an erased
                 // pixel can leave the main effect at most once.
-                let dark = usize::from(pair.art.pixels[i][1] < 105);
-                self.source_ink += dark;
-                if self.mask[i] == PAPER {
-                    self.mask[i] = SPEECH;
-                    self.spoken += 1;
-                    self.remaining -= dark;
-                }
+                let dark = p[1] < 105;
+                let fresh = *m == PAPER;
+                ink += u32::from(dark);
+                spoken += u32::from(fresh);
+                dropped += u32::from(dark & fresh);
+                *m = (*m).min(SPEECH);
             }
+            self.source_ink += ink as usize;
+            self.spoken += spoken as usize;
+            self.remaining -= dropped as usize;
         }
     }
 
@@ -65,11 +73,11 @@ impl Field {
         for run in runs {
             let row = run.range();
             for (&m, p) in self.mask[row.clone()].iter().zip(&pair.art.pixels[row]) {
-                inside += usize::from(m == SPEECH);
-                outside += usize::from(m != SPEECH && p[1] < 105);
+                inside += u32::from(m == SPEECH);
+                outside += u32::from((m != SPEECH) & (p[1] < 105));
             }
         }
-        let (i, o) = (inside as f64, outside as f64);
+        let (i, o) = (f64::from(inside), f64::from(outside));
         (
             o >= self.remaining as f64 * 0.87 && i < self.spoken as f64 * 0.1,
             i >= self.spoken as f64 * 0.86 && o < i * 0.045,
@@ -182,4 +190,33 @@ pub fn speech_space(
         return Some(0);
     }
     (speech <= spans.len() / 2).then_some(speech)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_detections_vote_twice_but_remove_ink_only_once() {
+        let art = [0; 4 * 8 * 6];
+        let paper = [255; 4 * 8 * 6];
+        let pair = Pair::read(8, &art, &paper).unwrap();
+        let mut field = Field::new(&pair, pair.art.full()).unwrap();
+        let edge = Rect {
+            x: 0,
+            y: 0,
+            w: 4,
+            h: 5,
+        };
+        field.mark(&pair, edge);
+        field.mark(&pair, edge);
+        assert_eq!(
+            (field.source_ink, field.spoken, field.remaining),
+            (40, 12, 12)
+        );
+        assert_eq!(field.mask[0], 0);
+        assert_eq!(field.mask[9], SPEECH);
+        let strip = Pair::read(1, &art, &paper).unwrap();
+        assert_eq!(Field::new(&strip, strip.art.full()).unwrap().remaining, 0);
+    }
 }

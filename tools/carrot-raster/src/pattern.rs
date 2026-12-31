@@ -38,7 +38,7 @@ pub fn lettering_gray(input: &[u8], stride: usize, width: usize, output: &mut [u
     true
 }
 
-fn luminance(pixel: &[u8; 4]) -> f64 {
+pub(crate) fn luminance(pixel: &[u8; 4]) -> f64 {
     f64::from(pixel[2]) * 0.299 + f64::from(pixel[1]) * 0.587 + f64::from(pixel[0]) * 0.114
 }
 
@@ -107,8 +107,8 @@ pub fn sample_pattern(
     true
 }
 
-pub(crate) fn crosses_edge(
-    grid: &[f32],
+pub(crate) fn crosses_edge<T: Copy + Into<f64>>(
+    grid: &[T],
     width: usize,
     height: usize,
     x: usize,
@@ -122,9 +122,9 @@ pub(crate) fn crosses_edge(
         // Fixed-width rows let the optimizer remove the inner slice loop.
         for _ in 0..3 {
             let row = &grid[index..index + 3];
-            if (base - f64::from(row[0])).abs() >= threshold
-                || (base - f64::from(row[1])).abs() >= threshold
-                || (base - f64::from(row[2])).abs() >= threshold
+            if (base - row[0].into()).abs() >= threshold
+                || (base - row[1].into()).abs() >= threshold
+                || (base - row[2].into()).abs() >= threshold
             {
                 return true;
             }
@@ -137,7 +137,7 @@ pub(crate) fn crosses_edge(
     let range = y.saturating_sub(1) * width..(y + 2).min(height) * width;
     for row in grid[range].chunks_exact(width) {
         for &other in &row[left..right] {
-            if (base - f64::from(other)).abs() >= threshold {
+            if (base - other.into()).abs() >= threshold {
                 return true;
             }
         }

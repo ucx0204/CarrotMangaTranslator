@@ -1,8 +1,10 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
+import { trySoundSpeedLines } from "../runtimeSupport/nativeSoundPaper";
 import type { BackgroundSound } from "../application/backgroundSoundEvidence";
 import type { PixelRect } from "./maskGeometry";
 import { distanceToMask } from "./pageMaskComposite";
 import type { PaperSelection } from "./qwenAutomaticDialogue";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
+
 import { neutralCrop } from "./neutralBitmap";
 
 type Scan = Pick<BackgroundSound, "ink" | "open"> & {
@@ -86,6 +88,8 @@ export function continueSpeedLines(
 ): MeasuredPaperPatch | undefined {
   const gray = neutralCrop(o, bounds);
   if (!gray) return;
+  const measured = trySoundSpeedLines(gray, bounds, field);
+  if (measured) return measured;
   const { w: stride, h } = bounds;
   const { ink, open } = field;
   const span = spans(field, stride);

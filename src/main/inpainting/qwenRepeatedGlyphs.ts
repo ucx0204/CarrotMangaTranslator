@@ -1,5 +1,8 @@
 import { tryNormalizedInk } from "../runtimeSupport/nativePrintNoise";
-import { tryPrintedGlyphs } from "../runtimeSupport/nativeMaskComponents";
+import {
+  tryGlyphCandidates,
+  tryPrintedGlyphs,
+} from "../runtimeSupport/nativeMaskComponents";
 import { cropMaskRuns } from "../maskRowRuns";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
@@ -18,9 +21,11 @@ type Size = { width: number; height: number };
 
 type Glyph = InpaintingWindowMask & {
   area: number;
+  shape?: Float32Array;
+};
+type Registered = Glyph & {
   owned: number;
   nearInk: number;
-  shape?: Float32Array;
 };
 
 /** Compare only ink inside the selected OCR box. A partially segmented
@@ -64,14 +69,7 @@ export class QwenRepeatedGlyphs {
   }
 
   complete(instance: InpaintingWindowMask, selection: PixelRect) {
-    const glyphs = this.glyphs(instance, 6);
-    const anchors = glyphs.filter(isFullyOwned);
-    const partial = glyphs.filter(
-      (s) =>
-        s.owned <= 0.33 * s.area &&
-        insideSelection(s.bounds, selection) &&
-        alignedWithText(s, anchors),
-    );
+    const partial = this.candidates(instance, selection);
     if (!partial.length) return;
     this.references ??= this.collectReferences();
     let result: InpaintingWindowMask | undefined;
@@ -100,7 +98,7 @@ export class QwenRepeatedGlyphs {
     for (const hit of this.segmentation.detections) {
       const mask = nativeKoharuTextInstance(hit, this.size);
       if (!mask) continue;
-      for (const s of this.glyphs(mask).filter(isFullyOwned))
+      for (const s of this.candidates(mask))
         unique.set(
           [s.bounds.x, s.bounds.y, s.bounds.w, s.bounds.h].join(","),
           s,
@@ -109,12 +107,50 @@ export class QwenRepeatedGlyphs {
     return [...unique.values()];
   }
 
-  private glyphs(instance: InpaintingWindowMask, margin = 0): Glyph[] {
+  private candidates(
+    instance: InpaintingWindowMask,
+    selection?: PixelRect,
+  ): Glyph[] {
     const { width, height } = this.size,
       box = expandRect(instance.bounds, width, height, 45);
     if (box.w * box.h > 1_300_000) return [];
+    const found: Glyph[] = [];
+    if (
+      tryGlyphCandidates(
+        this.bitmap,
+        width,
+        box,
+        instance,
+        selection,
+        (runs, area, rect) => {
+          found.push({
+            bounds: { ...rect, x: rect.x + box.x, y: rect.y + box.y },
+            area,
+            data: cropMaskRuns(runs, box.w, rect),
+          });
+        },
+      )
+    )
+      return found.sort((a, b) => b.area - a.area);
+    const glyphs = this.glyphs(instance, box, selection ? 6 : 0);
+    const anchors = glyphs.filter(isFullyOwned);
+    if (!selection) return anchors;
+    return glyphs.filter(
+      (s) =>
+        s.owned <= 0.33 * s.area &&
+        insideSelection(s.bounds, selection) &&
+        alignedWithText(s, anchors),
+    );
+  }
+
+  private glyphs(
+    instance: InpaintingWindowMask,
+    box: PixelRect,
+    margin: number,
+  ): Registered[] {
+    const { width } = this.size;
     const selected = projectWindowMask(instance, box);
-    const glyphs: Glyph[] = [];
+    const glyphs: Registered[] = [];
     if (
       tryPrintedGlyphs(
         this.bitmap,
@@ -204,7 +240,7 @@ function insideSelection(r: PixelRect, source: PixelRect) {
   );
 }
 
-function isFullyOwned(s: Glyph) {
+function isFullyOwned(s: Registered) {
   return s.owned >= 0.5 * s.area && s.nearInk >= 0.97 * s.area;
 }
 

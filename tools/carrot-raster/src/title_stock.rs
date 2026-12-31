@@ -1,6 +1,7 @@
 //! Isolate a reviewed display title on its original, strided BGRA crop.
 //! Keep the ink, halo and nearby illustration distinct until the final cut.
 //! Component passes work on spans so even hollow letters need no per-letter image.
+pub mod palette;
 mod split;
 pub use split::split;
 

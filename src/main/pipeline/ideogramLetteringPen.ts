@@ -1,4 +1,9 @@
 import type { PenStroke } from "./ideogramLetteringHangul";
+import {
+  tryPenPaths,
+  type PenRaster as Raster,
+  type PenSection as Segment,
+} from "../runtimeSupport/nativeInkPen";
 
 export type Brush = {
   tilt: number;
@@ -15,16 +20,7 @@ export type Brush = {
   flatTail?: number;
 };
 export type PenBox = { x: number; y: number; w: number; h: number };
-type Point = { x: number; y: number; r: number };
-type Raster = { mask: Uint8Array; w: number; h: number };
-type Segment = {
-  a: Point;
-  b: Point;
-  seed: number;
-  head: boolean;
-  tail: boolean;
-  dry: number;
-};
+type Point = Segment["a"];
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 function noise(i: number, j: number) {
   let h = Math.imul(40921, i | 0) ^ Math.imul(11177, j | 0);
@@ -344,6 +340,10 @@ export function writePen(
       Math.sqrt(sx * sy) *
       Math.sqrt(1 - Math.max(0, brush.tilt * brush.lean)),
   });
-  for (const s of paths)
-    section(raster, { ...s, a: drift(s.a), b: drift(s.b) }, brush);
+  for (const s of paths) {
+    s.a = drift(s.a);
+    s.b = drift(s.b);
+  }
+  if (tryPenPaths(raster, paths, brush)) return;
+  for (const s of paths) section(raster, s, brush);
 }

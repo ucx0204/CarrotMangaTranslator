@@ -476,6 +476,47 @@ describe("inpaint mask artifact", () => {
     );
   });
 
+  it("unites repeated edits without modifying the prior artifact or the caller's selection", async () => {
+    const root = await makeTempDir(),
+      width = 191,
+      height = 131;
+    const page = { ...makePage(join(root, "pages", "001.png")), width, height };
+    const old = Uint8Array.from({ length: width * height }, (_, i) =>
+      i % 17 ? 0 : 1,
+    );
+    const added = Uint8Array.from(old, (_, i) => (i % 13 ? 0 : 128)),
+      saved = added.slice();
+    const first = await persistActualInpaintMask({
+      page,
+      mask: old,
+      width,
+      height,
+      suffix: "first",
+    });
+    const merged = await persistActualInpaintMask({
+      page: {
+        ...page,
+        inpaintMaskPath: first.path,
+        maskProvenance: "retouch-updated",
+      },
+      mask: added,
+      width,
+      height,
+      suffix: "second",
+    });
+    const check = async (path: string, expected: Uint8Array) => {
+      const bytes = await loadMaskArtifact(path, width, height);
+      expect(Buffer.from(bytes).equals(expected)).toBe(true);
+    };
+    expect(merged.provenance).toBe("retouch-updated");
+    expect(Buffer.from(added).equals(saved)).toBe(true);
+    await check(first.path, old);
+    await check(
+      merged.path,
+      old.map((v, i) => Number(!!(v || saved[i]))),
+    );
+  });
+
   it("rejects dimensions that do not match the pixel mask", async () => {
     const root = await makeTempDir();
     await expect(

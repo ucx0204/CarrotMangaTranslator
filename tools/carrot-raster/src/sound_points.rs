@@ -19,7 +19,7 @@ fn read(values: &[f64]) -> Option<&[Point]> {
     Some(p)
 }
 
-fn trim_range(axis: &mut [f64], trim: f64) -> (f64, f64) {
+pub(crate) fn trim_range(axis: &mut [f64], trim: f64) -> (f64, f64) {
     let last = axis.len() - 1;
     let rank = (axis.len() as f64 * trim).floor() as usize;
     let (_, left, rest) = axis.select_nth_unstable_by(rank, f64::total_cmp);
@@ -152,6 +152,21 @@ impl<'a> Field<'a> {
             .all(|part| part.len() as f64 >= min)
             .then_some(out)
     }
+
+    fn ordered_boxes(&mut self, groups: &[Part], axis: usize, pace: f64) -> Option<Vec<[f64; 4]>> {
+        let mut end = f64::NEG_INFINITY;
+        let mut boxes = Vec::with_capacity(groups.len());
+        for &part in groups {
+            let rect = self.extent(part, 0.08);
+            let center = rect[axis] + rect[axis + 2] / 2.;
+            if center < end + pace * 0.28 {
+                return None;
+            }
+            end = center;
+            boxes.push(rect);
+        }
+        Some(boxes)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -199,7 +214,13 @@ pub fn extent(count: usize, values: &[f64], config: &[f64], out: &mut [f64]) -> 
     if count != points.len() || out.len() != 4 || !(0.0..0.5).contains(&trim) {
         return None;
     }
-    let mut coords = Vec::with_capacity(count);
+    out.copy_from_slice(&bounds(points, trim));
+    Some(1)
+}
+
+pub(crate) fn bounds(points: &[Point], trim: f64) -> [f64; 4] {
+    let mut coords = Vec::with_capacity(points.len());
+    let mut out = [0.; 4];
     for d in 0..2 {
         coords.clear();
         coords.extend(points.iter().map(|p| p[d]));
@@ -207,7 +228,46 @@ pub fn extent(count: usize, values: &[f64], config: &[f64], out: &mut [f64]) -> 
         out[d] = start;
         out[d + 2] = end - start;
     }
-    Some(1)
+    out
+}
+
+/// Try separate tracks first. Two long stems in one glyph can produce
+/// a false gutter, so allow a second split in reading order.
+pub(crate) fn frames(
+    points: &[Point],
+    span: Point,
+    count: usize,
+    vertical: bool,
+) -> Option<Vec<[f64; 4]>> {
+    let extent = bounds(points, 0.012);
+    if extent[2] < span[0] * 0.28 || extent[3] < span[1] * 0.215 {
+        return None;
+    }
+    if count == 1 {
+        return Some(vec![extent]);
+    }
+    if points.len() < 22 * count {
+        return None;
+    }
+    let axis = usize::from(vertical);
+    let pace = extent[axis + 2] / count as f64;
+    let mut field = Field::new(points);
+    let plan = Plan { count, axis, span };
+    if let Some(parts) = field.scatter(plan)
+        && let Some(boxes) = field.ordered_boxes(&parts, axis, pace)
+    {
+        return Some(boxes);
+    }
+    for (i, slot) in field.order.iter_mut().enumerate() {
+        *slot = i as u32;
+    }
+    let mut groups = Vec::with_capacity(count);
+    field.run(field.all(), axis, span[axis], count, &mut groups);
+    let min = 0.22 * points.len() as f64 / count as f64;
+    if groups.iter().any(|part| (part.len() as f64) < min) {
+        return None;
+    }
+    field.ordered_boxes(&groups, axis, pace)
 }
 
 pub fn clusters(count: usize, values: &[f64], config: &[f64], out: &mut [f64]) -> Option<usize> {

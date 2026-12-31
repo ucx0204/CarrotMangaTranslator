@@ -1,4 +1,4 @@
-import { sameSnapshot } from "../../api/sameSnapshot";
+import { mergeLibrarySnapshot } from "../../lib/librarySync";
 import {
   useRef,
   useCallback,
@@ -61,9 +61,7 @@ export function useAppSessionCoreState(): AppSessionCoreState {
       // Bridge refreshes may repeat the entire index for each finished page.
       // Compare with the latest committed state, including any local reorders.
       if (typeof update === "function") return commitLibrary(update);
-      commitLibrary((previous) =>
-        sameSnapshot(previous, update) ? previous : update,
-      );
+      commitLibrary((previous) => mergeLibrarySnapshot(previous, update));
     },
     [],
   );

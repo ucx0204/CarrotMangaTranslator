@@ -4,6 +4,7 @@ import type {
   KoharuInstanceMask,
 } from "../bubbleLayout/contracts";
 import { acquireRaster } from "./nativeRasterBinding";
+import { fieldGrid } from "./nativeReadingLayoutGrid";
 import type { Stages } from "./nativeRasterStages";
 
 const entries = 101;
@@ -14,32 +15,44 @@ const classes = { text: 0, onomatopoeia: 1, bubble: 2, panel: 3 };
 type Id = (detection: ComicPageDetection, index: number) => string;
 type Bbox = ComicPageDetection["box"];
 
+function sameGrid(first: KoharuInstanceMask, mask?: KoharuInstanceMask) {
+  if (!mask || mask.width !== first.width) return false;
+  if (!first.strip)
+    return (
+      !mask.strip &&
+      mask.height === first.height &&
+      mask.logits.length === mask.width * mask.height
+    );
+  const { strip } = mask;
+  return (
+    !!strip &&
+    strip.y === first.strip.y &&
+    strip.height === first.strip.height &&
+    strip.rows === first.strip.rows &&
+    !!fieldGrid(mask)
+  );
+}
+
 function uniform(result: ComicPageDetectionResult) {
   const { detections } = result;
-  if (detections.length < 1 || detections.length > 160) return;
-  const first = detections[0].mask;
-  if (!first) return;
-  const { width, height } = first;
+  const first = detections[0]?.mask;
+  if (!first || detections.length > 160) return;
+  if (first.strip && first.strip.height !== result.imageHeight) return;
+  const grid = fieldGrid(first);
+  if (!grid) return;
+  const { width, height } = grid;
   const n = width * height;
   // On small grids, the per-instance path already needs little space.
   // Cap both the packed page and the shared, full-resolution scratch.
-  if (
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    Math.min(width, height) <= 0 ||
-    Math.max(width, height) > 65535 ||
-    n < 32768 ||
-    n > 1048576
-  )
-    return;
-  const matches = (v?: KoharuInstanceMask) =>
-    v &&
-    !v.strip &&
-    v.width === width &&
-    v.height === height &&
-    v.logits.length === n;
-  if (detections.every((d) => matches(d.mask))) {
-    return { width, height, n, plane: Math.ceil(width / 8) * height };
+  if (Math.max(width, height) > 65535 || n < 32768 || n > 1048576) return;
+  if (detections.every((d) => sameGrid(first, d.mask))) {
+    return {
+      width,
+      height,
+      n,
+      plane: Math.ceil(width / 8) * height,
+      compact: !!first.strip,
+    };
   }
 }
 
@@ -52,9 +65,11 @@ function collect(
   grid: Grid,
   maskPolicy: readonly number[],
   measure: Stages["readingMask"],
+  compact?: Stages["readingStripMask"],
 ) {
   const { detections, imageWidth, imageHeight } = result;
   const { width, plane, n } = grid;
+  const frame = Uint32Array.of(0, grid.height);
   const scratch = new Uint8Array(n);
   const packed = new Uint8Array(plane * detections.length);
   const text = Float64Array.of(
@@ -79,14 +94,14 @@ function collect(
     const start = cursor + header;
     if (!d.mask || start + list > rows.length) return;
     text.set(d.box, 2);
-    const count = measure(
-      width,
-      d.mask.logits,
-      d.label === "text" ? text : untrimmed,
-      scratch,
-      packed.subarray(i * plane, (i + 1) * plane),
-      rows.subarray(start, start + list),
-    );
+    const params = d.label === "text" ? text : untrimmed;
+    const bits = packed.subarray(i * plane, (i + 1) * plane);
+    const stats = rows.subarray(start, start + list);
+    const { logits, strip } = d.mask;
+    if (strip) frame[0] = strip.first;
+    const count = strip
+      ? compact?.(width, logits, frame, params, scratch, bits, stats)
+      : measure(width, logits, params, scratch, bits, stats);
     if (count === undefined || count > entries) return;
     if (count === 0) continue;
     rows[cursor] = i;
@@ -195,7 +210,14 @@ export function tryReadingRegions(
   if (!grid) return;
   const native = acquireRaster();
   if (!native?.readingMask || !native.readingRegions) return;
-  const page = collect(result, grid, maskPolicy, native.readingMask);
+  if (grid.compact && !native.readingStripMask) return;
+  const page = collect(
+    result,
+    grid,
+    maskPolicy,
+    native.readingMask,
+    native.readingStripMask,
+  );
   if (!page) return;
   const plan = Float64Array.of(
     grid.height,

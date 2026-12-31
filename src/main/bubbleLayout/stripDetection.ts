@@ -5,6 +5,10 @@ import type {
 } from "./contracts";
 import { overlap } from "./outputs";
 import { KOHARU_LAYOUT_INPUT_SIZE } from "./constants";
+import {
+  tryStripGutter,
+  tryStripRows,
+} from "../runtimeSupport/nativeLayoutMask";
 
 type Band = { y: number; height: number };
 type Candidate = { item: ComicPageDetection; edge: boolean; top: number };
@@ -38,7 +42,13 @@ export async function detectVerticalStrip(
     const keep = resolveOverlap(last, current);
     page.detections.push(...last.filter((v) => keep.has(v)).map((v) => v.item));
     last = current.filter((v) => keep.has(v));
-    for (const { item } of last) bytes += item.mask?.logits.byteLength ?? 0;
+    // Overlap resolution only reads boxes. Copy masks after it discards
+    // clipped duplicates, and never retain a view of a full source plane.
+    for (const { item } of last) {
+      if (!item.mask) continue;
+      item.mask = trimRows(item.mask, band);
+      bytes += item.mask.logits.byteLength;
+    }
     if (bytes > MAX_MASK_BYTES)
       throw new RangeError(
         "긴 원고의 검출 마스크가 메모리 한도를 초과했습니다.",
@@ -81,6 +91,14 @@ function findGutter(
     .crop({ x: 0, y: start, width, height: end - start })
     .toBitmap();
   const minRows = Math.max(8, Math.round(width / 32));
+  const native = tryStripGutter(
+    pixels,
+    width,
+    end - start,
+    target - start,
+    minRows,
+  );
+  if (native !== undefined) return native === null ? undefined : start + native;
   let best: number | undefined;
   let run = start;
   for (let y = start; y <= end; y++) {
@@ -125,7 +143,7 @@ function project(
     item: {
       ...detection,
       box: [left, top + band.y, right, bottom + band.y],
-      mask: detection.mask && trimRows(detection.mask, band),
+      mask: detection.mask,
     },
   };
 }
@@ -134,11 +152,7 @@ function project(
  * clamps a coordinate at the upper boundary of row 0. */
 function trimRows(mask: KoharuInstanceMask, band: Band): KoharuInstanceMask {
   const { width, height, logits } = mask;
-  const low = logits.findIndex((v) => v > 0);
-  const first = Math.max(0, Math.floor(low / width) - 2);
-  let high = logits.length - 1;
-  while (high >= 0 && logits[high] <= 0) high--;
-  const end = Math.min(height, Math.floor(high / width) + 2);
+  const { first, end } = tryStripRows(mask) ?? portableStripRows(mask);
   return {
     width,
     height: end - first,
@@ -147,15 +161,24 @@ function trimRows(mask: KoharuInstanceMask, band: Band): KoharuInstanceMask {
   };
 }
 
+function portableStripRows({ width, height, logits }: KoharuInstanceMask) {
+  const low = logits.findIndex((v) => v > 0);
+  const first = Math.max(0, Math.floor(low / width) - 2);
+  let high = logits.length - 1;
+  while (high >= 0 && logits[high] <= 0) high--;
+  const end = Math.min(height, Math.floor(high / width) + 2);
+  return { first, end };
+}
+
 function resolveOverlap(previous: Candidate[], current: Candidate[]) {
-  const keep = new Set<Candidate>();
+  const keep: Candidate[] = [];
   const ranked = [...previous, ...current].sort(
     (a, b) => Number(a.edge) - Number(b.edge) || b.item.score - a.item.score,
   );
   for (const next of ranked) {
-    if (![...keep].some((other) => duplicates(other, next))) keep.add(next);
+    if (!keep.some((other) => duplicates(other, next))) keep.push(next);
   }
-  return keep;
+  return new Set(keep);
 }
 
 function duplicates(a: Candidate, b: Candidate) {

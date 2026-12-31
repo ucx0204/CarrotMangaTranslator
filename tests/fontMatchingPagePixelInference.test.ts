@@ -1,5 +1,7 @@
 /* eslint-disable max-lines -- end-to-end pixel inference contracts share one fixture harness */
+import { deepStrictEqual } from "node:assert/strict";
 import { describe, expect, it, vi } from "vitest";
+import { prepareFontMatchingBlockViews } from "../src/main/pipeline/fontMatchingPagePixelPreprocessing";
 import type { TranslationOptions } from "../src/main/appSettings";
 import {
   FONT_MATCHING_PAGE_INFERENCE_TIMEOUT_MS,
@@ -493,6 +495,109 @@ describe("whole-page Font Matching pixel inference", () => {
       selectedFontId: candidates[1]?.fontId,
     });
   });
+
+  it.each([2, 24])(
+    "preserves each %i-view feed across blank crops and storage reuse",
+    async (batch) => {
+      const raster = makeRaster();
+      const candidates = makeCandidates();
+      const toy = makeToyRuntime(candidates, { selectedIndex: 0 });
+      const blocks = Array.from({ length: 11 }, (_, index) => ({
+        blockId: String(index),
+        item: {
+          ...makeItem(),
+          bbox:
+            index === 1 || index === 8
+              ? { x: 0, y: 0, w: 170, h: 160 }
+              : { x: 30 + 13 * index, y: 250 - 17 * index, w: 800, h: 490 },
+        },
+      }));
+      const valid = blocks.filter(
+        ({ blockId }) => !["1", "8"].includes(blockId),
+      );
+      const expected = valid.map(({ item }) =>
+        prepareFontMatchingBlockViews(raster, item.bbox),
+      );
+      const rowSize = 3 * 224 * 224;
+      let cursor = 0;
+      const retained = new Set<ArrayBufferLike>();
+      toy.encoderRun.mockImplementation(async ({ pixel_values }) => {
+        const { data, dims } = tensorRecord(pixel_values);
+        const rows = Math.min(batch, valid.length * 3 - cursor);
+        expect(dims).toEqual([rows, 3, 224, 224]);
+        retained.add(data.buffer);
+        // Check the tensor after yielding. A borrowed slot cannot change
+        // while the encoder still owns this feed.
+        await Promise.resolve();
+        for (let i = 0; i < rows; i++) {
+          const block = expected[Math.floor(cursor / 3)];
+          const offset = (cursor % 3) * rowSize;
+          deepStrictEqual(
+            data.subarray(i * rowSize, (i + 1) * rowSize),
+            block?.pixelValues.subarray(offset, offset + rowSize),
+          );
+          cursor++;
+        }
+        return {
+          image_features: tensor(new Float32Array(rows * 4), [rows, 4]),
+        };
+      });
+      const rows = await inferFontMatchingPagePixels({
+        page: makePage(),
+        blocks,
+        candidates,
+        targetLanguage: "ko",
+        boundary: USER_PAGE_FONT_MATCHING_BOUNDARY,
+        model: { ...toy.model, encoderBatchSize: batch },
+        loadRaster: async () => raster,
+      });
+      expect(cursor).toBe(3 * valid.length);
+      expect(retained.size).toBe(1);
+      expect([...rows.keys()]).toEqual(valid.map(({ blockId }) => blockId));
+      valid.forEach(({ blockId }, i) =>
+        expect(rows.get(blockId)?.glyphMorphology).toEqual(
+          expected[i]?.glyphMorphology,
+        ),
+      );
+    },
+  );
+
+  it.each(["reject", "resolve"])(
+    "disposes a cancelled encoder feed when the provider reports %s",
+    async (outcome) => {
+      const controller = new AbortController();
+      const candidates = makeCandidates();
+      const toy = makeToyRuntime(candidates, { selectedIndex: 0 });
+      const output = tensor(new Float32Array(8), [2, 4]);
+      toy.encoderRun.mockImplementationOnce(async () => {
+        controller.abort();
+        if (outcome === "reject") throw new Error("encoder terminated");
+        return { image_features: output };
+      });
+      await expect(
+        inferFontMatchingPagePixels({
+          page: makePage(),
+          blocks: Array.from({ length: 5 }, (_, i) => ({
+            blockId: String(i),
+            item: makeItem(),
+          })),
+          candidates,
+          targetLanguage: "ko",
+          boundary: USER_PAGE_FONT_MATCHING_BOUNDARY,
+          model: { ...toy.model, encoderBatchSize: 2 },
+          signal: controller.signal,
+          loadRaster: async () => makeRaster(),
+        }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(toy.encoderRun).toHaveBeenCalledTimes(1);
+      const feed = tensorRecord(toy.encoderRun.mock.calls[0][0].pixel_values);
+      expect(feed.dispose).toHaveBeenCalledTimes(1);
+      expect(output.dispose).toHaveBeenCalledTimes(
+        outcome === "resolve" ? 1 : 0,
+      );
+      expect(toy.rankerRun).not.toHaveBeenCalled();
+    },
+  );
 
   it("honors the sealed hybrid encoder and ranker batch sizes across 17 blocks", async () => {
     const candidates = makeCandidates();

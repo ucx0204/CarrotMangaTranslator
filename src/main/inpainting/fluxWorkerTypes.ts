@@ -29,6 +29,8 @@ export type FluxWorkerRequest = {
   mask: string;
   compositeOwnership?: Uint8Array;
   ideogramPrint?: IdeogramPrint;
+  /** OCR-backed dialogue on the initial page pass, before any manual editing. */
+  verifyDialogue?: true;
   output: string;
   /** Only in-process workers prepared with an opaque, unscaled source. */
   preferBitmap?: true;

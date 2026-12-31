@@ -792,3 +792,21 @@ ABI 11에서는 페이지·말풍선·배경 효과음과 모델 입출력에 �
 전체 검사를 다시 실행해 1,836개 파일의 18,868개 사례가 통과했고 10개는 건너뛰었다.
 이때 확인한 전체 `coverage-summary.json`의 SHA-256은
 `b35463267ce21290aec546e89f7829a2b0874263da78a7fa0db9aa76bf8869a7`이다.
+
+ABI 12에서 글자와 말풍선의 영역 정보는 `bubbleMaskTypes.ts`가, 원문 제거 마스크와
+배경 픽셀의 관계는 `inpaintingEngine.ts`가 정의한다. Rust 호출부는 이 타입만 참조한다.
+작업기와 동기 호출에서 같은 화상 검증을 쓰고 페이지 순서와 저장 권한은 호스트에 둔다.
+말풍선 보정이 참조하는 정보도 현재 영역과 측정한 종이로 한정했다.
+
+공통 의존성 상한은 유지했다. 파일별 변경 사유는
+`scripts/architecture-budget-baseline.json`에 기록했다. 글자·종이 측정, 마스크 좌표와
+네이티브 호출 경계의 실제 참조 수를 반영했고, `qwenPaperGradient`와
+`blockFingerprint`의 상한은 낮췄다. `fluxEngineRunner`는 기본 상한으로 돌아갔다.
+
+새로 검사하는 33개 파일의 최초 하한은 Windows x64와 Node 26에서 측정한
+`coverage-summary.json`을 사용했다. 이 측정의 SHA-256은
+`d9cbe509b27a4b6ea68a037b2241fc06a46fe13db8bf62f2ee88eda307810b89`다.
+타입 의존성이 바뀐 `bubbleFragmentRepair.ts`와 `bubbleOwnershipPartition.ts`에는
+기존 Windows 기준 파일의 SHA-256을 확인해 원래 측정값을 추가했다.
+이전 파일의 검사 하한은 그대로 유지했다. 단계별 성능과 재현 조건은
+[ABI 12의 편집과 원문 제거](native-raster-core.md#abi-12의-편집과-원문-제거)에 기록했다.

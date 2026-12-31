@@ -16,8 +16,9 @@ export function measureLineFaces(
   core: SourceFontCoreMask,
   direction: SourceTextDirection,
   expectedLines: number,
+  glyphCount?: number,
 ): number[] {
-  const native = trySourceLineFaces(core, direction, expectedLines);
+  const native = trySourceLineFaces(core, direction, expectedLines, glyphCount);
   if (native) return native;
   const profile = buildCrossProfile(core, direction);
   const bands = selectLineBands(profile, expectedLines);

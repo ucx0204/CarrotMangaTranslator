@@ -1,6 +1,21 @@
+import { columnKind } from "./denseColumnPaper";
+import { selectInk, finishBrushFlecks } from "./workflowPrintComponents";
 import type { TranslationBlock } from "../../shared/textTypes";
-import type { InpaintingWindowMask } from "./inpaintingEngine";
-import { intersectWindowMask } from "./bubbleLayoutConstraintMask";
+import type {
+  InpaintingWindowMask,
+  MeasuredPaperPatch,
+} from "./inpaintingEngine";
+import {
+  tryPrintNotes,
+  tryPrintShade,
+  tryLoosePrint,
+  tryWorkflowPrint,
+  tryWorkflowRim,
+} from "../runtimeSupport/nativeWorkflowPrint";
+import {
+  intersectWindowMask,
+  projectWindowMask,
+} from "./bubbleLayoutConstraintMask";
 import {
   nativeKoharuTextInstance,
   readWindowMaskPixel,
@@ -16,8 +31,12 @@ import {
   rectsTouchOrOverlap,
   type PixelRect as Rect,
 } from "./maskGeometry";
-import { canMeasurePaper, type PaperSelection } from "./qwenAutomaticDialogue";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
+import {
+  automaticIdeogramDialogue,
+  canMeasurePaper,
+  type PaperSelection,
+} from "./qwenAutomaticDialogue";
+
 import {
   protectUnselectedFluxPlan,
   sharedTypographyOwnership,
@@ -25,11 +44,14 @@ import {
 import { dilateBinaryMaskDisk as grow } from "./patternMaskMorphology";
 import { visitMaskComponents } from "./rasterMasks";
 import { completeOutlineColumn } from "./workflowPrintOutline";
+import { hasWidePrintKeyline } from "./workflowPrintKeyline";
 import { measurePrintSurface } from "./workflowPrintSurface";
 import {
-  closedRails,
+  isFramedGauge,
+  nearbyPeer,
+  isolatedPrintColumn,
+  restoreLitPaper,
   rimInk,
-  isPanelRule,
   type PrintField,
 } from "./workflowPrintDetail";
 
@@ -60,7 +82,11 @@ function eligible(o: PaperSelection, b: Word) {
 
 // Only use the text instance that agrees with the original area. A single
 // prepass can return a second, tighter onomatopoeia mask for a handwritten word.
-function detectedInk(o: PaperSelection, r: Rect, bounds: Rect) {
+export function detectedInk(
+  o: Pick<PaperSelection, "width" | "height" | "typographySegmentation">,
+  r: Rect,
+  bounds: Rect,
+) {
   const s = o.typographySegmentation;
   if (!s || s.imageWidth !== o.width || s.imageHeight !== o.height) return;
   const mark = new Uint8Array(bounds.w * bounds.h);
@@ -77,15 +103,9 @@ function detectedInk(o: PaperSelection, r: Rect, bounds: Rect) {
     )
       continue;
     const mask = nativeKoharuTextInstance(d, o, d.label);
-    if (mask) registerInk(mask, bounds, mark);
+    if (mask) projectWindowMask(mask, bounds, mark);
   }
-  return mark.some(Boolean) ? mark : undefined;
-}
-function registerInk(m: InpaintingWindowMask, r: Rect, mark: Uint8Array) {
-  for (let i = 0; i < mark.length; i++) {
-    if (readWindowMaskPixel(m, r.x + (i % r.w), r.y + Math.floor(i / r.w)))
-      mark[i] = 1;
-  }
+  return mark.includes(1) ? mark : undefined;
 }
 
 function printBounds(o: PaperSelection, b: Word, word: Rect) {
@@ -117,11 +137,7 @@ function printBounds(o: PaperSelection, b: Word, word: Rect) {
   return { bounds, em };
 }
 
-function surface(
-  o: PaperSelection,
-  b: Word,
-  word: Rect,
-): PrintField | undefined {
+function surface(o: PaperSelection, b: Word, word: Rect) {
   const { bounds, em } = printBounds(o, b, word);
   const { x, y, w, h } = bounds;
   if (w * h > 640000) return;
@@ -148,173 +164,18 @@ function surface(
   const allowed = (i: number) =>
     !limit || Boolean(readWindowMaskPixel(limit, px(i), py(i)));
   const gray = neutralCrop(o, bounds);
-  if (!gray && mark.some((_, i) => o.bitmap[at(i) + 3] !== 255)) return;
-  return { o, word, em, bounds, mark, gray, at, inWord, allowed };
+
+  return { o, word, em, bounds, mark, gray, limit, at, inWord, allowed };
 }
 
 type Stock = NonNullable<ReturnType<typeof measurePrintSurface>>;
-type Part = {
-  area: number;
-  box: Rect;
-  inside: number;
-  marked: number;
-  owned: number;
-  nearby: number;
-};
-function measurePiece(
-  f: PrintField,
-  box: Rect,
-  area: number,
-  runs: readonly number[],
-  halo: Uint8Array,
-) {
-  const part = { area, box, inside: 0, marked: 0, owned: 0, nearby: 0 };
-  for (let j = 0; j < runs.length; j += 2) {
-    for (let i = runs[j]; i < runs[j + 1]; i++) {
-      part.inside += Number(f.inWord(i));
-      part.marked += f.mark[i];
-      part.nearby += halo[i];
-      part.owned += Number(f.allowed(i));
-    }
-  }
-  return part;
-}
-
-function detached(f: PrintField, p: Part) {
-  const { box: r } = p,
-    { w, h } = f.bounds;
-  return (
-    r.x > 0 &&
-    r.y > 0 &&
-    r.x + r.w < w &&
-    r.y + r.h < h &&
-    (p.owned >= p.area * 0.88 ||
-      (p.owned >= p.area * 0.8 &&
-        p.marked > 0.9 * p.area &&
-        p.inside === p.area))
-  );
-}
-
-function supportedStroke(p: Part, em: number) {
-  if (p.marked >= p.area * 0.45) return true;
-  const span = Math.max(p.box.w, p.box.h);
-  const dot = span <= em * 0.22 && p.area >= 0.64 * p.box.w * p.box.h;
-  // A single dot or the start of a line between connected lobes may fall
-  // just outside the segmented ink. Require support across the whole piece.
-  return (
-    p.inside === p.area &&
-    p.owned === p.area &&
-    p.nearby >= p.area * 0.8 &&
-    p.marked > 0 &&
-    (dot || (span >= em * 0.35 && p.marked >= p.area / 3))
-  );
-}
-
-function belongs(f: PrintField, p: Part, stock: Stock) {
-  if (!detached(f, p)) return false;
-  const { box: r, area, marked, inside } = p;
-  if (stock.colour) {
-    // A change of ink colour can split the first character off a title.
-    // Require a closed island in the same stock, never a neighbouring label.
-    return inside >= 0.56 * area && r.h <= f.word.h + 4 && r.w <= f.word.w + 4;
-  }
-  return (
-    supportedStroke(p, f.em) &&
-    (inside >= area * 0.5 || marked >= area * 0.9) &&
-    r.w <= f.em * 2 &&
-    r.h <= f.em * (stock.rule ? 4 : 2.5)
-  );
-}
-// A monochrome label can contain a gauge on the same line as the last
-// word. Its long top and bottom rails and both ends must belong to the
-// same component. A single dash or an open underline is still lettering.
-function isFramedGauge(
-  f: PrintField,
-  box: Rect,
-  runs: readonly number[],
-  area: number,
-) {
-  const { w, h } = box;
-  if (
-    !f.gray ||
-    w < Math.max(50, h * 4, f.word.w * 0.28) ||
-    h < 8 ||
-    area > w * h * 0.89 ||
-    h > 0.45 * f.word.h
-  )
-    return false;
-  return closedRails(f.bounds.w, box, runs);
-}
-
-function selectInk(f: PrintField, stock: Stock) {
-  const { w, h } = f.bounds,
-    ink = new Uint8Array(f.mark.length);
-  const halo = grow(
-    f.mark,
-    w,
-    h,
-    Math.min(9, Math.round((stock.colour ? 0.23 : 0.16) * f.em)),
-  );
-  let seen = 0,
-    matched = 0,
-    strokes = 0;
-  visitMaskComponents(
-    stock.foreground,
-    w,
-    h,
-    stock.colour ? 1 : 2,
-    (runs, area, box) => {
-      if (isFramedGauge(f, box, runs, area)) return;
-      const part = measurePiece(f, box, area, runs, halo);
-      if (!stock.colour && isPanelRule(f, box, runs, area)) return;
-      // A long rule, eye or balloon edge can overlap a few detector pixels.
-      // Count the full evidence of a clipped punctuation mark, but don't let
-      // incidental contact with an unselected line force it into the edit.
-      if (stock.colour || part.marked >= area * 0.25) seen += part.marked;
-      if (!belongs(f, part, stock)) return;
-      // Tiny islands can be furigana or part of a screen outside a bevel.
-      if (stock.colour && !part.nearby && area < f.em * f.em * 0.06) return;
-      matched += part.marked;
-      if (part.marked >= 3) strokes++;
-      for (let i = 0; i < runs.length; i += 2)
-        ink.fill(1, runs[i], runs[i + 1]);
-    },
-  );
-  if (
-    matched < Math.max(24, (stock.colour ? 0.99 : 0.92) * seen) ||
-    (!stock.colour && strokes < 3)
-  )
-    return;
-  return ink;
-}
-
-function nearbyPeer(f: PrintField, b: Word, ink: Uint8Array) {
-  const { o, bounds } = f;
-  for (const peer of o.page.blocks) {
-    if (peer.id === b.id) continue;
-    const r = bboxToPixelRect(peer.bbox, o.page);
-    if (!rectsTouchOrOverlap(bounds, r)) continue;
-    const right = Math.min(r.x + r.w, bounds.x + bounds.w),
-      bottom = Math.min(r.y + r.h, bounds.y + bounds.h);
-    for (let y = Math.max(bounds.y, r.y); y < bottom; y++) {
-      const start = (y - bounds.y) * bounds.w - bounds.x;
-      const left = start + Math.max(bounds.x, r.x);
-      const slice = ink.subarray(left, start + right);
-      if (slice.some((v, i) => !!v && !f.mark[left + i] && !f.inWord(left + i)))
-        return true;
-    }
-  }
-  return false;
-}
-
 function registeredPatch(
   f: PrintField,
   b: Word,
   stock: Stock,
   ink: Uint8Array,
 ): MeasuredPaperPatch | undefined {
-  const { bounds, o } = f,
-    { w, h } = bounds;
+  const { w, h } = f.bounds;
   const padding = stock.colour
     ? Math.max(7, Math.min(10, Math.round(f.em * 0.22)))
     : Math.max(6, Math.min(10, Math.round(f.em * 0.16)));
@@ -328,9 +189,25 @@ function registeredPatch(
   let patch = stock.paint(ink, data, other);
   if (!patch && !stock.colour && !stock.padding && padding > 6)
     patch = stock.paint(ink, grow(ink, w, h, 5), other);
-  if (!patch) return;
-  if (!stock.colour && !stock.padding) completeOutlineColumn(f, b, ink, patch);
-  if (nearbyPeer(f, b, ink)) return;
+  if (patch)
+    return approvedPatch(f, b, ink, patch, !stock.colour && !stock.padding);
+}
+
+function approvedPatch(
+  f: PrintField,
+  b: Word,
+  ink: Uint8Array,
+  patch: MeasuredPaperPatch,
+  outline: boolean,
+) {
+  const { o } = f;
+  if (outline) {
+    if (patch.pixels.length === 3 && patch.pixels[0] === 255 && firstPass(o, b))
+      finishBrushFlecks(f, ink, patch.data, reachesPageEdge(f, b), b);
+    completeOutlineColumn(f, b, ink, patch, f.gray);
+  }
+  if (firstPass(o, b)) completePrintedNotes(f, b, patch);
+  if (nearbyPeer(f, b.id, ink)) return;
   const plan = {
     modelMask: patch,
     compositeMask: patch,
@@ -341,6 +218,41 @@ function registeredPatch(
   const approved = plan.compositeMask.data;
   if (ink.some((v, i) => !!v && !approved[i])) return;
   return { ...patch, data: approved };
+}
+
+function originalBalloon(o: PaperSelection, b: Word) {
+  return (
+    b.bubbleLayout?.origin === "detected" &&
+    !!o.sourceEraseConstraintsByBlock?.[b.id] &&
+    !o.page.inpaintMaskPath &&
+    !o.page.maskProvenance &&
+    !o.page.erasedWorkflowRegions
+  );
+}
+
+// Constrain supplemental ink like the original paper fill. Preserve the
+// detector's ink plane for validation and exclude every unselected neighbour.
+function completePrintedNotes(
+  f: PrintField,
+  b: Word,
+  patch: MeasuredPaperPatch,
+) {
+  const { o } = f;
+  if (patch.repeat || patch.protectedAccents || !originalBalloon(o, b)) return;
+  const text = b.sourceText.normalize("NFKC").trim();
+  if (!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return;
+  const extra = tryPrintNotes(
+    f,
+    patch,
+    b.sourceDirection === "vertical" && /\p{Script=Han}/u.test(text),
+    !!o.sharedInpaintGroupIdsByBlock?.[b.id]?.length &&
+      /[\p{Script=Hiragana}\p{Script=Katakana}]$/u.test(text),
+  );
+  if (!extra) return;
+  for (const i of extra) {
+    patch.data[i] = 1;
+    if (patch.pixels.length > 3) patch.pixels.fill(255, 3 * i, 3 * i + 3);
+  }
 }
 
 // A previous, verified paper patch already knows the small lettering.
@@ -362,6 +274,28 @@ function reserveGauge(f: PrintField, previous: MeasuredPaperPatch) {
   if (data?.some(Boolean)) return { ...previous, data };
 }
 
+function firstPass(o: PaperSelection, b: Word) {
+  return (
+    !!o.workflowDialogueRunId &&
+    !o.page.inpaintedImagePath &&
+    !!automaticIdeogramDialogue(o, b)
+  );
+}
+
+function reachesPageEdge(f: PrintField, b: Word) {
+  const {
+    word: { x, y, w, h },
+    o,
+  } = f;
+  return (
+    !!f.gray &&
+    b.bubbleLayout?.origin === "detected" &&
+    !!o.sourceEraseConstraintsByBlock?.[b.id] &&
+    (x === 0 || y === 0 || x + w === o.width || y + h === o.height) &&
+    firstPass(o, b)
+  );
+}
+
 function mayRefinePaper(o: PaperSelection, b: Word, word: Rect) {
   return word.w >= 1.6 * word.h || !o.sourceEraseConstraintsByBlock?.[b.id];
 }
@@ -375,13 +309,62 @@ export function measureWorkflowPrint(
   previous?: MeasuredPaperPatch,
 ) {
   if (!eligible(o, b)) return;
-  if (previous && !mayRefinePaper(o, b, word)) return;
+  const refine = !previous || mayRefinePaper(o, b, word);
+  const shade =
+    (!previous || (!previous.repeat && previous.pixels.length > 3)) &&
+    firstPass(o, b);
+  if (!refine && !shade) return;
   const f = surface(o, b, word);
   if (!f) return;
+  return restoreRegisteredPrint(f, b, previous, refine, shade);
+}
+
+function restoreRegisteredPrint(
+  f: PrintField,
+  b: Word,
+  previous: MeasuredPaperPatch | undefined,
+  refine: boolean,
+  shade: boolean,
+) {
+  const reading = shade && tryPrintShade(f);
+  if (reading) return approvedPatch(f, b, reading.ink, reading.patch, false);
+  const existing = refine ? measuredPrint(f, b, previous) : undefined;
+  if (previous || !shade) return existing;
+  // A white keyline needs the model. Never retry it as loose paper.
+  if (existing)
+    return hasWidePrintKeyline(f, b, existing) ? undefined : existing;
+  const text = b.sourceText.normalize("NFKC").trim();
+  const loose = tryLoosePrint(
+    f,
+    columnKind(text) === "ellipsis" ? 1 : /[!?]$/u.test(text) ? 2 : 0,
+    b.sourceDirection === "vertical" && isolatedPrintColumn(f, b.id),
+  );
+  if (loose) return approvedPatch(f, b, loose.ink, loose.patch, false);
+}
+
+function measuredPrint(f: PrintField, b: Word, previous?: MeasuredPaperPatch) {
   if (previous && f.gray) return reserveGauge(f, previous);
+  const cropped = !previous && reachesPageEdge(f, b);
+  const native = tryWorkflowPrint(f, !!previous, cropped);
+  if (native === undefined) return portablePrint(f, b, !!previous, cropped);
+  if (!native) return;
+  const { ink, data, pixels, outline } = native;
+  const patch = pixels
+    ? { bounds: f.bounds, data, pixels }
+    : restoreLitPaper(f, ink, data);
+  if (patch) return approvedPatch(f, b, ink, patch, outline);
+}
+
+function portablePrint(
+  f: PrintField,
+  b: Word,
+  previous: boolean,
+  cropped: boolean,
+) {
+  if (!f.gray && f.mark.some((_, i) => f.o.bitmap[f.at(i) + 3] !== 255)) return;
   const stock = measurePrintSurface(f);
   if (!stock || (previous && !stock.colour)) return;
-  const ink = stock.registered ?? selectInk(f, stock);
+  const ink = stock.registered ?? selectInk(f, stock, cropped);
   if (ink) return registeredPatch(f, b, stock, ink);
 }
 
@@ -393,11 +376,15 @@ function clippedStrokes(f: PrintField, b: Word, core: InpaintingWindowMask) {
       expandRect(bboxToPixelRect(p.bbox, o.page), o.width, o.height, 1),
     )
     .filter((r) => rectsTouchOrOverlap(r, bounds));
-  const strokes = rimInk(
-    f,
-    (x, y) => peers.some((r) => pointInRect({ x, y }, r)),
-    (x, y) => Boolean(readWindowMaskPixel(core, x, y)),
-  );
+  const native = tryWorkflowRim(f, core, peers);
+  const strokes =
+    native === undefined
+      ? rimInk(
+          f,
+          (x, y) => peers.some((r) => pointInRect({ x, y }, r)),
+          (x, y) => Boolean(readWindowMaskPixel(core, x, y)),
+        )
+      : native;
   if (!strokes) return;
   const edge = trimWindowMask({ bounds, data: strokes.data });
   const merged = unionWindowMasks(core, edge);

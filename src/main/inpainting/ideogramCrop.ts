@@ -1,3 +1,14 @@
+import {
+  readingEvidence,
+  printedRetry,
+  retrySceneReading,
+  type ReadingEvidence,
+} from "./ideogramReadingProof";
+import {
+  erasePrompt,
+  type Conditioning,
+  type Retry,
+} from "./ideogramErasePrompt";
 import { restoreQwenDialogue, finishedDialogue } from "./qwenDialogueCrop";
 import { nativeImage } from "electron";
 import type { IdeogramEditor as Edit } from "../application/ideogramEdit";
@@ -35,45 +46,6 @@ import { inkMargin, preserveScreenMargin } from "./ideogramInk";
 type IdeogramCrop = Awaited<ReturnType<typeof readNativeCropInputs>>;
 const guideBudget = 768 * 448;
 
-function erasePrompt(
-  guide: boolean,
-  mode: Conditioning | undefined,
-  balloon: boolean,
-) {
-  const instruction =
-    mode === "preserve"
-      ? "Erase only the lettering and punctuation from the picture, including outlined letters. Keep all of the speech bubbles, shapes and their original gradient or pattern. Reconstruct the exact original background, outlines and screentones behind the text. No text."
-      : balloon
-        ? "Keep all the speech balloons in this monochrome manga panel. Make every speech balloon completely blank and empty with the same white interior, leaving their exact thin black outlines and all surrounding manga artwork intact. Erase the lettering and punctuation, including outlined lettering crossing the borders. Do not remove any speech bubble."
-        : mode === "caption"
-          ? "Restore the missing parts of the ink drawing in image 1. Image 2 shows the damaged areas in green. Reconnect interrupted lines, screentones and object contours. Preserve the original details and the positioning of all visible artwork. Do not draw any letters or green areas."
-          : guide
-            ? "Remove the lettering from image 1. Image 2 marks the lettering with bright green. Restore the original manga background across the marked sections, including the original lines and tone. Use the original colors and framing. The result has no letters or green marks."
-            : "Remove all text and sound effects in image 1, including the punctuation, outlines, drop shadows and any lettering fragments. Continue the hidden artwork seamlessly across the lettering. Leave a clean background with no new letters or symbols.";
-  return {
-    instruction_caption: {
-      high_level_instruction: instruction,
-      content_change_instructions: [{ type: "text_remove", desc: instruction }],
-      content_that_stay_the_same: [
-        {
-          type: "background_reference",
-          desc:
-            balloon || mode === "preserve"
-              ? "Every speech bubble stays exactly the same shape, outline, background color and position. All of the original line art outside it remains the same."
-              : "Continue the visible lines, textures and tones across the missing regions without changing their positions, widths, spacing or direction.",
-        },
-      ],
-      style_change_instructions: [],
-      style_that_stay_the_same: [
-        {
-          type: "style_reference",
-          desc: "Match the original manga line quality and colors exactly.",
-        },
-      ],
-    },
-  };
-}
-
 function soundReading(hint: FluxWorkerRequest["illustratedTitle"]) {
   return typeof hint === "string" && hint.startsWith("sound:");
 }
@@ -95,6 +67,16 @@ function guideForSound(request: FluxWorkerRequest, inputs: IdeogramCrop) {
 
 function unmarkedPrint(request: FluxWorkerRequest, guide: boolean) {
   return !guide && !request.speechBubble && !request.illustratedTitle;
+}
+// A verified dialogue can cover art visible through a pale balloon.
+// The exposed edge lies outside the full composite mask. The inner
+// text stroke alone would sample the original outline as paper.
+function softPaperEdge(request: FluxWorkerRequest, guide: boolean) {
+  if (guide || !request.compositeOwnership || request.ideogramPrint)
+    return false;
+  return request.speechBubble
+    ? !!request.verifyDialogue && !request.illustratedTitle
+    : request.illustratedTitle === "caption";
 }
 function modelOwnership(request: FluxWorkerRequest) {
   // A manual title frame limits verification and writing, not conditioning.
@@ -120,8 +102,6 @@ function modelReference(
 // The model can trace a small reading again when conditioned on the full
 // scan. Cover only the detector's lettering in both references. The source
 // pixels and the wider region allowed for compositing stay unchanged.
-type Retry = "guide" | "preserve";
-type Conditioning = Buffer | Retry | "caption";
 function conditionedCrop(
   inputs: IdeogramCrop,
   base: IdeogramCrop,
@@ -194,13 +174,20 @@ async function render(
   });
   signal.throwIfAborted();
   const decoded = decode(output);
+  const softComposite = softPaperEdge(request, guide);
   const pixels = calibrateIdeogramCrop(
     base,
     decoded,
     guide ? (owner ?? base.stencil) : undefined,
-    edgeTone ? { signal } : undefined,
+    edgeTone || softComposite ? { signal, softComposite } : undefined,
   );
-  if (request.speechBubble) restoreCaptionOpacity(base, decoded, pixels);
+  if (request.speechBubble)
+    restoreCaptionOpacity(
+      base,
+      decoded,
+      pixels,
+      softComposite ? inputs.stencil : undefined,
+    );
   const result = finishGlow(
     base,
     reference,
@@ -311,7 +298,7 @@ function screenRetry(
     !request.ideogramPrint &&
     unmarkedPrint(request, false)
   )
-    return preserveScreenMargin(inputs, owner, pixels);
+    return preserveScreenMargin(inputs, owner, pixels, request.verifyDialogue);
 }
 
 // A rejected balloon can have artwork from the surrounding panel painted
@@ -333,11 +320,26 @@ function canGuideAgain(request: FluxWorkerRequest, inputs: IdeogramCrop) {
   const hint = request.illustratedTitle;
   const owner = modelOwnership(request);
   return (
-    (hint === "brush" || soundReading(hint)) &&
+    (hint === "brush" ||
+      soundReading(hint) ||
+      (hint === "caption" && request.verifyDialogue)) &&
     inputs.width * inputs.height <= guideBudget &&
     owner?.length === inputs.stencil.length &&
     inputs.stencil.every((v, i) => !v || !!owner[i]) &&
     !guideForSound(request, inputs)
+  );
+}
+
+function retryReading(
+  request: FluxWorkerRequest,
+  inputs: IdeogramCrop,
+  proof: ReadingEvidence,
+) {
+  const guide = inputs.width * inputs.height <= guideBudget;
+  return (
+    retrySceneReading(request, inputs, guide) ??
+    printedRetry(proof, guide) ??
+    retryMode(request, inputs)
   );
 }
 
@@ -370,6 +372,7 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
     );
     if (finishedDialogue(dialogue)) return dialogue;
     let pixels: Buffer | undefined;
+    let proof: ReadingEvidence;
     const attempt = (retry?: Retry | Buffer) =>
       writeVerifiedQwenEdit(
         request,
@@ -381,11 +384,21 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
           pixels = Buffer.isBuffer(retry)
             ? retry
             : await sample(staged, inputs, signal, edit, retry);
+          proof = readingEvidence(staged, inputs, pixels);
+          if (proof === "copy" || proof === "cluster")
+            throw new UnverifiedQwenCropError("원문이 남아 있습니다.");
+          if (retry === "guide" && staged.verifyDialogue) {
+            if (visibleGuide(inputs, pixels))
+              throw new UnverifiedQwenCropError("원문이 남아 있습니다.");
+            if (staged.compositeOwnership)
+              preserveScreenMargin(inputs, staged.compositeOwnership, pixels);
+          }
           const image = nativeImage.createFromBitmap(pixels, { width, height });
           return finishNativeCrop(staged, image, original, signal, false);
         },
         Buffer.isBuffer(retry) ||
-          (retry === "guide" && soundReading(request.illustratedTitle))
+          (retry === "guide" &&
+            (request.verifyDialogue || soundReading(request.illustratedTitle)))
           ? stencil
           : undefined,
       );
@@ -395,7 +408,8 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
       signal.throwIfAborted();
       if (!(error instanceof UnverifiedQwenCropError)) throw error;
       const mode =
-        retryMode(request, inputs) ?? screenRetry(request, inputs, pixels);
+        retryReading(request, inputs, proof) ??
+        screenRetry(request, inputs, pixels);
       if (!mode) throw error;
       return attempt(mode);
     }

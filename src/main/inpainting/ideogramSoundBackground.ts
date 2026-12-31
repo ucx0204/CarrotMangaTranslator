@@ -1,9 +1,10 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
+import { trySoundBackdrop } from "../runtimeSupport/nativeSoundPaper";
 import { backgroundSoundInk } from "./backgroundSoundInk";
 import type { BackgroundSound } from "../application/backgroundSoundEvidence";
 import { continueSpeedLines } from "./ideogramSpeedLines";
 import type { PixelRect } from "./maskGeometry";
 import type { PaperSelection } from "./qwenAutomaticDialogue";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
 
 type Field = Pick<BackgroundSound, "ink" | "open"> & {
   w: number;
@@ -192,6 +193,8 @@ export function measureSoundBackground(
   const field = backgroundSoundInk({ width, height, data: bitmap }, bounds);
   if (!field) return;
   if (field.speedLines) return continueSpeedLines(o, bounds, field);
+  const measured = trySoundBackdrop(o, bounds, field);
+  if (measured !== undefined) return measured ?? undefined;
   const { ink, open } = field;
   const f = {
     ink,

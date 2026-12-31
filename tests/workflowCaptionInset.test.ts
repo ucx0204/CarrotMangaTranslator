@@ -1,7 +1,8 @@
+import type { BlockBubbleCandidate } from "../src/main/bubbleLayout/bubbleMaskTypes";
 import { strict as assert } from "node:assert";
 import { nativeImage } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import type { BlockBubbleCandidate } from "../src/main/bubbleLayout/bubbleBlockAssociation";
+
 import { processRenderedBubbleLayouts } from "../src/main/bubbleLayout/bubbleLayoutPageProcessor";
 import { runBubbleLayoutPostprocess } from "../src/main/inpainting/bubbleLayoutRunner";
 import {

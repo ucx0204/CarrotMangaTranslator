@@ -64,6 +64,15 @@ type MaskedDetection = ComicPageDetection & {
   mask: NonNullable<ComicPageDetection["mask"]>;
 };
 
+type LetteringRows = Map<
+  MaskedDetection["mask"],
+  ReturnType<typeof clipLetteringMask>
+>;
+
+function clippedRows(rows: LetteringRows, mask: MaskedDetection["mask"]) {
+  return rows.get(mask) ?? { first: 0, end: mask.logits.length };
+}
+
 const BOX_COORDINATES = 4;
 const LOGIT_CLASSES = 5;
 
@@ -108,6 +117,7 @@ export function parseKoharuLayoutOutputs(
       });
   }
   const kept: MaskedDetection[] = [];
+  const rows: LetteringRows = new Map();
   for (const [query, detection] of [...queries].sort(
     (a, b) => b[1].score - a[1].score,
   )) {
@@ -122,11 +132,11 @@ export function parseKoharuLayoutOutputs(
       continue;
     const mask = copyInstanceMask(masks, maskIndex(query), imageSize);
     if (detection.labelId < 2)
-      clipLetteringMask(mask, detection.box, imageSize);
+      rows.set(mask, clipLetteringMask(mask, detection.box, imageSize));
     kept.push({ ...detection, mask });
   }
-  const detections = mergeSoundEffects(kept);
-  assignSharedLetteringPixels(detections);
+  const detections = mergeSoundEffects(kept, rows);
+  assignSharedLetteringPixels(detections, rows);
   return detections;
 }
 
@@ -173,16 +183,26 @@ function sparseMaskIndices(value: unknown) {
 
 // A smaller lettering (such as an aside inside a balloon) owns any glyphs
 // that a larger detection also covers. Bubble and panel masks may overlap.
-function assignSharedLetteringPixels(detections: MaskedDetection[]): void {
+function assignSharedLetteringPixels(
+  detections: MaskedDetection[],
+  rows: LetteringRows,
+): void {
   const lettering = detections
     .filter((d) => d.labelId < 2)
     .sort((a, b) => boxArea(a.box) - boxArea(b.box));
-  const first = lettering[0];
-  if (!first || lettering.length < 2) return;
-  const claimed = new Uint8Array(first.mask.logits.length);
+  const seed = lettering[0];
+  if (!seed || lettering.length < 2) return;
+  const claimed = new Uint8Array(seed.mask.logits.length);
   for (const { mask } of lettering) {
-    if (tryClaimLogits(mask.logits, claimed)) continue;
-    for (let i = 0; i < claimed.length; i++) {
+    const { first, end } = clippedRows(rows, mask);
+    if (
+      tryClaimLogits(
+        mask.logits.subarray(first, end),
+        claimed.subarray(first, end),
+      )
+    )
+      continue;
+    for (let i = first; i < end; i++) {
       if (mask.logits[i] <= 0) continue;
       if (claimed[i]) mask.logits[i] = -mask.logits[i];
       else claimed[i] = 1;
@@ -208,7 +228,10 @@ export function overlap(a: ComicDetectionBox, b: ComicDetectionBox) {
 
 // Nested sound effects may be distinct words. Merge only when both boxes
 // and at least half of the smaller instance's positive mask overlap.
-function mergeSoundEffects(detections: MaskedDetection[]): MaskedDetection[] {
+function mergeSoundEffects(
+  detections: MaskedDetection[],
+  rows: LetteringRows,
+): MaskedDetection[] {
   let effects = detections.filter((d) => d.label === "onomatopoeia");
   let previousCount: number;
   do {
@@ -223,12 +246,20 @@ function mergeSoundEffects(detections: MaskedDetection[]): MaskedDetection[] {
         let both = 0,
           left = 0,
           right = 0;
-        for (let i = 0; i < a.length; i++) {
+        const spanA = clippedRows(rows, other.mask),
+          spanB = clippedRows(rows, effect.mask);
+        const start = Math.min(spanA.first, spanB.first);
+        const end = Math.max(spanA.end, spanB.end);
+        for (let i = start; i < end; i++) {
           if (a[i] > 0) left++;
           if (b[i] > 0) right++;
           if (a[i] > 0 && b[i] > 0) both++;
         }
-        return both > 0 && both >= Math.min(left, right) / 2;
+        if (!both || both < Math.min(left, right) / 2) return false;
+        // A merged box can change orientation. Its original clipped rows
+        // are still the bounds on shared positive pixels.
+        rows.set(other.mask, { first: start, end });
+        return true;
       });
       if (!target) {
         merged.push(effect);

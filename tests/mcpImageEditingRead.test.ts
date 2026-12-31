@@ -143,3 +143,35 @@ it("does not register an incomplete or locally disabled image writer", async () 
     await f.close();
   }
 });
+
+it("rejects a mask preview if the prepared edit no longer matches the reviewed pixels", async () => {
+  const f = await imageEditingFixture();
+  try {
+    const plan = await f.preview(brushCommand());
+    const evidence = await import("../src/main/mcp/mcpImageEditEvidence");
+    const prepare = evidence.prepareMcpImageEdit;
+    const stale = vi
+      .spyOn(evidence, "prepareMcpImageEdit")
+      .mockImplementationOnce(async (...args) => {
+        const result = await prepare(...args);
+        return {
+          ...result,
+          evidence: {
+            ...result.evidence,
+            mask: { ...result.evidence.mask, snapshot: "different" },
+          },
+        };
+      });
+    try {
+      await expect(
+        f.invoke("carrot_get_image_edit_mask", { batchId: plan.batchId }),
+      ).rejects.toThrow(/mask is stale/);
+      expect(f.acquireEngine).not.toHaveBeenCalled();
+      expect((await f.inspect(plan.batchId)).status).toBe("proposed");
+    } finally {
+      stale.mockRestore();
+    }
+  } finally {
+    await f.close();
+  }
+});

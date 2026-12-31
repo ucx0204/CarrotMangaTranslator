@@ -37,7 +37,10 @@ import {
   mergeSideReadings,
 } from "./workflowSideReadings";
 
-import { confirmSharedColumn } from "./japaneseDialogueOverlap";
+import {
+  confirmWorkflowColumns,
+  type DialogueColumnPass,
+} from "./workflowOmittedColumn";
 import { isNonRetriableRuntimeError } from "../pipeline/failure";
 import { isAbortErrorLike } from "../abortSignal";
 import { logPipelineWarning } from "../pipeline/pipelineLogger";
@@ -63,6 +66,7 @@ export function workflowDrawingHints(
   pending: DrawingHints,
   detect: typeof prepareHayaiRegions = prepareHayaiRegions,
   clipped?: Map<string, ClippedReading[]>,
+  columns?: Map<string, DialogueColumnPass>,
 ): typeof prepareHayaiRegions {
   if (
     page.blocks.length ||
@@ -76,7 +80,7 @@ export function workflowDrawingHints(
     return detect;
   return async (options) => {
     const result = await detect(options, undefined, true);
-    const { manifest, drawingHints, clippedReadings } = result;
+    const { manifest, drawingHints, clippedReadings, omittedColumn } = result;
     if (
       !manifest.dialogueRegions.length ||
       manifest.width !== page.width ||
@@ -84,6 +88,7 @@ export function workflowDrawingHints(
     )
       return result;
     if (clippedReadings?.length) clipped?.set(page.id, clippedReadings);
+    if (omittedColumn) columns?.set(page.id, { candidate: omittedColumn });
     if (drawingHints?.length)
       pending.set(
         page.id,
@@ -279,6 +284,7 @@ export async function readWorkflowSource(
   model?: InpaintingModel,
   clipped?: ClippedReading[],
   accepted?: ConfirmedClippedReading[],
+  column?: DialogueColumnPass,
 ): Promise<MangaPage> {
   const targets = workflowTargetBlocks(page, "ocr", plan);
   if (!targets.length) return page;
@@ -302,16 +308,12 @@ export async function readWorkflowSource(
   if (targets.some((block) => !recognized.get(block.id)))
     throw new Error("일부 블록의 OCR 결과가 누락되었습니다.");
   const fresh = freshDetection(page, runId);
-  // Appended side crops are evidence only. A rim fragment on another
-  // bubble must not disable the independent column check on this page.
-  const plain = ({ id }: { id: number }) => {
-    const block = targets[id - 1];
-    return !!block && !block.workflowOrigin?.sideReading;
-  };
-  const shared = fresh
-    ? await confirmSharedColumn(
-        manifest.dialogueRegions.filter(plain),
-        hints.filter(plain),
+  const correction = fresh
+    ? await confirmWorkflowColumns(
+        targets,
+        manifest.dialogueRegions,
+        hints,
+        column,
         async (dialogueRegions) => {
           if (!allowSharedColumn(page, options, plan, runId, model)) return [];
           return readColumn({ ...manifest, dialogueRegions }, options, runtime);
@@ -336,7 +338,7 @@ export async function readWorkflowSource(
         );
       return {
         ...block,
-        sourceText: shared?.get(hint.id) ?? hint.ocrText,
+        sourceText: correction?.get(hint.id) ?? hint.ocrText,
         ...(vertical ? { sourceDirection: "vertical" as const } : {}),
         ...(block.workflowOrigin
           ? {

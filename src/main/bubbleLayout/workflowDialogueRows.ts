@@ -2,12 +2,13 @@ import type { MangaPage } from "../../shared/libraryTypes";
 import type { BubbleLayoutPolicy } from "../../shared/inpaintingTypes";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import type { BubbleLayoutBlockPatch } from "../inpainting/bubbleLayoutRunnerPatches";
-import type { BlockBubbleCandidate } from "./bubbleBlockAssociation";
+
 import { extractPromptedMaskRegions } from "./bubbleMaskComponents";
 import { isMaskOwnedPoint } from "./bubbleMaskOwnership";
 import type {
-  BubbleMaskOwnership,
+  BubbleOwnerField,
   RefinedBubbleRegion,
+  BlockBubbleCandidate,
 } from "./bubbleMaskTypes";
 import { buildBubbleShapeProfile } from "./bubbleShapeProfileBuilder";
 import { refineKoharuBubbleMask } from "./koharuMaskRefinement";
@@ -96,7 +97,7 @@ function rowBand(
   r: RefinedBubbleRegion,
   start: number,
   end: number,
-  neighbour?: BubbleMaskOwnership,
+  neighbour?: BubbleOwnerField,
 ) {
   const width = r.width,
     height = end - start;

@@ -315,6 +315,20 @@ pub fn text_mask(
     mask: &mut [u8],
     out: &mut [f64],
 ) -> Option<usize> {
+    if mask.len() != logits.len() {
+        return None;
+    }
+    text_mask_rows(w, 0, logits, args, mask, out)
+}
+
+pub(crate) fn text_mask_rows(
+    w: usize,
+    first: usize,
+    logits: &[f32],
+    args: &[f64],
+    mask: &mut [u8],
+    out: &mut [f64],
+) -> Option<usize> {
     let h = shape(mask.len(), w)?;
     let &[
         pw,
@@ -344,7 +358,6 @@ pub fn text_mask(
         || pw <= 0.
         || ph <= 0.
         || out.len() < 7
-        || mask.len() != logits.len()
         || [
             gap,
             area,
@@ -360,10 +373,27 @@ pub fn text_mask(
     {
         return None;
     }
-    let Some((RegionMask { bounds, .. }, measured)) = measured_mask(logits, w, tail, gain, mask)?
+    let start = first.checked_mul(w)?;
+    let end = start.checked_add(logits.len())?;
+    let retained = mask.get_mut(start..end)?;
+    let Some((RegionMask { mut bounds, .. }, mut measured)) =
+        measured_mask(logits, w, tail, gain, retained)?
     else {
         return Some(0);
     };
+    // The omitted rows are zeros. They cannot change a rank, but the
+    // detector box, gap limits, and first moments all use the full grid.
+    if logits.len() != mask.len() {
+        bounds.y += first;
+        mask[..start].fill(0);
+        mask[end..].fill(0);
+        if let Some(projection) = &mut measured {
+            let kept = projection.rows.len();
+            projection.rows.resize(h, 0);
+            projection.rows.copy_within(..kept, first);
+            projection.rows[..first].fill(0);
+        }
+    }
     // Independent quantiles of two diagonal samples can intersect at
     // an empty pixel. The detector still owns that box and its identifier.
     let probe = Probe {

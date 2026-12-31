@@ -13,7 +13,7 @@ import type {
 } from "./qwenAutomaticDialogue";
 import { paleDialogueOutline } from "./paleDialogueOutline";
 import { registerDialoguePaperInk } from "./qwenDialoguePaperRetry";
-import { repeatedPaperMarks, includePaperRinging } from "./flatDialoguePaper";
+import { repeatedPaperMarks, reviewPaperRinging } from "./flatDialoguePaper";
 import { freshBalloon } from "./sharedBalloonPaper";
 import { within, inset } from "./ideogramPaperMargin";
 import { readWindowMaskPixel } from "./koharuTypographyMask";
@@ -183,7 +183,7 @@ export function cleanPrintDust(
     owners.set(at, owned);
     return owned;
   }
-  includePaperRinging(
+  reviewPaperRinging(
     { ...sample, original: bitmap, stride: width },
     word,
     (i, x, y) => {
@@ -216,8 +216,9 @@ export function gradientStrokes(
   bounds: Rect,
   word: Rect,
   residual: Uint8Array,
+  prepared?: NonNullable<ReturnType<typeof tryGradientInk>>,
 ) {
-  const native = tryGradientInk(residual, bounds, word);
+  const native = prepared ?? tryGradientInk(residual, bounds, word);
   if (native === null) return;
   if (native) {
     const { ink, data, marks } = native;

@@ -2,7 +2,10 @@ import { expect, it } from "vitest";
 import { makePage } from "./koharuTypographyMask.fixture";
 import { pixelsToBbox } from "../src/shared/bboxNormalization";
 import { preserveScreenMargin } from "../src/main/inpainting/ideogramInk";
-import type { PrintField } from "../src/main/inpainting/workflowPrintDetail";
+import {
+  type PrintField,
+  nearbyPeer,
+} from "../src/main/inpainting/workflowPrintDetail";
 import { completeOutlineColumn } from "../src/main/inpainting/workflowPrintOutline";
 import { protectUnselectedFluxPlan } from "../src/main/inpainting/patternBlockEligibility";
 import { coalesceSharedConstrainedWindows } from "../src/main/inpainting/patternSharedWindows";
@@ -223,3 +226,45 @@ it.each([0, 1])(
     expect(modelMask.data[3]).toBe(1);
   },
 );
+
+it("uses a stable high-contrast margin only for a verified reading and leaves its ink alone", () => {
+  const { input, owner } = screen();
+  const { width, original } = input;
+  for (let i = 0; i < owner.length; i++) {
+    const x = i % width;
+    original.fill(x < 14 ? 22 : x < 49 ? 154 : 241, 4 * i, 4 * i + 3);
+  }
+  const result = Buffer.from(original);
+  const sample = 4 * (width + 4),
+    center = 4 * (width * 30 + 30);
+  result.fill(37, sample, sample + 3);
+  result.fill(226, center, center + 3);
+  const changed = Buffer.from(result);
+  expect(preserveScreenMargin(input, owner, result)).toBeUndefined();
+  expect(result.equals(changed)).toBe(true);
+  const different = Buffer.from(result);
+  different.fill(233, 4 * width, 12 * width);
+  expect(preserveScreenMargin(input, owner, different, true)).toBeUndefined();
+  expect(preserveScreenMargin(input, owner, result, true)).toBe(result);
+  expect(result[sample]).toBe(22);
+  expect(result[center]).toBe(226);
+});
+
+it("stops unregistered ink from crossing into another caption in the measurement margin", () => {
+  const { f, b, at, ink } = brokenArc();
+  const { page } = f.o;
+  page.width = f.bounds.w;
+  page.height = f.bounds.h;
+  for (const x of [139, 143]) {
+    page.blocks.push({
+      ...b,
+      id: "peer" + x,
+      bbox: pixelsToBbox({ x, y: 50, w: 18, h: 32 }, page.width, page.height),
+    });
+  }
+  const stroke = at(145, 60);
+  ink[stroke] = 1;
+  expect(nearbyPeer(f, b.id, ink)).toBe(true);
+  f.mark[stroke] = 1;
+  expect(nearbyPeer(f, b.id, ink)).toBe(false);
+});

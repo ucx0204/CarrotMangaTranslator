@@ -1,81 +1,10 @@
 import { expect, it } from "vitest";
-import { paperScene, plane, received } from "./fixtures/dialoguePaper";
+import { plane } from "./fixtures/dialoguePaper";
+import { decoratedColumn as scene } from "./paperColumn.fixture";
 import { decoratedBalloonPaper } from "../src/main/inpainting/decoratedBalloonPaper";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { pasteQwenPaperGradient } from "../src/main/inpainting/qwenPaperGradient";
 import { emptySoundEffectReview } from "../src/shared/soundEffectReview";
-
-type Options = Parameters<typeof buildPatternPageMask>[0];
-
-function scene(model = "ideogram", count = 1, question = true) {
-  const word = { x: 110, y: 54, w: 52, h: 84 + 20 * count };
-  const s = paperScene(word, 20);
-  const {
-    b,
-    page,
-    detect,
-    layout,
-    paint,
-    bitmap,
-    width,
-    height,
-    segmentation,
-  } = s;
-  b.sourceText = "あ".repeat(count) + (question ? "？" : "！");
-  b.sourceDirection = "horizontal";
-  const workflowDialogueRunId = received(page);
-  b.bubbleLayout = layout;
-  const box = { x: 100, y: 65, w: 80, h: word.h };
-  const bubble = detect("bubble", box);
-  const text = detect("text", word, false);
-  const draw = (x: number, y: number, w: number, h: number, mark = true) => {
-    paint(x, y, w, h, 12);
-    if (mark)
-      for (let j = y; j < y + h; j++)
-        text.fill(10, width * j + x, width * j + x + w);
-  };
-  draw(100, 90, 2, 52, false);
-  draw(121, 64, 24, 4);
-  draw(121, 65, 4, 17);
-  draw(141, 65, 4, 17);
-  draw(121, 80, 24, 4);
-  draw(129, 73, 3, 3);
-  draw(135, 73, 3, 3);
-  draw(131, 87, 3, 3);
-  const clean = Buffer.from(bitmap);
-  for (let k = 0; k < count; k++) {
-    const y = 98 + 20 * k;
-    draw(132, y, 16, 3);
-    draw(132, y, 4, 16);
-    draw(132, y + 13, 16, 3);
-  }
-  const y = 98 + 20 * count;
-  if (question) {
-    draw(134, y, 12, 3);
-    draw(143, y, 3, 9);
-    draw(138, y + 6, 8, 3);
-  }
-  draw(138, y + (question ? 6 : 0), 4, question ? 5 : 11);
-  draw(138, y + 13, 4, 4);
-  const o: Options = {
-    page,
-    width,
-    height,
-    bitmap,
-    mode: "flux-region",
-    conditionOnTypography: model !== "flux",
-    measureIdeogramOutline: model === "ideogram",
-    measureQwenBrush: model === "qwen",
-    workflowDialogueRunId,
-    blockIds: [b.id],
-    bubbleLayoutConstraintBlockIds: [b.id],
-    typographySegmentation: segmentation,
-    sourceEraseConstraintsByBlock: {
-      [b.id]: { ...plane(box), outlinedReading: plane(word) },
-    },
-  };
-  return { ...s, clean, bubble, text, y, o };
-}
 
 it.each([
   ["ideogram", 1, true],

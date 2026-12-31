@@ -2,9 +2,8 @@ import {
   letteringReferenceFrame,
   splitTitle,
 } from "./ideogramLetteringTitleEvidence";
-import { titleTracks } from "./ideogramLetteringTitleTrack";
+import { titleEvidence } from "./ideogramLetteringTitleTrack";
 import { titleEmblems } from "./ideogramLetteringTitleEmblems";
-import { columnSamples } from "./ideogramLetteringTitlePanels";
 import type { PNG } from "pngjs";
 
 type Lane = { capacity: number };
@@ -267,13 +266,7 @@ export function measuredTitleBreaks(
     return;
   const n = text.replaceAll(" ", "").length;
   if (n < 6) return;
-  const rows = titleTracks(
-    src,
-    clean,
-    columnSamples(src, false, true),
-    false,
-    n,
-  )?.lines;
+  const rows = titleEvidence(src, clean, false).tracks(n)?.lines;
   if (!rows || rows.length > 4 || rows.some((l) => l.reverse || l.light))
     return;
   return verifiedBreaks(rows, src, target, text, original);

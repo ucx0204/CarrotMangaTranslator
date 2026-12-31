@@ -7,6 +7,7 @@ import type {
 } from "../src/main/bubbleLayout/contracts";
 import { buildHayaiRegionManifest } from "../src/main/textDetection/hayaiRegionGeometry";
 import { tryReadingRegions } from "../src/main/runtimeSupport/nativeReadingLayoutRegions";
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
 import {
   compare,
   useRuntime as stubRaster,
@@ -213,7 +214,63 @@ function verifyReadingFallbacks() {
   });
 }
 
+function retained(
+  detection: ComicPageDetection,
+  y: number,
+  first: number,
+  end: number,
+): ComicPageDetection {
+  const { mask, box } = detection;
+  assert(mask);
+  return {
+    ...detection,
+    box: [box[0], box[1] + y, box[2], box[3] + y],
+    mask: {
+      width,
+      height: end - first,
+      logits: mask.logits.subarray(first * width, end * width),
+      strip: { y, first, height, rows: height },
+    },
+  };
+}
+
+function verifyStripRegions() {
+  it("keeps band-local tails, page coordinates and original ids without restoring floating-point planes", () => {
+    const body: Box = [92, 54, 112, 84];
+    const detections = [
+      retained(proposal(0, [160, 173, 181, 193]), 368, 170, height),
+      retained(proposal(0, body, [body, [22, 64, 26, 70]]), 0, 52, 86),
+      retained(proposal(0, [15, 60, 40, 80]), 0, 59, 85),
+      retained(proposal(2, [4, 26, 144, 106]), 0, 25, 109),
+      retained(proposal(1, [20, 0, 43, 32]), 368, 0, 34),
+      retained(proposal(1, [27, 38, 91, 70], []), 368, 35, 72),
+    ];
+    const input = { ...page(detections), imageHeight: 368 + height };
+    const saved = detections.map((d) => d.mask?.logits.slice());
+    const run = () => buildHayaiRegionManifest(input);
+    const result = compare(["readingStripMask", "readingRegions"], run);
+    expect(
+      result.dialogueRegions.flatMap((r) => r.sourceDetectionIds),
+    ).toContain("T001");
+    expect(result.effectRegions[0]?.sourceDetectionIds).toEqual(["F005"]);
+    const lib = acquireRaster();
+    assert(lib?.readingMask && lib.readingRegions);
+    const restored = vi.fn(lib.readingMask);
+    try {
+      stubRaster({ readingMask: restored, readingRegions: lib.readingRegions });
+      deepStrictEqual(run(), result);
+      expect(restored).toHaveBeenCalledTimes(detections.length);
+      stubRaster({ ...lib, readingStripMask: () => undefined });
+      deepStrictEqual(run(), result);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    detections.forEach((d, i) => deepStrictEqual(d.mask?.logits, saved[i]));
+  });
+}
+
 export function verifyReadingRegions() {
+  verifyStripRegions();
   verifyOwnership();
   verifyEffectGrouping();
   verifyReadingFallbacks();

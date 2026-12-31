@@ -11,7 +11,8 @@ import type { Letter } from "./ideogramLetteringHangul";
 import { checkedPen } from "./ideogramLetteringSoundPen";
 import type { clearedPoints } from "./ideogramLetteringSoundClusters";
 
-type Field = NonNullable<ReturnType<typeof clearedPoints>>;
+type Field = Omit<NonNullable<ReturnType<typeof clearedPoints>>, "points">;
+type NibSample = Pick<Field, "pen" | "uniformity">;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const rad = Math.PI / 180;
 
@@ -87,6 +88,9 @@ export function directionError(
   if (!profile) return 0;
   const r = clamp(Math.round(pen * 0.23), 3, 9);
   const hist = tryNibOutline(src, r) ?? outlineHistogram(src, r);
+  return spectrumError(hist, profile);
+}
+export function spectrumError(hist: Float64Array, profile: Float64Array) {
   const a = spectrum(hist);
   let error = 0;
   for (let i = 0; i < a.length; i++)
@@ -195,7 +199,7 @@ function scanDirections(src: PNG, clean: PNG, r: number, soft: boolean) {
 
   return { cross, stem, hist, tiles, steep };
 }
-function directions(src: PNG, clean: PNG, field: Field, soft = false) {
+function directions(src: PNG, clean: PNG, field: NibSample, soft = false) {
   const { width: w, height: h } = src;
   const r = soft
     ? Math.min(14, Math.ceil(Math.min(w, h) * 0.031))
@@ -230,7 +234,9 @@ function wholePen(src: PNG, clean: PNG, field: Field) {
     printWidths(mask, src.width)(0.93) / Math.sqrt(mask.length),
   );
 }
-export function soundNib(src: PNG, clean: PNG, field: Field) {
+// Echo placement needs tangent and pressure measurements only. Recovering
+// the whole source component is reserved for pens that draw those strokes.
+export function nibAngles(src: PNG, clean: PNG, field: NibSample) {
   const edges = directions(src, clean, field);
   const { a, b, steep, tiles, profile } =
     edges.a.total + edges.b.total < 35
@@ -241,12 +247,12 @@ export function soundNib(src: PNG, clean: PNG, field: Field) {
   const energy = clamp((steep - 0.095) * 2.3, 0, 1);
   const swing = clamp(1.34 - Math.max(a.strength, b.strength) * 1.47, 0, 1);
   const narrow = clamp((0.395 - field.uniformity) * 5, 0, 1);
+  return { across, stem, energy, swing, narrow, tiles, profile };
+}
+export function soundNib(src: PNG, clean: PNG, field: Field) {
+  const { tiles, profile, ...angles } = nibAngles(src, clean, field);
   return {
-    across,
-    stem,
-    energy,
-    swing,
-    narrow,
+    ...angles,
     pen: wholePen(src, clean, field),
     tiles,
     profile,

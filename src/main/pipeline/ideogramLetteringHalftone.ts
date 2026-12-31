@@ -1,5 +1,6 @@
 import { rasterStage } from "../runtimeSupport/nativeRaster";
 import {
+  tryInkPrints,
   tryScreenSample,
   tryScreenTilt,
   tryPrintScreen,
@@ -105,11 +106,21 @@ function screenMask(src: PNG) {
   return mask;
 }
 function measuredPrints(src: PNG) {
+  const { width: w, height: h } = src;
+  const prints: Print[] = [];
+  const measured = tryInkPrints(src);
+  if (measured) {
+    for (const { box, a, b, total, tones } of measured) {
+      const print = printWave(box, a, b, total, tones);
+      if (print) prints.push(print);
+    }
+    if (prints.length)
+      return consistentPrints(src, prints, new Uint8Array(w * h));
+    return;
+  }
   const mask = screenMask(src);
   if (!mask) return;
-  const { width: w, height: h } = src;
   const boxes = titleIslands(mask, w, Math.max(100, w * h * 0.004));
-  const prints: Print[] = [];
   for (const box of boxes) {
     if (
       box.w < w * 0.12 ||

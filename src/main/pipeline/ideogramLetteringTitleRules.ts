@@ -237,11 +237,12 @@ export function ruledTitleCells(
   src: PNG,
   clean: PNG | undefined,
   target: Size,
-  { lanes, samples }: { lanes: readonly Lane[]; samples: Samples },
+  rows: { lanes: readonly Lane[]; samples: Samples },
   original: string,
   text: string,
   groups: NonNullable<ReturnType<typeof titleGroups>>,
 ): ColumnCell[] | undefined {
+  const { lanes } = rows;
   if (!clean || !emphasized(lanes)) return;
   const frame = sourceFrame(src, clean, target);
   if (!frame) return;
@@ -255,6 +256,7 @@ export function ruledTitleCells(
   const [a, b, c] = lanes;
   const capacity = (1.7 * b.w * f.sx) / (b.h * f.sy);
   const layout = ruledTitleWords(original, text, groups, capacity);
+  const { samples } = rows;
   if (!layout || !smallTerminal(b, samples)) return;
   const first = detect(f, a, b),
     second = detect(f, b, c);

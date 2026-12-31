@@ -74,6 +74,25 @@ pub fn major_pitch(width: usize, mask: &[u8], plan: &[u32], out: &mut [f64]) -> 
     }
     let cross = source.profile();
     let bands = line_bands(&cross, source.lines);
+    let mut profile = vec![0; source.major];
+    Some(pitch_from_bands(
+        &source,
+        glyphs,
+        &cross,
+        &bands,
+        &mut profile,
+        out,
+    ))
+}
+
+pub(super) fn pitch_from_bands(
+    source: &Source<'_>,
+    glyphs: u32,
+    cross: &[u32],
+    bands: &[Band],
+    profile: &mut [u32],
+    out: &mut [f64],
+) -> usize {
     let expected = (glyphs as usize).div_ceil(bands.len());
     let (mass, face) = out.split_at_mut(source.lines);
     let mut total = 0.;
@@ -81,16 +100,15 @@ pub fn major_pitch(width: usize, mask: &[u8], plan: &[u32], out: &mut [f64]) -> 
         mass[i] = cross[band.clone()].iter().sum::<u32>() as f64;
         total += mass[i];
     }
-    let mut profile = vec![0; source.major];
     for (i, band) in bands.iter().enumerate() {
         face[i] = if mass[i] < 3. || mass[i] < total * 0.08 {
             0.
         } else {
-            source.major_profile(band.clone(), &mut profile);
-            glyph_face(&profile, expected).unwrap_or(0.)
+            source.major_profile(band.clone(), profile);
+            glyph_face(profile, expected).unwrap_or(0.)
         };
     }
-    Some(bands.len())
+    bands.len()
 }
 
 #[cfg(test)]

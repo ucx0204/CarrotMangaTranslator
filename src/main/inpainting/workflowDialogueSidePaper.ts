@@ -8,9 +8,12 @@ import {
 } from "../../shared/pageWorkflowPolicy";
 import type { SoundEffectReviewRegion } from "../../shared/soundEffectReview";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
+import { isBytePlane } from "../runtimeSupport/nativeWindows";
+import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 import { finishDialogueContour, measuredPanelJoin } from "./dialogueContour";
 import type {
   PatternPageInpaintingOptions,
+  WorkflowDialogueColumn,
   WorkflowDialogueSide,
 } from "./inpaintingTypes";
 import { nativeKoharuTextInstance } from "./koharuTypographyMask";
@@ -289,22 +292,94 @@ function clean(
   return true;
 }
 
-// Called only after measuring the model result. A detached stroke never
-// counts as evidence that the original dialogue mask was erased.
-export function finishWorkflowSides(o: Edit) {
-  const pairs = o.options.workflowDialogueSides;
+function columnOwner(o: Edit, id: string, text: string, box: PixelRect) {
+  const b = o.page.blocks.find((b) => b.id === id);
+  const owner = o.options.sourceEraseConstraintsByBlock?.[id];
   if (
-    !pairs?.length ||
-    pairs.length > 2 ||
-    !fullPass(o) ||
-    !matchesSize(o) ||
-    !unchangedReadings(o)
+    !owner ||
+    !b ||
+    b.sourceText !== text ||
+    !b.translatedText.trim() ||
+    b.sourceDirection !== "vertical" ||
+    b.workflowOrigin?.geometryKey !== workflowRegionKey(o.page, b) ||
+    !o.options.workflowPrintBlockIds?.includes(id) ||
+    !o.erasedBlockIds.includes(id)
   )
     return;
+  return projectWindowMask(owner, box);
+}
+
+function sharedColumn(o: Edit, c: WorkflowDialogueColumn) {
+  const { upperId, lowerId, bounds, gray } = c;
+  const groups = o.options.sharedInpaintGroupIdsByBlock;
+  if (!groups?.[upperId]?.some((g) => groups[lowerId]?.includes(g)))
+    return false;
+  const a = columnOwner(o, upperId, c.upperText, bounds);
+  const b = columnOwner(o, lowerId, c.lowerText, bounds);
+  return (
+    a &&
+    b &&
+    gray.some((v, i) => v < 140 && a[i]) &&
+    gray.some((v, i) => v < 140 && b[i]) &&
+    gray.every((v, i) => v >= 248 || a[i] || b[i])
+  );
+}
+
+function currentColumn(o: Edit, c: WorkflowDialogueColumn) {
+  const { bounds, gray } = c;
+  const { x, y, w, h } = bounds;
+  const run = o.options.workflowDialogueRunId;
+  return (
+    run &&
+    run === o.page.pageWorkflow?.runId &&
+    isBytePlane(gray, bounds) &&
+    gray.length <= 16_384 &&
+    x + w <= o.width &&
+    y + h <= o.height &&
+    sharedColumn(o, c)
+  );
+}
+
+// The detector split this column across two owners. Only clear strokes
+// from the exact white-paper crop that both OCR reads confirmed.
+function finishColumn(o: Edit, c: WorkflowDialogueColumn) {
+  if (!currentColumn(o, c)) return;
+  const { bounds, gray } = c;
+  const original = neutralCrop({ bitmap: o.source, width: o.width }, bounds);
+  const done = neutralCrop(o, bounds);
+  if (
+    !original ||
+    !done ||
+    gray.some((v, i) => v !== original[i] || done[i] < v - 8)
+  )
+    return;
+  if (!done.some((v, i) => v < 180 && gray[i] < 180)) return;
+  const strokes = gray.map((v) => Number(v < 180));
+  const edit = dilateBinaryMaskDisk(strokes, bounds.w, bounds.h, 2);
+  for (let i = 0; i < edit.length; i++)
+    if (gray[i] >= 248 || done[i] >= 248) edit[i] = 0;
+  paint(o, bounds, edit, 255);
+}
+
+function completeSides(o: Edit, pairs: readonly WorkflowDialogueSide[]) {
   const completed: WorkflowDialogueSide[] = [];
   for (const pair of pairs) {
     const region = acceptedRegion(o, pair);
     if (region && clean(o, region)) completed.push(pair);
   }
   if (completed.length) return completed;
+}
+
+// Called only after measuring the model result. A detached stroke never
+// counts as evidence that the original dialogue mask was erased.
+export function finishWorkflowSides(o: Edit) {
+  const { workflowDialogueSides: pairs, workflowDialogueColumn: column } =
+    o.options;
+  if (!pairs?.length && !column) return;
+  if (!fullPass(o) || !matchesSize(o) || !unchangedReadings(o)) return;
+  if (!pairs?.length) {
+    if (column) finishColumn(o, column);
+    return;
+  }
+  if (pairs.length <= 2) return completeSides(o, pairs);
 }

@@ -1,53 +1,35 @@
 import type { BBox } from "../../shared/textTypes";
-import type { BubbleMaskOwnership } from "./bubbleMaskTypes";
+import type {
+  BlockBubbleCandidate,
+  BlockBubbleCandidateOwnership,
+} from "./bubbleMaskTypes";
 import type {
   AssociatedComicBubble,
   ComicDetectionAssociations,
   ComicPageDetection,
+  ComicPageDetectionResult,
 } from "./contracts";
+import { isTextInkOutsideBalloon } from "./koharuMaskRefinement";
 
-export type BlockBubbleCandidate = {
-  bubbleDetection: ComicPageDetection;
-  bubbleBox: BBox;
-  promptBoxes: BBox[];
-  score: number;
-  /**
-   * A detector bubble shared by multiple OCR blocks is divided into disjoint
-   * page-space cells. Refinement and its fallback must stay inside this cell.
-   */
-  ownershipPartition?: BubbleOwnershipPartition;
-};
-
-export type BlockBubbleCandidateOwnership<Owner> = {
-  owner: Owner;
-  candidates: readonly BlockBubbleCandidate[];
-};
-
-export type BubbleOwnershipPartition = {
-  /** Job-local field shared before per-block safe insets; never persisted. */
-  maskOwnership?: BubbleMaskOwnership;
-  /** Job-local conflict component key used to merge one transient Flux crop. */
-  sharedGroupId: string;
-  /**
-   * Coarse axis-aligned cell retained for diagnostics. The actual pixel
-   * ownership is resolved from the OCR boxes so diagonally arranged text can
-   * use free space on both sides of this straight cut.
-   */
-  clipBox: BBox;
-  ownerBox: BBox;
-  competingOwnerBoxes: BBox[];
-  competingBubbleBoxes: BBox[];
-  scope: "full" | "bubble-overlap";
-  gapPx: number;
-  ownerCount: number;
-};
+type PageDimensions = Pick<
+  ComicPageDetectionResult,
+  "imageWidth" | "imageHeight"
+>;
 
 export function selectBlockBubbleCandidates(
   blockBox: BBox,
   associations: ComicDetectionAssociations,
+  page?: PageDimensions,
 ): BlockBubbleCandidate[] {
   const candidates = associations.bubbles
-    .map((group) => buildBlockCandidate(blockBox, group))
+    .map((group) =>
+      buildBlockCandidate(
+        blockBox,
+        group,
+        associations.unassociatedBubbleText,
+        page,
+      ),
+    )
     .filter(
       (candidate): candidate is BlockBubbleCandidate => candidate !== null,
     )
@@ -80,9 +62,35 @@ export function gateExclusiveBubbleOwnership<Owner>(
   }));
 }
 
+// An OCR centre can barely fall inside the rectangular bounds of a
+// neighbour's pointed balloon. Require an unambiguous, independently
+// detected reading before overriding the otherwise useful centre fallback.
+function hasDetachedReading(
+  blockBox: BBox,
+  group: AssociatedComicBubble,
+  unassociated: readonly ComicPageDetection[],
+  page?: PageDimensions,
+) {
+  const { mask } = group.bubble;
+  if (!page || !mask || !group.textDetections.length) return false;
+  const matches = unassociated.filter((detected) => {
+    const box = detectionBoxToBbox(detected);
+    return (
+      overlapRatio(box, blockBox) > 0.5 && overlapRatio(blockBox, box) > 0.5
+    );
+  });
+  if (matches.length !== 1 || !matches[0].mask) return false;
+  const reading = intersectionBox(blockBox, detectionBoxToBbox(matches[0]));
+  return (
+    !!reading && isTextInkOutsideBalloon(matches[0].mask, mask, reading, page)
+  );
+}
+
 function buildBlockCandidate(
   blockBox: BBox,
   group: AssociatedComicBubble,
+  unassociated: readonly ComicPageDetection[],
+  page?: PageDimensions,
 ): BlockBubbleCandidate | null {
   const bubbleBox = detectionBoxToBbox(group.bubble);
   const matchedText = group.textDetections.filter(
@@ -90,8 +98,12 @@ function buildBlockCandidate(
   );
   const blockCoverage = overlapRatio(blockBox, bubbleBox);
   const centerContained = containsPoint(bubbleBox, centerOf(blockBox));
-  if (matchedText.length === 0 && blockCoverage < 0.45 && !centerContained) {
-    return null;
+  if (matchedText.length === 0 && blockCoverage < 0.45) {
+    if (
+      !centerContained ||
+      hasDetachedReading(blockBox, group, unassociated, page)
+    )
+      return null;
   }
   const promptBoxes =
     matchedText.length > 0

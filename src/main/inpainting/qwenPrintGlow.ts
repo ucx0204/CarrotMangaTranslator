@@ -1,4 +1,5 @@
 import { tryPrintTone, tryMeasureGlow } from "../runtimeSupport/nativePrint";
+import { tryGlowReading } from "../runtimeSupport/nativePaperDetail";
 import { smoothPrintTone } from "./qwenPrintTone";
 import { knockoutRings, knockoutWidth } from "./qwenPrintedPigment";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
@@ -115,6 +116,14 @@ export function measureQwenPrintGlow(
     scanLength + 2,
   );
   if (bounds.w * bounds.h > 1_500_000) return;
+  const reading = tryGlowReading(
+    bitmap,
+    size.width,
+    bounds,
+    instance,
+    ownedRegion,
+  );
+  if (reading) return reading.mask;
   const ink = projectWindowMask(instance, bounds);
   const tone = nativeTone(bitmap, size.width, bounds);
   const raster = { bounds, ink, tone };

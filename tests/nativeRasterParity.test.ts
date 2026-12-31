@@ -1,3 +1,18 @@
+import { verifyBalloonOpacity } from "./nativeBalloonOpacityParity.fixture";
+import { verifyRegisteredPaperStages } from "./nativeRegisteredPaperParity.fixture";
+import { verifyDisplayPalette } from "./nativeDisplayPaletteParity.fixture";
+import { verifyDialogueFields } from "./nativeDialogueFieldsParity.fixture";
+import { verifyDetectorTileStages } from "./nativeDetectorTileParity.fixture";
+import { verifyEditorLayersStages } from "./nativeEditorLayersParity.fixture";
+import { verifyPrintedStrokesStages } from "./nativePrintedStrokesParity.fixture";
+import { verifyEditSelectionStages } from "./nativeEditSelectionParity.fixture";
+import { verifyModelResizeStages } from "./nativeModelResizeParity.fixture";
+import { verifyFlatCandidateStages } from "./nativeFlatCandidateParity.fixture";
+import { verifyOwnedCropStages } from "./nativeOwnedCropParity.fixture";
+import { verifyReadingProofStages } from "./nativeReadingProofParity.fixture";
+import { verifyReadingGeometryStages } from "./nativeReadingGeometryParity.fixture";
+import { verifyPaperDetailStages } from "./nativePaperDetailParity.fixture";
+import { verifyInkShapeStages } from "./nativeInkShapeParity.fixture";
 import { verifyTitleStockStages } from "./nativeTitleStockParity.fixture";
 import { verifySavedSoundStages } from "./nativeSavedSoundParity.fixture";
 import { verifyBrushStages } from "./nativeBrushParity.fixture";
@@ -52,7 +67,8 @@ import {
 } from "./nativeRasterCompare.fixture";
 import { verifyPaperStages } from "./nativePaperParity.fixture";
 import { deepStrictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { PNG } from "pngjs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -128,8 +144,9 @@ const supported =
 describe.runIf(supported)(
   "built raster library through the application",
   () => {
-    beforeAll(() => {
-      execFileSync(
+    // A cold release build can take several minutes alongside the coverage workers.
+    beforeAll(async () => {
+      await promisify(execFile)(
         "cargo",
         [
           "build",
@@ -142,11 +159,11 @@ describe.runIf(supported)(
         {
           cwd: resolve("tools/carrot-raster"),
           windowsHide: true,
-          stdio: "pipe",
+          timeout: 300_000,
         },
       );
       expect(binding.acquireRaster()?.maskComponents).toBeTypeOf("function");
-    }, 120000);
+    }, 330_000);
 
     it("crops unsorted component spans in page coordinates without spilling across rows", () => {
       const rect = { x: 13, y: 11, w: 80, h: 88 };
@@ -205,6 +222,21 @@ describe.runIf(supported)(
     verifyPaperStages();
     verifyFrameStages();
     verifyPageStages();
+    verifyRegisteredPaperStages();
+    verifyDisplayPalette();
+    verifyBalloonOpacity();
+    verifyDialogueFields();
+    verifyDetectorTileStages();
+    verifyEditorLayersStages();
+    verifyPrintedStrokesStages();
+    verifyEditSelectionStages();
+    verifyModelResizeStages();
+    verifyFlatCandidateStages();
+    verifyOwnedCropStages();
+    verifyReadingProofStages();
+    verifyReadingGeometryStages();
+    verifyPaperDetailStages();
+    verifyInkShapeStages();
     verifyTitleStockStages();
     verifySavedSoundStages();
     verifyBrushStages();
@@ -541,7 +573,7 @@ describe.runIf(supported)(
         [
           "printedKeyline",
           "printedPigment",
-          "printedGlyphs",
+          "glyphCandidates",
           "flatDialogue",
           "fitPaper",
         ],

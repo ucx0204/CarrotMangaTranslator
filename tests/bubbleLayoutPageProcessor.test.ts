@@ -356,6 +356,62 @@ describe("bubble layout page processor", () => {
     ).not.toBe(baseline);
   });
 
+  it.each([false, true])(
+    "keeps a detached reading from splitting the nearby balloon (erase %s)",
+    (sourceEraseMask) => {
+      const { input } = cornerReading();
+      const run = (page: MangaPage) =>
+        processDetectedBubbleLayouts({
+          ...input,
+          page,
+          sourceEraseMask,
+          sharedOwnershipGapPx: sourceEraseMask ? 0 : undefined,
+        });
+      const { page } = input;
+      const solo = run({ ...page, blocks: [page.blocks[1]] });
+      expect(solo[0]?.bubbleLayout).toBeDefined();
+      expect(run(page)).toEqual([
+        {
+          blockId: "corner",
+          renderBbox: null,
+          renderBboxSpace: null,
+          bubbleLayout: null,
+        },
+        ...solo,
+      ]);
+    },
+  );
+
+  it("keeps the centre match when the independent reading is uncertain or the balloon supports its ink", () => {
+    const { input, text } = cornerReading();
+    const shared = (detections = input.detections) =>
+      processDetectedBubbleLayouts({
+        ...input,
+        detections,
+        sharedOwnershipGapPx: 0,
+      }).map((patch) => patch.sharedInpaintGroupIds);
+    const expected = [["shared-1"], ["shared-1"]];
+    const { mask } = text;
+    if (!mask) throw new Error("missing reading mask");
+    // The clipped text strip starts at page row 8. One shared pixel
+    // at (60, 30) is positive evidence for the original association.
+    mask.logits[(30 - 8) * WIDTH + 60] = 1;
+    expect(shared()).toEqual(expected);
+    mask.logits[(30 - 8) * WIDTH + 60] = -1;
+    // With no other text attached to the balloon, or with competing
+    // unassociated detections, the evidence is ambiguous.
+    expect(shared(input.detections.slice(0, 2))).toEqual(expected);
+    expect(shared([...input.detections, { ...text }])).toEqual(expected);
+    const original = text.box;
+    text.box = [69, 8, 74, 14];
+    expect(shared()).toEqual(expected);
+    text.box = original;
+    mask.logits.fill(-1);
+    expect(shared()).toEqual(expected);
+    delete text.mask;
+    expect(shared()).toEqual(expected);
+  });
+
   it("partitions a shared bubble and replaces stale or manual overlapping boxes", () => {
     const page = createPage();
     const template = page.blocks[0];
@@ -775,6 +831,56 @@ function activeRowsAtX(mask: Uint8Array, x: number): number[] {
     if (mask[y * WIDTH + x]) rows.push(y);
   }
   return rows;
+}
+
+// The outer reading's centre falls just inside the top right of the
+// detector rectangle. Only a narrow strip belongs to the actual balloon.
+function cornerReading() {
+  const page = createPage();
+  const base = page.blocks[0];
+  page.blocks = [
+    {
+      ...base,
+      id: "corner",
+      bboxSpace: "pixels",
+      bbox: { x: 58, y: 8, w: 24, h: 36 },
+      bubbleLayout: generatedBubbleLayout(),
+    },
+    {
+      ...base,
+      id: "inside",
+      bboxSpace: "pixels",
+      bbox: { x: 14, y: 34, w: 34, h: 31 },
+    },
+  ];
+  const bubble = detection(0, [8, 24, 72, 72], 0.99);
+  const text = detection(1, [57, 7, 83, 45], 0.38);
+  bubble.mask = {
+    width: WIDTH,
+    height: HEIGHT,
+    logits: new Float32Array(WIDTH * HEIGHT).fill(-1),
+  };
+  text.mask = {
+    width: WIDTH,
+    height: 36,
+    strip: { y: 0, height: HEIGHT, rows: HEIGHT, first: 8 },
+    logits: new Float32Array(WIDTH * 36).fill(-1),
+  };
+  for (let y = 24; y < 72; y++)
+    bubble.mask.logits.fill(1, y * WIDTH + 8, y * WIDTH + (y < 44 ? 62 : 72));
+  for (let y = 1; y < 35; y++)
+    text.mask.logits.fill(1, y * WIDTH + 67, y * WIDTH + 77);
+  return {
+    text,
+    input: {
+      page,
+      imageWidth: WIDTH,
+      imageHeight: HEIGHT,
+      policy: "balanced" as const,
+      detections: [bubble, text, detection(1, [14, 34, 48, 65], 0.96)],
+      pageRevision: "corner",
+    },
+  };
 }
 
 function createPage(): MangaPage {

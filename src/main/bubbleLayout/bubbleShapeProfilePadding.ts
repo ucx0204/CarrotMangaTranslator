@@ -1,3 +1,4 @@
+import { tryBubblePadding } from "../runtimeSupport/nativeReadingGeometryProfile";
 import type {
   BubbleLayout,
   BubbleShapeRegion,
@@ -22,6 +23,12 @@ export function padBubbleShapeProfile(
       bubbleLayout: layout,
       envelope: { blockStart: 0, blockEnd: 1, inlineStart: 0, inlineEnd: 1 },
     };
+  const native = tryBubblePadding(
+    layout,
+    ratio,
+    BUBBLE_SLOT_COORDINATE_EPSILON,
+  );
+  if (native !== undefined) return native;
   const padded = applyBubbleLayoutPadding(layout, ratio);
   const regions = padded.regions
     .map((region, index) =>

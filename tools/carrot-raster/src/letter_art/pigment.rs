@@ -6,7 +6,7 @@ use crate::{
     white_halo::range,
 };
 
-fn light(p: &Pixel) -> f64 {
+pub(crate) fn light(p: &Pixel) -> f64 {
     0.3 * f64::from(p[0]) + 0.5 * f64::from(p[1]) + 0.2 * f64::from(p[2])
 }
 

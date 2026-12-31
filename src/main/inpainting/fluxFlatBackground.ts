@@ -1,3 +1,4 @@
+import { tryFlatCandidate } from "../runtimeSupport/nativeSourcePaper";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { restoreVerifiedFluxCaptionGradient } from "./fluxCaptionGradient";
@@ -29,7 +30,8 @@ export function restoreFluxFlatBackground(
   contextGenerated?: Buffer,
 ): void {
   const constraint = input.constraint;
-  if (!constraint) return;
+  if (!constraint || tryFlatCandidate(input, constraint, contextGenerated))
+    return;
   for (const component of maskComponents(
     constraint.data,
     constraint.bounds.w,

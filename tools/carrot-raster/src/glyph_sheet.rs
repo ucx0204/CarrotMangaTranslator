@@ -1,10 +1,10 @@
 //! Rasterise individual upright, rotated and bent glyphs from a shared
 //! sheet. The browser supplies font outlines. The projection uses the
 //! renderer’s sine and cosine, avoiding platform libm discrepancies.
-use crate::{
-    Rect,
-    rgba::{Image, Pixel},
-};
+use crate::{Rect, flow::Size, rgba::Image};
+
+mod tiles;
+use tiles::Tile;
 
 fn extent(src: Image<'_>, cell: Rect) -> Option<Rect> {
     let (mut x, mut y) = (cell.x + cell.w, cell.y + cell.h);
@@ -133,7 +133,12 @@ impl Projection {
         })
     }
 
-    fn draw(&self, sheet: Image<'_>, width: usize, target: &mut [Pixel]) {
+    fn draw<const CHANNELS: usize>(
+        &self,
+        sheet: Image<'_>,
+        width: usize,
+        target: &mut [[u8; CHANNELS]],
+    ) {
         let height = target.len() / width;
         let dx = (self.w * self.c.abs() + self.h * self.s.abs()) / 2.0;
         let dy = (self.h * self.c.abs() + self.w * self.s.abs()) / 2.0;
@@ -144,31 +149,95 @@ impl Projection {
         }
         let top = (self.cy - dy).floor() as usize;
         let bottom = height.min((self.cy + dy).ceil() as usize);
+        if bottom <= top {
+            return;
+        }
         let [x0, y0, w, h] = self.from;
-        for y in top..bottom {
-            let q = y as f64 + 0.5 - self.cy;
-            let row = &mut target[y * width + left..y * width + right];
-            for (x, px) in (left..).zip(row) {
+        // The measured glyph normally has an untouched one-pixel border.
+        // Only an edge/cropped cell needs four range checks at each sample.
+        let clip = x0 < 0.5
+            || y0 < 0.5
+            || x0 + w >= (sheet.width - 1) as f64
+            || y0 + h >= (sheet.height - 1) as f64;
+        const TILE: usize = 8;
+        let tiles = tiles::Alpha::prepare(self, sheet, clip, (right - left) * (bottom - top));
+        let axis: Vec<_> = (left..left + (right - left).next_multiple_of(TILE))
+            .map(|x| {
                 let p = x as f64 + 0.5 - self.cx;
-                let u = 0.5 + (p * self.c + q * self.s) / self.w;
-                let v = 0.5 + (q * self.c - p * self.s) / self.h;
-                let (u, v) = match self.bend {
-                    None => (u, v),
-                    Some(b) => b.project(u, v),
+                (p * self.c, p * self.s)
+            })
+            .collect();
+        for y1 in (top..bottom).step_by(TILE) {
+            let y2 = (y1 + TILE).min(bottom);
+            let q1 = y1 as f64 + 0.5 - self.cy;
+            let q2 = (y2 - 1) as f64 + 0.5 - self.cy;
+            for (block, dx) in axis.as_chunks::<TILE>().0.iter().enumerate() {
+                let x1 = left + block * TILE;
+                let x2 = (x1 + TILE).min(right);
+                let tile = tiles.as_ref().map_or(Tile::Edge, |t| {
+                    t.classify(self, dx[0], dx[x2 - x1 - 1], q1, q2)
+                });
+                let inside = match tile {
+                    Tile::Empty => continue,
+                    Tile::Opaque => {
+                        for y in y1..y2 {
+                            for px in &mut target[y * width + x1..y * width + x2] {
+                                px[CHANNELS - 1] = 255;
+                            }
+                        }
+                        continue;
+                    }
+                    Tile::Inside => true,
+                    Tile::Edge => false,
                 };
-                if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
-                    continue;
+                for y in y1..y2 {
+                    let q = y as f64 + 0.5 - self.cy;
+                    let pixels = &mut target[y * width + x1..y * width + x2];
+                    // Keep the independent coordinate calculations together. Mixing them
+                    // with the data-dependent interpolation would force scalar divisions.
+                    let mut uv = [(0., 0.); TILE];
+                    for (dst, &(pc, ps)) in uv.iter_mut().zip(dx) {
+                        *dst = (
+                            0.5 + (pc + q * self.s) / self.w,
+                            0.5 + (q * self.c - ps) / self.h,
+                        );
+                    }
+                    if let Some(bend) = self.bend {
+                        for p in &mut uv {
+                            *p = bend.project(p.0, p.1);
+                        }
+                    }
+                    // Interior tiles proved both texture axes are in range
+                    // for the entire run. Convert the coordinates together
+                    // and sample without individual clipping decisions.
+                    if inside {
+                        for p in &mut uv {
+                            *p = (x0 + p.0 * w - 0.5, y0 + p.1 * h - 0.5);
+                        }
+                        for (px, &(x, y)) in pixels.iter_mut().zip(&uv) {
+                            let opacity = &mut px[CHANNELS - 1];
+                            *opacity = (*opacity).max(coverage(sheet, false, x, y));
+                        }
+                        continue;
+                    }
+                    for (px, &(u, v)) in pixels.iter_mut().zip(&uv) {
+                        if !((0.0..1.0).contains(&u) & (0.0..1.0).contains(&v)) {
+                            continue;
+                        }
+                        let a = coverage(sheet, clip, x0 + u * w - 0.5, y0 + v * h - 0.5);
+                        let opacity = &mut px[CHANNELS - 1];
+                        *opacity = (*opacity).max(a);
+                    }
                 }
-                let a = coverage(sheet, x0 + u * w - 0.5, y0 + v * h - 0.5);
-                px[3] = px[3].max(a);
             }
         }
     }
 }
 
-fn coverage(sheet: Image<'_>, x: f64, y: f64) -> u8 {
+#[inline]
+fn coverage(sheet: Image<'_>, clip: bool, x: f64, y: f64) -> u8 {
     let w = sheet.width;
-    if x < 0.0 || y < 0.0 || x >= (w - 1) as f64 || y >= (sheet.height - 1) as f64 {
+    if clip && (x < 0.0 || y < 0.0 || x >= (w - 1) as f64 || y >= (sheet.height - 1) as f64) {
         return 0;
     }
     // All four samples are in range. Reuse the integer coordinates for
@@ -179,7 +248,7 @@ fn coverage(sheet: Image<'_>, x: f64, y: f64) -> u8 {
         [sheet.pixels[i][3], sheet.pixels[i + 1][3]],
         [sheet.pixels[i + w][3], sheet.pixels[i + w + 1][3]],
     );
-    if a == b && c == d && a == c {
+    if (a ^ b) | (a ^ c) | (a ^ d) == 0 {
         return a;
     }
     let u = x - f64::from(col);
@@ -190,14 +259,30 @@ fn coverage(sheet: Image<'_>, x: f64, y: f64) -> u8 {
     (base + u32::from(alpha - f64::from(base) >= 0.5)) as u8
 }
 
-pub fn lay(width: usize, src: &[u8], plan: &[f64], dst: &mut [u8]) -> Option<usize> {
+fn project<const CHANNELS: usize>(
+    width: usize,
+    src: &[u8],
+    plan: &[f64],
+    target: &mut [[u8; CHANNELS]],
+) -> Option<usize> {
     let (&stride, values) = plan.split_first()?;
     if stride.fract() != 0.0 {
         return None;
     }
     let sheet = Image::new(stride as usize, src)?;
-    Image::new(width, dst)?;
     let projection = Projection::read(values)?;
-    projection.draw(sheet, width, dst.as_chunks_mut::<4>().0);
+    projection.draw(sheet, width, target);
     Some(1)
+}
+
+pub fn lay(width: usize, src: &[u8], plan: &[f64], dst: &mut [u8]) -> Option<usize> {
+    Image::new(width, dst)?;
+    project(width, src, plan, dst.as_chunks_mut::<4>().0)
+}
+
+/// Candidate faces need only opacity. Paint directly into the mask read
+/// by the width, topology and direction measurements.
+pub fn mask(width: usize, src: &[u8], plan: &[f64], dst: &mut [u8]) -> Option<usize> {
+    Size::from_plane(dst.len(), width)?;
+    project(width, src, plan, dst.as_chunks_mut::<1>().0)
 }

@@ -1,3 +1,4 @@
+import type { BlockBubbleCandidate } from "./bubbleMaskTypes";
 import { createHash } from "node:crypto";
 import { isGeneratedBubbleLayout } from "../../shared/bubbleLayout";
 import type { BubbleLayoutPolicy } from "../../shared/inpaintingTypes";
@@ -11,12 +12,9 @@ import type {
 } from "../../shared/textTypes";
 import type { BubbleLayoutBlockPatch } from "../inpainting/bubbleLayoutRunnerPatches";
 import { associateComicDetections } from "./association";
-import {
-  selectBlockBubbleCandidates,
-  type BlockBubbleCandidate,
-} from "./bubbleBlockAssociation";
+import { selectBlockBubbleCandidates } from "./bubbleBlockAssociation";
 import { partitionSharedBubbleOwnership } from "./bubbleOwnershipPartition";
-import { createBubbleMaskOwnershipResolver } from "./bubbleMaskOwnership";
+import { createBubbleClaimResolver } from "./bubbleMaskOwnership";
 import type { ComicPageDetection } from "./contracts";
 import {
   clipRegionsToOwnershipPartition,
@@ -24,7 +22,10 @@ import {
 } from "./bubbleRegionPartition";
 import { buildBubbleShapeProfile } from "./bubbleShapeProfileBuilder";
 import { isBubbleLayoutBlockEligible } from "./bubbleLayoutBlockEligibility";
-import { refineKoharuBubbleMask } from "./koharuMaskRefinement";
+import {
+  createSharedBubbleRefiner,
+  refineKoharuBubbleMask,
+} from "./koharuMaskRefinement";
 import { fitWorkflowDialogue } from "./workflowDialogueLayout";
 
 const BUBBLE_LAYOUT_MODEL_ID =
@@ -93,6 +94,7 @@ function detectLayouts(options: DetectionInput) {
       candidates: selectBlockBubbleCandidates(
         blockBboxToPixels(block, options),
         associations,
+        options,
       ),
     }));
   const ownerships = partitionSharedBubbleOwnership(
@@ -104,10 +106,9 @@ function detectLayouts(options: DetectionInput) {
   const candidatesByBlock = new Map(
     ownerships.map(({ owner, candidates }) => [owner, candidates]),
   );
-  const resolveMaskOwnership = createBubbleMaskOwnershipResolver(
+  const resolveMaskOwnership = createBubbleClaimResolver(
     options.imageWidth,
     options.imageHeight,
-    "occupied",
   );
   for (const { candidates } of ownerships)
     for (const candidate of candidates) {
@@ -118,25 +119,34 @@ function detectLayouts(options: DetectionInput) {
           mask,
           partition.ownerBox,
           partition.competingOwnerBoxes,
+          partition.gapPx,
         );
       }
     }
+  const pageOptions = {
+    ...options,
+    shared: createSharedBubbleRefiner(ownerships, options),
+  };
   const patches: BubbleLayoutBlockPatch[] = [];
   for (const block of options.page.blocks) {
     const patch = processBlock(
       block,
       candidatesByBlock.get(block) ?? [],
-      options,
+      pageOptions,
     );
     if (patch) patches.push(patch);
   }
   return { patches, candidatesByBlock };
 }
 
+type PageOptions = DetectionInput & {
+  shared: ReturnType<typeof createSharedBubbleRefiner>;
+};
+
 function processBlock(
   block: TranslationBlock,
   candidates: readonly BlockBubbleCandidate[],
-  options: DetectionInput,
+  options: PageOptions,
 ): BubbleLayoutBlockPatch | null {
   if (!isBubbleLayoutBlockEligible(block)) return null;
   const scoredRegions = candidates.flatMap((candidate) =>
@@ -212,27 +222,34 @@ function resolveSharedInpaintGroupIds(
 function refineCandidateRegions(
   block: TranslationBlock,
   candidate: BlockBubbleCandidate,
-  options: DetectionInput,
+  options: PageOptions,
 ): ScoredRegion[] {
   const outlineWidthPx = resolveBubbleLayoutOutlineWidthPx(block);
   if (isImplausiblyPageWideBubble(candidate, options)) return [];
   if (!candidate.bubbleDetection.mask) return [];
-  const refined = refineKoharuBubbleMask({
-    mask: candidate.bubbleDetection.mask,
-    imageWidth: options.imageWidth,
-    imageHeight: options.imageHeight,
-    bubbleBox: candidate.bubbleBox,
-    promptBoxes: candidate.promptBoxes,
-    fontSizePx: block.fontSizePx,
-    outlineWidthPx,
-    policy: options.policy,
-    sourceEraseMask: options.sourceEraseMask,
-  });
+  const shared = options.shared(candidate);
+  const refined =
+    shared === undefined
+      ? refineKoharuBubbleMask({
+          mask: candidate.bubbleDetection.mask,
+          imageWidth: options.imageWidth,
+          imageHeight: options.imageHeight,
+          bubbleBox: candidate.bubbleBox,
+          promptBoxes: candidate.promptBoxes,
+          fontSizePx: block.fontSizePx,
+          outlineWidthPx,
+          policy: options.policy,
+          sourceEraseMask: options.sourceEraseMask,
+        })
+      : shared;
   if (refined) {
-    const regions = clipRegionsToOwnershipPartition(
-      refined.regions,
-      candidate.ownershipPartition,
-    );
+    const regions =
+      shared === undefined
+        ? clipRegionsToOwnershipPartition(
+            refined.regions,
+            candidate.ownershipPartition,
+          )
+        : refined.regions;
     if (regions.length > 0) {
       const confidence = candidate.score * 0.72 + refined.confidence * 0.28;
       return regions.map((region) => ({

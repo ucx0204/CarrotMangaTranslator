@@ -1,4 +1,8 @@
 import {
+  tryScaledReference,
+  tryScaledOutput,
+} from "../runtimeSupport/nativeModelResize";
+import {
   plainCropColors,
   usesBgra,
   tryEncodePaddedReference,
@@ -161,6 +165,12 @@ function directFrames(
   const unpadded = frame.width === crop.width && frame.height === crop.height;
   const refs: Buffer[] = [];
   for (const source of sources) {
+    const scaled = tryScaledReference(source, geometry, 3);
+    if (scaled) {
+      if (unpadded && !plainCropColors(source)) return;
+      refs.push(scaled);
+      continue;
+    }
     const inner = resize(source, crop);
     if (unpadded && !plainCropColors(inner)) return;
     const pixels = tryFrameTensor(inner.toBitmap(), geometry);
@@ -189,6 +199,8 @@ export function prepareIdeogramFrame(
     transport: rgb ? format : undefined,
     decode(resultBytes: Buffer) {
       if (rgb) {
+        const scaled = tryScaledOutput(resultBytes, geometry, inputs);
+        if (scaled && scaled.length === inputs.original.length) return scaled;
         const local = decodeFrameTensor(resultBytes, geometry);
         if (inputs.width === crop.width && inputs.height === crop.height)
           return local;

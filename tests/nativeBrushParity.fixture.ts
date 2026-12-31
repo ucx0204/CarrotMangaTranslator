@@ -1,3 +1,7 @@
+import { acquireRaster } from "../src/main/runtimeSupport/nativeRasterBinding";
+import { trySoundBackdrop } from "../src/main/runtimeSupport/nativeSoundPaper";
+import { makePage } from "./koharuTypographyMask.fixture";
+import { measureSoundBackground } from "../src/main/inpainting/ideogramSoundBackground";
 import { expect, it } from "vitest";
 import { compare, useRuntime } from "./nativeRasterCompare.fixture";
 import { backgroundLineScene } from "./fixtures/backgroundSoundLines";
@@ -10,6 +14,60 @@ import {
 } from "../src/main/runtimeSupport/nativeSound";
 
 export function verifyBrushStages() {
+  it("matches donors and vertical pen lines behind foreground speech without changing the page", () => {
+    for (const speed of [false, true]) {
+      const { raw, frame, art } = speed
+        ? backgroundLineScene({ mirror: true })
+        : backgroundSoundScene({ dialogue: true });
+      const { data: bitmap, width, height } = raw;
+      const before = Buffer.from(bitmap);
+      const page = { ...makePage(), width, height };
+      const patch = compare(
+        [speed ? "restoreSpeedLines" : "restoreBackdrop"],
+        () =>
+          measureSoundBackground(
+            { width, height, bitmap, page, blockIds: [page.blocks[0].id] },
+            frame,
+          ),
+      );
+      expect(patch?.data.some(Boolean)).toBe(true);
+      expect(patch?.data.some((bit, i) => bit && art[i])).toBe(false);
+      expect(before.equals(bitmap)).toBe(true);
+    }
+  });
+  it("distinguishes uncertain backdrop evidence from an unsupported crop", () => {
+    const { raw, frame } = backgroundSoundScene();
+    const source = { width: raw.width, bitmap: raw.data };
+    const ink = new Uint8Array(frame.w * frame.h).fill(1);
+    const open = ink.slice();
+    expect(trySoundBackdrop(source, frame, { ink, open })).toBeNull();
+    expect(
+      trySoundBackdrop(source, { ...frame, x: -1 }, { ink, open }),
+    ).toBeUndefined();
+    expect(
+      trySoundBackdrop(source, frame, { ink, open: open.subarray(1) }),
+    ).toBeUndefined();
+    const runtime = useRuntime({
+      ...acquireRaster(),
+      restoreBackdrop: () => 0,
+    });
+    try {
+      const page = makePage();
+      expect(
+        measureSoundBackground(
+          {
+            ...source,
+            height: raw.height,
+            page,
+            blockIds: [page.blocks[0].id],
+          },
+          frame,
+        ),
+      ).toBeUndefined();
+    } finally {
+      runtime.mockRestore();
+    }
+  });
   for (const mirror of [false, true]) {
     it(
       "keeps the exact front layer, clipped letters and approved brush tips with mirror " +

@@ -1,8 +1,6 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
 import { neutralCrop } from "./neutralBitmap";
-import type {
-  selectedPaperGradient,
-  MeasuredPaperPatch,
-} from "./qwenPaperGradient";
+import { selectedPaperGradient } from "./qwenPaperGradient";
 import { screenedPrintFragment, screenedSoundBoundary } from "./qwenSoundPen";
 import { continueSoundLines } from "./screenedSoundLines";
 import { boxAverage, screenedSoundTexture } from "./screenedSoundTexture";

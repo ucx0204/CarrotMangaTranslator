@@ -185,6 +185,26 @@ export function resolvePatternDilationRadius(block: TranslationBlock): number {
   return clamp(Math.round((block.fontSizePx || 20) / 7), 2, 9);
 }
 
+export function detectionBoxRect(
+  box: readonly [number, number, number, number],
+): PixelRect | null {
+  if (!box.every(Number.isFinite)) return null;
+  const x = Math.floor(box[0]);
+  const y = Math.floor(box[1]);
+  const right = Math.ceil(box[2]);
+  const bottom = Math.ceil(box[3]);
+  return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null;
+}
+
+// The worker transfer and the rasterizer must agree on the two-pixel halo.
+export function typographySampleBounds(
+  box: readonly [number, number, number, number],
+  page: { width: number; height: number },
+) {
+  const bounds = detectionBoxRect(box);
+  return bounds && expandRect(bounds, page.width, page.height, 2);
+}
+
 export function expandRect(
   rect: PixelRect,
   imageWidth: number,

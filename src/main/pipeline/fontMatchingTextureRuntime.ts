@@ -19,7 +19,10 @@ import type {
   FontMatchingPageInferenceBlock,
   VerifiedAutomaticFontPixelInferenceV2,
 } from "./fontMatchingPagePixelInferenceTypes";
-import type { FontMatchingRasterPage } from "./fontMatchingPagePixelPreprocessing";
+import {
+  createFontSupportReader,
+  type FontMatchingRasterPage,
+} from "./fontMatchingPagePixelPreprocessing";
 
 export async function loadFontTextureModel(
   intraOpNumThreads: 1 | 2 = 2,
@@ -53,15 +56,17 @@ export async function inferFontTexturePage(options: {
   signal?: AbortSignal;
 }) {
   const output = new Map(options.rows);
+  const prepare = createFontSupportReader(
+    options.raster,
+    "texture",
+    prepareFontTextureSupport,
+    options.signal,
+  );
   for (const block of options.blocks) {
     options.signal?.throwIfAborted();
     const row = options.rows.get(block.blockId);
     if (!row) continue;
-    const support = prepareFontTextureSupport(
-      options.raster,
-      block.item.bbox,
-      options.signal,
-    );
+    const support = prepare(block.item.bbox);
     if (!support) continue;
     const means = await runDisposableFloatTensorStage({
       session: options.session,

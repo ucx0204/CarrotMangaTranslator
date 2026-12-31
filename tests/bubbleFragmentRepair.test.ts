@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
-import type { BlockBubbleCandidate } from "../src/main/bubbleLayout/bubbleBlockAssociation";
+import { assert, describe, expect, it } from "vitest";
+
 import {
   repairFragmentedBubbleRegions,
   type ScoredBubbleRegion,
 } from "../src/main/bubbleLayout/bubbleFragmentRepair";
-import type { RefinedBubbleRegion } from "../src/main/bubbleLayout/bubbleMaskTypes";
+import type {
+  RefinedBubbleRegion,
+  BlockBubbleCandidate,
+} from "../src/main/bubbleLayout/bubbleMaskTypes";
 import type { BBox, TranslationBlock } from "../src/shared/textTypes";
 
 const WIDTH = 120;
@@ -41,6 +44,46 @@ describe("fragmented bubble re-segmentation", () => {
         (repaired?.[0]?.region.bounds.w ?? 0),
     ).toBeGreaterThan(blockBounds.x + blockBounds.w);
     expect(repaired?.[0]?.sharedGroupIds).toEqual(["shared-1"]);
+  });
+
+  it("recovers a split reading across the seam only when both halves share ownership", () => {
+    const bitmap = createBitmap(25);
+    paintEllipse(bitmap, 60, 40, 45, 30, 245);
+    const blockBounds = { x: 35, y: 24, w: 50, h: 32 };
+    const initialRegions = [
+      scoredRegion({ x: 35, y: 24, w: 38, h: 32 }),
+      scoredRegion({ x: 81, y: 24, w: 4, h: 32 }),
+    ];
+    const retry = (rightGroup: string) =>
+      repairFragmentedBubbleRegions({
+        block: block(blockBounds),
+        candidates: [
+          candidate({ x: 15, y: 8, w: 43, h: 64 }, blockBounds, 0.92, "shared"),
+          candidate(
+            { x: 62, y: 8, w: 43, h: 64 },
+            blockBounds,
+            0.89,
+            rightGroup,
+          ),
+        ],
+        initialRegions,
+        blockBounds,
+        bitmap,
+        imageWidth: WIDTH,
+        imageHeight: HEIGHT,
+        policy: "balanced",
+        outlineWidthPx: 1,
+      });
+
+    expect(retry("different")).toBeNull();
+    const repaired = retry("shared");
+    expect(repaired).toHaveLength(1);
+    expect(repaired?.[0].sharedGroupIds).toEqual(["shared"]);
+    const region = repaired?.[0].region;
+    assert(region);
+    const row = (40 - region.bounds.y) * region.width;
+    for (const x of [37, 60, 82])
+      expect(region.mask[row + x - region.bounds.x]).toBeTruthy();
   });
 
   it("leaves two substantial connected-balloon regions on the normal path", () => {

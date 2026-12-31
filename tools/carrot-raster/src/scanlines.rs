@@ -1,6 +1,13 @@
 //! PNG scanlines for grayscale masks and straight RGBA. Compression and container
 //! handling stay with the host. No allocator, file access or image runtime.
 
+mod binary;
+#[cfg(test)]
+mod color_tests;
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+mod lanes;
+
+#[cfg(test)]
 #[inline]
 fn bit(value: u8) -> u8 {
     0u8.wrapping_sub(u8::from(value != 0))
@@ -11,17 +18,20 @@ fn average(a: u8, b: u8) -> u8 {
     ((u16::from(a) + u16::from(b)) >> 1) as u8
 }
 
-// PNG Paeth predictor. Ties prefer the left pixel, then the pixel above.
+// PNG Paeth chooses the nearest sample to a + b - c. Compare it with
+// the two midpoints between c and the neighbours instead. In a tie
+// a neighbour wins over c. The neighbours can only tie for first when
+// they have the same value.
 #[inline]
 pub(crate) fn paeth(a: u8, b: u8, c: u8) -> u8 {
-    let pa = b.abs_diff(c);
-    let pb = a.abs_diff(c);
-    let pc = (i16::from(a) + i16::from(b) - 2 * i16::from(c)).unsigned_abs();
-    let nearest = if pa <= pb { a } else { b };
-    if pc < u16::from(pa.min(pb)) {
-        c
+    let t = 3 * i16::from(c) - i16::from(a) - i16::from(b);
+    let (lo, hi) = (a.min(b), a.max(b));
+    if t <= i16::from(lo) {
+        hi
+    } else if t >= i16::from(hi) {
+        lo
     } else {
-        nearest
+        c
     }
 }
 
@@ -33,29 +43,6 @@ fn prediction(kind: u8, left: u8, up: u8, diagonal: u8) -> u8 {
         4 => paeth(left, up, diagonal),
         _ => 0,
     }
-}
-
-// Match the existing writer's minimum absolute residual *before* wrapping,
-// and its filter order on ties. Evaluate all five filters in one traversal.
-fn choose(row: &[u8], previous: &[u8]) -> u8 {
-    let mut costs = [0u64; 5];
-    let mut left = 0;
-    let mut diagonal = 0;
-    for (x, &sample) in row.iter().enumerate() {
-        let gray = bit(sample);
-        let up = bit(previous.get(x).copied().unwrap_or(0));
-        // When the three predictors are binary, Paeth selects their
-        // shared value if a == b, or the one different from c otherwise.
-        let predicted = (left & up) | ((left | up) & !diagonal);
-        costs[0] += u64::from(gray);
-        costs[1] += u64::from(gray.abs_diff(left));
-        costs[2] += u64::from(gray.abs_diff(up));
-        costs[3] += u64::from(gray.abs_diff(average(left, up)));
-        costs[4] += u64::from(gray.abs_diff(predicted));
-        left = gray;
-        diagonal = up;
-    }
-    minimum_cost(costs)
 }
 
 fn minimum_cost(costs: [u64; 5]) -> u8 {
@@ -106,18 +93,7 @@ fn filter_rows(
 /// Every nonzero input is ink. The destination has one extra byte per
 /// scanline. Reject inconsistent shapes before writing to either view.
 pub fn filter_mask(mask: &[u8], width: usize, output: &mut [u8]) -> bool {
-    filter_rows(mask, width, output, |row, previous, line| {
-        let kind = choose(row, previous);
-        line[0] = kind;
-        let (mut left, mut diagonal) = (0, 0);
-        for (x, &sample) in row.iter().enumerate() {
-            let up = bit(previous.get(x).copied().unwrap_or(0));
-            let gray = bit(sample);
-            line[x + 1] = gray.wrapping_sub(prediction(kind, left, up, diagonal));
-            left = gray;
-            diagonal = up;
-        }
-    })
+    filter_rows(mask, width, output, binary::encode)
 }
 
 // Use byte neighbors from the same channel. The first pixel has no left
@@ -142,22 +118,123 @@ fn visit_color<const N: usize>(
     }
 }
 
-fn color_filter<const N: usize>(row: &[u8], previous: &[u8]) -> u8 {
-    let mut costs = [0u64; 5];
-    visit_color::<N>(row, previous, |_, value, left, up, diagonal| {
-        costs[0] += u64::from(value);
-        costs[1] += u64::from(value.abs_diff(left));
-        costs[2] += u64::from(value.abs_diff(up));
-        costs[3] += u64::from(value.abs_diff(average(left, up)));
-        costs[4] += u64::from(value.abs_diff(paeth(left, up, diagonal)));
-    });
-    minimum_cost(costs)
+// The first pixel has no left neighbour. Include any remainder in that
+// prefix, leaving complete groups of 32 samples even on RGB24 rows.
+// The first row is all prefix because its previous row is empty.
+struct ColorRow<'a> {
+    prefix: &'a [u8],
+    above: &'a [u8],
+    now: &'a [[u8; 32]],
+    left: &'a [[u8; 32]],
+    up: &'a [[u8; 32]],
+    diagonal: &'a [[u8; 32]],
 }
 
-fn encode_color<const N: usize, const KIND: u8>(row: &[u8], previous: &[u8], filtered: &mut [u8]) {
-    visit_color::<N>(row, previous, |i, value, left, up, diagonal| {
-        filtered[i] = value.wrapping_sub(prediction(KIND, left, up, diagonal));
-    });
+impl<'a> ColorRow<'a> {
+    fn split<const N: usize>(row: &'a [u8], previous: &'a [u8]) -> Self {
+        let head = if previous.is_empty() {
+            row.len()
+        } else {
+            N + (row.len() - N) % 32
+        };
+        let (prefix, rest) = row.split_at(head);
+        let (above, up) = previous.split_at(head.min(previous.len()));
+        Self {
+            prefix,
+            above,
+            now: rest.as_chunks::<32>().0,
+            left: row[head - N..].as_chunks::<32>().0,
+            up: up.as_chunks::<32>().0,
+            diagonal: previous
+                .get(head - N..)
+                .unwrap_or_default()
+                .as_chunks::<32>()
+                .0,
+        }
+    }
+
+    fn costs(&self) -> [u64; 5] {
+        #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+        if self.now.len() >= 3 && is_x86_feature_detected!("avx2") {
+            // SAFETY: runtime dispatch checks the feature before entry.
+            return unsafe { lanes::score(self) };
+        }
+        let mut costs = [0u64; 5];
+        for (i, chunk) in self.now.iter().enumerate() {
+            // Each partial sum is at most 32 * 255. A fixed trip count
+            // allows vectorization without relying on a CPU extension.
+            let mut partial = [0u16; 5];
+            let left = &self.left[i];
+            let up = &self.up[i];
+            let corner = &self.diagonal[i];
+            for j in 0..32 {
+                let errors = distances(chunk[j], left[j], up[j], corner[j]);
+                for (cost, diff) in partial.iter_mut().zip(errors) {
+                    *cost += u16::from(diff);
+                }
+            }
+            for (cost, extra) in costs.iter_mut().zip(partial) {
+                *cost += u64::from(extra);
+            }
+        }
+        costs
+    }
+
+    fn emit<const N: usize, const KIND: u8>(&self, out: &mut [u8]) {
+        let (start, rest) = out.split_at_mut(self.prefix.len());
+        visit_color::<N>(self.prefix, self.above, |i, value, left, up, diagonal| {
+            start[i] = value.wrapping_sub(prediction(KIND, left, up, diagonal));
+        });
+        #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+        if self.now.len() >= 3 && is_x86_feature_detected!("avx2") {
+            // SAFETY: runtime dispatch checks the feature before entry.
+            return unsafe { lanes::emit::<KIND>(self, rest) };
+        }
+        for (i, dst) in rest.as_chunks_mut::<32>().0.iter_mut().enumerate() {
+            let left = &self.left[i];
+            let up = &self.up[i];
+            let corner = &self.diagonal[i];
+            let src = &self.now[i];
+            for j in 0..32 {
+                dst[j] = src[j].wrapping_sub(prediction(KIND, left[j], up[j], corner[j]));
+            }
+        }
+    }
+}
+
+#[inline]
+fn distances(v: u8, left: u8, up: u8, corner: u8) -> [u8; 5] {
+    [
+        v,
+        v.abs_diff(left),
+        v.abs_diff(up),
+        v.abs_diff(average(left, up)),
+        v.abs_diff(paeth(left, up, corner)),
+    ]
+}
+
+fn color_line<const N: usize>(row: &[u8], previous: &[u8], line: &mut [u8]) {
+    let blocks = ColorRow::split::<N>(row, previous);
+    let mut costs = blocks.costs();
+    visit_color::<N>(
+        blocks.prefix,
+        blocks.above,
+        |_, value, left, up, diagonal| {
+            for (cost, diff) in costs.iter_mut().zip(distances(value, left, up, diagonal)) {
+                *cost += u64::from(diff);
+            }
+        },
+    );
+    let kind = minimum_cost(costs);
+    line[0] = kind;
+    let data = &mut line[1..];
+    match kind {
+        1 => blocks.emit::<N, 1>(data),
+        2 => blocks.emit::<N, 2>(data),
+        3 => blocks.emit::<N, 3>(data),
+        4 => blocks.emit::<N, 4>(data),
+        _ => data.copy_from_slice(row),
+    }
 }
 
 /// Write PNG scanlines for straight 8-bit RGB or RGBA without premultiplication,
@@ -166,18 +243,7 @@ fn filter_color<const N: usize>(rgba: &[u8], width: usize, output: &mut [u8]) ->
     let Some(stride) = width.checked_mul(N) else {
         return false;
     };
-    filter_rows(rgba, stride, output, |row, previous, line| {
-        let kind = color_filter::<N>(row, previous);
-        line[0] = kind;
-        let data = &mut line[1..];
-        match kind {
-            1 => encode_color::<N, 1>(row, previous, data),
-            2 => encode_color::<N, 2>(row, previous, data),
-            3 => encode_color::<N, 3>(row, previous, data),
-            4 => encode_color::<N, 4>(row, previous, data),
-            _ => data.copy_from_slice(row),
-        }
-    })
+    filter_rows(rgba, stride, output, color_line::<N>)
 }
 
 pub fn filter_rgba(rgba: &[u8], width: usize, output: &mut [u8]) -> bool {
@@ -198,17 +264,7 @@ pub fn unfilter_mask(rows: &[u8], width: usize, out: &mut [u8]) -> bool {
         let (above, rest) = out.split_at_mut(y * width);
         let row = &mut rest[..width];
         let previous = &above[above.len().saturating_sub(width)..];
-        if line[0] == 0 {
-            row.copy_from_slice(&line[1..]);
-            continue;
-        }
-        let (mut left, mut diagonal) = (0, 0);
-        for (x, dst) in row.iter_mut().enumerate() {
-            let up = previous.get(x).copied().unwrap_or(0);
-            left = line[x + 1].wrapping_add(prediction(line[0], left, up, diagonal));
-            *dst = left;
-            diagonal = up;
-        }
+        restore::<1, 1>(line[0], &line[1..], previous, row);
     }
     for v in out {
         *v = u8::from(*v != 0);
@@ -227,20 +283,21 @@ fn unfilter_line<const CHANNELS: usize, const DEST: usize, const KIND: u8>(
 ) {
     let mut left = [0u8; 4];
     let mut diagonal = [0u8; 4];
-    for (x, (sample, pixel)) in source
+    let mut above = previous.as_chunks::<DEST>().0.iter();
+    for (sample, pixel) in source
         .as_chunks::<CHANNELS>()
         .0
         .iter()
         .zip(output.as_chunks_mut::<DEST>().0.iter_mut())
-        .enumerate()
     {
+        let prior = above.next().copied().unwrap_or([0; DEST]);
         for c in 0..CHANNELS.min(DEST) {
-            let up = previous.get(DEST * x + c).copied().unwrap_or(0);
+            let up = prior[c];
             left[c] = sample[c].wrapping_add(prediction(KIND, left[c], up, diagonal[c]));
             pixel[c] = left[c];
             diagonal[c] = up;
         }
-        if CHANNELS == 1 {
+        if CHANNELS == 1 && DEST >= 3 {
             pixel[1] = pixel[0];
             pixel[2] = pixel[0];
         }
@@ -257,6 +314,17 @@ pub(crate) fn restore<const CHANNELS: usize, const DEST: usize>(
     previous: &[u8],
     row: &mut [u8],
 ) {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    if matches!(CHANNELS, 3 | 4)
+        && matches!(DEST, 3 | 4)
+        && previous.len() == row.len()
+        && row.len() >= 128
+        && matches!(kind, 3 | 4)
+        && is_x86_feature_detected!("avx2")
+    {
+        // SAFETY: The processor supports AVX2, and the previous row is complete.
+        return unsafe { lanes::restore::<CHANNELS, DEST>(kind, source, previous, row) };
+    }
     match kind {
         0 if CHANNELS == DEST => row.copy_from_slice(source),
         1 => unfilter_line::<CHANNELS, DEST, 1>(source, previous, row),
@@ -450,6 +518,56 @@ mod tests {
             }
             assert!(unfilter_mask(&filtered, 7, &mut out));
             assert_eq!(out, input.map(|v| u8::from(v != 0)));
+        }
+    }
+
+    #[test]
+    fn binary_predictors_match_scalar_costs_at_word_and_accumulator_edges() {
+        let mut state = 54u32;
+        for width in [
+            1, 7, 8, 9, 15, 24, 31, 215, 2039, 2040, 2041, 2048, 4097, 65535,
+        ] {
+            let count = width * 17;
+            let mut samples = vec![0u8; count];
+            let mut output = vec![42u8; count + 17];
+            for (i, v) in samples.iter_mut().enumerate() {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                *v = match i / width {
+                    0 => 1,
+                    1 => 255,
+                    2 => 0,
+                    3 => ((i % 2) * 128) as u8,
+                    4 => u8::from(i % 8 == 7),
+                    _ if state >> 30 == 1 || state >> 30 == 2 => state as u8,
+                    _ => 0,
+                };
+            }
+            assert!(filter_mask(&samples, width, &mut output));
+            let mut restored = vec![0; count];
+            assert!(unfilter_mask(&output, width, &mut restored));
+            for (y, row) in output.chunks_exact(width + 1).enumerate() {
+                let mut costs = [0u64; 5];
+                for x in 0..width {
+                    let i = y * width + x;
+                    assert_eq!(restored[i], u8::from(samples[i] != 0));
+                    let left = if x == 0 { 0 } else { bit(samples[i - 1]) };
+                    let up = if y == 0 { 0 } else { bit(samples[i - width]) };
+                    let diag = if y == 0 || x == 0 {
+                        0
+                    } else {
+                        bit(samples[i - width - 1])
+                    };
+                    for (filter, sum) in costs.iter_mut().enumerate() {
+                        *sum += u64::from(bit(samples[i]).abs_diff(prediction(
+                            filter as u8,
+                            left,
+                            up,
+                            diag,
+                        )));
+                    }
+                }
+                assert_eq!(row[0], minimum_cost(costs), "width {width}, row {y}");
+            }
         }
     }
 

@@ -130,7 +130,7 @@ pub fn title_projection(
     select(&lines, frame.w, ink, rows)
 }
 
-fn light(p: &Pixel) -> usize {
+pub(crate) fn light(p: &Pixel) -> usize {
     p[0] as usize + 2 * p[1] as usize + p[2] as usize
 }
 

@@ -3,7 +3,7 @@
 //! All rectangles are local, except page-anchored clip and paste operations.
 use crate::{
     Component, Neighbors, Rect,
-    components::{Run, scan},
+    components::{Run, marked_bytes, scan},
     dialogue::{alignment, compact},
     dilate_disk,
     pattern::rows,
@@ -11,7 +11,7 @@ use crate::{
 };
 
 struct Selection<'a> {
-    residual: &'a [u8],
+    residual: Option<&'a [u8]>,
     width: usize,
     word: Rect,
     ink: &'a mut [u8],
@@ -19,19 +19,41 @@ struct Selection<'a> {
     rejected: usize,
 }
 impl Selection<'_> {
-    fn accept(&mut self, part: Component, runs: &[Run]) {
-        let (mut inside, mut bold, mut selected_bold) = (0, 0, 0);
-        for i in ink_pixels(runs) {
-            let dark = usize::from(self.residual[i] > 50);
-            bold += dark;
-            if self.word.contains(i % self.width, i / self.width, 0) {
-                inside += 1;
-                selected_bold += dark;
+    fn overlap(&self, runs: &[Run], residual: &[u8]) -> (usize, usize) {
+        let mut inside = 0;
+        let mut selected_bold = 0;
+        for run in runs {
+            let r = run.range();
+            let y = r.start / self.width;
+            if !self.word.rows().contains(&y) {
+                continue;
+            }
+            let first = y * self.width + self.word.x;
+            let start = r.start.max(first);
+            let end = r.end.min(first + self.word.w);
+            if start < end {
+                inside += end - start;
+                selected_bold += residual[start..end].iter().filter(|&&v| v > 50).count();
             }
         }
-        if inside == 0 || bold < 2 {
+        (inside, selected_bold)
+    }
+
+    fn accept(&mut self, part: Component, runs: &[Run]) {
+        let Some(span) = self.word.intersection(part.rect()) else {
+            return;
+        };
+        let residual = self.residual.unwrap_or(self.ink);
+        let bold = ink_pixels(runs).filter(|&i| residual[i] > 50).count();
+        if bold < 2 {
             return;
         }
+        // Complete letters require no per-pixel coordinate calculation.
+        let (inside, selected_bold) = if span == part.rect() {
+            (part.area, bold)
+        } else {
+            self.overlap(runs, residual)
+        };
         if part.margin(self.width, self.ink.len() / self.width) <= 1
             || (inside as f64) < 0.72 * part.area as f64
         {
@@ -43,6 +65,39 @@ impl Selection<'_> {
             self.ink[run.range()].fill(1);
         }
     }
+    fn select(&mut self, data: &mut [u8], mut protect: impl FnMut(Component)) -> Option<Vec<Run>> {
+        let mut small = Vec::new();
+        let mut spans = Vec::new();
+        let mut ends = Vec::new();
+        scan(data, self.width, Neighbors::Eight, 1, |part, runs| {
+            if compact(part) {
+                small.push(part);
+                spans.extend_from_slice(runs);
+                ends.push(spans.len());
+            } else {
+                self.accept(part, runs);
+            }
+            Some(())
+        })?;
+        let aligned = alignment(&small);
+        let mut marked = 0;
+        let mut offset = 0;
+        for (part, end) in small.into_iter().zip(ends) {
+            if aligned(part) {
+                protect(part);
+                // Reuse the consumed prefix for the sparse protected runs.
+                spans.copy_within(offset..end, marked);
+                marked += end - offset;
+            } else {
+                self.accept(part, &spans[offset..end]);
+            }
+            offset = end;
+        }
+
+        spans.truncate(marked);
+        Some(spans)
+    }
+
     fn valid(&self) -> bool {
         self.captured >= 12 && self.rejected as f64 <= 8.0_f64.max(0.045 * self.captured as f64)
     }
@@ -58,6 +113,19 @@ pub fn recover(
     data: &mut [u8],
     protected: &mut [u8],
 ) -> Option<usize> {
+    recover_ink(width, residual, selection, ink, data, Some(protected))
+}
+
+/// If no separate protection plane was requested, label repeated marks
+/// with 2 in the ink output only after the selected strokes were dilated.
+pub(crate) fn recover_ink(
+    width: usize,
+    residual: &[u8],
+    selection: &[u32],
+    ink: &mut [u8],
+    data: &mut [u8],
+    protected: Option<&mut [u8]>,
+) -> Option<usize> {
     let n = residual.len();
     let word = Rect::read(selection)?;
     if width == 0
@@ -67,7 +135,7 @@ pub fn recover(
         || selection.len() != 4
         || ink.len() != n
         || data.len() != n
-        || protected.len() != n
+        || protected.as_ref().is_some_and(|mask| mask.len() != n)
     {
         return None;
     }
@@ -75,47 +143,82 @@ pub fn recover(
         *bit = u8::from(value > 14);
     }
     ink.fill(0);
-    protected.fill(0);
     let mut field = Selection {
-        residual,
+        residual: Some(residual),
         width,
         word,
         ink,
         captured: 0,
         rejected: 0,
     };
-    let mut small = Vec::new();
-    let mut spans = Vec::new();
-    let mut ends = Vec::new();
-    scan(data, width, Neighbors::Eight, 1, |part, runs| {
-        if compact(part) {
-            small.push(part);
-            spans.extend_from_slice(runs);
-            ends.push(spans.len());
-        } else {
-            field.accept(part, runs);
-        }
-        Some(())
-    })?;
-    let aligned = alignment(&small);
-    let mut marked = false;
-    let mut offset = 0;
-    for (part, end) in small.into_iter().zip(ends) {
-        let runs = &spans[offset..end];
-        if aligned(part) {
-            marked = true;
-            for run in runs {
-                protected[run.range()].fill(1);
-            }
-        } else {
-            field.accept(part, runs);
-        }
-        offset = end;
-    }
+    let marks = field.select(data, |_| {})?;
     if !field.valid() {
         return Some(0);
     }
-    dilate_disk(ink, width, 3, data).then_some(1 + usize::from(marked))
+    if !dilate_disk(ink, width, 3, data) {
+        return None;
+    }
+    let (mask, level) = if let Some(plane) = protected {
+        plane.fill(0);
+        (plane, 1)
+    } else {
+        (ink, 2)
+    };
+    for run in &marks {
+        mask[run.range()].fill(level);
+    }
+    Some(1 + usize::from(!marks.is_empty()))
+}
+
+/// A retry without a review hook needs only its final ink mask. The
+/// colour fit wrote its errors directly into data. Keep just the two
+/// contrast predicates, then let each accepted component replace its
+/// own high bit by 1. Disjoint components never read a prior selection.
+pub(super) fn retry_ink(
+    width: usize,
+    word: Rect,
+    data: &mut [u8],
+    ink: &mut [u8],
+    mut singleton: impl FnMut(usize),
+) -> Option<usize> {
+    if width == 0
+        || data.len() != ink.len()
+        || !data.len().is_multiple_of(width)
+        || data.len() > 260_000
+        || !word.inside(width, data.len() / width)
+    {
+        return None;
+    }
+    for (residual, sample) in data.iter_mut().zip(ink.iter_mut()) {
+        *sample = u8::from(*residual > 50) << 7;
+        *residual = u8::from(*residual > 14);
+    }
+    let mut field = Selection {
+        residual: None,
+        width,
+        word,
+        ink,
+        captured: 0,
+        rejected: 0,
+    };
+    let marks = field.select(data, |part| {
+        if part.area == 1 {
+            singleton(part.top * width + part.left);
+        }
+    })?;
+    if !field.valid() {
+        return Some(0);
+    }
+    for value in ink.iter_mut() {
+        *value &= 1;
+    }
+    if !dilate_disk(ink, width, 3, data) {
+        return None;
+    }
+    for run in &marks {
+        data[run.range()].fill(0);
+    }
+    Some(1 + usize::from(!marks.is_empty()))
 }
 
 #[derive(Clone, Copy)]
@@ -192,6 +295,49 @@ impl<'a> Patch<'a> {
         let p = self.pixel(i);
         (0..3).any(|c| self.pixels[q + c].abs_diff(bitmap[p + c]) > 36)
     }
+
+    // A fresh candidate with no peer exclusions has only one source of
+    // removed strokes. Compare eight mask bytes at once, checking colour
+    // only at actual removals and preserving the first veto in row order.
+    fn constrain(&self, bitmap: &[u8], region: Rect, owner: &[u8], data: &mut [u8]) -> bool {
+        let frame = self.bounds;
+        let overlap = frame.intersection(region);
+        for (y, line) in frame.rows().zip(data.chunks_exact_mut(frame.w)) {
+            let base = (y - frame.y) * frame.w;
+            let (left, accepted) = match overlap {
+                Some(span) if span.rows().contains(&y) => {
+                    (span.x - frame.x, &owner[region.row(y, span)])
+                }
+                _ => (0, &[][..]),
+            };
+            for (index, chunk) in line.chunks_mut(8).enumerate() {
+                let start = index * 8;
+                if let Some(&bits) = chunk.first_chunk::<8>() {
+                    if bits == [0; 8] {
+                        continue;
+                    }
+                    if let Some(permitted) = accepted
+                        .get(start.wrapping_sub(left)..)
+                        .and_then(|row| row.first_chunk::<8>())
+                        && marked_bytes(bits) & !marked_bytes(*permitted) == 0
+                    {
+                        continue;
+                    }
+                }
+                for (j, bit) in chunk.iter_mut().enumerate() {
+                    let x = start + j;
+                    if *bit == 0 || accepted.get(x.wrapping_sub(left)).is_some_and(|v| *v != 0) {
+                        continue;
+                    }
+                    *bit = 0;
+                    if self.bold(bitmap, base + x) {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
 }
 
 /// No page write before all lengths, orientation and strided edges validate.
@@ -230,9 +376,21 @@ pub fn clip(
     owner: &[u8],
     data: &mut [u8],
 ) -> Option<usize> {
-    let patch = Patch::read(stride, bitmap, source, pixels, words)?;
+    clip_mask(stride, bitmap, Some(source), pixels, words, owner, data)
+}
+
+pub(crate) fn clip_mask(
+    stride: usize,
+    bitmap: &[u8],
+    source: Option<&[u8]>,
+    pixels: &[u8],
+    words: &[u32],
+    owner: &[u8],
+    data: &mut [u8],
+) -> Option<usize> {
+    let patch = Patch::read(stride, bitmap, data, pixels, words)?;
     let frame = patch.bounds;
-    if source.len() != data.len() {
+    if source.is_some_and(|mask| mask.len() != data.len()) {
         return None;
     }
     let region = match words.len() {
@@ -246,9 +404,10 @@ pub fn clip(
         }
         _ => return None,
     };
-    if region.is_none() && data == source {
-        return Some(1);
-    }
+    let Some(source) = source.filter(|mask| *mask != data) else {
+        let allowed = region.is_none_or(|r| patch.constrain(bitmap, r, owner, data));
+        return Some(usize::from(allowed));
+    };
     // Keep the owner intersection in page coordinates, but walk both
     // masks by row. Only a removed pixel needs a page offset and colour.
     let overlap = region.and_then(|r| frame.intersection(r));
@@ -282,6 +441,115 @@ pub fn clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recycling_handles_contrast_thresholds_and_deferred_dotted_components() {
+        let (width, height) = (91, 119);
+        let mut source = vec![14u8; width * height];
+        let word = Rect {
+            x: 8,
+            y: 7,
+            w: 72,
+            h: 99,
+        };
+        let mut dots = Vec::new();
+        for y in (11..99).step_by(8) {
+            for x in (10..76).step_by(9) {
+                for v in 0..6 {
+                    let i = (y + v) * width + x;
+                    source[i..i + 6].copy_from_slice(&[15, 50, 51, 135, 51, 51]);
+                }
+            }
+        }
+        for y in [17, 23, 29, 35] {
+            for x in [17, 26, 35, 44] {
+                let i = y * width + x;
+                dots.push(i);
+                source[i] = 51;
+            }
+        }
+        let mut ink = vec![0; source.len()];
+        let mut mask = ink.clone();
+        let mut marks = ink.clone();
+        let status = recover(
+            width,
+            &source,
+            &[8, 7, 72, 99],
+            &mut ink,
+            &mut mask,
+            &mut marks,
+        );
+        assert_eq!(status, Some(2));
+        for (v, mark) in mask.iter_mut().zip(marks) {
+            if mark != 0 {
+                *v = 0;
+            }
+        }
+        let mut reading = source.clone();
+        let mut recycled = vec![237; source.len()];
+        let mut found = Vec::new();
+        assert_eq!(
+            retry_ink(width, word, &mut reading, &mut recycled, |i| found.push(i)),
+            status
+        );
+        assert_eq!(found, dots);
+        assert_eq!(reading, mask);
+        assert_eq!(recycled, ink);
+    }
+
+    #[test]
+    fn private_mask_matches_bytewise_owner_including_the_first_bold_veto() {
+        let (w, h, stride) = (43usize, 13usize, 79usize);
+        let mut page = vec![220; 4 * (stride * (h - 1) + w)];
+        let mut colors = vec![184; 3 * w * h];
+        let mask: Vec<u8> = (0..w * h)
+            .map(|i| [0, 0, 1, 128, 0, 255, 7][i % 7])
+            .collect();
+        for x in 1..=34 {
+            let words = [7, 8, w as u32, h as u32, 0, x, 10, 25, 8];
+            let owner: Vec<_> = (0..200).map(|i| [0, 1, 255, 128, 9][i % 5]).collect();
+            for veto in [None, Some(6 * w + 4), Some(9 * w + 29), Some(w * h - 1)] {
+                let mut expected = mask.clone();
+                let mut status = 1;
+                if let Some(index) = veto {
+                    page[4 * (index / w * stride + index % w) + 2] = 221;
+                }
+                for (i, bit) in expected.iter_mut().enumerate() {
+                    let px = i % w + 7;
+                    let py = i / w + 8;
+                    if *bit == 0
+                        || ((10..18).contains(&py)
+                            && (x as usize..x as usize + 25).contains(&px)
+                            && owner[(py - 10) * 25 + px - x as usize] != 0)
+                    {
+                        continue;
+                    }
+                    *bit = 0;
+                    if Some(i) == veto {
+                        status = 0;
+                        break;
+                    }
+                }
+                for source in [None, Some(mask.as_slice())] {
+                    let mut data = mask.clone();
+                    assert_eq!(
+                        clip_mask(stride, &page, source, &colors, &words, &owner, &mut data),
+                        Some(status)
+                    );
+                    assert_eq!(data, expected);
+                }
+                page.fill(220);
+            }
+        }
+        colors.pop();
+        let mut data = mask.clone();
+        let words = [7, 8, w as u32, h as u32, 0, 8, 8, 10, 10];
+        assert_eq!(
+            clip_mask(stride, &page, None, &colors, &words, &[1; 100], &mut data),
+            None
+        );
+        assert_eq!(data, mask);
+    }
 
     #[test]
     fn malformed_tiles_never_touch_padding_or_alpha() {

@@ -106,8 +106,16 @@ function projection(
   return plan;
 }
 
+export type GlyphMask = { width: number; height: number; mask: Uint8Array };
+
+function opacityTarget(layer: PNG | GlyphMask) {
+  if ("mask" in layer)
+    return { data: layer.mask, channels: 1, stage: rasterStage("glyphMask") };
+  return { data: layer.data, channels: 4, stage: rasterStage("placeGlyph") };
+}
+
 export function layGlyph(
-  layer: PNG,
+  layer: PNG | GlyphMask,
   sheet: PNG,
   from: BBox,
   mark: boolean,
@@ -115,11 +123,11 @@ export function layGlyph(
   gesture?: Bend,
 ) {
   if (mark) to = fitPunctuation(from, to);
-  const { width: w, height: h, data } = layer;
+  const { width: w, height: h } = layer;
+  const { data, channels, stage } = opacityTarget(layer);
   const a = to.angle ?? 0,
     c = Math.cos(a),
     s = Math.sin(a);
-  const stage = rasterStage("placeGlyph");
   if (stage) {
     const plan = projection(sheet, from, to, c, s, gesture);
     if (stage(w, sheet.data, new Float64Array(plan), data) === 1) return;
@@ -145,7 +153,7 @@ export function layGlyph(
         v += (v - 0.5) * gesture.sy;
       }
       if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
-      const k = 4 * (y * w + x) + 3;
+      const k = channels * (y * w + x + 1) - 1;
       const value = coverage(
         sheet,
         from.x + u * from.w - 0.5,

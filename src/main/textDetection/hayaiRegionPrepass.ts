@@ -10,6 +10,10 @@ import {
 } from "../../shared/ocrEngines";
 import { buildHayaiRegionManifest } from "./hayaiRegionGeometry";
 import { completeDialogueColumns } from "./partialDialogueColumn";
+import {
+  omittedDialogueColumn,
+  type DialogueColumn,
+} from "./omittedDialogueColumn";
 import { panelReadingOrder } from "./panelReadingOrder";
 import type { HayaiRegion, HayaiRegionManifest } from "./hayaiRegionManifest";
 import { detectPageTextRegions } from "./pageTextRegionDetector";
@@ -23,6 +27,7 @@ type PreparedHayaiRegions = {
   drawingHints?: HayaiRegion["bbox"][];
   rimReadings?: RimReading[];
   clippedReadings?: ClippedReading[];
+  omittedColumn?: DialogueColumn;
 };
 
 /** A tall detector box alone cannot establish the writing system in auto mode. */
@@ -178,9 +183,13 @@ async function detectHayaiManifest(
   const manifest = reviewLettering
     ? completeDialogueColumns(detection, base)
     : base;
+  const omittedColumn = reviewLettering
+    ? await omittedDialogueColumn(detection, manifest, options.imagePath)
+    : undefined;
   const result = {
     manifest,
     ...(reviewLettering && letteringEvidence(detection)),
+    ...(omittedColumn && { omittedColumn }),
   };
   if (!isJapaneseLanguageCode(options.sourceLanguage) || options.regionCropMode)
     return result;

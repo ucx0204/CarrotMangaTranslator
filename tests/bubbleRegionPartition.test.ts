@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BlockBubbleCandidate } from "../src/main/bubbleLayout/bubbleBlockAssociation";
+
 import { createBubbleMaskOwnershipResolver } from "../src/main/bubbleLayout/bubbleMaskOwnership";
 import { partitionSharedBubbleOwnership } from "../src/main/bubbleLayout/bubbleOwnershipPartition";
 import {
@@ -7,7 +7,10 @@ import {
   clipRegionsToOwnershipPartition,
 } from "../src/main/bubbleLayout/bubbleRegionPartition";
 import type { ComicPageDetection } from "../src/main/bubbleLayout/contracts";
-import type { RefinedBubbleRegion } from "../src/main/bubbleLayout/bubbleMaskTypes";
+import type {
+  RefinedBubbleRegion,
+  BlockBubbleCandidate,
+} from "../src/main/bubbleLayout/bubbleMaskTypes";
 import type { BBox } from "../src/shared/textTypes";
 
 describe("bubble ownership region partition", () => {

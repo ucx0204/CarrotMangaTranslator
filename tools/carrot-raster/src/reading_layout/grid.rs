@@ -1,7 +1,12 @@
 //! Compact detector planes. Text keeps the existing quantile and gap
 //! policy. A page holds one byte scratch plane, then one bit per sample
 //! of each accepted instance. The final partial byte belongs to that row.
-use crate::{Rect, ocr::shape, text_tails::text_mask};
+use crate::{
+    Rect,
+    ocr::shape,
+    ocr_grid::{all_positive, contains_positive},
+    text_tails::text_mask_rows,
+};
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug)]
@@ -122,15 +127,42 @@ impl Moments {
             return;
         }
         let m = &BYTES[bits as usize];
-        let x = i * 8;
-        let n = m.count as usize;
+        self.record(
+            i * 8,
+            y,
+            m.count as usize,
+            m.offsets as usize,
+            m.left as usize..m.right as usize,
+        );
+    }
+
+    fn record(&mut self, x: usize, y: usize, n: usize, offsets: usize, span: Range<usize>) {
         self.area += n;
-        self.x += x * n + m.offsets as usize;
+        self.x += x * n + offsets;
         self.y += y * n;
-        self.left = self.left.min(x + m.left as usize);
+        self.left = self.left.min(x + span.start);
         self.top = self.top.min(y);
-        self.right = self.right.max(x + m.right as usize);
+        self.right = self.right.max(x + span.end);
         self.bottom = y + 1;
+    }
+
+    // Most groups lie wholly outside the instance or inside a panel.
+    // For a full group the horizontal moment is the sum of 0..32.
+    #[inline]
+    fn block(&mut self, index: usize, y: usize, logits: &[f32; 32]) -> [u8; 4] {
+        if !contains_positive(logits) {
+            return [0; 4];
+        }
+        if all_positive(logits) {
+            self.record(index * 32, y, 32, 32 * 31 / 2, 0..32);
+            return [255; 4];
+        }
+        let mut bytes = [0; 4];
+        for (i, (input, byte)) in logits.as_chunks::<8>().0.iter().zip(&mut bytes).enumerate() {
+            *byte = positive_byte(input);
+            self.add(index * 4 + i, y, *byte);
+        }
+        bytes
     }
 
     fn bounds(&self) -> Option<Rect> {
@@ -143,26 +175,47 @@ impl Moments {
     }
 }
 
-fn untrimmed(grid: Grid, logits: &[f32], packed: &mut [u8], stats: &mut [f64]) -> usize {
+fn positive_byte(chunk: &[f32; 8]) -> u8 {
+    chunk
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| u8::from(v > 0.) << i)
+        .sum()
+}
+
+fn untrimmed(
+    grid: Grid,
+    first: usize,
+    logits: &[f32],
+    packed: &mut [u8],
+    stats: &mut [f64],
+) -> usize {
+    let (before, packed) = packed.split_at_mut(first * grid.stride);
+    let (packed, after) = packed.split_at_mut(logits.len() / grid.width * grid.stride);
+    before.fill(0);
+    after.fill(0);
     let mut moments = Moments::empty(grid);
     for (y, (line, row)) in logits
         .chunks_exact(grid.width)
         .zip(packed.chunks_exact_mut(grid.stride))
         .enumerate()
     {
-        let (groups, rest) = line.as_chunks::<8>();
-        for (chunk, byte) in groups.iter().zip(row.iter_mut()) {
-            *byte = pack(chunk.map(|v| u8::from(v > 0.)));
+        let (groups, tail) = line.as_chunks::<32>();
+        let (dst, partial) = row.split_at_mut(groups.len() * 4);
+        for (i, (input, bytes)) in groups.iter().zip(dst.as_chunks_mut::<4>().0).enumerate() {
+            *bytes = moments.block(i, first + y, input);
         }
-        if !rest.is_empty() {
-            let mut tail = [0; 8];
-            for (v, &input) in tail.iter_mut().zip(rest) {
-                *v = u8::from(input > 0.);
-            }
-            row[groups.len()] = pack(tail);
+        let (whole, end) = tail.as_chunks::<8>();
+        for (i, (input, bits)) in whole.iter().zip(partial.iter_mut()).enumerate() {
+            *bits = positive_byte(input);
+            moments.add(groups.len() * 4 + i, first + y, *bits);
         }
-        for (i, &bits) in row.iter().enumerate() {
-            moments.add(i, y, bits);
+        if !end.is_empty() {
+            let mut padded = [0.; 8];
+            padded[..end.len()].copy_from_slice(end);
+            let bits = positive_byte(&padded);
+            partial[whole.len()] = bits;
+            moments.add(grid.stride - 1, first + y, bits);
         }
     }
     if moments.area == 0 {
@@ -190,16 +243,50 @@ pub fn reading_mask(
 ) -> Option<usize> {
     let height = shape(logits.len(), width)?;
     let grid = Grid::new(width, height)?;
+    reading_rows(grid, 0, logits, parameters, scratch, packed, stats)
+}
+
+/// Strip masks carry just their retained rows. Frame = [first, original
+/// height] in detector cells. Keep the full grid for ownership and tails.
+pub fn reading_strip_mask(
+    width: usize,
+    logits: &[f32],
+    frame: &[u32],
+    parameters: &[f64],
+    scratch: &mut [u8],
+    packed: &mut [u8],
+    stats: &mut [f64],
+) -> Option<usize> {
+    let &[first, height] = frame else {
+        return None;
+    };
+    let first = first as usize;
+    let grid = Grid::new(width, height as usize)?;
+    if first.checked_add(shape(logits.len(), width)?)? > grid.height {
+        return None;
+    }
+    reading_rows(grid, first, logits, parameters, scratch, packed, stats)
+}
+
+fn reading_rows(
+    grid: Grid,
+    first: usize,
+    logits: &[f32],
+    parameters: &[f64],
+    scratch: &mut [u8],
+    packed: &mut [u8],
+    stats: &mut [f64],
+) -> Option<usize> {
     if packed.len() != grid.plane || stats.len() < 7 {
         return None;
     }
     if parameters == [0.] {
-        return Some(untrimmed(grid, logits, packed, stats));
+        return Some(untrimmed(grid, first, logits, packed, stats));
     }
-    if scratch.len() != logits.len() {
+    if scratch.len() != grid.width * grid.height {
         return None;
     }
-    let count = text_mask(width, logits, parameters, scratch, stats)?;
+    let count = text_mask_rows(grid.width, first, logits, parameters, scratch, stats)?;
     if count > 0 {
         let rect = read_box(grid, &stats[1..5])?;
         grid.pack(scratch, rect, packed);
@@ -393,20 +480,104 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compact_rows_match_zero_padding_for_tails_moments_and_partial_bytes() {
+        let (width, height) = (37, 95);
+        let bytes = Grid::new(width, height).unwrap().plane;
+        let text = [
+            370., 950., 47., 90., 320., 854., 0.005, 1.25, 0.02, 0.01, 1.15, 0.85, 0.1, 0.4, 12.,
+            0.04, 0.08, 0.02, 0.2,
+        ];
+        for (first, kept) in [(0, 95), (0, 17), (16, 79), (13, 55), (94, 1)] {
+            let start = first * width;
+            let end = (first + kept) * width;
+            let mut grid = vec![0.; width * height];
+            for (y, row) in grid[start..end].chunks_exact_mut(width).enumerate() {
+                row.fill(-1.);
+                if y == 0 || y + 1 == kept {
+                    row[width - 1] = 1.;
+                }
+                if (kept / 4..3 * kept / 4).contains(&y) {
+                    row[7..23].fill(1.);
+                }
+            }
+            for args in [&[0.][..], &text[..]] {
+                let run = |compact: bool| {
+                    let mut scratch = vec![53; grid.len()];
+                    let mut packed = vec![255; bytes];
+                    let mut stats = [-1.; 707];
+                    let n = if compact {
+                        reading_strip_mask(
+                            width,
+                            &grid[start..end],
+                            &[first as u32, height as u32],
+                            args,
+                            &mut scratch,
+                            &mut packed,
+                            &mut stats,
+                        )
+                    } else {
+                        reading_mask(width, &grid, args, &mut scratch, &mut packed, &mut stats)
+                    }
+                    .unwrap();
+                    assert!(n > 0);
+                    (scratch, packed, stats[..n * 7].to_vec())
+                };
+                assert_eq!(run(false), run(true));
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_missing_partial_and_out_of_grid_rows_before_writing() {
+        let mut out = [99; 6];
+        for frame in [&[][..], &[0, 0], &[2, 3], &[u32::MAX, 3]] {
+            assert_eq!(
+                reading_strip_mask(
+                    9,
+                    &[1.; 18],
+                    frame,
+                    &[0.],
+                    &mut [0; 27],
+                    &mut out,
+                    &mut [0.; 7]
+                ),
+                None
+            );
+        }
+        assert_eq!(
+            reading_strip_mask(
+                9,
+                &[1.; 17],
+                &[1, 3],
+                &[0.],
+                &mut [0; 27],
+                &mut out,
+                &mut [0.; 7]
+            ),
+            None
+        );
+        assert_eq!(out, [99; 6]);
+    }
+
+    #[test]
     fn all_byte_patterns_preserve_order_and_partial_boundaries() {
         for i in 0..=255 {
             let binary = std::array::from_fn(|x| ((i >> x) & 1) as u8);
             assert_eq!(pack(binary), i as u8);
+            assert_eq!(positive_byte(&binary.map(f32::from)), i as u8);
         }
-        for w in [1, 3, 7, 8, 9, 15, 16, 23, 35, 338] {
+        for w in [
+            1, 3, 7, 8, 9, 15, 16, 17, 23, 31, 32, 33, 35, 63, 64, 65, 338,
+        ] {
             let n = w * 47;
             let logits: Vec<_> = (0..n)
-                .map(|i| {
-                    if i % 5 == 1 {
-                        f32::NAN
-                    } else {
-                        (i % 13) as f32 - 8.
-                    }
+                .map(|i| match (i / w + i % w / 32) % 7 {
+                    0 => -0.,
+                    1 => f32::INFINITY,
+                    2 => f32::from_bits(1),
+                    3 => f32::NEG_INFINITY,
+                    _ if i % 5 == 1 => f32::NAN,
+                    _ => (i % 13) as f32 - 8.,
                 })
                 .collect();
             let mut actual = [0.; 7];
@@ -414,7 +585,7 @@ mod tests {
             let mut scratch = vec![11; n];
             let grid = Grid::new(w, 47).unwrap();
             let mut bytes = vec![254; grid.plane];
-            let mut plain = vec![0; n];
+            let mut plain = vec![99; n];
             assert_eq!(
                 reading_mask(w, &logits, &[0.], &mut scratch, &mut bytes, &mut actual),
                 Some(1)
@@ -424,6 +595,17 @@ mod tests {
                 Some(1)
             );
             assert_eq!(actual, expected);
+            assert!(
+                logits
+                    .iter()
+                    .zip(&plain)
+                    .all(|(&v, &bit)| bit == u8::from(v > 0.))
+            );
+            if !w.is_multiple_of(8) {
+                for row in bytes.chunks_exact(grid.stride) {
+                    assert_eq!(row[grid.stride - 1] >> (w % 8), 0);
+                }
+            }
             let mask = Mask::read(grid, &bytes, &actual).unwrap();
             assert_eq!(mask.overlap(mask), actual[0] as usize);
             scratch.fill(0);

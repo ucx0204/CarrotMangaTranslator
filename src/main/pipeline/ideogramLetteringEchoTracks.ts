@@ -1,4 +1,5 @@
 import type { PNG } from "pngjs";
+import { tryEchoTracks } from "../runtimeSupport/nativeInkEcho";
 import type { SoundPoint } from "./ideogramLetteringSoundClusters";
 import { soundExtent } from "./ideogramLetteringSoundClusters";
 import type { Impression } from "./ideogramLetteringPressureSheet";
@@ -205,11 +206,19 @@ function line(
 }
 
 export function echoTracks(
-  points: SoundPoint[],
+  points: SoundPoint[] | Uint32Array,
   n: number,
   pen: EchoPen,
   limits: Size,
 ) {
+  if (points instanceof Uint32Array) {
+    const native = tryEchoTracks(points, n, pen, limits);
+    if (native !== undefined) return native ?? undefined;
+    points = Array.from(points, (i) => ({
+      x: i % limits.width,
+      y: Math.floor(i / limits.width),
+    }));
+  }
   const extent = soundExtent(points, 0.012);
   if (Math.min(extent.w, extent.h) < 9) return;
   const halves = separate(points, extent, n);

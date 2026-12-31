@@ -19,6 +19,8 @@ export type KoharuInstanceMask = {
     /** Untrimmed grid height and the first retained row in that grid. */
     rows: number;
     first: number;
+    /** Worker-only crop of a detection. Keep the original horizontal sampling grid. */
+    columns?: { total: number; first: number };
   };
 };
 
@@ -41,10 +43,21 @@ export type ComicPageDetection = {
 /** Restore the detector's uniform grid for binary geometry and path ownership. */
 export function restoreStripMask(mask: KoharuInstanceMask): KoharuInstanceMask {
   if (!mask.strip) return mask;
-  const { rows, first } = mask.strip;
-  const logits = new Float32Array(rows * mask.width);
-  logits.set(mask.logits, first * mask.width);
-  return { width: mask.width, height: rows, logits };
+  const { rows, first, columns } = mask.strip;
+  const width = columns?.total ?? mask.width;
+  const logits = new Float32Array(rows * width);
+  if (!columns) logits.set(mask.logits, first * width);
+  else
+    for (let y = 0; y < mask.height; y++)
+      logits.set(
+        mask.logits.subarray(y * mask.width, (y + 1) * mask.width),
+        (first + y) * width + columns.first,
+      );
+  return { width, height: rows, logits };
+}
+
+export function maskColumns(mask: KoharuInstanceMask) {
+  return mask.strip?.columns ?? { total: mask.width, first: 0 };
 }
 
 /** Pixel centre on the source page to row coordinate on the stored grid. */

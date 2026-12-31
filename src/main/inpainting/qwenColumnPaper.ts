@@ -1,6 +1,7 @@
+import type { MeasuredPaperPatch } from "./inpaintingEngine";
 import type { CaptionEdit } from "./qwenCaptionPaper";
 import type { MangaPage } from "../../shared/libraryTypes";
-import type { MeasuredPaperPatch } from "./qwenPaperGradient";
+
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { PixelRect as Rect } from "./maskGeometry";
 import {

@@ -1,3 +1,4 @@
+import { trySelectEdit } from "../runtimeSupport/nativeMaskComponents";
 import { usesRegionInpainting } from "../../shared/inpaintingSettingsTypes";
 import { normalizeBboxTo1000 } from "../../shared/bboxNormalization";
 import type { MangaPage } from "../../shared/libraryTypes";
@@ -54,30 +55,34 @@ export function buildMcpImageEditMasks(
           signal,
         }).pageMask
       : rasterizeGeometry(page, geometries);
+  const minimum = "expectedEngine" in command ? 12 : 1;
+  const stats =
+    trySelectEdit(mask, protectedMask, page.width, page.height, minimum) ??
+    selectComponents(page, mask, protectedMask, minimum);
+  signal?.throwIfAborted();
+  return { mask, protectedMask, stats };
+}
+
+function selectComponents(
+  page: MangaPage,
+  mask: Uint8Array,
+  protectedMask: Uint8Array,
+  minimum: 1 | 12,
+) {
   for (let i = 0; i < mask.length; i++) if (protectedMask[i]) mask[i] = 0;
   const before = countPixels(mask);
-  const components = maskComponents(
-    mask,
-    page.width,
-    page.height,
-    "expectedEngine" in command ? 12 : 1,
-  );
+  const components = maskComponents(mask, page.width, page.height, minimum);
   mask.fill(0);
   for (const component of components)
     mergeMaskIntoPage(mask, page.width, component.rect, component.data);
-  signal?.throwIfAborted();
   const selectedPixels = countPixels(mask);
   return {
-    mask,
-    protectedMask,
-    stats: {
-      width: page.width,
-      height: page.height,
-      selectedPixels,
-      protectedPixels: countPixels(protectedMask),
-      droppedPixels: before - selectedPixels,
-      components: components.length,
-    },
+    width: page.width,
+    height: page.height,
+    selectedPixels,
+    protectedPixels: countPixels(protectedMask),
+    droppedPixels: before - selectedPixels,
+    components: components.length,
   };
 }
 

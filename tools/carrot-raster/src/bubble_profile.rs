@@ -32,12 +32,8 @@ impl Opening {
     }
 }
 
-// The high bit marks every nonzero byte. Masking the high bits before
-// addition makes each lane independent even when the mask contains 255.
 fn occupied(row: &[u8], x: usize) -> u64 {
-    const LOW: u64 = 0x7f7f_7f7f_7f7f_7f7f;
-    let bytes = u64::from_le_bytes(row[x..x + 8].try_into().unwrap());
-    (((bytes & LOW) + LOW) | bytes) & !LOW
+    crate::components::marked_bytes(row[x..x + 8].try_into().unwrap())
 }
 
 fn horizontal(rows: &[u8], width: usize) -> Opening {

@@ -1,7 +1,8 @@
+import type { BlockBubbleCandidate } from "./bubbleMaskTypes";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { BBox, TranslationBlock } from "../../shared/textTypes";
 import type { BubbleLayoutBlockPatch } from "../inpainting/bubbleLayoutRunnerPatches";
-import type { BlockBubbleCandidate } from "./bubbleBlockAssociation";
+
 import type { ComicPageDetection } from "./contracts";
 import { captionDisplayArea, captionGeometry } from "./workflowCaptionGeometry";
 

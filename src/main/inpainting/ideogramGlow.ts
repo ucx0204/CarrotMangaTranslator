@@ -1,3 +1,4 @@
+import { tryDarkStock } from "../runtimeSupport/nativePrint";
 import { UnverifiedQwenCropError } from "./fluxCropIO";
 import { matchIdeogramWhiteHalo } from "./ideogramWhiteHalo";
 import { expandWindowMaskToPage } from "./inpaintingWindowMask";
@@ -11,6 +12,8 @@ type Stroke = { rect: PixelRect; data: Uint8Array; area: number };
 
 function inkOnDarkStock(crop: Candidate) {
   const { original, stencil } = crop;
+  const native = tryDarkStock(crop.width, original, stencil);
+  if (native !== undefined) return native;
   let marked = 0,
     colour = 0,
     dark = 0,

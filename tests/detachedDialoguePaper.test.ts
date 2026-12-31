@@ -7,66 +7,12 @@ import {
 } from "../src/main/inpainting/patternMaskContext";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
 import { workflowRegionKey } from "../src/shared/pageWorkflowPolicy";
-import { paperScene, plane } from "./fixtures/dialoguePaper";
+import { paperScene } from "./fixtures/dialoguePaper";
+import { printedLabel } from "./paperColumn.fixture";
 import {
   automaticQwenPaper,
   makeFilledDetection,
 } from "./koharuTypographyMask.fixture";
-
-function printedLabel(reverse: boolean) {
-  const scene = paperScene({ x: 80, y: 90, w: 148, h: 98 });
-  const {
-    b,
-    word,
-    paint,
-    page,
-    width,
-    height,
-    bitmap,
-    segmentation,
-    selection,
-  } = scene;
-  const index = (x: number, y: number) => y * width + x;
-  const text = scene.detect("text", word, false);
-  const owner = plane({ x: 70, y: 80, w: 172, h: 118 });
-  const paper = reverse ? 0 : 255,
-    ink = 255 - paper;
-  const effect = makeFilledDetection("onomatopoeia", 1, [69, 143, 94, 212]);
-  if (reverse) {
-    paint(76, 81, 161, 122, paper);
-    // White decoration on the dark background, outside the reading.
-    paint(77, 110, 3, 6, ink);
-    b.sourceDirection = "horizontal";
-    b.sourceText = "月刊コミックス、発売開始";
-  } else {
-    b.bubbleLayout = scene.layout;
-    selection.bubbleLayoutConstraintBlockIds = [b.id];
-    selection.sourceEraseConstraintsByBlock = { [b.id]: owner };
-    segmentation.detections.push(effect);
-    // A partly overlapping sound has its own native detector.
-    paint(83, 150, 6, 34, ink);
-    paint(72, 160, 19, 4, ink);
-  }
-  const expected = Buffer.from(bitmap);
-  for (const x of [103, 139, 175, 206])
-    for (const y of [102, 131, 160]) {
-      paint(x, y, 12, 15, ink);
-      for (let j = y; j < y + 15; j++)
-        text.fill(10, index(x, j), index(x + 12, j));
-    }
-  if (reverse) {
-    paint(220, 111, 6, 6, ink);
-    text[index(220, 111)] = 10;
-  }
-  b.sourceFontSizeConfidence = 0.92;
-  b.workflowOrigin = {
-    geometryKey: workflowRegionKey(page, b),
-    initialFontSize: 20,
-  };
-  automaticQwenPaper({ page, width, height, bitmap });
-  const measure = () => measureDetachedDialogue(selection, b, word);
-  return { ...scene, measure, expected, owner, index, effect, text };
-}
 
 it("never stages a registered label on a differently sized working image", () => {
   const { selection, b, word, width, height } = printedLabel(false);

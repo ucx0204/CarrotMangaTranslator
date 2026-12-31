@@ -558,35 +558,19 @@ export async function inferFontMatchingPagePixels({
   }
   // 전체 페이지 디코드 직후 한 번 양보해 메인 이벤트 루프가 IPC/취소를 서비스.
   await yieldToEventLoop();
-  // 블록별 픽셀 전처리(crop/Otsu/flood-fill/CC/chamfer/Lanczos)는 동기 heavy
-  // 작업이다. 매 블록마다 양보하지 않으면 페이지 폰트매칭 중 메인 스레드가
-  // IPC를 서비스하지 못해 앱이 멈춘다. 한 블록 단위로 양보해 응답성을 유지.
-  const prepared: {
-    block: (typeof blocks)[number];
-    views: NonNullable<ReturnType<typeof prepareFontMatchingBlockViews>>;
-  }[] = [];
-  for (const block of blocks) {
-    throwIfAborted(signal);
-    const views = prepareFontMatchingBlockViews(
-      raster,
-      block.item.bbox,
-      signal,
-    );
-    if (views) {
-      prepared.push({ block, views });
-    }
-    await yieldToEventLoop();
-  }
-  if (prepared.length === 0) return new Map();
-  const features = await encodeBlockViews(model, prepared, signal);
-  const outputs = await runRanker(model, features, prepared.length, signal);
+  const encoded = await encodeBlockViews(model, raster, blocks, signal);
+  if (!encoded.blocks.length) return new Map();
+  const outputs = await runRanker(
+    model,
+    encoded.features,
+    encoded.blocks.length,
+    signal,
+  );
   try {
     return buildPixelInferenceRows({
-      blocks: prepared.map(({ block }) => block),
-      glyphMorphologies: prepared.map(({ views }) => views.glyphMorphology),
+      ...encoded,
       candidates,
       model,
-      features,
       outputs,
       pageId: page.id,
       boundary,
@@ -607,43 +591,94 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
+// Keep complete blocks together and preserve the artifact's exact row
+// batches, even when the 2-row encoder straddles two 3-view blocks. The
+// 24-row encoder consumes eight blocks per pass. Only feature rows and
+// morphology survive the pass, never a full page's worth of pixels.
 async function encodeBlockViews(
   model: FontMatchingRuntimeModel,
-  prepared: readonly {
-    views: { pixelValues: Float32Array };
-  }[],
+  raster: FontMatchingRasterPage,
+  blocks: readonly FontMatchingPageInferenceBlock[],
   signal?: AbortSignal,
-): Promise<Float32Array> {
-  const featureRows = prepared.length * FONT_MATCHING_PIXEL_VIEW_COUNT;
-  const features = new Float32Array(featureRows * model.featureDim);
+) {
+  const views = FONT_MATCHING_PIXEL_VIEW_COUNT;
+  const batch = model.encoderBatchSize;
+  const capacity = Math.min(
+    blocks.length,
+    batch % views === 0 ? batch / views : batch,
+  );
+  const rowSize = views * model.featureDim;
+  const features = new Float32Array(blocks.length * rowSize);
+  const selected: FontMatchingPageInferenceBlock[] = [];
+  const glyphMorphologies: FontMatchingGlyphMorphologyV1[] = [];
+  let pixels: Float32Array | undefined;
+  let encoded = 0;
+  const reserve = (length: number) => {
+    pixels ??= new Float32Array(capacity * length);
+    const offset = (selected.length - encoded) * length;
+    return pixels.subarray(offset, offset + length);
+  };
+  const flush = async () => {
+    if (!pixels || selected.length === encoded) return;
+    const destination = features.subarray(
+      encoded * rowSize,
+      selected.length * rowSize,
+    );
+    await encodeViewBatch(model, pixels, destination, signal);
+    encoded = selected.length;
+  };
+  for (const block of blocks) {
+    throwIfAborted(signal);
+    const input = prepareFontMatchingBlockViews(
+      raster,
+      block.item.bbox,
+      signal,
+      reserve,
+    );
+    if (input) {
+      selected.push(block);
+      glyphMorphologies.push(input.glyphMorphology);
+    }
+    // Keep a yield even for blank blocks so IPC and cancellation stay responsive.
+    await yieldToEventLoop();
+    if (selected.length - encoded === capacity) await flush();
+  }
+  await flush();
+  return {
+    blocks: selected,
+    glyphMorphologies,
+    features: features.subarray(0, encoded * rowSize),
+  };
+}
+
+async function encodeViewBatch(
+  model: FontMatchingRuntimeModel,
+  pixels: Float32Array,
+  features: Float32Array,
+  signal?: AbortSignal,
+): Promise<void> {
+  const featureRows = features.length / model.featureDim;
   const viewSize = 3 * FONT_MATCHING_PIXEL_INPUT_SIZE ** 2;
   for (let start = 0; start < featureRows; start += model.encoderBatchSize) {
     throwIfAborted(signal);
     const end = Math.min(featureRows, start + model.encoderBatchSize);
-    const batch = new Float32Array((end - start) * viewSize);
-    for (let row = start; row < end; row += 1) {
-      const blockIndex = Math.floor(row / FONT_MATCHING_PIXEL_VIEW_COUNT);
-      const viewIndex = row % FONT_MATCHING_PIXEL_VIEW_COUNT;
-      const source = prepared[blockIndex]?.views.pixelValues;
-      if (!source) throw new Error("Font matching view inventory drifted.");
-      batch.set(
-        source.subarray(viewIndex * viewSize, (viewIndex + 1) * viewSize),
-        (row - start) * viewSize,
-      );
-    }
-    const input = model.createFloatTensor(batch, [
-      end - start,
-      3,
-      FONT_MATCHING_PIXEL_INPUT_SIZE,
-      FONT_MATCHING_PIXEL_INPUT_SIZE,
-    ]);
-    const output = await runSession(
-      model.encoder,
-      { pixel_values: input },
-      ["image_features"],
-      signal,
+    const input = model.createFloatTensor(
+      pixels.subarray(start * viewSize, end * viewSize),
+      [
+        end - start,
+        3,
+        FONT_MATCHING_PIXEL_INPUT_SIZE,
+        FONT_MATCHING_PIXEL_INPUT_SIZE,
+      ],
     );
+    let output: Readonly<Record<string, FloatTensorLike>> | undefined;
     try {
+      output = await runSession(
+        model.encoder,
+        { pixel_values: input },
+        ["image_features"],
+        signal,
+      );
       const encoded = requireFloatTensor(
         output.image_features,
         [end - start, model.featureDim],
@@ -652,10 +687,9 @@ async function encodeBlockViews(
       features.set(encoded, start * model.featureDim);
     } finally {
       disposeTensor(input);
-      disposeOutputs(output);
+      if (output) disposeOutputs(output);
     }
   }
-  return features;
 }
 
 async function runRanker(
@@ -2267,6 +2301,8 @@ async function runSession(
   signal?.addEventListener("abort", terminate, { once: true });
   try {
     const outputs = await session.run(feeds, fetches, options);
+    // A provider can complete successfully after receiving termination.
+    if (signal?.aborted) disposeOutputs(outputs);
     throwIfAborted(signal);
     return outputs;
   } catch (error) {

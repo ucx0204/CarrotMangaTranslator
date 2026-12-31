@@ -1,4 +1,9 @@
-import type { BubbleMaskOwnership } from "./bubbleMaskTypes";
+import type {
+  BubbleMaskOwnership,
+  BubbleMaskClaims,
+  BubbleOwnerField,
+} from "./bubbleMaskTypes";
+import { tryBubbleClaims } from "../runtimeSupport/nativeReadingGeometryClaims";
 import { tryOwnershipField } from "../runtimeSupport/nativeOwnership";
 import { tryReadingOwnerField } from "../runtimeSupport/nativeReadingLayoutOwners";
 import type { BBox } from "../../shared/textTypes";
@@ -16,57 +21,108 @@ const PATH_NEIGHBORS = [
   [1, 1],
 ] as const;
 
+type Paths = Omit<BubbleMaskOwnership, "ownerIndex">;
+type Claims = Omit<BubbleMaskClaims, "ownerIndex">;
+
+function cacheOwnership<T extends Paths | Claims>(
+  build: (
+    mask: KoharuInstanceMask,
+    boxes: readonly BBox[],
+    gapPx: number,
+  ) => T | null,
+) {
+  const cache = new WeakMap<KoharuInstanceMask, Map<string, T | null>>();
+  return (
+    mask: KoharuInstanceMask,
+    owner: BBox,
+    peers: readonly BBox[],
+    gapPx = 0,
+  ) => {
+    if (peers.length < 1 || peers.length > 5) return undefined;
+    const boxes = [owner, ...peers].sort(
+      (a, b) => a.x - b.x || a.y - b.y || a.w - b.w || a.h - b.h,
+    );
+    const key = JSON.stringify([gapPx, boxes]);
+    const fields = cache.get(mask) ?? new Map<string, T | null>();
+    cache.set(mask, fields);
+    if (!fields.has(key)) fields.set(key, build(mask, boxes, gapPx));
+    const field = fields.get(key);
+    return field ? { ...field, ownerIndex: boxes.indexOf(owner) } : undefined;
+  };
+}
+
 /** One shared field per detector mask, independent of each font's safe inset. */
 export function createBubbleMaskOwnershipResolver(
   imageWidth: number,
   imageHeight: number,
   storage: "full" | "occupied" = "full",
 ) {
-  const cache = new WeakMap<
-    KoharuInstanceMask,
-    Map<string, Omit<BubbleMaskOwnership, "ownerIndex"> | null>
-  >();
-  return (
-    mask: KoharuInstanceMask,
-    owner: BBox,
-    peers: readonly BBox[],
-  ): BubbleMaskOwnership | undefined => {
-    if (peers.length < 1 || peers.length > 5) return undefined;
-    const boxes = [owner, ...peers].sort(
-      (a, b) => a.x - b.x || a.y - b.y || a.w - b.w || a.h - b.h,
-    );
-    const key = JSON.stringify(boxes);
-    const fields = cache.get(mask) ?? new Map();
-    cache.set(mask, fields);
-    if (!fields.has(key))
-      fields.set(
-        key,
-        buildField(mask, boxes, imageWidth, imageHeight, storage),
-      );
-    const field = fields.get(key);
-    return field ? { ...field, ownerIndex: boxes.indexOf(owner) } : undefined;
-  };
+  return cacheOwnership<Paths>((mask, boxes) =>
+    buildField(mask, boxes, imageWidth, imageHeight, storage),
+  );
 }
 
-export function isMaskOwnedPoint(
-  field: BubbleMaskOwnership,
-  pageX: number,
-  pageY: number,
-  gapPx: number,
-): boolean | null {
+/** Shared render and erase candidates only use the requested page gutter
+ * and zero. Keep the full solver available for any other query or ABI. */
+export function createBubbleClaimResolver(
+  imageWidth: number,
+  imageHeight: number,
+) {
+  return cacheOwnership<Paths | Claims>((mask, boxes, gapPx) => {
+    const solve = () =>
+      buildField(mask, boxes, imageWidth, imageHeight, "occupied");
+    const claims = tryBubbleClaims(mask, boxes, imageWidth, imageHeight, gapPx);
+    if (claims === undefined) return solve();
+    if (claims === null) return null;
+    let restored: Paths | null | undefined;
+    return {
+      ...claims,
+      paths: () => {
+        if (restored === undefined) restored = solve();
+        return restored;
+      },
+    };
+  });
+}
+
+function cellAt(field: Paths | Claims, pageX: number, pageY: number) {
   const { width, height } = field.window ?? field;
   const x = Math.floor(pageX * field.scaleX) - (field.window?.x ?? 0);
   const y =
     Math.floor((pageY - field.originY) * field.scaleY) - (field.window?.y ?? 0);
-  if (x < 0 || y < 0 || x >= width || y >= height) return null;
-  const index = y * width + x;
-  const own = field.distances[field.ownerIndex][index];
+  if (!(x >= 0 && x < width && y >= 0 && y < height)) return null;
+  return y * width + x;
+}
+
+export function isMaskOwnedPoint(
+  ownership: BubbleOwnerField,
+  pageX: number,
+  pageY: number,
+  gapPx: number,
+): boolean | null {
+  const field =
+    "claims" in ownership && gapPx !== 0 && gapPx !== ownership.gapPx
+      ? ownership.paths()
+      : ownership;
+  if (!field) return null;
+  const index = cellAt(field, pageX, pageY);
+  if (index === null) return null;
+  const owner = ownership.ownerIndex;
+  if ("claims" in field) {
+    // Low nibble is the nearest prompt, high nibble the prompt after
+    // gutter exclusion. Both are one-based, with zero meaning a tie or gap.
+    const packed = field.claims[index];
+    if (packed === 255) return null;
+    const id = gapPx === 0 ? packed & 15 : packed >>> 4;
+    return id === owner + 1;
+  }
+  const own = field.distances[owner][index];
   if (!Number.isFinite(own)) return null;
   const gutter =
     gapPx * Math.max(field.scaleX, field.scaleY) * field.costs[index];
   return field.distances.every(
     (distances, ownerIndex) =>
-      ownerIndex === field.ownerIndex || own + gutter < distances[index],
+      ownerIndex === owner || own + gutter < distances[index],
   );
 }
 

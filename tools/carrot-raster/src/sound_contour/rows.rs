@@ -4,6 +4,8 @@
 use super::Counts;
 use crate::flow::Size;
 
+pub(crate) mod pairing;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Interior {
     pub count: u32,
@@ -60,10 +62,18 @@ impl Counter {
         }
     }
 
-    /// Runs in successive rows join on a nonempty horizontal overlap
-    /// only. A single new run can connect several separate components.
-    fn append(&mut self, start: usize, end: usize, ink: bool, first: &mut usize, width: usize) {
-        while *first < self.above.len() && self.above[*first].end <= start {
+    /// Counter shapes join on a nonempty horizontal overlap only. The
+    /// style detector also joins diagonals when removing isolated specks.
+    fn append<const DIAGONAL: bool>(
+        &mut self,
+        start: usize,
+        end: usize,
+        ink: bool,
+        first: &mut usize,
+        width: usize,
+    ) {
+        let reach = usize::from(DIAGONAL);
+        while *first < self.above.len() && self.above[*first].end <= start.saturating_sub(reach) {
             *first += 1;
         }
         let mut label = UNSET;
@@ -81,7 +91,7 @@ impl Counter {
                     self.labels[label].area = merged;
                 }
             }
-            if span.end >= end {
+            if span.end >= end + reach {
                 break;
             }
         }
@@ -132,26 +142,40 @@ impl Counter {
         self.carried.clear();
     }
 
-    fn push(&mut self, row: &[u8]) {
+    fn read<const DIAGONAL: bool>(&mut self, row: &[u8]) {
         let mut first = 0;
         binary_spans(row, |start, end, ink| {
-            self.append(start, end, ink, &mut first, row.len());
+            self.append::<DIAGONAL>(start, end, ink, &mut first, row.len());
         });
+    }
+
+    fn push(&mut self, row: &[u8]) {
+        self.read::<false>(row);
         self.advance();
     }
 }
 
 /// At threshold 128 each high bit directly indicates foreground. Find
 /// changes between adjacent bytes, including across a word boundary.
-pub(super) fn binary_spans(row: &[u8], mut visit: impl FnMut(usize, usize, bool)) {
+pub(crate) fn binary_spans(row: &[u8], mut visit: impl FnMut(usize, usize, bool)) {
+    const HIGH: u64 = 0x8080_8080_8080_8080;
     let mut start = 0;
     let mut ink = row[0] >= 128;
-    let (chunks, tail) = row[1..].as_chunks::<8>();
-    let mut x = 1;
+    // Compare the first byte with itself. Starting at zero avoids a
+    // seven-pixel tail on every row of the aligned lettering sheets.
+    let (chunks, tail) = row.as_chunks::<8>();
+    let mut x = 0;
+    let mut previous = u64::from(row[0]);
     for &chunk in chunks {
         let bits = u64::from_le_bytes(chunk);
-        let before = (bits << 8) | u64::from(row[x - 1]);
-        let mut changes = (bits ^ before) & 0x8080_8080_8080_8080;
+        if (bits | previous) & HIGH == 0 {
+            x += 8;
+            previous = 0;
+            continue;
+        }
+        let before = (bits << 8) | previous;
+        previous = bits >> 56;
+        let mut changes = (bits ^ before) & HIGH;
         while changes != 0 {
             let end = x + changes.trailing_zeros() as usize / 8;
             visit(start, end, ink);
@@ -226,6 +250,11 @@ pub(super) fn at_scale(mask: &[u8], size: Size, pen: f64, scale: f64) -> Counts 
     let xs: Vec<_> = (0..size.w)
         .map(|x| (((x as f64 + 0.5) * scale) as usize).min(w - 1))
         .collect();
+    let contributions = std::array::from_fn::<_, 256, _>(|v| v as f64 * scale * scale);
+    let add = |dst: &mut f32, v: u8| {
+        *dst = (f64::from(*dst) + contributions[usize::from(v)]) as f32;
+    };
+    let (blocks, tail) = xs.as_chunks::<8>();
     let mut first = 0;
     for (y, row) in mask.chunks_exact(size.w).enumerate() {
         let at = ((y as f64 + 0.5) * scale) as usize;
@@ -233,11 +262,18 @@ pub(super) fn at_scale(mask: &[u8], size: Size, pen: f64, scale: f64) -> Counts 
             flush(&mut values);
             first += 1;
         }
-        for (&x, &v) in xs.iter().zip(row) {
-            if v != 0 {
-                let d = &mut values[x];
-                *d = (f64::from(*d) + f64::from(v) * scale * scale) as f32;
+        // Skip transparent runs without changing the accumulation order.
+        let (opacities, remainder) = row.as_chunks::<8>();
+        for (coords, pixels) in blocks.iter().zip(opacities) {
+            if *pixels == [0; 8] {
+                continue;
             }
+            for (&x, &v) in coords.iter().zip(pixels) {
+                add(&mut values[x], v);
+            }
+        }
+        for (&x, &v) in tail.iter().zip(remainder) {
+            add(&mut values[x], v);
         }
     }
     for _ in first..h {
@@ -250,6 +286,26 @@ pub(super) fn at_scale(mask: &[u8], size: Size, pen: f64, scale: f64) -> Counts 
 mod tests {
     use super::*;
     use crate::letter_grid::walk_marks;
+
+    #[test]
+    fn high_bit_changes_cross_blank_words_and_short_tails() {
+        let mut row = [127; 41];
+        row[..8].fill(128);
+        row[24..32].fill(255);
+        row[40] = 128;
+        let mut spans = Vec::new();
+        binary_spans(&row, |a, b, ink| spans.push((a, b, ink)));
+        assert_eq!(
+            spans,
+            [
+                (0, 8, true),
+                (8, 24, false),
+                (24, 32, true),
+                (32, 40, false),
+                (40, 41, true)
+            ]
+        );
+    }
 
     fn reference(mask: &[u8], w: usize, min: u32) -> [Interior; 2] {
         [false, true].map(|ink| {

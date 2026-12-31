@@ -1,9 +1,10 @@
-import type { BBox } from "../../shared/textTypes";
 import type {
   BlockBubbleCandidate,
   BlockBubbleCandidateOwnership,
   BubbleOwnershipPartition,
-} from "./bubbleBlockAssociation";
+} from "./bubbleMaskTypes";
+import type { BBox } from "../../shared/textTypes";
+
 import {
   axisCenter,
   buildPartitionBox,
