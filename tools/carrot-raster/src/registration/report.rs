@@ -1,17 +1,82 @@
 //! Measure agreement on unblurred context after fitting a smoothed pair.
 //! Thresholds, protection policy and diagnostics remain with the host.
-use super::{Gray, Sample, Size, Warp, fit_finite};
-use crate::{Rect, model_frame::opaque_pixels, rgba::Image};
+use super::{Gray, Sample, Samples, Size, Warp, fit_pair};
+use crate::{
+    Rect,
+    model_frame::opaque_pixels,
+    rgba::{Image, Pixel},
+};
 
-fn luminance(image: Image<'_>, size: Size) -> Gray {
-    let data = image
-        .pixels
-        .iter()
-        .map(|&[r, g, b, _]| {
-            ((f64::from(r) * 0.2126 + f64::from(g) * 0.7152 + f64::from(b) * 0.0722) / 255.) as f32
-        })
-        .collect();
+#[inline]
+fn luminance([r, g, b, _]: Pixel) -> f32 {
+    ((f64::from(r) * 0.2126 + f64::from(g) * 0.7152 + f64::from(b) * 0.0722) / 255.) as f32
+}
+
+impl Samples for Image<'_> {
+    fn size(&self) -> Size {
+        Size {
+            w: self.width,
+            h: self.height,
+        }
+    }
+    fn at(&self, index: usize) -> f64 {
+        f64::from(luminance(self.pixels[index]))
+    }
+}
+
+#[inline(always)]
+fn tone_row(src: &[Pixel], dst: &mut [f32]) {
+    // Ignore alpha exactly as the original RGB calculation does.
+    if crate::rgba::gray_block(src) {
+        for (pixel, v) in src.iter().zip(dst) {
+            *v = f32::from(pixel[0]) / 255.;
+        }
+    } else {
+        for (&pixel, v) in src.iter().zip(dst) {
+            *v = luminance(pixel);
+        }
+    }
+}
+
+// Nonzero luminance is at least 0.0722 / 255 (the blue channel). In this
+// range all nine weighted f32 samples fit exactly in a double sum. Keep
+// three horizontal sums and overwrite each previous row only after it
+// has been consumed. This factorization is only valid for the
+// RGBA input path, not the unrestricted floating-point registration API.
+fn smooth_pixels(image: Image<'_>, buffer: &mut [f64]) -> Gray {
+    let size = image.size();
+    let w = size.w;
+    let mut data = vec![0f32; image.pixels.len()];
+    #[inline(always)]
+    fn fill(image: Image<'_>, buffer: &mut [f64], data: &mut [f32], w: usize) {
+        let mut rows = buffer.chunks_exact_mut(w);
+        let [mut a, mut b, mut c] = std::array::from_fn(|_| rows.next().unwrap());
+        for (y, src) in image.pixels.chunks_exact(w).enumerate() {
+            let row = &mut data[y * w..(y + 1) * w];
+            tone_row(src, row);
+            for x in 1..w - 1 {
+                c[x] = f64::from(row[x - 1]) + 2. * f64::from(row[x]) + f64::from(row[x + 1]);
+            }
+            if y >= 2 {
+                let dst = &mut data[(y - 1) * w..y * w];
+                for x in 1..w - 1 {
+                    dst[x] = ((a[x] + 2. * b[x] + c[x]) / 16.) as f32;
+                }
+            }
+            (a, b, c) = (b, c, a);
+        }
+    }
+    crate::pattern::raster_rows(|| fill(image, buffer, &mut data, w));
     Gray { data, size }
+}
+
+// For a complete span of 32 interior pixels, the horizontal neighbours
+// overlap the span except for two bytes. Every vertical neighbour lies in
+// the same span one row above or below. All other positions are irrelevant.
+#[inline]
+fn empty_neighbours(mask: &[u8], w: usize, start: usize) -> bool {
+    let clear = |i: usize| mask[i..].first_chunk::<32>() == Some(&[0; 32]);
+    mask[start - 1] | mask[start + 32] == 0 && clear(start) && clear(start - w) && clear(start + w)
 }
 
 #[derive(Default)]
@@ -37,8 +102,8 @@ impl Errors {
 }
 
 struct Survey<'a> {
-    source: Gray,
-    candidate: Gray,
+    source: Image<'a>,
+    candidate: Image<'a>,
     warp: Warp<'a>,
 }
 
@@ -64,7 +129,7 @@ impl Survey<'_> {
         [after.count as f64, before.mean(1.), after.mean(1.)]
     }
     fn sides(&self, r: Rect) -> [f64; 4] {
-        let Size { w, h } = self.source.size;
+        let Size { w, h } = self.source.size();
         let mut sides: [Errors; 4] = std::array::from_fn(|_| Errors::default());
         for y in r.y.saturating_sub(5).max(2)..(r.y + r.h + 5).min(h - 2) {
             for x in r.x.saturating_sub(5).max(2)..(r.x + r.w + 5).min(w - 2) {
@@ -87,7 +152,7 @@ impl Survey<'_> {
     }
 
     fn contour(&self, mask: &[u8]) -> [f64; 3] {
-        let Size { w, h } = self.source.size;
+        let Size { w, h } = self.source.size();
         let mut total = Errors::default();
         let mut worst = 0f64;
         // The host groups the boundary into 16x16 cells in first-seen
@@ -97,18 +162,26 @@ impl Survey<'_> {
         let mut active = Vec::with_capacity(groups.len());
         for top in (0..h - 1).step_by(16) {
             for y in top.max(1)..(top + 16).min(h - 1) {
-                for x in 1..w - 1 {
-                    let at = y * w + x;
-                    if mask[at] != 0
-                        || mask[at - 1] | mask[at + 1] | mask[at - w] | mask[at + w] == 0
-                    {
+                // A boundary must touch an enabled sample in one of three rows.
+                for left in (1..w - 1).step_by(32) {
+                    let right = (left + 32).min(w - 1);
+                    let i = y * w + left;
+                    if right - left == 32 && empty_neighbours(mask, w, i) {
                         continue;
                     }
-                    let group = &mut groups[x / 16];
-                    if group.is_empty() {
-                        active.push(x / 16);
+                    for x in left..right {
+                        let at = y * w + x;
+                        if mask[at] != 0
+                            || mask[at - 1] | mask[at + 1] | mask[at - w] | mask[at + w] == 0
+                        {
+                            continue;
+                        }
+                        let group = &mut groups[x / 16];
+                        if group.is_empty() {
+                            active.push(x / 16);
+                        }
+                        group.push(at);
                     }
-                    group.push(at);
                 }
             }
             for k in active.drain(..) {
@@ -150,9 +223,13 @@ pub fn registration_report(
     } else {
         return None;
     };
-    let a = luminance(original, size);
-    let b = luminance(other, size);
-    if !fit_finite(&a.data, &b.data, size, erase, permission, transform) {
+    if !fit_pair(size, erase, permission, transform, || {
+        let mut buffer = vec![0.; width * 3];
+        (
+            smooth_pixels(original, &mut buffer),
+            smooth_pixels(other, &mut buffer),
+        )
+    }) {
         return None;
     }
     let plan = if transform[3] == 0. {
@@ -162,8 +239,8 @@ pub fn registration_report(
     };
     let warp = Warp::read(size, plan)?;
     let survey = Survey {
-        source: a,
-        candidate: b,
+        source: original,
+        candidate: other,
         warp,
     };
     report[..3].copy_from_slice(&survey.context(erase, permission));
@@ -171,4 +248,93 @@ pub fn registration_report(
     report[7..10].copy_from_slice(&permission.map_or([0.; 3], |m| survey.contour(m)));
     report[10] = f64::from(opaque_pixels(other.pixels));
     Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streamed_rows_match_full_luminance_and_nine_tap_blur() {
+        for w in [5, 11, 32, 117, 256] {
+            let size = Size { w, h: 11 };
+            let pixels: Vec<_> = (0..w * size.h)
+                .map(|i| {
+                    let v = i as u8;
+                    match i / w % 4 {
+                        0 => [v, v, v, v],
+                        1 => [v, v.wrapping_mul(17), !v, 255],
+                        2 => [0, 0, (i % 2) as u8, 0],
+                        _ => [255, 255, 255, 0],
+                    }
+                })
+                .collect();
+            let image = Image {
+                pixels: &pixels,
+                width: w,
+                height: size.h,
+            };
+            let plain = Gray {
+                data: pixels.iter().copied().map(luminance).collect(),
+                size,
+            };
+            let expected = Gray::smooth(&plain.data, size);
+            let mut scratch = vec![f64::NAN; w * 3];
+            assert_eq!(smooth_pixels(image, &mut scratch).data, expected.data);
+            for y in 1..size.h - 1 {
+                for x in 1..w - 1 {
+                    let (a, b) = (image.point(x, y), plain.point(x, y));
+                    assert_eq!((a.value, a.weight), (b.value, b.weight));
+                    assert_eq!(
+                        image.sample(a.x + 0.25, a.y - 0.375),
+                        plain.sample(a.x + 0.25, a.y - 0.375)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn contour_skips_only_spans_away_from_every_visible_neighbour() {
+        let w = 36;
+        let start = 2 * w + 2;
+        let mut mask = vec![0; 5 * w];
+        assert!(empty_neighbours(&mask, w, start));
+        for i in 0..mask.len() {
+            mask[i] = 128;
+            let touches = (start..start + 32).any(|p| [p, p - 1, p + 1, p - w, p + w].contains(&i));
+            assert_eq!(empty_neighbours(&mask, w, start), !touches);
+            mask[i] = 0;
+        }
+    }
+
+    #[test]
+    fn protected_context_keeps_the_original_four_pixel_margin_even_at_the_border() {
+        for w in [5, 8, 9, 10, 17, 95] {
+            let size = Size { w, h: 17 };
+            let rect = Rect {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            };
+            let image = Gray {
+                data: vec![0.; w * size.h],
+                size,
+            };
+            for (u, v) in [(0, 0), (2, 2), (w / 2, 8), (w - 1, 0), (w - 1, 16)] {
+                let mut mask = vec![0; image.data.len()];
+                mask[v * w + u] = 255;
+                let mut actual = Vec::new();
+                image.visit_context(rect, Some(&mask), |p| {
+                    actual.push((p.x as usize, p.y as usize))
+                });
+                let expected: Vec<_> = (2..size.h - 2)
+                    .flat_map(|y| (2..w - 2).map(move |x| (x, y)))
+                    .filter(|&(x, y)| x.abs_diff(u) > 4 || y.abs_diff(v) > 4)
+                    .collect();
+                assert_eq!(actual, expected);
+            }
+        }
+    }
 }

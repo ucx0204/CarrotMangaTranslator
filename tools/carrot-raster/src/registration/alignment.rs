@@ -1,5 +1,5 @@
 //! Match a generated crop against preserved background samples.
-use super::{Gray, IDENTITY, Offset, Rect, Sample, Size, Transform};
+use super::{Gray, IDENTITY, Offset, Rect, Sample, Samples, Size, Transform};
 
 const SHIFTS: usize = 11;
 

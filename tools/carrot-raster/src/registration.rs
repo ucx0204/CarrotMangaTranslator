@@ -114,9 +114,25 @@ impl Gray {
         });
         Self { data, size }
     }
+}
+
+impl Samples for Gray {
+    fn size(&self) -> Size {
+        self.size
+    }
+    fn at(&self, index: usize) -> f64 {
+        f64::from(self.data[index])
+    }
+}
+
+// Fit on dense, smoothed samples. The verification pass can use the same
+// interpolation directly on the original, unfiltered colour images.
+trait Samples {
+    fn size(&self) -> Size;
+    fn at(&self, index: usize) -> f64;
     #[inline]
     fn sample(&self, x: f64, y: f64) -> f64 {
-        let Size { w, h } = self.size;
+        let Size { w, h } = self.size();
         if x < 0. || y < 0. || x > (w - 1) as f64 || y > (h - 1) as f64 {
             return 0.5;
         }
@@ -128,41 +144,45 @@ impl Gray {
         let fy = y - f64::from(top);
         let first = top as usize * w + left as usize;
         if fx == 0. && fy == 0. {
-            return f64::from(self.data[first]);
+            return self.at(first);
         }
         let dx = usize::from(left as usize + 1 < w);
         let dy = if top as usize + 1 < h { w } else { 0 };
-        let row =
-            |i: usize| f64::from(self.data[i]) * (1. - fx) + f64::from(self.data[i + dx]) * fx;
+        let row = |i: usize| self.at(i) * (1. - fx) + self.at(i + dx) * fx;
         row(first) * (1. - fy) + row(first + dy) * fy
     }
 
     fn point(&self, x: usize, y: usize) -> Sample {
-        let w = self.size.w;
+        let w = self.size().w;
         let i = y * w + x;
-        let at = |p: usize| f64::from(self.data[p]);
-        let gradient = (at(i + 1) - at(i - 1)).abs() + (at(i + w) - at(i - w)).abs();
+        let gradient =
+            (self.at(i + 1) - self.at(i - 1)).abs() + (self.at(i + w) - self.at(i - w)).abs();
         Sample {
             x: x as f64,
             y: y as f64,
-            value: at(i),
+            value: self.at(i),
             weight: 1. + 6. * gradient.min(1.),
         }
     }
 
     fn visit_context(&self, erase: Rect, permission: Option<&[u8]>, mut visit: impl FnMut(Sample)) {
-        let Size { w, h } = self.size;
-        let step = self.size.context_pitch();
+        let Size { w, h } = self.size();
+        let step = self.size().context_pitch();
         for y in (2..h - 2).step_by(step) {
             for x in (2..w - 2).step_by(step) {
                 let blocked = match permission {
                     Some(allowed) => {
                         let left = x.saturating_sub(4);
                         let right = (x + 5).min(w);
+                        // Almost all samples cover the full nine bytes per row.
+                        // A fixed-width comparison avoids testing each byte in turn.
                         (y.saturating_sub(4)..(y + 5).min(h)).any(|v| {
-                            allowed[v * w + left..v * w + right]
-                                .iter()
-                                .any(|&bit| bit != 0)
+                            let row = &allowed[v * w + left..v * w + right];
+                            if let Some(bytes) = row.first_chunk::<9>() {
+                                *bytes != [0; 9]
+                            } else {
+                                row.iter().any(|&bit| bit != 0)
+                            }
                         })
                     }
                     None => {
@@ -178,7 +198,9 @@ impl Gray {
             }
         }
     }
+}
 
+impl Gray {
     fn seam_context(&self, permission: &[u8], cx: usize, cy: usize, samples: &mut Vec<Sample>) {
         let Size { w, h } = self.size;
         samples.clear();
@@ -299,25 +321,24 @@ pub fn fit_registration(
     {
         return false;
     }
-    fit_finite(source, generated, size, erase, permission, out)
+    fit_pair(size, erase, permission, out, || {
+        (Gray::smooth(source, size), Gray::smooth(generated, size))
+    })
 }
 
-// The byte-based report already validated the shapes and computed finite
-// luminance planes. Only the standalone floating-point API needs a scan.
-fn fit_finite(
-    source: &[f32],
-    generated: &[f32],
+// Validate the output shape before allocating either smoothed plane.
+fn fit_pair(
     size: Size,
     erase: Rect,
     permission: Option<&[u8]>,
     out: &mut [f64],
+    planes: impl FnOnce() -> (Gray, Gray),
 ) -> bool {
     let (spacing, columns, rows) = size.lattice();
     if out.len() < 6 || (permission.is_some() && out.len() != 6 + 2 * columns * rows) {
         return false;
     }
-    let image = Gray::smooth(source, size);
-    let candidate = Gray::smooth(generated, size);
+    let (image, candidate) = planes();
     let transform = candidate.search(&image, erase, permission);
     out[..6].copy_from_slice(&[
         transform.shift.dx,
