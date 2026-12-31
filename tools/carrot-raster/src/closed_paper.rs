@@ -4,7 +4,7 @@
 use crate::{
     Neighbors, Rect,
     components::{Component, Run, plane, scan},
-    masks::{boundary_distances, distances},
+    masks::{DistanceWindow, boundary_distances, distances},
     pattern::weighted_luma,
     rgba::{Channels, Image, Pixel, Rgb},
     stroke::{enclosed, ink_pixels},
@@ -12,9 +12,8 @@ use crate::{
 use std::cmp::Reverse;
 struct Source<'a> {
     image: Image<'a>,
-    gray: &'a [u8],
     selected: &'a [u8],
-    distance: &'a [f32],
+    distance: DistanceWindow,
     punctuation: bool,
     minimum: usize,
 }
@@ -62,6 +61,18 @@ impl Field<'_> {
     fn index(&self, i: usize) -> usize {
         self.rect.index(i, self.src.image.width)
     }
+    // No test uses a distance greater than 10.3 pixels. A point beyond
+    // the padded mask window is farther from every possible seed.
+    fn distance(&self, i: usize) -> f32 {
+        let x = self.rect.x + i % self.rect.w;
+        let y = self.rect.y + i / self.rect.w;
+        let field = &self.src.distance;
+        if field.bounds.contains(x, y, 0) {
+            field.row(y, x, 1)[0]
+        } else {
+            f32::INFINITY
+        }
+    }
     fn color(&self, area: usize, d: &mut [f32]) -> Option<Rgb> {
         if !boundary_distances(&self.data, self.rect.w, d) {
             return None;
@@ -86,18 +97,25 @@ impl Field<'_> {
         Some(colors.order(n / 2))
     }
     fn selected(&self, mask: &[u8]) -> usize {
-        mask.iter()
-            .enumerate()
-            .filter(|&(i, &v)| v != 0 && self.src.selected[self.index(i)] != 0)
-            .count()
+        let mut total = 0;
+        for (y, row) in self.rect.rows().zip(mask.chunks_exact(self.rect.w)) {
+            let range = self.src.image.full().row(y, self.rect);
+            let selected = &self.src.selected[range];
+            total += row
+                .iter()
+                .zip(selected)
+                .map(|(&a, &b)| usize::from(a & b))
+                .sum::<usize>();
+        }
+        total
     }
     fn stroke(&self, part: Component, runs: &[Run]) -> Stroke {
         let (mut core, mut owned, mut near, mut far) = (0, 0, 0, 0f64);
         for i in ink_pixels(runs) {
             let p = self.index(i);
-            let d = f64::from(self.src.distance[p]);
+            let d = f64::from(self.distance(i));
             far = far.max(d);
-            if self.src.gray[p] < 210 {
+            if weighted_luma(&self.src.image.pixels[p]) >> 8 < 210 {
                 core += 1;
                 owned += i32::from(self.src.selected[p]);
                 near += i32::from(d <= 3.3);
@@ -164,8 +182,8 @@ impl Field<'_> {
             if !s.small(8, 9, 36) || s.far > 10.3 {
                 continue;
             }
-            let close = s.near_ink(&near, 9.9)
-                && ink_pixels(&s.runs).any(|i| self.src.distance[self.index(i)] <= 3.5);
+            let close =
+                s.near_ink(&near, 9.9) && ink_pixels(&s.runs).any(|i| self.distance(i) <= 3.5);
             if close || s.beside(&small, ink, rect.w) {
                 s.paint(ink)
             }
@@ -245,14 +263,12 @@ pub fn restore(
     }
     let punctuation = mode != 0;
     let minimum = if punctuation { 12 } else { 35 };
-    let mut gray = plane(n)?;
     let mut bright = plane(n)?;
     let mut selected = plane(n)?;
     let mut total = 0;
     for (i, p) in image.pixels.iter().enumerate() {
         // Uint8Array.from truncates this particular luminance instead of rounding.
         let g = (weighted_luma(p) >> 8) as u8;
-        gray[i] = g;
         bright[i] = u8::from(g >= 228 && p[3] == 255);
         selected[i] = u8::from(g < 210 && mask[i] != 0);
         total += usize::from(selected[i]);
@@ -276,9 +292,8 @@ pub fn restore(
     fields.sort_by_key(|(p, _)| Reverse(p.area));
     let source = Source {
         image,
-        gray: &gray,
         selected: &selected,
-        distance: &distances(mask, width)?,
+        distance: DistanceWindow::around(mask, width, 11)?,
         punctuation,
         minimum,
     };
@@ -295,4 +310,44 @@ pub fn restore(
         covered += field.restore(p.area, dest)?;
     }
     Some(usize::from(covered as f64 >= 0.975 * total as f64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn padded_mask_preserves_every_stroke_clearance_decision() {
+        let page = vec![255; 79 * 57 * 4];
+        let image = Image::new(79, &page).unwrap();
+        let mut selected = vec![0; 79 * 57];
+        for (x, y) in [(34, 26), (38, 21), (48, 33)] {
+            selected[y * 79 + x] = 1;
+        }
+        let full = distances(&selected, 79).unwrap();
+        let source = Source {
+            image,
+            selected: &selected,
+            distance: DistanceWindow::around(&selected, 79, 11).unwrap(),
+            punctuation: false,
+            minimum: 35,
+        };
+        let rect = Rect {
+            x: 2,
+            y: 3,
+            w: 72,
+            h: 46,
+        };
+        let field = Field {
+            rect,
+            src: &source,
+            data: Vec::new(),
+        };
+        for i in 0..rect.w * rect.h {
+            let d = f64::from(field.distance(i));
+            let whole = f64::from(full[field.index(i)]);
+            for limit in [3.3, 3.5, 3.6, 5.3, 10.3] {
+                assert_eq!(d <= limit, whole <= limit);
+            }
+        }
+    }
 }

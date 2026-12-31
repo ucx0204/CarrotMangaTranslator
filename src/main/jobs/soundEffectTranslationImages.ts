@@ -1,3 +1,4 @@
+import { tryMarkReading } from "../runtimeSupport/nativeSound";
 import {
   readApprovedImageSourceSnapshot,
   registerImageRedactionCrop,
@@ -103,7 +104,8 @@ async function writeMarkedContextImage(
   if (resized.isEmpty()) {
     throw new Error("효과음 페이지 문맥 이미지를 만들지 못했습니다.");
   }
-  const bitmap = Buffer.from(resized.toBitmap());
+  // NativeImage.toBitmap() already owns a copy of the resized pixels.
+  const bitmap = resized.toBitmap();
   const target = normalizedRegionToPixelRect(region.bbox, size, 2);
   applySoundEffectTargetHighlight(bitmap, size.width, size.height, target);
   const marked = nativeImage.createFromBitmap(bitmap, size);
@@ -211,12 +213,22 @@ export function applySoundEffectTargetHighlight(
   const top = clamp(target.y, 0, height - 1);
   const right = clamp(target.x + target.w - 1, left, width - 1);
   const bottom = clamp(target.y + target.h - 1, top, height - 1);
+  const thickness = Math.max(4, Math.round(Math.min(width, height) * 0.006));
+  if (
+    tryMarkReading(
+      bitmap,
+      width,
+      height,
+      { x: left, y: top, w: right - left + 1, h: bottom - top + 1 },
+      thickness,
+    )
+  )
+    return;
   for (let y = top; y <= bottom; y += 1) {
     for (let x = left; x <= right; x += 1) {
       blendBgra(bitmap, width, x, y, { b: 255, g: 218, r: 0 }, 0.14);
     }
   }
-  const thickness = Math.max(4, Math.round(Math.min(width, height) * 0.006));
   for (let inset = 0; inset < thickness; inset += 1) {
     paintBorder(bitmap, width, height, {
       x: left - inset,

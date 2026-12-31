@@ -92,27 +92,42 @@ pub(super) fn across<const INPUT: usize>(pixels: &[u8], plan: &[Coeff], out: &mu
     }
 }
 #[target_feature(enable = "avx2")]
-pub(super) fn down<const ALPHA: bool>(weights: &[i16], rows: &[u8], start: usize, dest: &mut [u8]) {
+pub(crate) fn down<const ALPHA: bool>(weights: &[i16], rows: &[u8], start: usize, dest: &mut [u8]) {
     let n = dest.len();
-    let mut spans = [&[][..]; MAX_TAPS];
-    let mut taps = [0; MAX_TAPS / 2];
-    for (i, w) in weights.chunks(2).enumerate() {
-        taps[i] = pair(w[0], w.get(1).copied().unwrap_or(0));
+
+    let read = |i: usize| {
+        let at = ((start + i) * n) % rows.len();
+        &rows[at..at + n]
+    };
+    let mut slots = [(&[][..], &[][..], 0); MAX_TAPS / 2];
+    let pairs = &mut slots[..weights.len().div_ceil(2)];
+    for (i, (d, t)) in pairs.iter_mut().zip(weights.chunks(2)).enumerate() {
+        *d = (
+            read(i * 2),
+            read(i * 2 + 1),
+            pair(t[0], t.get(1).copied().unwrap_or(0)),
+        );
     }
-    let count = weights.len().div_ceil(2);
-    for (i, v) in spans[..2 * count].iter_mut().enumerate() {
-        let k = (start + i) * n % rows.len();
-        *v = &rows[k..k + n];
+    // Most Lanczos windows contain three or four pairs. Fixed lengths
+    // let LLVM hoist weight broadcasts and unroll those two loops.
+    match pairs.len() {
+        3 => columns::<ALPHA>(&pairs[..3], dest),
+        4 => columns::<ALPHA>(&pairs[..4], dest),
+        _ => columns::<ALPHA>(pairs, dest),
     }
-    for (i, pixels) in dest.chunks_mut(16).enumerate() {
+}
+#[target_feature(enable = "avx2")]
+#[inline]
+fn columns<const ALPHA: bool>(pairs: &[(&[u8], &[u8], i32)], dest: &mut [u8]) {
+    let n = dest.len();
+    for i in (0..n).step_by(16) {
         let mut low = _mm256_setzero_si256();
         let mut high = low;
-        // A partial last chunk reads the last 16 bytes, then
-        // copies only the suffix that has not yet been written.
-        let at = (i * 16).min(n - 16);
-        for (k, &w) in taps[..count].iter().enumerate() {
-            let a = _mm256_cvtepu8_epi16(bytes128(&spans[2 * k][at..]));
-            let b = _mm256_cvtepu8_epi16(bytes128(&spans[2 * k + 1][at..]));
+        // Recompute an overlapping suffix to keep the final write inside this row.
+        let at = i.min(n - 16);
+        for &(first, second, w) in pairs {
+            let a = _mm256_cvtepu8_epi16(bytes128(&first[at..]));
+            let b = _mm256_cvtepu8_epi16(bytes128(&second[at..]));
             let factor = _mm256_set1_epi32(w);
             low = _mm256_add_epi32(low, _mm256_madd_epi16(_mm256_unpacklo_epi16(a, b), factor));
             high = _mm256_add_epi32(high, _mm256_madd_epi16(_mm256_unpackhi_epi16(a, b), factor));
@@ -124,6 +139,42 @@ pub(super) fn down<const ALPHA: bool>(weights: &[i16], rows: &[u8], start: usize
         } else {
             first
         });
-        pixels.copy_from_slice(&rgba[16 - pixels.len()..]);
+        dest[at..at + 16].copy_from_slice(&rgba);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrapped_vertical_row_pairs_match_signed_scalar_weights_at_all_tail_widths() {
+        if !is_x86_feature_detected!("avx2") {
+            return;
+        }
+        for n in 16..=48 {
+            let rows: Vec<u8> = (0..n * MAX_TAPS)
+                .map(|i| ((i * 53) ^ (i >> 2)) as u8)
+                .collect();
+            let first = MAX_TAPS - 3;
+            for len in 1..=MAX_TAPS {
+                let mut weights: Vec<i16> =
+                    (0..len).map(|i| ((i * 71) % 523) as i16 - 273).collect();
+                weights[len / 2] = 15_997;
+                let mut dst = vec![53; n];
+                // SAFETY: AVX2 was detected. Each row has at least 16 bytes.
+                unsafe { down::<false>(&weights, &rows, first, &mut dst) }
+                for (x, &value) in dst.iter().enumerate() {
+                    let total: i32 = weights
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &w)| {
+                            i32::from(w) * i32::from(rows[(first + i) % MAX_TAPS * n + x])
+                        })
+                        .sum();
+                    assert_eq!(value, (total >> 14).clamp(0, 255) as u8);
+                }
+            }
+        }
     }
 }

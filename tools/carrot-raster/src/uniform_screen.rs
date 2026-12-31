@@ -1,9 +1,10 @@
 //! Match opposite print banks around a masked screen. Each candidate is
 //! described once by its three-pixel-wide profile on both ends of a line.
 //! The portable scan picks the first donor on ties, including flat lines.
-use crate::pattern::Frame;
+use crate::{dialogue::opaque_gray, pattern::Frame};
 const BANK: usize = 24;
 const TILE: usize = 8;
+const _: () = assert!((BANK * 6).is_multiple_of(16));
 
 type Profile = [[u8; 6]; BANK];
 fn profile(x: usize, span: usize, at: &impl Fn(usize, usize) -> u8) -> Profile {
@@ -35,12 +36,18 @@ impl Bank {
     fn closest(&self, line: &Profile) -> usize {
         let mut best = u32::MAX;
         let mut index = 0;
+        // The sum is nondecreasing. Checking the cutoff every 16 bytes
+        // preserves the first winner, including equal scores.
+        let a = line.as_flattened().as_chunks::<16>().0;
         for (i, donor) in self.samples.iter().enumerate() {
             let mut error = 0u32;
-            for (p, q) in line.iter().zip(donor) {
-                for c in 0..6 {
-                    error += u32::from(p[c].abs_diff(q[c]));
-                }
+            let b = donor.as_flattened().as_chunks::<16>().0;
+            for (p, q) in a.iter().zip(b) {
+                error += p
+                    .iter()
+                    .zip(q)
+                    .map(|(&x, &y)| u32::from(x.abs_diff(y)))
+                    .sum::<u32>();
                 if error >= best {
                     break;
                 }
@@ -83,12 +90,7 @@ impl<'a> Screen<'a> {
                 hi = hi.max(v);
             }
         }
-        if hi - lo < 45
-            || frame
-                .lines()
-                .flatten()
-                .any(|&[b, g, r, a]| a != 255 || b != g || b != r)
-        {
+        if hi - lo < 45 || !frame.lines().all(opaque_gray) {
             return None;
         }
         let (w, h) = (frame.w - 2 * BANK, frame.h - 2 * BANK);
@@ -195,6 +197,17 @@ pub fn predict(pitch: usize, src: &[u8], size: &[u32], out: &mut [u8]) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn donor_scores_include_the_last_profile_byte_and_preserve_the_first_tie() {
+        let mut bank = Bank {
+            first: 9,
+            samples: vec![[[0; 6]; BANK]; 3],
+        };
+        bank.samples[0][BANK - 1][5] = 3;
+        bank.samples[1][1][4] = 1;
+        bank.samples[2][0][3] = 1;
+        assert_eq!(bank.closest(&[[0; 6]; BANK]), 10);
+    }
     #[test]
     fn uniform_grey_and_truncated_border_have_distinct_status() {
         let src = vec![255; 68 * 68 * 4];

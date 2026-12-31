@@ -57,10 +57,19 @@ impl<'a> Image<'a> {
         }
     }
 
-    pub(crate) fn for_border(self, mut visit: impl FnMut(&Pixel)) {
-        let (w, h) = (self.width, self.height);
+    pub(crate) fn for_border(self, visit: impl FnMut(&Pixel)) {
+        self.for_border_in(self.full(), visit);
+    }
+
+    // The inset may lie inside a larger output canvas. Visit it in the
+    // same order as a tightly packed crop, counting each corner once.
+    pub(crate) fn for_border_in(self, crop: Rect, mut visit: impl FnMut(&Pixel)) {
+        debug_assert!(crop.inside(self.width, self.height));
+        let (w, h) = (crop.w, crop.h);
         let t = (w.min(h) / 30).max(1);
-        for (y, row) in self.pixels.chunks_exact(w).enumerate() {
+        let rows = self.pixels.chunks_exact(self.width).skip(crop.y).take(h);
+        for (y, line) in rows.enumerate() {
+            let row = &line[crop.x..crop.x + w];
             if y < t || y + t >= h || w <= 2 * t {
                 row.iter().for_each(&mut visit);
             } else {
@@ -223,6 +232,41 @@ impl<'a> Pair<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inset_borders_follow_full_image_order_even_when_sides_overlap() {
+        let (width, height) = (87, 93);
+        let pixels: Vec<_> = (0..width * height).map(u32::to_le_bytes).collect();
+        let image = Image::new(width as usize, pixels.as_flattened()).unwrap();
+        for (x, y, w, h) in [
+            (0, 0, 87, 93),
+            (4, 1, 83, 92),
+            (5, 6, 73, 62),
+            (86, 1, 1, 8),
+            (8, 90, 2, 3),
+            (7, 92, 53, 1),
+        ] {
+            let mut actual = Vec::new();
+            let mut expected = Vec::new();
+            let crop = Rect { x, y, w, h };
+            image.for_border_in(crop, |p| actual.push(*p));
+            let thickness = (w.min(h) / 30).max(1);
+            for j in 0..h {
+                for i in 0..w {
+                    if i.min(j).min(w - 1 - i).min(h - 1 - j) < thickness {
+                        expected.push(pixels[(j + y) * image.width + i + x]);
+                    }
+                }
+            }
+            assert_eq!(actual, expected);
+            if crop == image.full() {
+                actual.clear();
+                image.for_border(|p| actual.push(*p));
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+
     #[test]
     fn narrow_sources_count_the_border_once() {
         let src = [7, 9, 31, 0, 32, 16, 15, 255, 9, 10, 5, 1];

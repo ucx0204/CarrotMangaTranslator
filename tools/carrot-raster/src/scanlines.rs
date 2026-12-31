@@ -225,8 +225,24 @@ fn color_line<const N: usize>(row: &[u8], previous: &[u8], line: &mut [u8]) {
             }
         },
     );
-    let kind = minimum_cost(costs);
-    line[0] = kind;
+    line[0] = minimum_cost(costs);
+    emit_line::<N>(row, &blocks, line);
+}
+
+// Page storage decides the filter using its own sample phase. Apply that
+// decision without scoring the row again, preserving the chosen filter byte.
+pub(crate) fn filter_rgb_row(
+    row: &[crate::rgba::Rgb],
+    previous: &[crate::rgba::Rgb],
+    line: &mut [u8],
+) {
+    let bytes = row.as_flattened();
+    let blocks = ColorRow::split::<3>(bytes, previous.as_flattened());
+    emit_line::<3>(bytes, &blocks, line);
+}
+
+fn emit_line<const N: usize>(row: &[u8], blocks: &ColorRow<'_>, line: &mut [u8]) {
+    let kind = line[0];
     let data = &mut line[1..];
     match kind {
         1 => blocks.emit::<N, 1>(data),

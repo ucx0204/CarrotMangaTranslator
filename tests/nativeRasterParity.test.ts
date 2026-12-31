@@ -1,3 +1,6 @@
+import { verifyPageContextParity } from "./nativePageContextParity.fixture";
+import { verifyRepairChecksParity } from "./nativeRepairChecksParity.fixture";
+import { verifyInkSurfaceParity } from "./nativeInkResizeParity.fixture";
 import { verifyBalloonLayoutStages } from "./nativeBalloonLayoutParity.fixture";
 import { verifyPaperEdgesStages } from "./nativePaperEdgesParity.fixture";
 import { verifyInkRenderStages } from "./nativeInkRenderParity.fixture";
@@ -227,6 +230,9 @@ describe.runIf(supported)(
     verifyPaperEdgesStages();
     verifyInkRenderStages();
     verifyPageExchangeStages();
+    verifyPageContextParity();
+    verifyRepairChecksParity();
+    verifyInkSurfaceParity();
     verifyPaperStages();
     verifyFrameStages();
     verifyPageStages();

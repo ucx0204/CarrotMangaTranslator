@@ -164,12 +164,28 @@ pub fn restore(
     active: &[u32],
     out: &mut [u32],
 ) -> Option<usize> {
+    restore_selection(width, src, mask, wide, probes, Some(active), out)
+}
+
+// Without a separate list, the output starts with the selected positions.
+// Copy them only after the first viable boundary prediction. If the fill
+// fails, later models still see the original order without rescanning.
+pub(crate) fn restore_selection(
+    width: usize,
+    src: &[u8],
+    mask: &[u8],
+    wide: &[u8],
+    probes: &[u32],
+    active: Option<&[u32]>,
+    out: &mut [u32],
+) -> Option<usize> {
     let paper = Field::new(width, src, mask)?;
+    let ids = active.unwrap_or(out);
     if wide.len() != mask.len()
-        || active.len() != out.len()
-        || active.len() > 65536
+        || ids.len() != out.len()
+        || ids.len() > 65536
         || probes.len() > 320
-        || !valid(active, mask.len())
+        || !valid(ids, mask.len())
         || !valid(probes, mask.len())
     {
         return None;
@@ -178,7 +194,19 @@ pub fn restore(
         mask: wide,
         ..paper
     };
-    let mut attempt = |d| boundary.validates(probes, d) && paper.fill(active, d, out);
+    let mut saved = Vec::new();
+    let mut attempt = |d| {
+        if !boundary.validates(probes, d) {
+            return false;
+        }
+        let ids = active.unwrap_or_else(|| {
+            if saved.is_empty() {
+                saved.extend_from_slice(out);
+            }
+            &saved
+        });
+        paper.fill(ids, d, out)
+    };
     for (dx, dy) in AXES[..2].iter().copied() {
         let span = if dx != 0 { width } else { paper.image.height };
         for k in 2..=128.min((span / 3) as isize) {
@@ -205,22 +233,35 @@ pub fn collect(
         return None;
     }
     let (mut head, mut tail) = (0, ids.len());
-    for (i, &v) in mask.iter().enumerate() {
-        if v != 0 {
-            if crop.image.pixels[i][3] != 255 || head == 65536 {
-                return Some(0);
+    // The collar usually contains the mask, but explicit boundaries may
+    // differ. Skip a group only when both planes are empty.
+    for (index, (core, collar)) in mask.chunks(32).zip(wide.chunks(32)).enumerate() {
+        if core
+            .iter()
+            .zip(collar)
+            .fold(0u8, |bits, (&a, &b)| bits | a | b)
+            == 0
+        {
+            continue;
+        }
+        for (offset, &v) in core.iter().enumerate() {
+            let i = index * 32 + offset;
+            if v != 0 {
+                if crop.image.pixels[i][3] != 255 || head == 65536 {
+                    return Some(0);
+                }
+                if head == tail {
+                    return None;
+                }
+                ids[head] = i as u32;
+                head += 1;
+            } else if collar[offset] != 0 && crop.image.pixels[i][3] == 255 {
+                if head == tail {
+                    return None;
+                }
+                tail -= 1;
+                ids[tail] = i as u32;
             }
-            if head == tail {
-                return None;
-            }
-            ids[head] = i as u32;
-            head += 1;
-        } else if wide[i] != 0 && crop.image.pixels[i][3] == 255 {
-            if head == tail {
-                return None;
-            }
-            tail -= 1;
-            ids[tail] = i as u32;
         }
     }
     if head == 0 || ids.len() - tail < 32 {

@@ -1,6 +1,10 @@
 //! Keep a measured colour cast for lightly tinted stock. Only pixels that
 //! changed during repair and left the measured colour envelope are adjusted.
-use crate::{pattern::rounded_luma, rgba::Pixel, white_halo::range};
+use crate::{
+    pattern::rounded_luma,
+    rgba::{Pixel, gray_block},
+    white_halo::range,
+};
 const BANDS: usize = 16;
 const WORDS: usize = 10;
 
@@ -57,21 +61,15 @@ pub fn measure(count: usize, source: &[u8], out: &mut [f64]) -> Option<usize> {
     {
         return None;
     }
-    let mut grey = true;
-    for p in pixels {
-        let (lo, hi) = range(p);
-        if hi - lo > 24 {
-            return Some(0);
-        }
-        grey &= hi == lo;
-    }
-    // Alpha is only a veto for a colour scan, not monochrome.
-    if grey {
+    // Alpha is only a veto for a colour scan. Compare channel pairs
+    // in blocks on monochrome pages, including transparent pixels.
+    if pixels.chunks(256).all(gray_block) {
         return Some(1);
     }
     let mut bands: [Band; BANDS] = std::array::from_fn(|_| Band::empty());
     for p in pixels {
-        if p[3] != 255 {
+        let (lo, hi) = range(p);
+        if p[3] != 255 || hi - lo > 24 {
             return Some(0);
         }
         bands[usize::from(rounded_luma(p) >> 4)].add(p);
@@ -150,36 +148,79 @@ pub fn constrain(count: usize, src: &[u8], palette: &[f64], out: &mut [u8]) -> O
             *c = Cast::read(words)?;
         }
     }
+    // A neutral destination or an untouched block needs no colour correction.
     let mut changed = false;
-    for (a, b) in src
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(out.as_chunks_mut::<4>().0)
-    {
-        if a[..3] == b[..3] {
+    let source = src.as_chunks::<4>().0;
+    let target = out.as_chunks_mut::<4>().0;
+    for (before, after) in source.chunks(256).zip(target.chunks_mut(256)) {
+        if (gray && gray_block(after)) || before == after {
             continue;
         }
-        let level = rounded_luma(b);
-        if gray {
-            if b[0] == b[1] && b[1] == b[2] {
+        for (a, b) in before.iter().zip(after) {
+            if a[..3] == b[..3] {
                 continue;
             }
-            b[..3].fill(level);
-        } else {
-            let cast = casts[usize::from(level >> 4)];
-            if cast.allows(b) {
-                continue;
+            let level = rounded_luma(b);
+            if gray {
+                if b[0] == b[1] && b[1] == b[2] {
+                    continue;
+                }
+                b[..3].fill(level);
+            } else {
+                let cast = casts[usize::from(level >> 4)];
+                if cast.allows(b) {
+                    continue;
+                }
+                cast.correct(b, level);
             }
-            cast.correct(b, level);
+            changed = true;
         }
-        changed = true;
     }
     Some(usize::from(changed))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_recolour_changed_samples_in_a_partial_block() {
+        let before = vec![[96, 45, 72, 245]; 513];
+        let mut after = before.clone();
+        after[512] = [60, 67, 71, 113];
+        let shade = rounded_luma(&after[512]);
+        assert_eq!(
+            constrain(
+                before.len(),
+                before.as_flattened(),
+                &[0.],
+                after.as_flattened_mut()
+            ),
+            Some(1)
+        );
+        assert_eq!(after[..512], before[..512]);
+        assert_eq!(after[512], [shade, shade, shade, 113]);
+        assert_eq!(
+            constrain(
+                before.len(),
+                before.as_flattened(),
+                &[0.],
+                after.as_flattened_mut()
+            ),
+            Some(0)
+        );
+    }
+    #[test]
+    fn alpha_veto_depends_on_colour_even_across_partial_blocks() {
+        let mut src = vec![[128u8, 128, 128, 255]; 513];
+        let mut bands = [0.; WORDS * BANDS];
+        src[0][3] = 0;
+        assert_eq!(measure(src.len(), src.as_flattened(), &mut bands), Some(1));
+        src[512][0] += 1;
+        assert_eq!(measure(src.len(), src.as_flattened(), &mut bands), Some(0));
+        src[0][3] = 255;
+        assert_eq!(measure(src.len(), src.as_flattened(), &mut bands), Some(2));
+        assert_eq!(bands[8 * WORDS], 513.);
+        assert_eq!(bands[8 * WORDS + 1], 1.);
+    }
     #[test]
     fn invalid_band_must_not_leave_a_partial_colour_change() {
         let mut words = [1.; WORDS * BANDS];

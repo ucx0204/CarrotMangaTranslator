@@ -150,6 +150,25 @@ function smokePackagedRaster(modulePath) {
   verifyPackagedPrint(dirname(modulePath));
   verifyPackagedPageChannels(modulePath);
   verifyPackagedReadingProof(modulePath);
+  verifyPackagedReadingContext(modulePath);
+}
+
+/** @param {string} modulePath */
+function verifyPackagedReadingContext(modulePath) {
+  const mark = require(modulePath).rasterStage("markReading");
+  const pixels = Buffer.alloc(64 * 64 * 4, 11);
+  const left = 4 * (8 * 64 + 8);
+  const interior = left + 4 * 65;
+  if (
+    mark?.(64, Uint32Array.of(8, 8, 18, 26, 4), pixels) !== 1 ||
+    pixels[left - 16] !== 11 ||
+    pixels[left - 12] !== 143 ||
+    !pixels
+      .subarray(interior, interior + 4)
+      .equals(Buffer.from([45, 40, 9, 255]))
+  ) {
+    throw new Error("Packaged native reading context failed");
+  }
 }
 
 /** @param {string} modulePath */

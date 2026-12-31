@@ -1,3 +1,4 @@
+import { tryReadingStrokes } from "../runtimeSupport/nativeSound";
 import { isolateTitleReading } from "./soundEffectTitleReading";
 import {
   workflowRegionKey,
@@ -251,7 +252,9 @@ function separateStrokes(
 }
 
 function silhouette(f: Field) {
-  const mask = measure(f, false) ?? measure(f, true);
+  const native = tryReadingStrokes(f.data, f.width, f.target, f.speech);
+  const mask =
+    native === undefined ? (measure(f, false) ?? measure(f, true)) : native;
   if (!mask) return;
   const output = Buffer.alloc(mask.length * 4, 255);
   for (let i = 0; i < mask.length; i++) {

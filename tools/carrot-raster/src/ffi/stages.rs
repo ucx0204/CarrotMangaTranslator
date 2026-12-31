@@ -51,14 +51,17 @@ mod balloon_layout;
 mod editing;
 mod ink_render;
 mod ink_shape;
+mod ink_surface;
 mod letter_art;
 mod page;
+mod page_context;
 mod page_exchange;
 mod paper_detail;
 mod paper_edges;
 mod paper_repair;
 mod reading_geometry;
 mod reading_layout;
+mod repair_checks;
 
 stage!(carrot_claim_window, crate::composite::claim_window,
     [rows:u32 / row_len, request:u32 / fields, mask:u8 / pixels], [owners:u16 / slots]);

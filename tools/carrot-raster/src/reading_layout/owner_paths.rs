@@ -25,8 +25,29 @@ impl Frontier {
         seed: usize,
         distances: &mut [f64],
     ) {
+        self.solve_until(mask, width, costs, seed, distances, None);
+    }
+
+    /// Only compact claims supply a prior field and a maximum competitive
+    /// excess. Full-distance clients always drain the entire reachable graph.
+    pub(crate) fn solve_until(
+        &mut self,
+        mask: &[u8],
+        width: usize,
+        costs: &[f32],
+        seed: usize,
+        distances: &mut [f64],
+        limit: Option<(&[f64], f64)>,
+    ) {
         debug_assert!(mask.len() <= 1_000_000 && mask.len() == distances.len());
         debug_assert!(costs.iter().all(|&v| (1.0..=26.0).contains(&v)));
+        // Most cropped grids include the one-column background rim on
+        // both sides. Check it once instead of dividing at each visit.
+        let inside = width > 2
+            && mask[seed] != 0
+            && mask
+                .chunks_exact(width)
+                .all(|row| row[0] == 0 && row[width - 1] == 0);
         distances.fill(f64::INFINITY);
         distances[seed] = 0.;
         let mut pending = 1;
@@ -44,9 +65,14 @@ impl Frontier {
                 // A shorter route scheduled this pixel in an earlier slot.
                 continue;
             }
+            if let Some((best, allowance)) = limit
+                && distance > best[i] + allowance
+            {
+                continue;
+            }
             let base = f64::from(costs[i]);
             let mut visit = |j: usize, length: f64| {
-                let improved = distance + length * (base + f64::from(costs[j])) / 2.;
+                let improved = distance + (length * 0.5) * (base + f64::from(costs[j]));
                 if improved >= distances[j] || mask[j] == 0 {
                     return;
                 }
@@ -61,28 +87,33 @@ impl Frontier {
                 }
                 distances[j] = improved;
             };
-            let x = i % width;
+            let (left, right) = if inside {
+                (true, true)
+            } else {
+                let x = i % width;
+                (x > 0, x + 1 < width)
+            };
             if i >= width {
-                if x > 0 {
+                if left {
                     visit(i - width - 1, SQRT_2);
                 }
                 visit(i - width, 1.);
-                if x + 1 < width {
+                if right {
                     visit(i - width + 1, SQRT_2);
                 }
             }
-            if x > 0 {
+            if left {
                 visit(i - 1, 1.);
             }
-            if x + 1 < width {
+            if right {
                 visit(i + 1, 1.);
             }
             if i + width < mask.len() {
-                if x > 0 {
+                if left {
                     visit(i + width - 1, SQRT_2);
                 }
                 visit(i + width, 1.);
-                if x + 1 < width {
+                if right {
                     visit(i + width + 1, SQRT_2);
                 }
             }
@@ -200,5 +231,69 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_bounded_challenge_keeps_every_competitive_path_and_exact_tie() {
+        let width = 179;
+        let n = width * 53;
+        let mut heap = BinaryHeap::new();
+        let mut frontier = Frontier::new();
+        let mut prior = vec![0.; n];
+        let mut expected = vec![0.; n];
+        let mut actual = vec![0.; n];
+        for rim in [false, true] {
+            let mask = (0..n)
+                .map(|i| {
+                    let (x, y) = (i % width, i / width);
+                    let border = rim && (x == 0 || x + 1 == width);
+                    let wall = x % 21 == 10 && if x % 42 == 10 { y > 2 } else { y < 50 };
+                    u8::from(!border && !wall)
+                })
+                .collect::<Vec<_>>();
+            let costs = (0..n)
+                .map(|i| 1. + ((i * 97) % 251) as f32 / 10.)
+                .collect::<Vec<_>>();
+            let seed = n - width - 3;
+            paths(&mask, width, &costs, width + 2, &mut prior, &mut heap);
+            paths(&mask, width, &costs, seed, &mut expected, &mut heap);
+            for gap in [0., 0.0001, 1.25, 23., 1e8] {
+                frontier.solve_until(
+                    &mask,
+                    width,
+                    &costs,
+                    seed,
+                    &mut actual,
+                    Some((&prior, gap * 26. + 1.)),
+                );
+                if gap == 0. {
+                    assert!(actual[width + 2].is_infinite());
+                }
+                for i in 0..n {
+                    if expected[i] <= prior[i] + gap * 26. {
+                        assert_eq!(actual[i].to_bits(), expected[i].to_bits());
+                    } else {
+                        assert!(actual[i] >= expected[i]);
+                    }
+                }
+            }
+        }
+        // On this straight run the centre is tied, while six cells away
+        // the two path lengths differ by exactly twelve local costs.
+        let mask = [1; 257];
+        let costs = [26.; 257];
+        let distances = (0..257).map(|x| 26. * x as f64).collect::<Vec<_>>();
+        let mut challenger = [0.; 257];
+        frontier.solve_until(
+            &mask,
+            257,
+            &costs,
+            256,
+            &mut challenger,
+            Some((&distances, 313.)),
+        );
+        assert_eq!(challenger[128], distances[128]);
+        assert_eq!(challenger[122], distances[122] + 312.);
+        assert!(challenger[0].is_infinite());
     }
 }

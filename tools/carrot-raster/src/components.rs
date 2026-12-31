@@ -47,6 +47,17 @@ pub(crate) struct Run {
 }
 
 impl Run {
+    /// Runs produced outside the flood queue carry no traversal flags.
+    pub(crate) fn from_range(range: Range<usize>) -> Option<Self> {
+        if range.is_empty() || range.end > MAX_PIXELS {
+            return None;
+        }
+        Some(Self {
+            start: range.start as u32,
+            end: range.end as u32,
+        })
+    }
+
     pub(crate) fn range(self) -> Range<usize> {
         self.start as usize..self.end as usize
     }
@@ -354,6 +365,15 @@ pub fn cropped_masks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_runs_reject_empty_ranges_and_reserved_bits() {
+        let last = MAX_PIXELS - 1..MAX_PIXELS;
+        assert_eq!(Run::from_range(last.clone()).unwrap().range(), last);
+        assert!(Run::from_range(0..0).is_none());
+        assert!(Run::from_range(1..MAX_PIXELS + 1).is_none());
+        assert!(Run::from_range(0..usize::MAX).is_none());
+    }
 
     #[test]
     fn high_bits_are_independent_across_every_byte_boundary() {

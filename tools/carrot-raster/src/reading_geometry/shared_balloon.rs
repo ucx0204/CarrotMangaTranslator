@@ -4,7 +4,7 @@
 //! Only tight, clipped row intervals are retained by the host.
 use crate::{
     InstanceGrid, Rect,
-    components::{Neighbors, plane, scan},
+    components::plane,
     layout_regions::{LIMIT, Region, consider, coverage, prepare},
     ownership::claim_runs,
 };
@@ -67,7 +67,7 @@ impl Shared<'_> {
         erase: bool,
         group: &mut [Request<'_>],
     ) -> Option<()> {
-        let minimum = prepare(
+        let prepared = prepare(
             &mut self.raster,
             logits,
             self.crop,
@@ -80,28 +80,19 @@ impl Shared<'_> {
                 group.iter().any(|r| r.coverage.is_some())
             },
         )?;
-        if minimum == 0 {
-            return Some(());
-        }
-        scan(
-            &mut self.raster,
-            self.crop.w,
-            Neighbors::Four,
-            minimum,
-            |part, runs| {
-                // A highly fragmented region could otherwise multiply its
-                // entire queue for every claim. Use the single-block path then.
-                if runs.len() > 32_768 {
-                    return None;
+        prepared.visit(&mut self.raster, self.crop.w, |part, runs| {
+            // A highly fragmented region could otherwise multiply its
+            // entire queue for every claim. Use the single-block path then.
+            if runs.len() > 32_768 {
+                return None;
+            }
+            for req in &mut *group {
+                if req.coverage.is_some() {
+                    consider(&mut req.selected, part, runs, self.crop, req.prompts)?;
                 }
-                for req in &mut *group {
-                    if req.coverage.is_some() {
-                        consider(&mut req.selected, part, runs, self.crop, req.prompts)?;
-                    }
-                }
-                Some(())
-            },
-        )?;
+            }
+            Some(())
+        })?;
         Some(())
     }
 

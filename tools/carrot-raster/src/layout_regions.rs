@@ -3,13 +3,15 @@
 //! return the selected masks and prompt coverage in one call.
 use crate::{
     InstanceGrid, Rect,
-    balloon::fill_background,
+    balloon::{erode_in_place, fill_background},
     components::{Component, Neighbors, Run, plane, scan},
     erode_one,
     flood::prompt_coverage,
     ocr::shape,
     windows::threshold_instance,
 };
+
+mod connected;
 
 pub(crate) struct Region {
     pub(crate) part: Component,
@@ -53,6 +55,39 @@ impl Region {
 
 pub(crate) const LIMIT: usize = 4;
 
+#[derive(Default)]
+pub(crate) struct Prepared {
+    minimum: usize,
+    single: Option<(Component, Vec<Run>)>,
+}
+
+impl Prepared {
+    pub(crate) fn visit(
+        self,
+        mask: &mut [u8],
+        width: usize,
+        mut visit: impl FnMut(Component, &[Run]) -> Option<()>,
+    ) -> Option<()> {
+        if self.minimum == 0 {
+            return Some(());
+        }
+        let Some((part, runs)) = self.single else {
+            return scan(mask, width, Neighbors::Four, self.minimum, visit);
+        };
+        // A successful scan consumes its raster. Keep even unused bytes
+        // in the caller's packed output identical to the flood path.
+        mask.fill(0);
+        if part.area >= self.minimum {
+            visit(part, &runs)?;
+        }
+        Some(())
+    }
+}
+
+fn area(mask: &[u8]) -> usize {
+    mask.iter().map(|&v| u32::from(v)).sum::<u32>() as usize
+}
+
 pub(crate) fn prepare(
     output: &mut [u8],
     logits: &[f32],
@@ -60,34 +95,48 @@ pub(crate) fn prepare(
     grid: InstanceGrid,
     erase: bool,
     accept: impl FnOnce(&[u8]) -> bool,
-) -> Option<usize> {
+) -> Option<Prepared> {
     let width = crop.w;
     if !threshold_instance(logits, grid, crop, output)? {
-        return Some(0);
+        return Some(Prepared::default());
     }
     let mut filled = Vec::new();
-    let raw = if erase {
+    let mut single = None;
+    let (raw, size) = if !erase {
+        single = connected::single(output, width);
+        let n = single
+            .as_ref()
+            .map_or_else(|| area(output), |(c, _)| c.area);
+        (&*output, n)
+    } else if let Some(n) = connected::fill_holes(output, width) {
+        (&*output, n)
+    } else {
         filled = plane(output.len())?;
         filled.copy_from_slice(output);
         fill_background(&mut filled, width, output).then_some(())?;
-        &filled[..]
-    } else {
-        &*output
+        (&filled[..], area(&filled))
     };
-    let area = raw.iter().map(|&v| u32::from(v)).sum::<u32>() as usize;
-    if area < 24 || !accept(raw) {
+    if size < 24 || !accept(raw) {
         // No region was accepted. Leave the original projected plane
         // available to callers, including the unfilled holes.
         if erase {
             threshold_instance(logits, grid, crop, output)?;
         }
-        return Some(0);
+        return Some(Prepared::default());
     }
     if erase {
-        erode_one(&filled, width, output).then_some(())?;
+        if filled.is_empty() {
+            erode_in_place(output, width).then_some(())?;
+        } else {
+            erode_one(&filled, width, output).then_some(())?;
+        }
+        single = connected::single(output, width);
     }
     // Minimum component area includes ink holes before the write guard.
-    Some(((area as f64 * 0.0125) as usize).max(16))
+    Some(Prepared {
+        minimum: ((size as f64 * 0.0125) as usize).max(16),
+        single,
+    })
 }
 
 pub(crate) fn coverage(crop: Rect, prompts: &[[f64; 4]], raw: &[u8]) -> Option<f64> {
@@ -136,10 +185,10 @@ fn select(
     mask: &mut [u8],
     crop: Rect,
     prompts: &[[f64; 4]],
-    minimum: usize,
+    prepared: Prepared,
 ) -> Option<Vec<Region>> {
     let mut chosen = Vec::with_capacity(LIMIT);
-    scan(mask, crop.w, Neighbors::Four, minimum, |c, runs| {
+    prepared.visit(mask, crop.w, |c, runs| {
         consider(&mut chosen, c, runs, crop, prompts)
     })?;
     Some(chosen)
@@ -171,14 +220,14 @@ pub fn refine(
     let grid = InstanceGrid::read(&plan[4..11])?;
     let erase = plan[11] == 1;
     let mut found = None;
-    let minimum = prepare(output, logits, crop, grid, erase, |raw| {
+    let prepared = prepare(output, logits, crop, grid, erase, |raw| {
         found = coverage(crop, prompts, raw);
         found.is_some()
     })?;
     let Some(coverage) = found else {
         return Some(0);
     };
-    let regions = select(output, crop, prompts, minimum)?;
+    let regions = select(output, crop, prompts, prepared)?;
     stats[0] = coverage;
     let mut offset = 0;
     for (region, chunk) in regions
@@ -211,7 +260,11 @@ mod tests {
             }
         }
         let prompts = [[47., 51., 10., 4.], [70.5, 51., 30., 16.]];
-        let regions = select(&mut mask, crop, &prompts, 16).unwrap();
+        let prepared = Prepared {
+            minimum: 16,
+            single: None,
+        };
+        let regions = select(&mut mask, crop, &prompts, prepared).unwrap();
         assert_eq!(
             regions.iter().map(|r| r.part.left).collect::<Vec<_>>(),
             [21, 11, 31, 41]
@@ -247,5 +300,48 @@ mod tests {
         );
         assert_eq!(report[0], 1.);
         assert_eq!(report[5], 441.);
+    }
+
+    #[test]
+    fn a_rejected_prompt_restores_the_projection_before_hole_filling() {
+        let mut raw = vec![1u8; 71 * 45];
+        for y in 18..23 {
+            raw[y * 71 + 8..y * 71 + 15].fill(0);
+        }
+        let logits = raw
+            .iter()
+            .map(|&v| 2. * f32::from(v) - 1.)
+            .collect::<Vec<_>>();
+        let plan = [0, 0, 71, 45, 71, 45, 71, 45, 0, 0, 45, 1];
+        let mut output = vec![42; raw.len()];
+        let mut report = [37.; 21];
+        assert_eq!(
+            refine(
+                71,
+                &logits,
+                &plan,
+                &[75., 15., 1., 1.],
+                &mut output,
+                &mut report
+            ),
+            Some(0)
+        );
+        assert_eq!(output, raw);
+        assert_eq!(report, [37.; 21]);
+        // The same hole counts as covered for an accepted erase prompt.
+        assert_eq!(
+            refine(
+                71,
+                &logits,
+                &plan,
+                &[9., 19., 3., 2.],
+                &mut output,
+                &mut report
+            ),
+            Some(1)
+        );
+        assert_eq!(report[..6], [1., 2., 2., 67., 41., 2747.]);
+        assert!(output[..2747].iter().all(|&v| v == 1));
+        assert!(output[2747..].iter().all(|&v| v == 0));
     }
 }

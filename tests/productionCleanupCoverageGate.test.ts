@@ -680,7 +680,7 @@ describe("production cleanup coverage floor gate", () => {
     // ABI 11 native image, font, page and model runtime adapters.
     // Library snapshot comparison and stable result row props.
     // ABI 12 image stages, protected lettering, dialogue paper and library updates.
-    expect(scope.added).toHaveLength(2321);
+    expect(scope.added).toHaveLength(2324);
     expect(scope.deleted).toHaveLength(12);
   });
 });

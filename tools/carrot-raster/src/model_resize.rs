@@ -3,11 +3,13 @@
 //! the padded model frame. There is no full-size intermediate image.
 
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-mod filter;
+mod color;
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+pub(crate) mod filter;
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod gray;
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-mod lanes;
+pub(crate) mod lanes;
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod stream;
 

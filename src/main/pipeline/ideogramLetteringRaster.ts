@@ -1,12 +1,18 @@
 import {
+  canResizeReference,
   createLayerReader,
+  fitRgbRows,
   flattenTransparency,
   paddedReference,
   restoreContrast,
   restoreSmallInk,
   tryLayerBitmap,
 } from "./ideogramLetteringLayerContrast";
-import { readRgbaPng, writeRgbaPng } from "../runtimeSupport/rasterPng";
+import {
+  readColorRows,
+  readRgbaPng,
+  writeRgbaPng,
+} from "../runtimeSupport/rasterPng";
 import {
   reviewedImageSample,
   unchangedSoundSelection,
@@ -189,37 +195,56 @@ export async function letteringBatchCrops(
   }));
 }
 
+function decodeReference(bytes: Buffer) {
+  const image = nativeImage.createFromBuffer(bytes);
+  if (image.isEmpty()) throw new Error("원본 글자를 읽을 수 없습니다.");
+  return image;
+}
+
+function referenceSource(bytes: Buffer, target: Size) {
+  if (canResizeReference(bytes, target)) {
+    try {
+      const rgb = readColorRows(bytes);
+      if (rgb) return { size: { width: rgb.width, height: rgb.height }, rgb };
+    } catch (_error) {
+      // error-policy-allow: Let the original host decoder decide whether to accept these bytes.
+    }
+  }
+  const image = decodeReference(bytes);
+  return { image, size: image.getSize() };
+}
+
 /** Preserve the original glyph aspect even when a vertical source becomes horizontal dialogue. */
 export function fitLetteringReference(
   bytes: Buffer,
   { width, height }: Size,
   pair?: { margin?: Size & { pixel: Buffer } },
 ): PNG {
-  const image = nativeImage.createFromBuffer(bytes);
-  if (image.isEmpty()) throw new Error("원본 글자를 읽을 수 없습니다.");
-  const size = image.getSize();
+  const target = { width, height };
+  const { image, rgb, size } = referenceSource(bytes, target);
   if (size.width === width && size.height === height) {
     const pixels = readRgbaPng(bytes);
     flattenTransparency(pixels);
     return pixels;
   }
-  const frame = letteringReferenceFrame({ width, height }, size);
-  const scaled = image.resize({
-    width: frame.w,
-    height: frame.h,
-    quality: "best",
-  });
+  const frame = letteringReferenceFrame(target, size);
   const margin = pair?.margin;
   const shared =
     margin?.width === size.width && margin.height === size.height
       ? margin.pixel
       : undefined;
-  const { padded, pixel } = paddedReference(
-    scaled,
-    { width, height },
-    frame,
-    shared,
-  );
+  const { padded, pixel } =
+    (rgb && fitRgbRows(rgb, target, frame, shared)) ??
+    paddedReference(
+      (image ?? decodeReference(bytes)).resize({
+        width: frame.w,
+        height: frame.h,
+        quality: "best",
+      }),
+      target,
+      frame,
+      shared,
+    );
   if (pair && !margin) pair.margin = { ...size, pixel };
   return padded;
 }
@@ -288,6 +313,15 @@ function tryResizeSource(layer: PNG) {
   }
 }
 
+function resizeLayer(shown: PNG, target: Size) {
+  const resized = tryStraightLayer(shown, target);
+  if (resized) return resized;
+  const direct = tryResizeSource(shown);
+  const source = direct ?? nativeImage.createFromBuffer(writeRgbaPng(shown));
+  const native = source.resize({ ...target, quality: "best" });
+  return (direct && tryStraightLayer(native)) ?? readRgbaPng(native.toPNG());
+}
+
 export function letteringLayerUrl(
   layer: PNG,
   target: Size,
@@ -296,11 +330,7 @@ export function letteringLayerUrl(
   const resized = target.width < layer.width && target.height < layer.height;
   const shown = resized && handDensity ? fitSmallInk(layer, target) : layer;
   if (!resized) return pngHeader + writeRgbaPng(shown).toString("base64");
-  const direct = tryResizeSource(shown);
-  const source = direct ?? nativeImage.createFromBuffer(writeRgbaPng(shown));
-  const native = source.resize({ ...target, quality: "best" });
-  const pixels =
-    (direct && tryStraightLayer(native)) ?? readRgbaPng(native.toPNG());
+  const pixels = resizeLayer(shown, target);
   if (pixels.width !== target.width || pixels.height !== target.height)
     throw new Error("글자 이미지 크기가 표시 영역과 다릅니다.");
   // The final page renderer will use this exact size. Restore contrast lost during downsampling.

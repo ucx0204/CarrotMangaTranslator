@@ -2,7 +2,7 @@ import type { BackgroundGlyph } from "../application/backgroundSoundEvidence";
 import { isRasterRect } from "./nativeRaster";
 import type { PixelRect } from "../../shared/region";
 import { acquireRaster } from "./nativeRasterBinding";
-import { isRasterSize } from "./nativeWindows";
+import { isRasterSize, pairFrames } from "./nativeWindows";
 
 function fits(mask: Uint8Array, w: number) {
   return (
@@ -370,4 +370,48 @@ export function tryBrushRow(
     cells.push({ cx, cy, part: { rect: { x, y, w, h } }, visible, paper });
   }
   return { ink, open, cells, pitch: out[0] };
+}
+
+export function tryMarkReading(
+  bitmap: Buffer,
+  width: number,
+  height: number,
+  box: PixelRect,
+  thickness: number,
+) {
+  const run = acquireRaster()?.markReading;
+  if (
+    !run ||
+    !isRasterSize(width, height) ||
+    bitmap.length !== width * height * 4 ||
+    !isRasterRect(box) ||
+    !isRasterSize(thickness, 1, 1024)
+  )
+    return false;
+  const plan = Uint32Array.of(box.x, box.y, box.w, box.h, thickness);
+  return run(width, plan, bitmap) === 1;
+}
+export function tryTitleReading(data: Buffer, width: number, box: PixelRect) {
+  const run = acquireRaster()?.titleReading;
+  if (run && isRasterRect(box))
+    return run(width, data, Uint32Array.of(box.x, box.y, box.w, box.h));
+}
+export function tryReadingStrokes(
+  data: Buffer,
+  width: number,
+  target: PixelRect,
+  speech: PixelRect,
+) {
+  const run = acquireRaster()?.readingStrokes;
+  if (
+    !run ||
+    !isRasterRect(target) ||
+    !isRasterRect(speech) ||
+    data.length > 4_000_000
+  )
+    return;
+  const mask = new Uint8Array(data.length / 4);
+  const status = run(width, data, pairFrames(target, speech), mask);
+  if (status === 0) return null;
+  if (status === 1) return mask;
 }

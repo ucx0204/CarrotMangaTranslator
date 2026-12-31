@@ -131,9 +131,14 @@ function fill(crop: Crop, active: number[], predict: Predict) {
   if (changed >= Math.min(8, Math.ceil(active.length / 100))) return result;
 }
 
+function predictionBounds({ inkBounds }: Crop) {
+  if (!inkBounds || inkBounds.w * inkBounds.h > 240_000) return;
+  return inkBounds;
+}
+
 export function sampleMaskedBoundary(crop: Crop, radius = 3) {
-  const box = crop.inkBounds;
-  if (!box || box.w * box.h > 240_000) return;
+  const box = predictionBounds(crop);
+  if (!box) return;
   const { stencil, width, height } = crop;
   const wide = dilateBinaryMaskDisk(stencil, width, height, radius);
   const native = paper.trySourceSamples(crop, box, wide, radius);
@@ -160,7 +165,19 @@ function collectSamples(crop: Crop, wide: Uint8Array) {
  * Never select or validate a period using pixels from the lettering. */
 export function restorePredictableQwenBackground(
   crop: Crop,
-  boundary = sampleMaskedBoundary(crop),
+  boundary?: ReturnType<typeof sampleMaskedBoundary>,
+) {
+  if (boundary !== undefined) return restoreSampled(crop, boundary);
+  const box = predictionBounds(crop);
+  if (!box) return;
+  const predicted = paper.trySourceCandidate(crop, box);
+  if (predicted !== undefined) return predicted ?? undefined;
+  return restoreSampled(crop, sampleMaskedBoundary(crop));
+}
+
+function restoreSampled(
+  crop: Crop,
+  boundary: ReturnType<typeof sampleMaskedBoundary>,
 ) {
   if (!boundary) return;
   const native = paper.trySourceRepair(crop, boundary);

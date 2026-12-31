@@ -16,6 +16,29 @@ function positions(points: number[], limit: number) {
   return ids;
 }
 
+// The single-use path reuses the sample buffer for the proposed colours.
+// Zero is a measured refusal. An unavailable stage or stale bound falls
+// through to the reusable boundary path.
+export function trySourceCandidate(crop: Crop, box: PixelRect) {
+  const predict = rasterStage("sourceCandidate");
+  if (!predict || !exactCrop(crop) || !isRasterRect(box)) return;
+  const { width, original, stencil } = crop;
+  const capacity = Math.min(stencil.length, (box.w + 6) * (box.h + 6));
+  const patch = new Uint32Array(capacity);
+  const count = predict(width, original, stencil, patch);
+  if (count === 0) return null;
+  if (count === undefined || count > 65_536 || count > capacity) return;
+  const result = Buffer.from(original);
+  let cursor = 0;
+  for (let i = 0; i < stencil.length; i++) {
+    if (!stencil[i]) continue;
+    const color = patch[cursor++];
+    if (color >>> 24 !== 255) return;
+    result.writeUInt32LE(color, i * 4);
+  }
+  if (cursor === count) return result;
+}
+
 export function trySourceSamples(
   crop: Crop,
   box: PixelRect,
@@ -54,25 +77,18 @@ export function trySourceRepair(crop: Crop, boundary: Samples) {
   const restore = rasterStage("sourceRepair");
   if (!restore || !exactCrop(crop)) return;
   const { width, original, stencil } = crop;
-  const active = positions(boundary.active, stencil.length);
+  const ids = positions(boundary.active, stencil.length);
   const probes = positions(boundary.probes, stencil.length);
-  if (!active || !probes) return;
+  if (!ids || !probes) return;
   // Stage only the pixels being replaced. Most candidates are rejected.
-  const pixels = new Uint32Array(active.length);
-  const status = restore(
-    width,
-    original,
-    stencil,
-    boundary.wide,
-    probes,
-    active,
-    pixels,
-  );
+  const pixels = new Uint32Array(ids.length);
+  const { wide } = boundary;
+  const status = restore(width, original, stencil, wide, probes, ids, pixels);
   if (status === 0) return null;
   if (status !== 1) return;
   const result = Buffer.from(original);
-  for (let i = 0; i < active.length; i++)
-    result.writeUInt32LE(pixels[i], active[i] * 4);
+  for (let i = 0; i < ids.length; i++)
+    result.writeUInt32LE(pixels[i], ids[i] * 4);
   return result;
 }
 

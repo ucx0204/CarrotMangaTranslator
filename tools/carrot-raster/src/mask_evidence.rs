@@ -69,6 +69,15 @@ impl Proof<'_> {
         bank
     }
     fn check(&self, x: usize, y: usize, total: &mut Review) {
+        // Empty patches cannot contribute to the review. Skip building
+        // their reference bank, including the eight-pixel outer margin.
+        let right = self.image.width.min(x + PATCH);
+        if !(y..self.image.height.min(y + PATCH)).any(|v| {
+            let start = v * self.image.width;
+            self.mask[start + x..start + right].iter().any(|&b| b != 0)
+        }) {
+            return;
+        }
         let bank = self.reference(x, y);
         if bank.n < 12 {
             return;

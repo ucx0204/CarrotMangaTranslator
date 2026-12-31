@@ -11,6 +11,8 @@ import { border, grow } from "./ideogramLetteringPixels";
 type Size = { width: number; height: number };
 type Inset = { x: number; y: number; w: number; h: number };
 type Decode = (bytes: Buffer) => PNG;
+type Resize = NonNullable<ReturnType<typeof rasterStage<"inkResizeLayer">>>;
+const verified = new WeakMap<Resize, boolean>();
 
 function bitmap(image: NativeImage) {
   try {
@@ -70,6 +72,105 @@ export function tryLayerBitmap({ width, height, data, gamma }: PNG) {
   if (convert(width, data, bitmap) === 1) return bitmap;
 }
 
+// Shrink one axis and enlarge the other to check the host's two filter
+// passes and alpha clamp. Probe once per binding.
+function matchesHost(resize: Resize) {
+  const sample = new PNG({ width: 17, height: 5 });
+  for (let i = 0; i < sample.data.length; i++)
+    sample.data[i] = (i * 47 + (i >> 3) * 13) & 255;
+  const target = { width: 7, height: 7 };
+  const out = Buffer.allocUnsafe(target.width * target.height * 4);
+  if (
+    resize(sample.width, sample.data, Uint32Array.of(target.width), out) !== 1
+  )
+    return false;
+  const pixels = tryLayerBitmap(sample);
+  if (!pixels) return false;
+  try {
+    const host = nativeImage.createFromBitmap(pixels, {
+      width: sample.width,
+      height: sample.height,
+    });
+    const scaled = host.resize({ ...target, quality: "best" });
+    if (!bitmap(scaled)?.equals(out)) return false;
+    // A direct layer also bypasses the PNG input conversion. Verify
+    // partially transparent colours against that decoder on this host.
+    const decoded = nativeImage.createFromBuffer(PNG.sync.write(sample));
+    return bitmap(decoded)?.equals(pixels) === true;
+  } catch (_error) {
+    // error-policy-allow: Unknown host resize semantics keep nativeImage.
+    return false;
+  }
+}
+
+function surfaceResize() {
+  const resize = rasterStage("inkResizeLayer");
+  if (!resize) return;
+  let ok = verified.get(resize);
+  if (ok === undefined) {
+    ok = matchesHost(resize);
+    verified.set(resize, ok);
+  }
+  if (ok) return resize;
+}
+
+function supported({ width, height }: Size, target: Size) {
+  return (
+    [width, height, target.width, target.height].every(
+      (n) => Number.isSafeInteger(n) && n > 0 && n <= 8192,
+    ) &&
+    width >= 8 &&
+    target.width >= 4 &&
+    Math.max(width * height, target.width * target.height) <= 16 * 1024 ** 2
+  );
+}
+
+// Reject unsuitable dimensions before inflation. The shared PNG reader
+// still validates the full header, chunk order and CRCs after this check.
+export function canResizeReference(bytes: Buffer, target: Size) {
+  if (bytes[25] !== 2 || !rasterStage("inkFitReference")) return false;
+  const width = bytes.readUInt32BE(16),
+    height = bytes.readUInt32BE(20);
+  return (
+    (width !== target.width || height !== target.height) &&
+    supported({ width, height }, target) &&
+    width <= 6 * target.width &&
+    height <= 6 * target.height &&
+    !!surfaceResize()
+  );
+}
+
+export function fitRgbRows(
+  source: { rows: Uint8Array; width: number },
+  target: Size,
+  { x, y, w, h }: Inset,
+  shared?: Buffer,
+) {
+  const layout = Uint32Array.of(x, y, w, h, target.width, Number(!!shared));
+  const pixel = shared ? Buffer.from(shared) : Buffer.alloc(4);
+  const padded = new PNG(target);
+  const fit = rasterStage("inkFitReference");
+  if (fit?.(source.width, source.rows, layout, pixel, padded.data) === 1)
+    return { padded, pixel };
+}
+
+function resizedBitmap(layer: PNG, target: Size) {
+  const resize = surfaceResize();
+  const { width, height, data, gamma } = layer;
+  if (
+    !resize ||
+    gamma ||
+    data.length !== width * height * 4 ||
+    !supported(layer, target) ||
+    width > 8 * target.width ||
+    height > 8 * target.height
+  )
+    return;
+  const bitmap = Buffer.allocUnsafe(target.width * target.height * 4);
+  if (resize(width, data, Uint32Array.of(target.width), bitmap) === 1)
+    return bitmap;
+}
+
 // The PNG encoder can round a half step in either direction. Query this
 // Electron host once for all 1 + ... + 256 valid (alpha, channel) pairs.
 // Each channel covers the same set in a different order.
@@ -113,10 +214,11 @@ function straightColors(read: Decode) {
 
 export function createLayerReader(read: Decode) {
   let colors: Uint8Array | false | undefined;
-  return (image: NativeImage) => {
+  return (...source: [NativeImage] | [PNG, Size]) => {
     const convert = rasterStage("layerStraight");
     if (!convert || colors === false) return;
-    const data = bitmap(image);
+    const data =
+      source.length === 1 ? bitmap(source[0]) : resizedBitmap(...source);
     if (!data) return;
     try {
       colors ??= straightColors(read);
@@ -124,13 +226,14 @@ export function createLayerReader(read: Decode) {
       // error-policy-allow: Unsupported channel conversion uses the original PNG encoder.
       colors = false;
     }
-    const size = image.getSize();
+    const { width, height } =
+      source.length === 1 ? source[0].getSize() : source[1];
     if (
       colors &&
-      data.length === size.width * size.height * 4 &&
-      convert(size.width, colors, data) === 1
+      data.length === width * height * 4 &&
+      convert(width, colors, data) === 1
     )
-      return Object.assign(new PNG(), size, { data });
+      return Object.assign(new PNG(), { width, height, data });
   };
 }
 

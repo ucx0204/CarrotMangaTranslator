@@ -35,8 +35,10 @@
 | 10  | 원문 제거 전후 처리, 인쇄 망점과 테두리, 효과음과 서식, 편집 도구            | 입력 이미지·검출 영역·출력 픽셀과 편집 범위         |
 | 11  | 원문 글자 크기, OCR 읽기 영역, 배경 효과음과 망점, 모델 입력과 PSD           | 글자 크기와 신뢰도, 읽기 순서, 참조 이미지와 레이어 |
 | 12  | 말풍선 소유권, 원문과 배경 대조, 모델 크기 변환, 편집 영역과 글자 합성       | 이웃을 보호한 마스크, 모델 입력과 미리보기 픽셀     |
+| 13  | 검출 캐시, 모델 프레임 준비, 미리보기, 글자 가이드와 배경 정합               | 검출 바이트, 픽셀과 편집 권한 범위                  |
+| 14  | 효과음 번역 표시, 글자 레이어 크기 변환, 복구 후보와 말풍선 폭               | 문맥·확대 이미지, 모델 입력과 결과, 말풍선 경계     |
 
-v4.1.0은 ABI 1, v4.1.1은 ABI 8을 포함한다. v4.1.1 이후 개발판은 ABI 9~11을 거쳐 ABI 12를 사용한다.
+v4.1.0은 ABI 1, v4.1.1은 ABI 8을 포함한다. 현재 개발판은 ABI 14를 사용한다. 이전 라이브러리에서는 지원되는 연산만 불러온다.
 저장된 마스크에 버전 이전이나 재처리가 필요하지 않다.
 
 ## 보관함 목록 읽기
@@ -487,12 +489,60 @@ Windows x64의 이전 버전 `a71b5a4b`와 같은 원고를 사용했다. 표는
 이미지와 마스크를 페이지별로 비교해 바이트가 같은지도 확인했다. 원문의 잔류 여부를
 모두 육안으로 심사한 정확도 수치로 해석할 수 없다.
 
+## ABI 14의 말풍선, 글자 이미지와 원문 제거
+
+- 말풍선 소유권과 가로로 연속된 빈 구간을 찾는 과정에서 검사 범위와 임시 배열을 줄였다.
+  글자와 맞닿은 이웃, 페이지 가장자리, 폭이 같은 후보의 선택 순서도 유지한다.
+- 효과음을 읽을 때 확정한 좌표를 Rust에 전달한다. 원본을 직접 칠하지 않고 축소된 페이지의
+  독립 복사본을 쓴다. 기존 방식으로 선택된 대사와 제목에서만 분리 검사를 하고, 분리할 수 없는
+  경우에는 자른 이미지를 유지한다. 외부 전송 전의 원본 확인과 가림 영역 등록은 그대로다.
+- 글자 레이어와 참고 이미지의 크기 변환은 호스트 색상과 필터를 확인한 Windows x64 AVX2에서
+  적용한다. Qwen 색상 변환은 지원 CPU에서만 AVX-512F·BW·VBMI 경로를 고른다.
+  다른 환경이나 지원 범위를 넘은 입력에는 기존 경로가 남는다.
+- 원문 제거 후 원고의 색을 복원할 때 후보의 모든 좌표를 보관하지 않는다. PNG 저장은
+  압축 방식과 행마다 선택하는 필터를 유지한다. 64~8,192픽셀 너비의 컬러 사진은
+  RGB 두 줄을 임시로 쓰므로 최대 48KiB의 작업 공간이 추가된다.
+
+Windows x64에서 직전 ABI 13과 같은 입력을 번갈아 처리했다. 모델 추론과 네트워크는
+포함하지 않았다. 시간은 각 검사 안에서 비교해야 하며 서로 더할 수 없다.
+
+| 처리 구간                                 |  ABI 13 |  ABI 14 |
+| ----------------------------------------- | ------: | ------: |
+| 일반 말풍선 배치 265쪽                    | 2,668ms | 2,261ms |
+| 다른 원고의 일반 말풍선 배치 397쪽        | 2,810ms | 2,503ms |
+| 원문 제거용 말풍선 배치 265쪽             | 3,093ms | 2,531ms |
+| 다른 원고의 원문 제거용 말풍선 배치 397쪽 | 3,237ms | 2,796ms |
+| 효과음 표시용 비트맵 준비 350개, 3회      | 1,535ms |   687ms |
+| 효과음 글자 생성의 CPU 처리 56건, RGB24   | 2,429ms | 2,194ms |
+| 같은 56건, PNG                            | 2,817ms | 2,475ms |
+| Qwen 입력 크기 변환 336개, 7회            | 1,465ms | 1,324ms |
+| Qwen 출력 크기 복원 336개, 7회            | 1,733ms | 1,266ms |
+| 컬러 페이지 PNG 저장 50쪽                 | 2,199ms | 2,050ms |
+| 흑백 페이지 PNG 저장 215쪽                | 1,941ms | 1,856ms |
+
+효과음 번역은 전체 페이지와 대상 확대 이미지 350쌍의 파일 내용이 모두 같았다.
+글자 생성은 같은 응답 86개를 재사용해 입력·배치·출력을 비교했다. Qwen은 실제
+영역 크기와 원고를 사용하고 출력 복원에는 일부 픽셀을 바꾼 시험용 배열을 썼다.
+색상·크기·비율을 바꾼 3,577개 입력을 Electron과 대조했다.
+새 압축 설정으로 이미지 크기가 늘어나는 실험은 반영하지 않았다.
+
+원문 제거는 복구 및 망점 검사만 바꿔 같은 219개 영역을 다섯 번씩 처리했다.
+Ideogram 응답 195개를 재사용했고 처리 시간 중앙값은 1,398ms에서 973ms로 줄었다.
+바뀐 네 경로에서 임시 배열의 누적 요청량은 252MB에서 128MB로 줄었다.
+이와 별도로 말풍선 배치만 실행한 Electron 프로세스의 최고 RSS 중앙값은 두 표본에서
+1.0~2.1% 증가했다. 임시 배열의 누적 사용량으로 앱 전체 메모리 감소를 추정할 수 없다.
+
+최종 빌드에서 별도 원고 두 묶음의 662쪽, 4,342개 블록을 다시 처리했다.
+기록한 응답 381개의 요청과 응답을 확인하고 ABI 12의 마스크·저장 이미지·블록별 처리 결과와
+대조했다. 차이는 없었다. 이 검사는 모델의 새 생성 결과나 번역 품질을 평가하지 않는다.
+
 ## 검증
 
 ```sh
 cargo test --offline --locked --manifest-path tools/carrot-raster/Cargo.toml
 cargo clippy --offline --locked --manifest-path tools/carrot-raster/Cargo.toml --all-targets -- -D warnings
 node node_modules/vitest/vitest.mjs run tests/nativeRasterKernels.test.ts tests/nativeRasterParity.test.ts tests/nativeRaster.test.ts tests/librarySummaryCache.test.ts tests/libraryStartupLoad.test.ts tests/storage.test.ts tests/layoutCacheCodec.test.ts tests/koharuNativeResultCache.test.ts tests/patternTextMask.test.ts tests/inpaintMaskArtifact.test.ts tests/ideogramEngine.test.ts tests/codexTypesettingInspection.test.ts tests/efficiencyRasterParity.test.ts tests/sampledRetouchWorker.test.ts tests/codexTypesettingErasurePreview.test.ts tests/ideogramLetteringSoundRetouch.test.ts tests/ideogramLetteringReference.test.ts tests/ideogramLetteringComposition.test.ts tests/ideogramLetteringMarks.test.ts tests/ideogramLetteringRaster.test.ts tests/ideogramLetteringPipeline.test.ts tests/regionEditProtection.test.ts tests/ideogramEditorPreview.test.ts
+node node_modules/vitest/vitest.mjs run tests/soundEffectReading.test.ts tests/soundEffectTranslationImages.test.ts
 node node_modules/vitest/vitest.mjs run tests/pageExportCancellation.test.ts tests/pageExportSecurity.test.ts tests/pagePsdExportRunner.test.ts tests/pagePsdExport.test.ts tests/nativeImagePng.test.ts tests/codexTypesettingPaintedBounds.test.ts tests/codexTypesettingFontSamples.test.ts tests/codexInpaintingEngine.test.ts
 node node_modules/vitest/vitest.mjs run tests/mcpPsdExport.test.ts tests/mcpPsdExportHttp.test.ts tests/mcpPsdDisclosure.test.ts tests/mcpPsdRetention.test.ts tests/psdFontResolver.test.ts
 ```

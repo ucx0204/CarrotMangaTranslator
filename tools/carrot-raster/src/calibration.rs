@@ -230,31 +230,33 @@ struct Correction {
 impl Correction {
     fn estimate(page: &Page<'_>, decoded: &[Pixel]) -> Self {
         let mut tables = [[0u32; 65]; 3];
-        let (mut visible, mut valid, mut grey) = (0., 0., true);
-        let (mut marked, mut colour, mut light) = (0., 0., 0.);
-        for (i, (&a, &b)) in page.src.pixels.iter().zip(decoded).enumerate() {
-            if page.mask[i] != 0 {
+        let (mut visible, mut valid, mut grey) = (0u32, 0u32, true);
+        let (mut marked, mut colour, mut light) = (0u32, 0u32, 0u32);
+        for ((&a, &b), &mask) in page.src.pixels.iter().zip(decoded).zip(page.mask) {
+            if mask != 0 {
                 let (lo, hi) = range(&a);
-                marked += 1.;
-                colour += f64::from(hi - lo > 50);
-                light += f64::from(lo > 200);
+                marked += 1;
+                colour += u32::from(hi - lo > 50);
+                light += u32::from(lo > 200);
                 continue;
             }
             if a[3] != 255 {
                 continue;
             }
-            if a[0] != a[1] || a[0] != a[2] {
-                grey = false;
-            }
-            visible += 1.;
-            if gap(&a, b) > 32 {
+            grey &= a[0] == a[1] && a[0] == a[2];
+            visible += 1;
+            // A negative delta wraps beyond the histogram just like one above +32.
+            let [x, y, z] =
+                std::array::from_fn(|c| (usize::from(a[c]) + 32).wrapping_sub(usize::from(b[c])));
+            if x.max(y).max(z) > 64 {
                 continue;
             }
-            valid += 1.;
-            for c in 0..3 {
-                tables[c][a[c] as usize + 32 - b[c] as usize] += 1;
-            }
+            valid += 1;
+            tables[0][x] += 1;
+            tables[1][y] += 1;
+            tables[2][z] += 1;
         }
+        let (valid, visible, marked) = (f64::from(valid), f64::from(visible), f64::from(marked));
         let offsets = tables.map(|hist| {
             if valid < (0.6_f64 * visible).max(128.) {
                 return 0;
@@ -274,7 +276,7 @@ impl Correction {
             offsets,
             grey,
             check_screen: grey && visible > 4000.,
-            coloured: colour > 0.16 * marked && light > 0.08 * marked,
+            coloured: f64::from(colour) > 0.16 * marked && f64::from(light) > 0.08 * marked,
         }
     }
     fn paint(&self, p: &Pixel) -> Pixel {
@@ -365,16 +367,46 @@ pub fn paint(
         check_screen: false,
         coloured: false,
     };
-    for ((dest, p), &v) in pixels
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(image.pixels)
-        .zip(mask)
-    {
-        if v != 0 {
-            *dest = correction.paint(p);
+    if let Some(bounds) = crate::mask_bounds(mask, w, image.full())? {
+        let out = pixels.as_chunks_mut::<4>().0;
+        for y in bounds.rows() {
+            let r = image.full().row(y, bounds);
+            for ((dest, p), &v) in out[r.clone()]
+                .iter_mut()
+                .zip(&image.pixels[r.clone()])
+                .zip(&mask[r])
+            {
+                if v != 0 {
+                    *dest = correction.paint(p);
+                }
+            }
         }
     }
     Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn histogram_only_counts_pixels_with_all_three_valid_deltas() {
+        let mut src = vec![[128, 129, 130, 255]; 256];
+        let mut decoded = vec![[104, 153, 124, 255]; src.len()];
+        let mask = vec![0; src.len()];
+        for pixel in &mut src[..32] {
+            pixel[3] = 127;
+        }
+        // 134/224 is just below the 60% acceptance boundary.
+        for pixel in &mut decoded[166..] {
+            pixel[2] = 163;
+        }
+        let image = Page::new(16, src.as_flattened(), &mask).unwrap();
+        assert_eq!(Correction::estimate(&image, &decoded).offsets, [0; 3]);
+        decoded[166][2] = 162;
+        assert_eq!(Correction::estimate(&image, &decoded).offsets, [24, -24, 6]);
+        decoded[166][2] = 97;
+        assert_eq!(Correction::estimate(&image, &decoded).offsets, [0; 3]);
+        decoded[166][2] = 98;
+        assert_eq!(Correction::estimate(&image, &decoded).offsets, [24, -24, 6]);
+    }
 }

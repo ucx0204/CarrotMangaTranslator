@@ -3,7 +3,7 @@
 //! affect the 14-bit weights. Reassociating the sine terms changes some
 //! rounded pixels, which can change downstream print validation.
 use std::f32::consts::PI;
-pub(super) const MAX_TAPS: usize = 40;
+pub(crate) const MAX_TAPS: usize = 52;
 const ONE: i32 = 1 << 14;
 
 fn lanczos(t: f32) -> f32 {
@@ -18,19 +18,29 @@ fn lanczos(t: f32) -> f32 {
     theta.sin() / theta * window.sin() / window
 }
 
-pub(super) struct Kernel {
-    pub(super) start: usize,
-    pub(super) offset: usize,
-    pub(super) n: usize,
+pub(crate) struct Kernel {
+    pub(crate) start: usize,
+    pub(crate) offset: usize,
+    pub(crate) n: usize,
 }
-pub(super) struct Axis {
-    pub(super) entries: Vec<Kernel>,
+pub(crate) struct Axis {
+    pub(crate) entries: Vec<Kernel>,
     weights: Vec<i16>,
-    pub(super) longest: usize,
+    pub(crate) longest: usize,
 }
 impl Axis {
-    pub(super) fn new(full: usize, target: usize) -> Option<Self> {
-        if full == 0 || target == 0 || full > 8192 || target > 8192 || full > target * 6 {
+    pub(crate) fn new(full: usize, target: usize) -> Option<Self> {
+        Self::with_limit(full, target, 6)
+    }
+
+    // Display layers can be much narrower than a generated frame.
+    // Model inputs keep their separately validated sixfold limit.
+    pub(crate) fn for_layer(full: usize, target: usize) -> Option<Self> {
+        Self::with_limit(full, target, 8)
+    }
+
+    fn with_limit(full: usize, target: usize, reduction: usize) -> Option<Self> {
+        if full == 0 || target == 0 || full > 8192 || target > 8192 || full > target * reduction {
             return None;
         }
         let ratio = target as f32 / full as f32;
@@ -79,7 +89,7 @@ impl Axis {
         }
         Some(bank)
     }
-    pub(super) fn taps(&self, k: &Kernel) -> &[i16] {
+    pub(crate) fn taps(&self, k: &Kernel) -> &[i16] {
         &self.weights[k.offset..k.offset + k.n]
     }
 }

@@ -13,16 +13,21 @@ pub fn channels(width: usize, bgra: &[u8]) -> Option<usize> {
     Some(crate::model_frame::opaque_channels(pixels))
 }
 
+// The signed residual is an eight-bit wrapping difference, so all
+// possible costs fit in one table. Preserve the extra cost of nonzeroes.
+const COST: [u8; 256] = {
+    let mut table = [0; 256];
+    let mut i = 1;
+    while i < 256 {
+        table[i] = 10 - (i as i8).unsigned_abs().leading_zeros() as u8;
+        i += 1;
+    }
+    table
+};
+
 #[inline]
 fn cost(v: u8, predictor: u8) -> u32 {
-    let d = v.wrapping_sub(predictor) as i8;
-    // A zero produces a run. A small signed residual is cheap even where
-    // the direction flips repeatedly at a screentone boundary.
-    if d == 0 {
-        0
-    } else {
-        10 - d.unsigned_abs().leading_zeros()
-    }
+    u32::from(COST[usize::from(v.wrapping_sub(predictor))])
 }
 
 // Sample only the filter decision. Every output pixel uses the original
@@ -108,6 +113,16 @@ pub fn rows(width: usize, bgra: &[u8], out: &mut [u8]) -> Option<usize> {
     if out.len() != stride * (pixels.len() / width) {
         return None;
     }
+    // Keep only two packed rows. The scalar path bounds temporary storage
+    // for panoramic pages and avoids setup work on tiny images.
+    let packed = channels == 3 && (64..=8192).contains(&width);
+    let mut scratch = if packed {
+        vec![[0u8; 3]; width * 2]
+    } else {
+        Vec::new()
+    };
+    let mid = scratch.len() / 2;
+    let (mut above, mut next) = scratch.split_at_mut(mid);
     let mut previous: &[Pixel] = &[];
     for (y, (row, line)) in pixels
         .chunks_exact(width)
@@ -117,6 +132,10 @@ pub fn rows(width: usize, bgra: &[u8], out: &mut [u8]) -> Option<usize> {
         line[0] = predict(row, previous, y, channels == 3);
         if channels == 1 {
             gray(row, previous, line);
+        } else if packed {
+            crate::packed_rgb::pack::<true>(row, next);
+            crate::scanlines::filter_rgb_row(next, if y == 0 { &[] } else { above }, line);
+            std::mem::swap(&mut above, &mut next);
         } else {
             match line[0] {
                 1 => color::<1>(row, previous, line),
@@ -129,4 +148,59 @@ pub fn rows(width: usize, bgra: &[u8], out: &mut [u8]) -> Option<usize> {
         previous = row;
     }
     Some(channels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_scores_include_every_signed_residual_and_wrap() {
+        for a in 0..=u8::MAX {
+            for b in 0..=u8::MAX {
+                let delta = a.wrapping_sub(b) as i8;
+                let expected = if delta == 0 {
+                    0
+                } else {
+                    10 - delta.unsigned_abs().leading_zeros()
+                };
+                assert_eq!(cost(a, b), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn packed_colour_rows_preserve_filter_choices_and_rgb_byte_order() {
+        for w in [
+            1, 23, 24, 63, 64, 65, 82, 83, 84, 90, 113, 256, 301, 512, 1024, 8192, 8193,
+        ] {
+            let h = 8;
+            let pixels: Vec<Pixel> = (0..w * h)
+                .map(|i| {
+                    [
+                        (i * 13) as u8,
+                        (i * 71 + i / w) as u8,
+                        (i * 3 + 34) as u8,
+                        255,
+                    ]
+                })
+                .collect();
+            let mut bytes = vec![0x43; h * (3 * w + 1)];
+            assert_eq!(rows(w, pixels.as_flattened(), &mut bytes), Some(3));
+            for (i, line) in bytes.chunks_exact(3 * w + 1).enumerate() {
+                let row = &pixels[i * w..(i + 1) * w];
+                let top = &pixels[i.saturating_sub(1) * w..i * w];
+                let mut expected = vec![0; line.len()];
+                expected[0] = predict(row, top, i, true);
+                match expected[0] {
+                    1 => color::<1>(row, top, &mut expected),
+                    2 => color::<2>(row, top, &mut expected),
+                    3 => color::<3>(row, top, &mut expected),
+                    4 => color::<4>(row, top, &mut expected),
+                    _ => color::<0>(row, top, &mut expected),
+                }
+                assert_eq!(line, expected);
+            }
+        }
+    }
 }

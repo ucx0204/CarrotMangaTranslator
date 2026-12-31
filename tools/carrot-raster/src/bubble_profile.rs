@@ -26,39 +26,65 @@ impl Opening {
             self.current = 0;
         }
     }
+    // Each set bit is open on every row of the band. Extend across
+    // a word boundary only when its last column was also open.
+    #[inline]
+    fn columns(&mut self, mut x: usize, end: usize, mut open: u32) {
+        while open != 0 {
+            let closed = open.trailing_zeros() as usize;
+            if closed != 0 {
+                self.current = 0;
+                x += closed;
+                open >>= closed;
+            }
+            let length = open.trailing_ones() as usize;
+            x += length;
+            self.extend(x, length);
+            if x == end {
+                return;
+            }
+            open >>= length;
+        }
+        self.current = 0;
+    }
     fn write(self, pair: &mut [u32]) {
         pair[0] = (self.end - self.best) as u32;
         pair[1] = self.end as u32;
     }
 }
 
-fn occupied(row: &[u8], x: usize) -> u64 {
-    crate::components::marked_bytes(row[x..x + 8].try_into().unwrap())
+// A column is open iff its minimum byte is positive. Nonzero marker
+// values need not share any bits. Read the last whole window again when
+// necessary and ignore the columns already consumed by its predecessor.
+fn common_columns<const N: usize>(rows: &[u8], width: usize) -> Opening {
+    let mut result = Opening::default();
+    for x in (0..width).step_by(N) {
+        let start = x.min(width - N);
+        let mut minimum = [u8::MAX; N];
+        for row in rows.chunks_exact(width) {
+            let samples = row[start..].first_chunk::<N>().unwrap();
+            for (value, &sample) in minimum.iter_mut().zip(samples) {
+                *value = (*value).min(sample);
+            }
+        }
+        let open = minimum
+            .iter()
+            .enumerate()
+            .fold(0u32, |bits, (i, &v)| bits | (u32::from(v != 0) << i));
+        result.columns(x, start + N, open >> (x - start));
+    }
+    result
 }
 
 fn horizontal(rows: &[u8], width: usize) -> Opening {
-    let mut result = Opening::default();
-    let mut x = 0;
-    while x + 8 <= width {
-        let mut bits = occupied(rows, x);
-        if bits != 0 {
-            for row in rows[width..].chunks_exact(width) {
-                bits &= occupied(row, x);
-            }
-        }
-        match bits {
-            0 => result.current = 0,
-            0x8080_8080_8080_8080 => result.extend(x + 8, 8),
-            _ => {
-                for i in 0..8 {
-                    result.accept(x + i, bits & 0x80 != 0);
-                    bits >>= 8;
-                }
-            }
-        }
-        x += 8;
+    if width >= 32 {
+        return common_columns::<32>(rows, width);
     }
-    for pos in x..width {
+    if width >= 8 {
+        return common_columns::<8>(rows, width);
+    }
+    let mut result = Opening::default();
+    for pos in 0..width {
         result.accept(pos, rows.chunks_exact(width).all(|row| row[pos] != 0));
     }
     result
@@ -134,8 +160,31 @@ mod tests {
     }
 
     #[test]
+    fn common_runs_cross_full_words_and_a_partial_last_window() {
+        for width in [120, 121, 127, 128, 129, 153, 191, 192, 193] {
+            let mut plane = vec![0; 3 * width];
+            let mut out = [0; 2];
+            for (row, ink) in plane.chunks_exact_mut(width).zip([1, 128, 255]) {
+                row[7..63].fill(ink);
+                row[64..120].fill(ink);
+            }
+            assert_eq!(bands(width, &plane, &[0, 3], &mut out), Some(1));
+            assert_eq!(out, [7, 63]);
+            plane[width + 37] = 0;
+            assert_eq!(bands(width, &plane, &[0, 3], &mut out), Some(1));
+            assert_eq!(out, [64, 120]);
+            plane.fill(255);
+            assert_eq!(bands(width, &plane, &[0, 3], &mut out), Some(1));
+            assert_eq!(out, [0, width as u32]);
+            plane[..width].fill(0);
+            assert_eq!(bands(width, &plane, &[0, 3], &mut out), Some(1));
+            assert_eq!(out, [0, 0]);
+        }
+    }
+
+    #[test]
     fn byte_occupancy_agrees_for_all_values_and_unaligned_tails() {
-        for x in 1..55 {
+        for x in 1..132 {
             let mut plane = vec![0; x * 13];
             for (i, v) in plane.iter_mut().enumerate() {
                 *v = if i % 31 == 3 { 0 } else { (i * 221) as u8 };

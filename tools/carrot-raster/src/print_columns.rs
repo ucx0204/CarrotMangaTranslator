@@ -1,13 +1,23 @@
 //! Whole-glyph evidence for printed text near an open balloon. The order
 //! of components matters when two candidates have an identical baseline.
 use crate::{
-    Component, Neighbors,
+    Component, Neighbors, Rect,
     components::{plane, scan},
+    mask_bounds,
     rgba::Image,
 };
 use std::cmp::Reverse;
 
 impl Component {
+    pub(crate) fn in_frame(self, frame: Rect) -> Self {
+        Self {
+            left: self.left + frame.x,
+            right: self.right + frame.x,
+            top: self.top + frame.y,
+            bottom: self.bottom + frame.y,
+            ..self
+        }
+    }
     pub(crate) fn mid_x(self) -> f64 {
         (self.left + self.right) as f64 / 2.
     }
@@ -168,17 +178,30 @@ fn accent(parts: &[Component]) -> bool {
     })
 }
 
-fn parts(image: Image<'_>, mask: &[u8], level: u8, min: usize) -> Option<Vec<Component>> {
-    let mut ink = plane(mask.len())?;
-    for ((v, &bit), p) in ink.iter_mut().zip(mask).zip(image.pixels) {
-        *v = u8::from(bit != 0 && p[1] < level);
+fn parts(
+    image: Image<'_>,
+    mask: &[u8],
+    bounds: Rect,
+    level: u8,
+    min: usize,
+) -> Option<Vec<Component>> {
+    let mut ink = plane(bounds.w * bounds.h)?;
+    for (row, y) in ink.chunks_exact_mut(bounds.w).zip(bounds.rows()) {
+        let range = image.full().row(y, bounds);
+        for ((v, &bit), p) in row
+            .iter_mut()
+            .zip(&mask[range.clone()])
+            .zip(&image.pixels[range])
+        {
+            *v = u8::from(bit != 0 && p[1] < level);
+        }
     }
     let mut parts = Vec::new();
-    scan(&mut ink, image.width, Neighbors::Eight, min, |p, _| {
+    scan(&mut ink, bounds.w, Neighbors::Eight, min, |p, _| {
         if parts.len() >= 32768 {
             return None;
         }
-        parts.push(p);
+        parts.push(p.in_frame(bounds));
         Some(())
     })?;
     Some(parts)
@@ -189,7 +212,12 @@ pub fn printed(width: usize, src: &[u8], mask: &[u8]) -> Option<usize> {
     if image.pixels.len() != mask.len() {
         return None;
     }
-    let mut candidates = parts(image, mask, 172, 1)?;
+    // Both thresholds ignore unselected pixels. Keep global coordinates
+    // and scanline order while labelling just the nonempty window.
+    let Some(bounds) = mask_bounds(mask, width, image.full())? else {
+        return Some(0);
+    };
+    let mut candidates = parts(image, mask, bounds, 172, 1)?;
     if candidates.len() <= 12 {
         candidates.sort_by_key(|p| Reverse(p.area));
         if pause(&candidates) {
@@ -218,5 +246,5 @@ pub fn printed(width: usize, src: &[u8], mask: &[u8]) -> Option<usize> {
     if !(4..=70).contains(&candidates.len()) {
         return Some(0);
     }
-    Some(usize::from(accent(&parts(image, mask, 122, 4)?)))
+    Some(usize::from(accent(&parts(image, mask, bounds, 122, 4)?)))
 }

@@ -38,15 +38,26 @@ fn assign(crop: Rect, mask: &[u8], gap: f64, plan: &[f64], out: &mut [u8]) -> Op
     }
     let gutter = gap * plan[0].max(plan[1]);
     let mut first = vec![0.; n];
-    let mut second = vec![0.; n];
     let mut frontier = Frontier::new();
-    let mut solve = |seed, values: &mut [f64]| {
-        frontier.solve(mask, crop.w, &costs, seed, values);
-        seeds.iter().all(|&p| values[p].is_finite())
-    };
-    if !solve(seeds[0], &mut first) || !solve(seeds[1], &mut second) {
+    // One complete traversal proves connectivity for every seed, since
+    // each edge is undirected. Only competitive routes matter thereafter.
+    frontier.solve(mask, crop.w, &costs, seeds[0], &mut first);
+    if seeds.iter().any(|&p| !first[p].is_finite()) {
         return Some(0);
     }
+
+    // A previous winner can follow any suffix of a challenger's path.
+    // Once the deficit exceeds every possible gutter, neither a tie nor
+    // a change in the clearance decision can occur along that suffix.
+    // Each path has <1M edges of weight <37. Even concatenating two paths
+    // stays below 74M, where each f64 addition rounds by <1.5e-8. A spare
+    // unit covers the accumulated error of both extensions (<0.03).
+    let allowance = 26. * gutter + 1.;
+    let mut challenge = |seed, best: &[f64], values: &mut [f64]| {
+        frontier.solve_until(mask, crop.w, &costs, seed, values, Some((best, allowance)));
+    };
+    let mut second = vec![0.; n];
+    challenge(seeds[1], &first, &mut second);
     if seeds.len() == 2 {
         for (i, dst) in out.iter_mut().enumerate() {
             let (a, b) = (first[i], second[i]);
@@ -73,9 +84,7 @@ fn assign(crop: Rect, mask: &[u8], gap: f64, plan: &[f64], out: &mut [u8]) -> Op
     }
     let mut next = vec![0.; n];
     for (owner, &seed) in seeds.iter().enumerate().skip(2) {
-        if !solve(seed, &mut next) {
-            return Some(0);
-        }
+        challenge(seed, &first, &mut next);
         for (i, &distance) in next.iter().enumerate() {
             if distance < first[i] {
                 second[i] = first[i];

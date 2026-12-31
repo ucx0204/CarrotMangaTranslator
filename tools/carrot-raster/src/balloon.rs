@@ -59,22 +59,48 @@ pub fn erode_one(mask: &[u8], width: usize, dst: &mut [u8]) -> bool {
     dst[(height - 2) * width..].fill(0);
     for y in 2..height - 2 {
         let start = y * width;
-        let above = &mask[start - width..start];
-        let line = &mask[start..start + width];
-        let below = &mask[start + width..start + 2 * width];
-        let target = &mut dst[start..start + width];
-        target[..2].fill(0);
-        target[width - 2..].fill(0);
-        for x in 2..width - 2 {
-            target[x] = u8::from(
-                (line[x] != 0)
-                    & (line[x - 1] != 0)
-                    & (line[x + 1] != 0)
-                    & (above[x] != 0)
-                    & (below[x] != 0),
-            );
-        }
+        erode_row(&mask[start - width..], &mut dst[start..start + width]);
     }
+    true
+}
+
+fn erode_row(source: &[u8], target: &mut [u8]) {
+    let width = target.len();
+    let above = &source[..width];
+    let line = &source[width..2 * width];
+    let below = &source[2 * width..3 * width];
+    target[..2].fill(0);
+    target[width - 2..].fill(0);
+    for x in 2..width - 2 {
+        target[x] = u8::from(
+            (line[x] != 0)
+                & (line[x - 1] != 0)
+                & (line[x + 1] != 0)
+                & (above[x] != 0)
+                & (below[x] != 0),
+        );
+    }
+}
+
+/// Once enclosed gaps are filled, keep the guard in the same projection.
+/// Write each result two rows behind the three input rows until
+/// the last window has been read, then restore the original coordinates.
+pub(crate) fn erode_in_place(mask: &mut [u8], width: usize) -> bool {
+    if width == 0 || !mask.len().is_multiple_of(width) {
+        return false;
+    }
+    let height = mask.len() / width;
+    if width < 5 || height < 5 {
+        mask.fill(0);
+        return true;
+    }
+    for y in 2..height - 2 {
+        let (prefix, source) = mask.split_at_mut((y - 1) * width);
+        erode_row(source, &mut prefix[(y - 2) * width..]);
+    }
+    mask.copy_within(..(height - 4) * width, 2 * width);
+    mask[..2 * width].fill(0);
+    mask[(height - 2) * width..].fill(0);
     true
 }
 
@@ -191,6 +217,9 @@ mod tests {
         }
         let mut erased = vec![55; mask.len()];
         assert!(erode_one(&mask, width, &mut erased));
+        let mut delayed = mask.clone();
+        assert!(erode_in_place(&mut delayed, width));
+        assert_eq!(delayed, erased);
         for (i, &value) in erased.iter().enumerate() {
             let (x, y) = (i % width, i / width);
             let inside = (2..width - 2).contains(&x) && (2..39).contains(&y);
@@ -200,6 +229,25 @@ mod tests {
                     .all(|j| mask[j] != 0);
             assert_eq!(value, u8::from(kept));
         }
+    }
+
+    #[test]
+    fn delayed_guard_matches_each_narrow_and_partial_last_row() {
+        for width in [1, 4, 5, 6, 31, 33, 64, 301] {
+            for height in 1..36 {
+                let mut mask = (0..width * height)
+                    .map(|i| u8::from((i * 1237 + width) % 61 != 0))
+                    .collect::<Vec<_>>();
+                let mut expected = vec![17; mask.len()];
+                assert!(erode_one(&mask, width, &mut expected));
+                assert!(erode_in_place(&mut mask, width));
+                assert_eq!(mask, expected);
+            }
+        }
+        let mut invalid = [41; 23];
+        assert!(!erode_in_place(&mut invalid, 0));
+        assert!(!erode_in_place(&mut invalid, 5));
+        assert_eq!(invalid, [41; 23]);
     }
 
     #[test]

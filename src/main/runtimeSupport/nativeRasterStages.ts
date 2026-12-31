@@ -1,3 +1,6 @@
+import { pageContextStages } from "./nativePageContextStages";
+import { repairChecksStages } from "./nativeRepairChecksStages";
+import { inkSurfaceStages } from "./nativeInkSurfaceStages";
 import { balloonLayoutStages } from "./nativeBalloonLayoutStages";
 import { paperEdgesStages } from "./nativePaperEdgesStages";
 import { inkRenderStages } from "./nativeInkRenderStages";
@@ -396,6 +399,9 @@ type Signatures = typeof signatures &
   typeof balloonLayoutStages &
   typeof paperEdgesStages &
   typeof inkRenderStages &
+  typeof inkSurfaceStages &
+  typeof repairChecksStages &
+  typeof pageContextStages &
   typeof pageExchangeStages;
 export type Stages = {
   [K in keyof Signatures]: (
@@ -457,6 +463,9 @@ export function bindRasterStages(
       ...(abi >= 13 ? paperEdgesStages : {}),
       ...(abi >= 13 ? inkRenderStages : {}),
       ...(abi >= 13 ? pageExchangeStages : {}),
+      ...(abi >= 14 ? pageContextStages : {}),
+      ...(abi >= 14 ? repairChecksStages : {}),
+      ...(abi >= 14 ? inkSurfaceStages : {}),
     }).map(([name, types]) => [name, stage(name, types)]),
   ) as Partial<Stages>;
 }

@@ -1,3 +1,4 @@
+import { tryTitleReading } from "../runtimeSupport/nativeSound";
 import type { PixelRect } from "../../shared/region";
 
 type ReadingImage = { width: number; height: number; toBitmap: () => Buffer };
@@ -71,6 +72,16 @@ function lettering(
   );
 }
 
+function printedTitle(
+  data: Buffer,
+  width: number,
+  box: PixelRect,
+  margin: number,
+) {
+  for (let k = 3; k < data.length; k += 4) if (data[k] !== 255) return false;
+  return crowded(data, width, box) && lettering(data, width, box, margin);
+}
+
 // Mask only the padding of the already enlarged local model input. Project
 // each edge separately because the two raster dimensions round independently.
 export function isolateTitleReading(
@@ -88,8 +99,9 @@ export function isolateTitleReading(
   const box = { x, y, w: right - x, h: bottom - y };
   const data = image.toBitmap();
   if (data.length !== width * height * 4) return;
-  for (let k = 3; k < data.length; k += 4) if (data[k] !== 255) return;
-  if (!crowded(data, width, box) || !lettering(data, width, box, margin))
+  if (!(
+    tryTitleReading(data, width, box) ?? printedTitle(data, width, box, margin)
+  ))
     return;
   const output = Buffer.alloc(data.length, 255);
   for (let j = y; j < bottom; j++) {

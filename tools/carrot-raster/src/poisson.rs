@@ -169,9 +169,14 @@ impl<'a> Level<'a> {
         let (neighbors, items) = items.split_at_checked(4 * n)?;
         let (order, items) = items.split_at_checked(n)?;
         let (groups, tail) = items.split_at_checked(coarse as usize * 4)?;
-        if neighbors.iter().any(|&i| i < -1 || i >= size)
-            || order.iter().chain(groups).any(|&i| i as usize >= n)
-        {
+        // Dense valid plans dominate. Test independent tags together while
+        // preserving the -1 neighbour sentinel and stricter order/group range.
+        let valid = |items: &[i32], lower: i32| {
+            items
+                .iter()
+                .fold(true, |ok, &i| ok & (i >= lower) & (i < size))
+        };
+        if !valid(neighbors, -1) || !valid(order, 0) || !valid(groups, 0) {
             return None;
         }
         Some((
@@ -269,6 +274,18 @@ pub fn poisson_step(plan: &[i32], values: &mut [f32], rhs: &[f32]) -> Option<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn range_checks_distinguish_missing_neighbours_and_invalid_order_tags() {
+        let mut plan = [0; 128];
+        let end = poisson_plan(&[0, 1, 4, 5], 4, &mut plan).unwrap();
+        let mut values = [1., 2., 3., 4.];
+        for (index, tag) in [(3, -2), (18, i32::MAX), (19, -1), (22, 4)] {
+            let mut changed = plan;
+            changed[index] = tag;
+            assert_eq!(poisson_step(&changed[..end], &mut values, &[0.; 4]), None);
+            assert_eq!(values, [1., 2., 3., 4.]);
+        }
+    }
 
     #[test]
     fn solves_across_coarse_edges_and_checks_every_nested_level() {

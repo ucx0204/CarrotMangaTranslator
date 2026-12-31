@@ -1,4 +1,5 @@
 use super::{
+    color::Color,
     filter::{Axis, MAX_TAPS},
     gray::Gray,
     lanes,
@@ -137,7 +138,12 @@ unsafe fn render<const INPUT: usize, const OUTPUT: usize, const MONO: bool>(
     } else {
         None
     };
-    let coeff = if MONO {
+    let color = if MONO {
+        None
+    } else {
+        Color::<INPUT>::new(&x, read.w)
+    };
+    let coeff = if MONO || color.is_some() {
         Vec::new()
     } else {
         lanes::coefficients(&x, read.w, INPUT)?
@@ -166,6 +172,9 @@ unsafe fn render<const INPUT: usize, const OUTPUT: usize, const MONO: bool>(
             let dest = &mut scratch[offset..offset + span];
             if let Some(gray) = &mut gray {
                 gray.across(source, dest)
+            } else if let Some(color) = &color {
+                // SAFETY: Color::new requires AVX-512F, BW and VBMI.
+                unsafe { color.across(source, dest) }
             } else {
                 lanes::across::<INPUT>(source, &coeff, dest)
             }
