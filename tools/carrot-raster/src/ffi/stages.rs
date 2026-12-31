@@ -64,6 +64,15 @@ mod reading_geometry;
 mod reading_layout;
 mod repair_checks;
 
+stage!(carrot_hayai_grids, crate::supernova::grids,
+    [plan:u32 / fields], [shapes:u32 / words]);
+
+// Python's Hayai worker owns both the crop and its padded batch row.
+stage!(carrot_hayai_patches, crate::supernova::patches,
+    [rgb:u8 / bytes, grid:u32 / axes], [target:u8 / samples]);
+stage!(carrot_hayai_cpu_patches, crate::supernova::cpu_patches,
+    [rgb:u8 / bytes, grid:u32 / axes], [target:f32 / samples]);
+
 stage!(carrot_claim_window, crate::composite::claim_window,
     [rows:u32 / row_len, request:u32 / fields, mask:u8 / pixels], [owners:u16 / slots]);
 stage!(carrot_owned_window, crate::composite::owned_window,

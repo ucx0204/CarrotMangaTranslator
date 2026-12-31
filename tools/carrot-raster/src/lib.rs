@@ -180,6 +180,7 @@ mod stroke;
 pub mod stroke_paper;
 pub mod style;
 pub mod subtitle;
+pub mod supernova;
 mod support;
 pub mod tensor_frame;
 pub mod text_tails;

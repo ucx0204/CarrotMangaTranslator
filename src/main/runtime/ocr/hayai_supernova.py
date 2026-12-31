@@ -9,7 +9,9 @@ See docs/ocr-upgrade-20261226.md for the exact reference and parity tests.
 
 from __future__ import annotations
 
+import ctypes
 import math
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Sequence
@@ -45,10 +47,49 @@ def _patch_grid(height: int, width: int, budget: int) -> tuple[int, int]:
     return h, w
 
 
+@lru_cache(maxsize=1)
+def _raster():
+    """Only the desktop's adjacent CPU library may provide the optional sampler."""
+    directory = Path(__file__).resolve().parent
+    if directory.name != "ocr" or directory.parent.name != "app-runtime":
+        return None
+    name = {"win32": "carrot_raster.dll", "darwin": "libcarrot_raster.dylib"}.get(sys.platform)
+    if name is None:
+        return None
+    words = ctypes.POINTER(ctypes.c_uint32)
+    size = ctypes.c_size_t
+    try:
+        lib = ctypes.CDLL(str(directory.parent / name))
+        abi = lib.carrot_raster_abi
+        abi.argtypes = []
+        abi.restype = ctypes.c_uint32
+        if abi() != 16:
+            return None
+        lib.carrot_hayai_grids.argtypes = [size, words, size, words, size]
+        lib.carrot_hayai_grids.restype = ctypes.c_int32
+        for sampler in (lib.carrot_hayai_patches, lib.carrot_hayai_cpu_patches):
+            sampler.argtypes = [size, ctypes.c_char_p, size, words, size, ctypes.c_void_p, size]
+            sampler.restype = ctypes.c_int32
+    except (AttributeError, OSError):
+        return None
+    return lib
+
+
+def _candidate_grids(height, width):
+    limits = (128, 192, 256, 384, 512)
+    lib = _raster()
+    if lib is not None and 0 < height <= 65535 and 0 < width <= 65535:
+        plan = (ctypes.c_uint32 * (1 + len(limits)))(height, *limits)
+        out = (ctypes.c_uint32 * (2 * len(limits)))()
+        if lib.carrot_hayai_grids(width, plan, len(plan), out, len(out)) == 1:
+            return {k: (out[2 * i], out[2 * i + 1]) for i, k in enumerate(limits)}
+    return {limit: _patch_grid(height, width, limit) for limit in limits}
+
+
 @lru_cache(maxsize=2048)
 def _auto_grid(height: int, width: int) -> tuple[int, int]:
     """The published 'auto' tiers, including its non-square-only 512 rule."""
-    grids = {limit: _patch_grid(height, width, limit) for limit in (128, 192, 256, 384, 512)}
+    grids = _candidate_grids(height, width)
     count = {k: h * w for k, (h, w) in grids.items()}
     scale = {k: min(h * 16 / height, w * 16 / width) for k, (h, w) in grids.items()}
     shape = width / height
@@ -83,13 +124,47 @@ def _auto_grid(height: int, width: int) -> tuple[int, int]:
     return grids[256]
 
 
+def _can_sample(im, h, w):
+    return (im.mode == "RGB" and h > 0 and w > 0 and h * w <= 512
+            and im.width <= w * 16 and im.height <= h * 16)
+
+
+def _sample(sampler, im, h, w, row):
+    shape = (ctypes.c_uint32 * 2)(w, h)
+    rgb = im.tobytes()
+    return sampler(im.width, rgb, len(rgb), shape, 2, row.ctypes.data, row.size) == 1
+
+
+def _cpu_pixels(crops, grids, shape, sampler):
+    if len(grids) != len(crops):
+        return None
+    if not all(_can_sample(im, h, w) for im, (h, w) in zip(crops, grids)):
+        return None
+    pixels = np.empty(shape, dtype=np.float32)
+    for row, (im, (h, w)) in enumerate(zip(crops, grids)):
+        if not _sample(sampler, im, h, w, pixels[row]):
+            return None
+    return torch.from_numpy(pixels)
+
+
 def _patches(crops, grids, device):
     longest = max(h * w for h, w in grids)
-    pixels = np.zeros((len(crops), longest, 16 * 16 * 3), dtype=np.uint8)
+    shape = len(crops), longest, 16 * 16 * 3
+    lib = _raster()
+    if lib is not None and getattr(device, "type", None) == "cpu":
+        direct = _cpu_pixels(crops, grids, shape, lib.carrot_hayai_cpu_patches)
+        if direct is not None:
+            return direct
+    # Accelerators receive the original uint8 batch, including its zero padding.
+    pixels = np.zeros(shape, dtype=np.uint8)
+    sampler = lib.carrot_hayai_patches if lib is not None else None
     for row, (im, (h, w)) in enumerate(zip(crops, grids)):
+        target = pixels[row, : h * w]
+        if sampler is not None and _can_sample(im, h, w) and _sample(sampler, im, h, w, target):
+            continue
         resized = im.resize((16 * w, 16 * h), Image.Resampling.BILINEAR)
         arr = np.asarray(resized).reshape(h, 16, w, 16, 3)
-        pixels[row, : h * w] = arr.transpose(0, 2, 1, 3, 4).reshape(h * w, -1)
+        target[:] = arr.transpose(0, 2, 1, 3, 4).reshape(h * w, -1)
     return torch.from_numpy(pixels).to(device).float().mul_(2 / 255).sub_(1)
 
 

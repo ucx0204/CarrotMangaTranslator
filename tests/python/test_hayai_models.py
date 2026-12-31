@@ -177,6 +177,43 @@ class HayaiModelsTest(unittest.TestCase):
             rows, cols = self.engine._patch_grid(*size, 256)
             self.assertLessEqual(rows * cols, 256)
 
+    def test_sampler_loads_only_the_shipped_abi_next_to_the_ocr_module(self):
+        engine = self.engine
+        directory = RUNTIME.parents[2] / "out" / "app-runtime"
+        module = directory / "ocr" / "hayai_supernova.py"
+        for platform, binary in [("win32", "carrot_raster.dll"), ("darwin", "libcarrot_raster.dylib")]:
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                with patch.object(engine.ctypes, "CDLL") as open_lib:
+                    engine._raster.cache_clear()
+                    self.assertIsNone(engine._raster())
+                    open_lib.assert_not_called()
+                    with patch.object(engine, "__file__", str(module)):
+                        library = open_lib.return_value
+                        library.carrot_raster_abi.return_value = 15
+                        engine._raster.cache_clear()
+                        self.assertIsNone(engine._raster())
+                        open_lib.assert_called_once_with(str(directory / binary))
+                        engine._raster.cache_clear()
+                        library.carrot_raster_abi.return_value = 16
+                        self.assertIs(engine._raster(), library)
+                        self.assertEqual(len(library.carrot_hayai_grids.argtypes), 5)
+                        self.assertEqual(len(library.carrot_hayai_patches.argtypes), 7)
+                        self.assertEqual(len(library.carrot_hayai_cpu_patches.argtypes), 7)
+                        open_lib.side_effect = OSError("missing library")
+                        engine._raster.cache_clear()
+                        self.assertIsNone(engine._raster())
+
+    def test_sampler_rejects_reduction_and_unsupported_depth_before_passing_bytes(self):
+        sample = self.engine._can_sample
+        image = SimpleNamespace(width=32, height=17, mode="RGB")
+        self.assertTrue(sample(image, 2, 2))
+        self.assertFalse(sample(image, 1, 2))
+        self.assertFalse(sample(image, 2, 1))
+        self.assertFalse(sample(image, 20, 26))
+        self.assertFalse(sample(image, 0, 1))
+        image.mode = "RGBA"
+        self.assertFalse(sample(image, 2, 2))
+
     def test_full_precision_cap_is_only_for_auto_grids(self):
         model = self.engine.Supernova.__new__(self.engine.Supernova)
         dense = SimpleNamespace(height=60, width=1000)
@@ -222,6 +259,55 @@ class HayaiModelsTest(unittest.TestCase):
         self.assertEqual(out, ["a", "b", "c", "d"])
         self.assertEqual(calls[1:], [(["a", "b"], 128, 0), (["c", "d"], 128, 0)])
         release.assert_called_once()
+
+
+class HayaiPatchTest(unittest.TestCase):
+    """Bit parity with the installed OCR dependencies and packaged library."""
+
+    @classmethod
+    def setUpClass(cls):
+        for name in ("torch", "PIL", "numpy", "safetensors", "tokenizers"):
+            if importlib.util.find_spec(name) is None:
+                raise unittest.SkipTest("requires the managed Hayai environment")
+        source = RUNTIME / "ocr" / "hayai_supernova.py"
+        staged = RUNTIME.parents[2] / "out" / "app-runtime" / "ocr" / source.name
+        if not staged.exists() or source.read_bytes() != staged.read_bytes():
+            raise unittest.SkipTest("build the desktop runtime to check the staged sampler")
+        cls.engine = read_module(staged)
+        if cls.engine._raster() is None:
+            raise unittest.SkipTest("requires the staged native sampler")
+
+    def test_all_candidate_grids_match_search_at_tier_and_rounding_boundaries(self):
+        engine = self.engine
+        for height in (1, 6, 16, 63, 151, 260, 919, 65535):
+            for width in (1, 33, 76, 88, 92, 128, 530, 65535):
+                with patch.object(engine, "_raster", return_value=None):
+                    expected = engine._candidate_grids(height, width)
+                with patch.object(engine, "_patch_grid", side_effect=AssertionError("unexpected fallback")):
+                    self.assertEqual(engine._candidate_grids(height, width), expected)
+
+    def test_straight_and_float_inputs_match_pillow_including_padding_and_reduction(self):
+        engine = self.engine
+        torch, np, image = engine.torch, engine.np, engine.Image
+        rgb = np.arange(17 * 19 * 3, dtype=np.uint8).reshape(17, 19, 3)
+        crops = [image.fromarray(rgb), image.new("RGB", (1, 14), (107, 107, 107))]
+        grids = [(3, 4), (3, 1)]
+        device = torch.device("cpu")
+        with patch.object(engine, "_raster", return_value=None):
+            reference = engine._patches(crops, grids, device)
+        with patch.object(image.Image, "resize", side_effect=AssertionError("unexpected fallback")):
+            self.assertTrue(torch.equal(engine._patches(crops, grids, device), reference))
+            # Use a device string to exercise byte transfer without requiring a GPU.
+            self.assertTrue(torch.equal(engine._patches(crops, grids, "cpu"), reference))
+        bad = Mock()
+        bad.carrot_hayai_patches.return_value = -1
+        bad.carrot_hayai_cpu_patches.return_value = -1
+        with patch.object(engine, "_raster", return_value=bad):
+            self.assertTrue(torch.equal(engine._patches(crops, grids, device), reference))
+        grids[0] = (1, 1)
+        with patch.object(engine, "_raster", return_value=None):
+            reduced = engine._patches(crops, grids, device)
+        self.assertTrue(torch.equal(engine._patches(crops, grids, device), reduced))
 
 
 if __name__ == "__main__":
