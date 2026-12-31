@@ -1,6 +1,7 @@
 //! Bilinear RGB upsampling into Hayai's row-major 16×16 patch tensor.
 //! Keep the same two independent 8-bit roundings as the imaging runtime.
 use crate::rgba::Rgb;
+pub(crate) mod layout;
 
 const SHIFT: u32 = 22;
 const UNIT: u32 = 1 << SHIFT;
@@ -112,6 +113,28 @@ fn resize<const N: usize, T: Sample>(
     }
 }
 
+// A reduction uses the original antialiased resize on the host. Its
+// output already has the desired dimensions, so write complete patch
+// rows directly, without allocating filters or resampling twice.
+#[inline(always)]
+fn split_patches<T: Sample>(pixels: &[Rgb], width: usize, out: &mut [[T; 3]]) {
+    for (src, group) in pixels
+        .chunks_exact(width * EDGE)
+        .zip(out.chunks_exact_mut(width * EDGE))
+    {
+        for (y, row) in src.chunks_exact(width).enumerate() {
+            for (line, patch) in row
+                .as_chunks::<EDGE>()
+                .0
+                .iter()
+                .zip(group.as_chunks_mut::<AREA>().0)
+            {
+                T::write(&mut patch[y * EDGE..(y + 1) * EDGE], line);
+            }
+        }
+    }
+}
+
 trait Sample: Copy {
     const PAD: Self;
     fn write(dst: &mut [[Self; 3]], row: &[Rgb; EDGE]);
@@ -168,6 +191,10 @@ fn sample<T: Sample>(width: usize, rgb: &[u8], shape: &[u32], out: &mut [T]) -> 
     let (target, tail) = out.split_at_mut(w * h * 3);
     tail.fill(T::PAD);
     let dst = target.as_chunks_mut::<3>().0;
+    if width == w && pixels.len() == w * h {
+        crate::pattern::raster_rows(|| split_patches(pixels, w, target.as_chunks_mut::<3>().0));
+        return Some(1);
+    }
     let gray = pixels
         .iter()
         .fold(0u8, |sum, &[r, g, b]| sum | (r ^ g) | (g ^ b))
@@ -322,6 +349,8 @@ mod tests {
         for (w, h, nx, ny) in [
             (1, 1, 1, 1),
             (16, 16, 1, 1),
+            (48, 32, 3, 2),
+            (16, 160, 1, 10),
             (21, 19, 2, 3),
             (1, 143, 1, 10),
             (121, 2, 8, 1),

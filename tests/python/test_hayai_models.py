@@ -193,11 +193,13 @@ class HayaiModelsTest(unittest.TestCase):
                         engine._raster.cache_clear()
                         self.assertIsNone(engine._raster())
                         open_lib.assert_called_once_with(str(directory / binary))
-                        for abi in (16, 17):
+                        for abi in (16, 17, 18):
                             engine._raster.cache_clear()
                             library.carrot_raster_abi.return_value = abi
                             self.assertIs(engine._raster(), library)
                             self.assertEqual(len(library.carrot_hayai_grids.argtypes), 5)
+                            if abi == 18:
+                                self.assertEqual(len(library.carrot_hayai_tokens.argtypes), 5)
                             self.assertEqual(len(library.carrot_hayai_patches.argtypes), 7)
                             self.assertEqual(len(library.carrot_hayai_cpu_patches.argtypes), 7)
                         open_lib.side_effect = OSError("missing library")
@@ -278,6 +280,43 @@ class HayaiPatchTest(unittest.TestCase):
         if cls.engine._raster() is None:
             raise unittest.SkipTest("requires the staged native sampler")
 
+    def test_native_indices_match_tensor_order_for_odd_padded_and_single_patch_grids(self):
+        engine = self.engine
+        torch = engine.torch
+        device = torch.device("cpu")
+        for grids in ([(1, 1)], [(1, 512), (512, 1)], [(3, 5), (11, 4), (1, 1), (2, 9)]):
+            n = max(h * w for h, w in grids)
+            m = max(((h + 1) // 2) * ((w + 1) // 2) for h, w in grids)
+            actual = engine._native_indices(grids, n, m, device)
+            self.assertIsNotNone(actual)
+            with patch.object(engine, "_raster", return_value=None):
+                expected = engine._visual_indices(grids, n, m, device)
+            for lhs, rhs in zip((*actual[:2], *actual[2]()), (*expected[:2], *expected[2]()), strict=True):
+                self.assertTrue(torch.equal(lhs, rhs))
+            self.assertTrue(actual[1].is_contiguous())
+            self.assertEqual(actual[1].dtype, torch.int32)
+        self.assertIsNone(engine._native_indices([(1, 3)], 3, 2, SimpleNamespace(type="xpu")))
+        with patch.object(torch.version, "cuda", None):
+            self.assertIsNone(engine._native_indices([(1, 3)], 3, 2, SimpleNamespace(type="cuda")))
+        self.assertIsNone(engine._native_indices([(5, 3)], 15, 5, device))
+        self.assertIsNone(engine._native_indices([(1, 1)] * 65, 1, 1, device))
+        with patch.object(engine, "_raster", return_value=SimpleNamespace()):
+            self.assertIsNone(engine._native_indices([(3, 5)], 15, 6, device))
+
+    def test_fixed_and_capped_grids_reuse_native_search(self):
+        engine = self.engine
+        model = engine.Supernova.__new__(engine.Supernova)
+        model.dtype = engine.torch.float32
+        dense = SimpleNamespace(height=60, width=1000)
+        expected = engine._patch_grid(60, 1000, 256)
+        engine._auto_grid.cache_clear()
+        with patch.object(engine, "_patch_grid", side_effect=AssertionError("unexpected repeat")):
+            self.assertEqual(model._grid(dense, 256), expected)
+            self.assertEqual(model._grid(dense, 0), expected)
+            model.dtype = engine.torch.float16
+            self.assertEqual(model._grid(dense, 0), (6, 85))
+        self.assertEqual(model._grid(dense, 1024), engine._patch_grid(60, 1000, 1024))
+
     def test_all_candidate_grids_match_search_at_tier_and_rounding_boundaries(self):
         engine = self.engine
         for height in (1, 6, 16, 63, 151, 260, 919, 65535):
@@ -308,7 +347,14 @@ class HayaiPatchTest(unittest.TestCase):
         grids[0] = (1, 1)
         with patch.object(engine, "_raster", return_value=None):
             reduced = engine._patches(crops, grids, device)
-        self.assertTrue(torch.equal(engine._patches(crops, grids, device), reduced))
+        with patch.object(engine, "_sample", wraps=engine._sample) as sample:
+            self.assertTrue(torch.equal(engine._patches(crops, grids, device), reduced))
+        self.assertEqual(sample.call_count, 2)
+        first, second = sample.call_args_list
+        self.assertEqual(first.args[1].size, (16, 16))
+        self.assertIs(second.args[1], crops[1])
+        self.assertEqual(first.args[-1].dtype, np.float32)
+        self.assertEqual(second.args[-1].dtype, np.float32)
 
 
 if __name__ == "__main__":

@@ -63,10 +63,14 @@ def _raster():
         abi = lib.carrot_raster_abi
         abi.argtypes = []
         abi.restype = ctypes.c_uint32
-        if abi() not in (16, 17):
+        version = abi()
+        if version not in (16, 17, 18):
             return None
         lib.carrot_hayai_grids.argtypes = [size, words, size, words, size]
         lib.carrot_hayai_grids.restype = ctypes.c_int32
+        if version >= 18:
+            lib.carrot_hayai_tokens.argtypes = [size, words, size, ctypes.c_void_p, size]
+            lib.carrot_hayai_tokens.restype = ctypes.c_int32
         for sampler in (lib.carrot_hayai_patches, lib.carrot_hayai_cpu_patches):
             sampler.argtypes = [size, ctypes.c_char_p, size, words, size, ctypes.c_void_p, size]
             sampler.restype = ctypes.c_int32
@@ -75,8 +79,7 @@ def _raster():
     return lib
 
 
-def _candidate_grids(height, width):
-    limits = (128, 192, 256, 384, 512)
+def _candidate_grids(height, width, limits=(128, 192, 256, 384, 512)):
     lib = _raster()
     if lib is not None and 0 < height <= 65535 and 0 < width <= 65535:
         plan = (ctypes.c_uint32 * (1 + len(limits)))(height, *limits)
@@ -87,9 +90,15 @@ def _candidate_grids(height, width):
 
 
 @lru_cache(maxsize=2048)
-def _auto_grid(height: int, width: int) -> tuple[int, int]:
-    """The published 'auto' tiers, including its non-square-only 512 rule."""
+def _auto_grid(height: int, width: int, capped: bool = False) -> tuple[int, int]:
     grids = _candidate_grids(height, width)
+    h, w = _select_grid(height, width, grids)
+    # Retain the existing full-precision ceiling without repeating the search.
+    return grids[256] if capped and h * w > 256 else (h, w)
+
+
+def _select_grid(height, width, grids):
+    """The published 'auto' tiers, including its non-square-only 512 rule."""
     count = {k: h * w for k, (h, w) in grids.items()}
     scale = {k: min(h * 16 / height, w * 16 / width) for k, (h, w) in grids.items()}
     shape = width / height
@@ -124,9 +133,12 @@ def _auto_grid(height: int, width: int) -> tuple[int, int]:
     return grids[256]
 
 
+def _supported_grid(im, h, w):
+    return im.mode == "RGB" and h > 0 and w > 0 and h * w <= 512
+
+
 def _can_sample(im, h, w):
-    return (im.mode == "RGB" and h > 0 and w > 0 and h * w <= 512
-            and im.width <= w * 16 and im.height <= h * 16)
+    return _supported_grid(im, h, w) and im.width <= w * 16 and im.height <= h * 16
 
 
 def _sample(sampler, im, h, w, row):
@@ -138,10 +150,14 @@ def _sample(sampler, im, h, w, row):
 def _cpu_pixels(crops, grids, shape, sampler):
     if len(grids) != len(crops):
         return None
-    if not all(_can_sample(im, h, w) for im, (h, w) in zip(crops, grids)):
+    if not all(_supported_grid(im, h, w) for im, (h, w) in zip(crops, grids)):
         return None
     pixels = np.empty(shape, dtype=np.float32)
     for row, (im, (h, w)) in enumerate(zip(crops, grids)):
+        # Keep Pillow's antialiasing for a reduction without making the entire
+        # batch allocate a second tensor and normalize it in two torch passes.
+        if im.width > w * 16 or im.height > h * 16:
+            im = im.resize((16 * w, 16 * h), Image.Resampling.BILINEAR)
         if not _sample(sampler, im, h, w, pixels[row]):
             return None
     return torch.from_numpy(pixels)
@@ -231,6 +247,68 @@ def _attention(qkv, mask):
     return attended.transpose(1, 2).reshape(b, n, dim // 3)
 
 
+def _native_indices(grids, n, m, device):
+    """Prepare lengths, pooling and reading positions in one CPU pass."""
+    batch = len(grids)
+    kind = getattr(device, "type", None)
+    if kind != "cpu" and not (kind == "cuda" and torch.version.cuda):
+        return None
+    if not (0 < batch <= 64 and 0 < m <= n <= 512):
+        return None
+    build = getattr(_raster(), "carrot_hayai_tokens", None)
+    if build is None:
+        return None
+    shape = (ctypes.c_uint32 * (batch * 2))(*(v for grid in grids for v in grid))
+    # Two counts per crop. Each cell has 4 corners, 9 neighbours, 2 coordinates and 2 orders.
+    indices = np.empty(batch * (2 + 17 * m), dtype=np.int32)
+    if build(n, shape, len(shape), indices.ctypes.data, indices.size) != m:
+        return None
+    # Do not keep the neighbourhood table on the GPU during the encoder.
+    sites = batch * m
+    prefix = batch + 4 * sites
+    start = torch.from_numpy(indices[:prefix]).to(device, non_blocking=True)
+    lengths = start[:batch]
+    corners = start[batch:].view(batch, m, 4)
+
+    def spatial():
+        tail = torch.from_numpy(indices[prefix:]).to(device, non_blocking=True)
+        counts, near, row, col, order = tail.split((batch, 9 * sites, sites, sites, 2 * sites))
+        order = order.view(batch, 2, m)
+        valid = order[:, 0] < counts[:, None]
+        return near, row.view(batch, m), col.view(batch, m), order, valid
+
+    return lengths, corners, spatial
+
+
+def _visual_indices(grids, n, m, device):
+    built = _native_indices(grids, n, m, device)
+    if built is not None:
+        return built
+    h, w = torch.tensor(grids, device=device).T.unsqueeze(-1)
+    rows, cols = (h + 1) // 2, (w + 1) // 2
+    offset = torch.arange(len(grids), device=device)[:, None]
+    idx = torch.arange(m, device=device)[None, :]
+    row, col = idx // cols, idx % cols
+
+    def patch(y, x):
+        return offset * n + torch.minimum(2 * row + y, h - 1) * w + torch.minimum(2 * col + x, w - 1)
+
+    corners = torch.stack([patch(y, x) for y in range(2) for x in range(2)], dim=2)
+
+    def spatial():
+        def neighbor(dy, dx):
+            y = torch.minimum((row + dy).clamp_min(0), rows - 1)
+            x = torch.minimum((col + dx).clamp_min(0), cols - 1)
+            return offset * m + y * cols + x
+
+        near = torch.stack([neighbor(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1)], dim=2)
+        valid = idx < rows * cols
+        order = torch.stack([idx.expand_as(valid), (cols - 1 - col) * rows + row], dim=1)
+        return near.flatten(), row, col, order, valid
+
+    return (h * w).flatten(), corners, spatial
+
+
 class Supernova:
     def __init__(self, root: Path, device: torch.device):
         self.device = device
@@ -256,12 +334,11 @@ class Supernova:
     def _layer_norm(self, x, name, eps=1e-6):
         return F.layer_norm(x, (x.size(-1),), self.w[name + ".weight"], self.w[name + ".bias"], eps)
 
-    def _encode(self, pixels, grids, gather):
+    def _encode(self, pixels, grids, gather, lengths):
         """Pool and project each depth immediately to bound retained vision states."""
         x = self._linear(pixels.to(self.dtype), "embeddings.patch_embedding")
         for i, (h, w) in enumerate(grids):
             x[i, : h * w] += self.pos(h, w)
-        lengths = torch.tensor([h * w for h, w in grids], device=self.device)
         valid = torch.arange(x.size(1), device=self.device)[None, :] < lengths[:, None]
         depth = []
         for i in range(12):
@@ -288,32 +365,17 @@ class Supernova:
         device = self.device
         batch, n, _ = pixels.shape
         m = max(((h + 1) // 2) * ((w + 1) // 2) for h, w in grids)
-        h, w = torch.tensor(grids, device=device).T.unsqueeze(-1)
-        rows, cols = (h + 1) // 2, (w + 1) // 2
-        offset = torch.arange(batch, device=device)[:, None]
-        idx = torch.arange(m, device=device)[None, :]
-        valid = idx < rows * cols
-        row, col = idx // cols, idx % cols
-
-        def patch(y, x):
-            return offset * n + torch.minimum(2 * row + y, h - 1) * w + torch.minimum(2 * col + x, w - 1)
-
-        corners = torch.stack([patch(y, x) for y in range(2) for x in range(2)], dim=2)
-        merged, fused = self._encode(pixels, grids, corners)
+        lengths, corners, spatial = _visual_indices(grids, n, m, device)
+        merged, fused = self._encode(pixels, grids, corners, lengths)
+        del lengths, corners
         x = self._layer_norm(merged, "projector.norm", 1e-5)
         x = F.linear(
             F.gelu(F.linear(x, self.w["projector.mlp.0.weight"])), self.w["projector.mlp.2.weight"]
         )
 
-        def neighbor(dy, dx):
-            y = torch.minimum((row + dy).clamp_min(0), rows - 1)
-            x = torch.minimum((col + dx).clamp_min(0), cols - 1)
-            return offset * m + y * cols + x
-
-        neighbors = torch.stack([neighbor(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1)], dim=2)
-        window = x.flatten(0, 1).index_select(0, neighbors.flatten()).view(batch, m, 9, -1)
+        neighbors, row, col, order, valid = spatial()
+        window = x.flatten(0, 1).index_select(0, neighbors).view(batch, m, 9, -1)
         x = x + ((window * self.w["projector.dw_weight"]).sum(2) + self.w["projector.dw_bias"])
-        order = torch.stack([idx.expand_as(valid), (cols - 1 - col) * rows + row], dim=1)
         flow_mask = (order.unsqueeze(-1) >= order.unsqueeze(-2)) & valid[:, None, None, :]
         h = _rms(x, self.w["projector.causal_flow.norm.weight"])
         qkv = F.linear(h.to(self.dtype), self.w["projector.causal_flow.wqkv.weight"])
@@ -385,13 +447,10 @@ class Supernova:
 
     def _grid(self, im, patches):
         if patches:
+            if 0 < patches <= 512:
+                return _candidate_grids(im.height, im.width, (patches,))[patches]
             return _patch_grid(im.height, im.width, patches)
-        h, w = _auto_grid(im.height, im.width)
-        # A dense crop expands the whole batch. Preserve the previous 256-patch
-        # ceiling for full-precision backends, keeping smaller automatic tiers.
-        if self.dtype == torch.float32 and h * w > 256:
-            return _patch_grid(im.height, im.width, 256)
-        return h, w
+        return _auto_grid(im.height, im.width, self.dtype == torch.float32)
 
     @torch.inference_mode()
     def recognize(self, crops: Sequence[Image.Image], limit: int, patches: int | None):

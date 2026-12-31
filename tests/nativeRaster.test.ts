@@ -902,7 +902,7 @@ it("discards an incomplete print result and stops invoking a failing module", as
   expect(warn).toHaveBeenCalledOnce();
 });
 
-it.each([10, 11, 12, 13, 14, 15, 16, 17])(
+it.each([10, 11, 12, 13, 14, 15, 16, 17, 18])(
   "registers only the stages supported by ABI %s",
   async (abi) => {
     version.mockReturnValue(abi);

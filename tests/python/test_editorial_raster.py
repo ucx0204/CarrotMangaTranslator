@@ -40,7 +40,7 @@ class RasterBindingTest(unittest.TestCase):
                     self.assertIsNone(raster.load(WORKER))
                     load.assert_called_once_with(str(WORKER.parents[1] / "out" / "app-runtime" / name))
                     root = WORKER.parents[1] / "resources"
-                    for abi in (15, 16, 17):
+                    for abi in (15, 16, 17, 18):
                         library.carrot_raster_abi.return_value = abi
                         self.assertIs(raster.load(root / "font-editorial-worker"), library)
                     load.assert_called_with(str(root / "app-runtime" / name))
