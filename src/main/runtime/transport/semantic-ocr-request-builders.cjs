@@ -25,6 +25,7 @@ const { buildChatRequestBody } = require("./request-bodies.cjs");
 const {
   isOllamaCloudApiModel,
   isOpenAIApiProvider,
+  resolveConfiguredApiModel,
   usesResponsesTransport,
   resolveConfiguredCodexModel,
   resolveConfiguredCodexReasoningEffort,
@@ -39,27 +40,24 @@ const SEMANTIC_TRANSLATION_TOKENS_PER_UNIT = 1024;
 const SEMANTIC_PAGE_CONTEXT_TOKENS = 8192;
 const SEMANTIC_TRANSLATION_MAX_RETRY_SCALE = 4;
 const SEMANTIC_TRANSLATION_INPUT_RESERVE_TOKENS = 6400;
-const WORK_CONTEXT_TRUNCATION_MESSAGE =
-  "모델 응답이 작품 정보 예산 한도에서 잘렸습니다. 설정 > LLM > 작품 정보 예산을 늘려 주세요.";
-const CONTEXT_LENGTH_TRUNCATION_MESSAGE =
-  "모델 응답이 컨텍스트 길이 한도에서 잘렸습니다. 설정 > LLM > 컨텍스트 길이를 늘려 주세요. VRAM 사용량이 늘 수 있습니다.";
-const STRUCTURED_BUDGET_TRUNCATION_MESSAGE =
-  "모델 응답이 앱 내부 구조화 출력 한도에서 잘렸습니다. 사용자 설정 부족으로 단정할 수 없어 진단 가능한 일반 오류로 처리합니다.";
-const MAX_OUTPUT_TRUNCATION_MESSAGE =
-  "모델 응답이 최대 출력 토큰 한도에서 잘렸습니다. 설정 > LLM > 최대 출력 토큰을 늘려 주세요.";
 
 /** @type {Record<string, [string, string?]>} */
 const OUTPUT_TRUNCATION_DETAILS = {
   "work-context-budget": [
-    WORK_CONTEXT_TRUNCATION_MESSAGE,
+    "모델 응답이 작품 정보 예산 한도에서 잘렸습니다. 설정 > LLM > 작품 정보 예산을 늘려 주세요.",
     "increase-work-context-budget",
   ],
   "context-length": [
-    CONTEXT_LENGTH_TRUNCATION_MESSAGE,
+    "모델 응답이 컨텍스트 길이 한도에서 잘렸습니다. 설정 > LLM > 컨텍스트 길이를 늘려 주세요. VRAM 사용량이 늘 수 있습니다.",
     "increase-context-length",
   ],
-  "structured-request-budget": [STRUCTURED_BUDGET_TRUNCATION_MESSAGE],
-  default: [MAX_OUTPUT_TRUNCATION_MESSAGE, "increase-max-output-tokens"],
+  "structured-request-budget": [
+    "모델 응답이 앱 내부 구조화 출력 한도에서 잘렸습니다. 사용자 설정 부족으로 단정할 수 없어 진단 가능한 일반 오류로 처리합니다.",
+  ],
+  default: [
+    "모델 응답이 최대 출력 토큰 한도에서 잘렸습니다. 설정 > LLM > 최대 출력 토큰을 늘려 주세요.",
+    "increase-max-output-tokens",
+  ],
 };
 
 /** @param {RequestSummary} requestSummary */
@@ -428,9 +426,8 @@ function readStructuredSchema(responseFormat) {
 function resolveStructuredTokenBudget(options, stage, unitCount) {
   const configured = Math.max(256, Number(options.maxTokens) || 4096);
   if (stage === "grouping") {
-    const requested =
-      192 + Math.max(0, unitCount) * SEMANTIC_GROUPING_TOKENS_PER_UNIT;
-    const requestedCap = Math.max(256, requested);
+    const units = Math.max(0, unitCount) * SEMANTIC_GROUPING_TOKENS_PER_UNIT;
+    const requestedCap = Math.max(256, 192 + units);
     return {
       maxTokens: Math.min(configured, requestedCap),
       source:
@@ -467,10 +464,9 @@ function resolveStructuredTokenBudget(options, stage, unitCount) {
   const safeCap = Number.isFinite(outputHeadroom)
     ? Math.max(256, Math.trunc(outputHeadroom))
     : configured;
-  const requestedCap = Math.max(768, requested);
-  const maxTokens = Math.min(configured, safeCap, requestedCap);
+  const requestedCap = translationRequestCap(options, configured, requested);
   return {
-    maxTokens,
+    maxTokens: Math.min(configured, safeCap, requestedCap),
     source: resolveTranslationTokenLimitSource(
       options,
       configured,
@@ -478,6 +474,20 @@ function resolveStructuredTokenBudget(options, stage, unitCount) {
       requestedCap,
     ),
   };
+}
+
+/** @param {SemanticRequestOptions} options @param {number} configured @param {number} requested */
+function translationRequestCap(options, configured, requested) {
+  // Even a single SFX crop can require a long visual reasoning pass.
+  // Gemini counts reasoning and JSON against the same output allowance.
+  if (
+    options.soundEffectTranslationMode === true &&
+    isOpenAIApiProvider(options) &&
+    (isGoogleOpenAiCompatibleEndpoint(options) ||
+      /(?:^|\/)gemini-/i.test(resolveConfiguredApiModel(options)))
+  )
+    return configured;
+  return Math.max(768, requested);
 }
 
 /**
