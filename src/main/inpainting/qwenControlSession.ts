@@ -56,18 +56,22 @@ export class QwenControlSession {
 
   private start(args: string[]) {
     const workerName = this.launch.workerName ?? "Qwen Image 2.1";
+    const env = qwenWorkerEnvironment(this.launch.env, this.launch.gpuUuid);
     const client = new JsonLinesWorkerClient<Request, Reply>({
       nodeIpc: this.launch.frameTransfers,
       executable: this.launch.executable,
       args: this.launch.nativeScript
         ? [this.launch.nativeScript]
         : [...args, "--session"],
-      env: qwenWorkerEnvironment(this.launch.env, this.launch.gpuUuid),
+      env,
       workerName,
       // PyTorch and the native backend can take several seconds to destroy
-      // their resident contexts after the last crop. An active abort still
-      // follows the client's immediate process-tree termination path.
+      // their resident contexts after the last crop. Avoid launching taskkill
+      // under memory pressure if the worker owns no child processes. The
+      // client still waits for the OS exit receipt before releasing the GPU.
       shutdownTimeoutMs: 10_000,
+      windowsSingleProcess:
+        Boolean(this.launch.nativeScript) || env.CARROT_QWEN_NVML === "1",
       buildExitError: (code, stderr) =>
         new Error(`${workerName} (${code}): ${stderr}`),
       buildNotRunningError: (stderr) => new Error(`${workerName}: ${stderr}`),

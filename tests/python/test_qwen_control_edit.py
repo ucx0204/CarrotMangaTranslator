@@ -19,6 +19,61 @@ worker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(worker)
 
 
+class BoardMemoryTest(unittest.TestCase):
+    def test_uses_the_selected_gpu_and_keeps_driver_reservations_separate(self):
+        library = Mock()
+        library.nvmlInit_v2.return_value = 0
+        library.nvmlDeviceGetHandleByUUID.return_value = 0
+
+        def read_memory(device, record):
+            info = record._obj
+            self.assertEqual(info.version, (2 << 24) | 40)
+            info.total = 16376 << 20
+            info.reserved = 300 << 20
+            info.used = (1024 << 20) + 1
+            return 0
+
+        library.nvmlDeviceGetMemoryInfo_v2.side_effect = read_memory
+        self.assertEqual(worker.windows_board_memory("GPU-selected", library), (16376, 1025))
+        self.assertEqual(library.nvmlDeviceGetHandleByUUID.call_args.args[0], b"GPU-selected")
+        library.nvmlShutdown.assert_called_once()
+
+    def test_releases_the_driver_on_invalid_device_without_starting_smi(self):
+        library = Mock()
+        library.nvmlInit_v2.return_value = 0
+        library.nvmlDeviceGetHandleByUUID.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, "selected GPU"):
+            worker.windows_board_memory("GPU-stale", library)
+        library.nvmlShutdown.assert_called_once()
+        library.nvmlDeviceGetMemoryInfo_v2.assert_not_called()
+
+    def test_retains_the_smi_path_without_native_telemetry(self):
+        with patch.dict(worker.os.environ, CARROT_QWEN_NVML="0"), \
+             patch.object(worker.subprocess, "check_output", return_value="16376, 2400\n") as read:
+            self.assertEqual(worker.board_memory("GPU-selected"), (16376, 2400))
+            self.assertIn("--id=GPU-selected", read.call_args.args[0])
+
+
+class DecodedCropTest(unittest.TestCase):
+    def test_rgb_and_wan_rgba_keep_the_same_opaque_rgb_packet(self):
+        rgb = np.array([[[1., 0., .5], [.25, .75, 0.]]], dtype=np.float32)
+        expected = bytes([255, 0, 127, 63, 191, 0])
+        rgba = np.concatenate([rgb, np.array([[[.1], [.8]]], dtype=np.float32)], axis=2)
+        for decoded in (rgb, rgba):
+            image = worker.decoded_rgb(decoded, 1, 2)
+            self.assertEqual(image.shape, (1, 2, 3))
+            sink = io.BytesIO()
+            worker.write_frame(sink, image)
+            self.assertEqual(sink.getvalue(), expected)
+
+    def test_rejects_wrong_dimensions_channels_and_nonfinite_pixels(self):
+        for shape in ((2, 1, 4), (1, 2, 1), (1, 2, 5), (1, 2)):
+            with self.assertRaisesRegex(ValueError, "dimensions"):
+                worker.decoded_rgb(np.zeros(shape), 1, 2)
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            worker.decoded_rgb(np.full((1, 2, 4), np.nan), 1, 2)
+
+
 class MaskedReferenceEditTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.TemporaryDirectory()

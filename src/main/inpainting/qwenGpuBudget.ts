@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { loadRuntimeModuleFromDirectory } from "../runtimeModuleLoader";
 import { setTimeout as delay } from "node:timers/promises";
@@ -177,8 +178,12 @@ export class QwenGpuBudget {
   }
 }
 
+function nvmlPath() {
+  return join(process.env.SystemRoot || "C:\\Windows", "System32", "nvml.dll");
+}
+
 // A persistent NVML handle avoids launching nvidia-smi for every 115ms
-// sample. Its v2 used counter also includes the driver's reserved memory.
+// sample. Its v2 used counter reports driver reservations separately.
 function openBoardCounter(binding: string, uuid: string) {
   try {
     const koffi = (
@@ -188,9 +193,7 @@ function openBoardCounter(binding: string, uuid: string) {
     ) as typeof import("koffi", {
       with: { "resolution-mode": "import" },
     });
-    const lib = koffi.load(
-      join(process.env.SystemRoot || "C:\\Windows", "System32", "nvml.dll"),
-    );
+    const lib = koffi.load(nvmlPath());
     const init = lib.func("int nvmlInit_v2()");
     const close = lib.func("int nvmlShutdown()");
     const handle = lib.func(
@@ -315,5 +318,11 @@ export function qwenWorkerEnvironment(
       delete merged[key];
   }
   if (gpuUuid) merged.CUDA_VISIBLE_DEVICES = gpuUuid;
+  // The control worker may run as a direct child only when it can read
+  // the physical board without spawning a separate command.
+  merged.CARROT_QWEN_NVML =
+    gpuUuid && process.platform === "win32" && existsSync(nvmlPath())
+      ? "1"
+      : "0";
   return merged;
 }

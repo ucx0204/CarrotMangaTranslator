@@ -6,6 +6,7 @@ import { QwenControlSession } from "../src/main/inpainting/qwenControlSession";
 import type { QwenGpuStatus } from "../src/main/inpainting/qwenGpuBudget";
 import { waitForQwenGpu } from "../src/main/inpainting/qwenGpuBudget";
 import { JsonLinesWorkerClient } from "../src/main/runtimeSupport/jsonLinesWorkerClient";
+import * as termination from "../src/main/runtimeSupport/processTreeTermination";
 
 const worker = `
 require("node:readline").createInterface({input:process.stdin}).on("line", line => {
@@ -23,6 +24,51 @@ it("refuses to launch a model without a GPU budget", () => {
   expect(
     () => new QwenControlSession({ executable: process.execPath, env: {} }),
   ).toThrow(/GPU/);
+});
+
+it("preempts a single-process image worker without taskkill and can resume (#231)", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "qwen-preempt-"));
+  const script = join(directory, "worker.cjs");
+  await writeFile(script, worker);
+  const terminate = vi.spyOn(termination, "forceTerminateChildProcessTree");
+  const pids: number[] = [];
+  let preempt!: () => void;
+  const session = new QwenControlSession({
+    executable: process.execPath,
+    env: process.env,
+    nativeScript: script,
+    platformGpu: {
+      wait: async () => {},
+      monitor(pid, closed, stop) {
+        pids.push(pid);
+        return new Promise((resolve) => {
+          closed.then(() => resolve("ready"));
+          preempt = () => {
+            resolve("memory");
+            stop();
+          };
+        });
+      },
+    },
+  });
+  const signal = new AbortController().signal;
+  try {
+    const result = session.run(["pending"], signal);
+    await vi.waitFor(() => expect(pids).toHaveLength(1));
+    preempt();
+    await expect(result).resolves.toBe("memory");
+    expect(terminate).toHaveBeenCalledWith(
+      expect.objectContaining({ pid: pids[0] }),
+      expect.objectContaining({ windowsSingleProcess: true }),
+    );
+    expect(() => process.kill(pids[0], 0)).toThrow();
+    await expect(session.run(["next"], signal)).resolves.toBe("ready");
+    expect(pids).toHaveLength(2);
+  } finally {
+    terminate.mockRestore();
+    await session.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 it.each([undefined, "Ideogram 4.6"])(

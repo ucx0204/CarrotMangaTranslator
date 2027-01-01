@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { join } from "node:path";
+import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import * as runtimeModules from "../src/main/runtimeModuleLoader";
-import { QwenGpuBudget } from "../src/main/inpainting/qwenGpuBudget";
+import {
+  QwenGpuBudget,
+  qwenWorkerEnvironment,
+} from "../src/main/inpainting/qwenGpuBudget";
 
 const { execute, lookup } = vi.hoisted(() => ({
   execute: vi.fn(),
@@ -23,6 +28,24 @@ describe("Qwen GPU ownership", () => {
       expect(options.env.CUDA_VISIBLE_DEVICES).toBe(uuid);
       callback(null, "000000010000f606");
     });
+  });
+
+  it("allows direct control worker shutdown only for a selected GPU with system NVML (#231)", () => {
+    using folder = mkdtempDisposableSync(join(tmpdir(), "qwen-board-"));
+    vi.stubEnv("SystemRoot", folder.path);
+    try {
+      const override = { CARROT_QWEN_NVML: "1" };
+      expect(qwenWorkerEnvironment(override, uuid).CARROT_QWEN_NVML).toBe("0");
+      mkdirSync(join(folder.path, "System32"));
+      writeFileSync(join(folder.path, "System32", "nvml.dll"), "");
+      expect(qwenWorkerEnvironment(override).CARROT_QWEN_NVML).toBe("0");
+      expect(qwenWorkerEnvironment({}, uuid)).toMatchObject({
+        CUDA_VISIBLE_DEVICES: uuid,
+        CARROT_QWEN_NVML: process.platform === "win32" ? "1" : "0",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("yields to personal Flux on the selected adapter, then resumes when its allocation is released", async () => {

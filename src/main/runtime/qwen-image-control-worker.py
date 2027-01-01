@@ -11,6 +11,43 @@ from functools import lru_cache
 from pathlib import Path
 
 
+def windows_board_memory(adapter, library=None):
+    # The parent uses the same NVML v2 counters. Loading by system directory
+    # prevents a DLL in the model directory from taking precedence.
+    import ctypes
+
+    class Memory(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_uint)] + [
+            (name, ctypes.c_uint64) for name in ("total", "reserved", "free", "used")
+        ]
+
+    nvml = library if library is not None else ctypes.WinDLL("nvml.dll", winmode=0x800)
+    device = ctypes.c_void_p()
+    info = Memory()
+    info.version = (2 << 24) | ctypes.sizeof(info)
+    if nvml.nvmlInit_v2() != 0:
+        raise RuntimeError("Cannot initialize the NVIDIA memory counter")
+    try:
+        if (nvml.nvmlDeviceGetHandleByUUID(adapter.encode("ascii"), ctypes.byref(device)) != 0
+                or nvml.nvmlDeviceGetMemoryInfo_v2(device, ctypes.byref(info)) != 0
+                or not info.total or info.used > info.total):
+            raise RuntimeError("Cannot read the selected GPU's memory counters")
+        mib = 1024 ** 2
+        return info.total // mib, (info.used + mib - 1) // mib
+    finally:
+        nvml.nvmlShutdown()
+
+
+def board_memory(adapter):
+    if os.name == "nt" and os.environ.get("CARROT_QWEN_NVML") == "1":
+        return windows_board_memory(adapter)
+    memory = subprocess.check_output([
+        "nvidia-smi", "--id=" + adapter, "--query-gpu=memory.total,memory.used",
+        "--format=csv,noheader,nounits",
+    ], text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return tuple(map(int, memory.strip().split(",")))
+
+
 def configure_runtime(config):
     # Torch loads cuDNN through LoadLibraryExW. Give its package an extended
     # Windows path so a deeply nested model directory works for dependent DLLs.
@@ -42,11 +79,7 @@ def configure_runtime(config):
         adapter = str(torch.cuda.get_device_properties(0).uuid)
         if not adapter.startswith("GPU-"):
             adapter = "GPU-" + adapter
-    memory = subprocess.check_output([
-        "nvidia-smi", "--id=" + adapter, "--query-gpu=memory.total,memory.used",
-        "--format=csv,noheader,nounits",
-    ], text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    board_mib, used_mib = map(int, memory.strip().split(","))
+    board_mib, used_mib = board_memory(adapter)
     budget_mib = min(11 * 1024, board_mib - 1024) - used_mib - 2304
     if budget_mib < 2048:
         raise MemoryError("Insufficient memory for Qwen Image 2.1")
@@ -320,9 +353,20 @@ def write_frame(stream, data):
     stream.flush()
 
 
+def decoded_rgb(decoded, height, width):
+    import numpy as np
+
+    # The Qwen 2.1 Wan VAE produces RGBA. Both output transports carry
+    # opaque RGB artwork; the app composites using its own erasure mask.
+    if decoded.shape not in ((height, width, 3), (height, width, 4)):
+        raise ValueError("Qwen output dimensions do not match the request")
+    if not np.isfinite(decoded).all():
+        raise ValueError("Qwen crop contains non-finite values")
+    return np.ascontiguousarray(np.clip(decoded[:, :, :3] * 255., 0, 255), dtype=np.uint8)
+
+
 def generate(config, models, frames=None):
     import nodes
-    import numpy as np
     from PIL import Image
     from comfy_extras.nodes_model_patch import ModelPatchLoader, ZImageFunControlnet
     from comfy_extras.nodes_qwen import QwenImage21Cache
@@ -379,13 +423,9 @@ def generate(config, models, frames=None):
             positive, negative, latent, denoise=denoise
         )[0]
     decoded = nodes.VAEDecode().decode(vae, sample)[0][0].detach().float().cpu().numpy()
-    if not np.isfinite(decoded).all():
-        raise ValueError("Qwen crop contains non-finite values")
-    rgb = np.uint8(np.clip(decoded * 255., 0, 255))
+    rgb = decoded_rgb(decoded, height, width)
     if frames is not None:
-        if rgb.shape != (height, width, 3):
-            raise ValueError("Qwen output dimensions do not match the request")
-        return np.ascontiguousarray(rgb)
+        return rgb
     Image.fromarray(rgb).save(config["output"])
 
 
