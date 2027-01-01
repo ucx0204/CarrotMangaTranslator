@@ -31,11 +31,16 @@ type Fixture = {
     library: LibraryIndex,
     chapters: ChapterSnapshot[],
     overrides: {
+      writeImage?: (path: string, content: Buffer) => Promise<void>;
       renderPage?: () => Promise<Buffer>;
       renderTransparentPage?: () => Promise<Buffer>;
       fileExists?: (path: string) => Promise<boolean>;
     },
-  ) => { dependencies: PageImageExportDependencies; writePng: Mock };
+  ) => {
+    dependencies: PageImageExportDependencies;
+    writePng: Mock;
+    renderPage: Mock;
+  };
   runPageImageExportJob: typeof Run;
 };
 export function registerPageOrganizationExportCases({
@@ -48,6 +53,110 @@ export function registerPageOrganizationExportCases({
   makeContext,
   runPageImageExportJob,
 }: Fixture) {
+  it.each([
+    ["05", "05_001.jpg", undefined, "05\\05_001.jpg"],
+    ["05", undefined, undefined, "05\\표시.png"],
+    ["06:후일담?", "05\\05_001.jpg", "커버", "06：후일담？\\커버.jpg"],
+    ["상권/05", "상권/05/001.jpg", "표지", "상권\\05\\표지.jpg"],
+    ["06", "모음/05/001.jpg", undefined, "모음\\06\\001.jpg"],
+  ] as const)(
+    "keeps a folder chapter %s for %s in preview and on disk (#233)",
+    async (title, sourceRelativePath, outputBaseName, expected) => {
+      const outputDir = await makeTempDir();
+      const page = {
+        ...makePage("page-1", "표시.png"),
+        sourceRelativePath,
+        outputBaseName,
+      };
+      const chapter = makeChapter("chapter-1", title, [page]);
+      chapter.sourceKind = "folder";
+      const harness = makeDependencies(makeLibrary([chapter]), [chapter], {
+        writeImage: async (path, content) => writeFile(path, content),
+      });
+      const request = {
+        workId: "work-1",
+        selections: [{ chapterId: chapter.id, mode: "all" as const }],
+        outputFormat: "source" as const,
+        preserveSourceNames: true,
+        destinationMode: "fixed" as const,
+      };
+      const preview = await preflightPageImageExport(
+        request,
+        harness.dependencies.repository,
+      );
+      expect(preview.sampleRelativePath).toBe(expected);
+      await runPageImageExportJob({
+        context: makeContext(outputDir),
+        request,
+        outputParentDir: outputDir,
+        id: "folder-export",
+        abortController: new AbortController(),
+        emit: vi.fn(),
+        dependencies: harness.dependencies,
+      });
+      expect(
+        (await stat(join(outputDir, ...expected.split("\\")))).isFile(),
+      ).toBe(true);
+      expect(harness.renderPage.mock.calls[0]?.[1]?.format).toBe(
+        sourceRelativePath ? "jpeg" : "png",
+      );
+      expect(page.sourceRelativePath).toBe(sourceRelativePath);
+    },
+  );
+
+  it("keeps distinct existing subfolders and uses the same fallback on a partial selection (#233)", async () => {
+    const pages = ["a/1.png", "b/1.png", undefined].map(
+      (sourceRelativePath, i) => ({
+        ...makePage("p" + i, "1.png"),
+        sourceRelativePath,
+        outputBaseName: "cover",
+      }),
+    );
+    const chapter = makeChapter("mixed", "05", pages);
+    chapter.sourceKind = "folder";
+    const { dependencies } = makeDependencies(
+      makeLibrary([chapter]),
+      [chapter],
+      {},
+    );
+    const request = {
+      workId: "work-1",
+      selections: [{ chapterId: chapter.id, mode: "all" as const }],
+      preserveSourceNames: true,
+      outputFormat: "png" as const,
+      destinationMode: "fixed" as const,
+    };
+    const outputParentDir = await makeTempDir();
+    await runPageImageExportJob({
+      context: makeContext(outputParentDir),
+      request,
+      outputParentDir,
+      id: "multi-folder",
+      abortController: new AbortController(),
+      emit: vi.fn(),
+      dependencies,
+    });
+    for (const [index, folder] of ["a", "b", "05"].entries()) {
+      expect(await readdir(join(outputParentDir, folder))).toEqual([
+        "cover.png",
+      ]);
+      const preview = await preflightPageImageExport(
+        {
+          ...request,
+          selections: [
+            {
+              chapterId: chapter.id,
+              mode: "page-set",
+              pageIds: [pages[index].id],
+            },
+          ],
+        },
+        dependencies.repository,
+      );
+      expect(preview.sampleRelativePath).toBe(folder + "\\cover.png");
+    }
+  });
+
   it.each(["skip", "replace", "cancel"] as const)(
     "honors %s when the destination exists at write time",
     async (collisionPolicy) => {

@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  DATA_ROOT_MARKER_FILE,
   DATA_ROOT_POINTER_FILE,
   PACKAGED_MAIN_RUNTIME_SMOKE_MARKER,
   resolvePackagedDataRoot,
@@ -35,6 +37,39 @@ afterEach(() => {
 });
 
 describe("packaged data root resolution", () => {
+  it("keeps a marked installation together only if the old default pointer is missing (#233)", () => {
+    const base = createTempDir("mgt-move-");
+    const executableDir = join(base, "moved", "Carrot");
+    const current = join(executableDir, "data");
+    const old = join(base, "old", "Carrot", "data");
+    const pointer = join(executableDir, DATA_ROOT_POINTER_FILE);
+    const read = () =>
+      resolvePackagedDataRoot(executableDir, { platform: "win32" });
+    mkdirSync(join(current, "library", "works"), { recursive: true });
+    writeFileSync(
+      join(current, "library", "index.json"),
+      '{"workOrder":["kept"]}',
+    );
+    writeFileSync(pointer, old);
+    expect(read()).toBe(old);
+    writeFileSync(
+      join(current, DATA_ROOT_MARKER_FILE),
+      "manga-gemma-translator data root\n",
+    );
+    expect(read()).toBe(current);
+    expect(readFileSync(pointer, "utf8")).toBe(old);
+    expect(existsSync(old)).toBe(false);
+    mkdirSync(old, { recursive: true });
+    expect(read()).toBe(old);
+    const custom = join(base, "chosen", "data");
+    writeFileSync(pointer, custom);
+    expect(read()).toBe(custom);
+    writeFileSync(pointer, current);
+    expect(read()).toBe(current);
+    process.env.MANGA_TRANSLATOR_DATA_ROOT = old;
+    expect(read()).toBe(old);
+  });
+
   it("uses the installer data-root pointer when present", () => {
     const executableDir = createTempDir("mgt-exe-");
     const chosenDataRoot = createTempDir("mgt-data-");

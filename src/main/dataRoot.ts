@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 const APP_DATA_DIR_NAME = "manga-gemma-translator";
@@ -32,6 +32,8 @@ export function resolvePackagedDataRoot(
 
   const configured = readDataRootPointer(executableDir);
   if (configured) {
+    if (platform === "win32" && movedDefaultLibrary(executableDir, configured))
+      return join(executableDir, "data");
     return configured;
   }
 
@@ -46,6 +48,34 @@ export function resolvePackagedDataRoot(
   }
 
   return legacyInstallDataRoot;
+}
+
+// An entire moved installation can carry its old absolute default pointer.
+// Respect existing, custom and inaccessible targets. Only use a marked copy
+// in the matching installation directory, without rewriting the pointer.
+function movedDefaultLibrary(executableDir: string, configured: string) {
+  const local = join(executableDir, "data");
+  if (
+    configured === local ||
+    basename(configured).toLowerCase() !== "data" ||
+    basename(dirname(configured)).toLowerCase() !==
+      basename(executableDir).toLowerCase()
+  )
+    return false;
+  try {
+    if (lstatSync(configured, { throwIfNoEntry: false })) return false;
+    const library = join(local, "library");
+    return (
+      lstatSync(local).isDirectory() &&
+      lstatSync(join(local, DATA_ROOT_MARKER_FILE)).isFile() &&
+      lstatSync(library).isDirectory() &&
+      lstatSync(join(library, "index.json")).isFile() &&
+      lstatSync(join(library, "works")).isDirectory()
+    );
+  } catch (_error) {
+    // error-policy-allow: An uncertain copy must never replace the chosen data location.
+    return false;
+  }
 }
 
 /**

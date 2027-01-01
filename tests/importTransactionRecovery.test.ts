@@ -74,95 +74,119 @@ describe("general import transaction recovery", () => {
     expect(await library.listLibrary()).toEqual(before);
   });
 
-  it("preserves distinct multi-root paths through real import and raster output", async () => {
-    const fixture = await createImportFixture();
-    const { service, library } = await loadLibrary(fixture.root);
-    const left = join(fixture.root, "sources", "a", "26");
-    const right = join(fixture.root, "sources", "b", "26");
-    for (const [index, directory] of [left, right].entries()) {
-      await mkdir(directory, { recursive: true });
-      await writeFile(
-        join(directory, "0001.png"),
-        makePngHeader(16 + index, 16),
-      );
-    }
-    const prepared = await library.prepareFoldersImportPreview([right, left]);
-    try {
-      const imported = await service.createImport({
-        preview: prepared.preview,
-        target: { mode: "new", title: "Multiple roots" },
-        selections: prepared.preview.chapters.map(({ draftId, title }) => ({
-          draftId,
-          title,
-          enabled: true,
-        })),
-      });
-      const { exportPageImages } =
-        await import("../src/main/jobs/pageImageExportJobs");
-      const { preflightPageImageExport } =
-        await import("../src/main/jobs/pageImageExportSelection");
-      const { productionPageImageExportDependencies: production } =
-        await import("../src/main/jobs/pageImageExportPorts");
-      const { getAppPaths } = await import("../src/main/appPaths");
-      const { ActiveJobStore } = await import("../src/main/jobs/activeJob");
-      const output = join(fixture.root, "output");
-      const request = {
-        workId: imported.workId,
-        selections: imported.chapterIds.map((chapterId) => ({
-          chapterId,
-          mode: "all" as const,
-        })),
-        outputFormat: "png" as const,
-        preserveSourceNames: true,
-        destinationMode: "fixed" as const,
-        collisionPolicy: "cancel" as const,
-      };
-      const preview = await preflightPageImageExport(request, library);
-      const secondPreview = await preflightPageImageExport(
-        { ...request, selections: request.selections.slice(1) },
-        library,
-      );
-      expect(preview.sampleRelativePath).toBe("26\\0001.png");
-      expect(secondPreview.sampleRelativePath).toBe("26 (2)\\0001.png");
-      const result = await exportPageImages(
-        {
-          appPaths: getAppPaths(),
-          jobs: new ActiveJobStore(),
-          getMainWindow: () => null,
-          decodeImage: async () => null,
-        },
-        { ...request, expectedTargets: preview.targets },
-        output,
-        {
-          ...production,
-          repository: library,
-          // Only the raster renderer boundary is substituted; storage, path
-          // planning, collision checks and output writes are production code.
-          renderer: {
-            createSession: async () => ({
-              renderPage: async (page) => readFile(page.imagePath),
-              close: () => undefined,
-            }),
-          },
-          runtime: { ...production.runtime, openDirectory: async () => "" },
-        },
-      );
-      expect(result).toMatchObject({ status: "completed", pageCount: 2 });
-      for (const [directory, original] of [
-        ["26", left],
-        ["26 (2)", right],
-      ]) {
-        expect(await readFile(join(output, directory, "0001.png"))).toEqual(
-          await readFile(join(original, "0001.png")),
+  it.each(["fixed", "timestamped"] as const)(
+    "preserves distinct multi-root paths and renamed single folders through real import and %s output (#233)",
+    async (destinationMode) => {
+      const fixture = await createImportFixture();
+      const { service, library } = await loadLibrary(fixture.root);
+      const left = join(fixture.root, "sources", "a", "26");
+      const right = join(fixture.root, "sources", "b", "26");
+      for (const [index, directory] of [left, right].entries()) {
+        await mkdir(directory, { recursive: true });
+        await writeFile(
+          join(directory, "0001.png"),
+          makePngHeader(16 + index, 16),
         );
       }
-      expect((await library.listLibrary()).works[0].chapterOrder).toHaveLength(
-        2,
-      );
-    } finally {
-      await prepared.cleanup?.();
-    }
-  });
+      const single = destinationMode === "timestamped";
+      const prepared = single
+        ? { preview: await library.previewFolder(left), cleanup: undefined }
+        : await library.prepareFoldersImportPreview([right, left]);
+      try {
+        const imported = await service.createImport({
+          preview: prepared.preview,
+          target: { mode: "new", title: "Multiple roots" },
+          selections: prepared.preview.chapters.map(({ draftId, title }) => ({
+            draftId,
+            title,
+            enabled: true,
+          })),
+        });
+        if (single)
+          await library.renameChapter(
+            imported.chapterIds[0],
+            "정식판:26?",
+            true,
+          );
+        const { exportPageImages } =
+          await import("../src/main/jobs/pageImageExportJobs");
+        const { preflightPageImageExport } =
+          await import("../src/main/jobs/pageImageExportSelection");
+        const { productionPageImageExportDependencies: production } =
+          await import("../src/main/jobs/pageImageExportPorts");
+        const { getAppPaths } = await import("../src/main/appPaths");
+        const { ActiveJobStore } = await import("../src/main/jobs/activeJob");
+        const output = join(fixture.root, "output");
+        if (single) await mkdir(output);
+        const request = {
+          workId: imported.workId,
+          selections: imported.chapterIds.map((chapterId) => ({
+            chapterId,
+            mode: "all" as const,
+          })),
+          outputFormat: "png" as const,
+          preserveSourceNames: true,
+          destinationMode,
+          collisionPolicy: "cancel" as const,
+        };
+        const preview = await preflightPageImageExport(request, library);
+        const expected = single
+          ? [["정식판：26？", left]]
+          : [
+              ["26", left],
+              ["26 (2)", right],
+            ];
+        expect(preview.sampleRelativePath).toBe(expected[0][0] + "\\0001.png");
+        if (!single) {
+          const secondPreview = await preflightPageImageExport(
+            { ...request, selections: request.selections.slice(1) },
+            library,
+          );
+          expect(secondPreview.sampleRelativePath).toBe("26 (2)\\0001.png");
+        }
+        const result = await exportPageImages(
+          {
+            appPaths: getAppPaths(),
+            jobs: new ActiveJobStore(),
+            getMainWindow: () => null,
+            decodeImage: async () => null,
+          },
+          { ...request, expectedTargets: preview.targets },
+          output,
+          {
+            ...production,
+            repository: library,
+            // Only the raster renderer boundary is substituted; storage, path
+            // planning, collision checks and output writes are production code.
+            renderer: {
+              createSession: async () => ({
+                renderPage: async (page) => readFile(page.imagePath),
+                close: () => undefined,
+              }),
+            },
+            runtime: { ...production.runtime, openDirectory: async () => "" },
+          },
+        );
+        expect(result).toMatchObject({
+          status: "completed",
+          pageCount: expected.length,
+        });
+        if (result.status !== "completed") throw Error("Missing export");
+        if (single) expect(result.outputDir).not.toBe(output);
+        else expect(result.outputDir).toBe(output);
+        for (const [directory, original] of expected) {
+          expect(
+            await readFile(join(result.outputDir, directory, "0001.png")),
+          ).toEqual(await readFile(join(original, "0001.png")));
+        }
+        expect(
+          (await library.listLibrary()).works[0].chapterOrder,
+        ).toHaveLength(expected.length);
+      } finally {
+        await prepared.cleanup?.();
+      }
+    },
+  );
 
   it("optionally skips exact duplicate chapter titles without publishing any content", async () => {
     const fixture = await createImportFixture();

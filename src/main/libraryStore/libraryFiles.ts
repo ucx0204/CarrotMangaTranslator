@@ -9,7 +9,10 @@ import {
 } from "../../shared/ipcSchemas";
 import type { LibraryChapter, LibraryWork } from "../../shared/libraryTypes";
 import { tMain } from "./localization";
-import { relocateCopiedChapterImagePath } from "./chapterImageRelocation";
+import {
+  relocateCopiedChapterImagePath,
+  restoreStoredPagePaths,
+} from "./chapterImageRelocation";
 import { assertUniqueIds, readLibraryJsonFile } from "./libraryJsonValidation";
 import { assertSafeStoreId } from "./libraryStoreIds";
 import {
@@ -148,6 +151,8 @@ export async function readChapterFile(
     getChapterFilePath(workId, chapterId),
     null,
   );
+  if (chapter)
+    await restoreStoredPagePaths(chapter, getWorksRoot(), workId, chapterId);
   return chapter
     ? validateChapterFilePaths(
         workId,

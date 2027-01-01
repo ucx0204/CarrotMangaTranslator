@@ -4,8 +4,7 @@ import type {
   PageImageExportCompletedResult,
   PageExportSelectionRequest,
 } from "../../shared/pageImageExportTypes";
-import { dirname, extname } from "node:path";
-import { resolveSourceImageFormat } from "../../shared/sourceImageFormat";
+import { dirname } from "node:path";
 import type { PageImageExportFormat } from "../../shared/pageImageExportTypes";
 import {
   MAX_PAGE_EXPORT_ORIGINAL_IMAGE_BYTES,
@@ -14,7 +13,8 @@ import {
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { PageExportRenderSession } from "../pageExport";
 import {
-  resolveManualChapterOutputDir,
+  manualPageSourceFormat,
+  resolveManualChapterLayout,
   resolveManualPageOutputPath,
 } from "./pageImageExportNaming";
 import { assertPageExportPngBuffer } from "../pageExportRasterSafety";
@@ -345,18 +345,18 @@ async function preparePageImageExportTasks({
   );
   for (const entry of resolved.chapters) {
     throwIfAborted(abortController, 0, resolved.pageCount);
-    const chapterDir = resolveManualChapterOutputDir(
+    const layout = resolveManualChapterLayout(
       outputDir,
       entry,
       preserveSourceNames,
     );
-    await dependencies.runtime.createDirectory(chapterDir, true);
+    await dependencies.runtime.createDirectory(layout.outputDir, true);
     throwIfAborted(abortController, 0, resolved.pageCount);
     for (const pageEntry of entry.pages) {
       tasks.push({
         chapter: entry.chapter,
         outputPath: resolveManualPageOutputPath({
-          outputDir: chapterDir,
+          ...layout,
           outputFormat,
           page: pageEntry.page,
           pageIndex: pageEntry.pageIndex,
@@ -606,8 +606,7 @@ function resolveManualCaptureOptions(
 ) {
   const format =
     outputFormat === "source"
-      ? resolveSourceImageFormat(extname(page.sourceFileName ?? page.name))
-          .format
+      ? manualPageSourceFormat(page).format
       : outputFormat;
   return {
     format,

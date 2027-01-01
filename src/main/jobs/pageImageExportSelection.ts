@@ -17,7 +17,7 @@ import {
 } from "./pageImageExportOptions";
 import {
   buildPageImageExportRelativePath,
-  resolveManualChapterOutputDir,
+  resolveManualChapterLayout,
   resolveManualPageOutputPath,
 } from "./pageImageExportNaming";
 
@@ -110,6 +110,7 @@ export async function preflightPageImageExport(
       buildPageImageExportRelativePath({
         chapterIndex: firstChapter.chapterIndex,
         chapterTitle: firstChapter.chapter.title,
+        chapter: firstChapter.chapter,
         pageIndex: firstPage.pageIndex,
         pageName: firstPage.page.name,
         outputBaseName: firstPage.page.outputBaseName,
@@ -155,7 +156,7 @@ export function reserveExplicitPageOutputPaths(
   const used = new Set<string>();
   for (const entry of chapters) {
     if (!entry.pages.some(({ page }) => page.outputBaseName)) continue;
-    const chapterDir = resolveManualChapterOutputDir(
+    const layout = resolveManualChapterLayout(
       outputDir,
       entry,
       preserveSourceNames,
@@ -163,7 +164,7 @@ export function reserveExplicitPageOutputPaths(
     for (const { page, pageIndex } of entry.pages) {
       if (!page.outputBaseName) continue;
       const path = resolveManualPageOutputPath({
-        outputDir: chapterDir,
+        ...layout,
         outputFormat,
         page,
         pageIndex,

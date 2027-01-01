@@ -25,11 +25,38 @@ import { getWorksRoot } from "./libraryPaths";
 import { logLibraryWarning } from "./libraryLogger";
 import { loadTranslationCheckpointArtifact } from "./translationCheckpointStore";
 
-export async function listLibrary(): Promise<LibraryIndex> {
+type LibraryReadMode = "strict" | "display";
+
+// A damaged sibling must not blank the entire sidebar. The index itself,
+// ownership checks, edits, exports and sync always keep their strict readers.
+async function readListItem<T>(
+  mode: LibraryReadMode,
+  read: () => Promise<T>,
+  workId: string,
+  chapterId?: string,
+) {
+  if (mode !== "display") return read();
+  try {
+    return await read();
+  } catch (error) {
+    logLibraryWarning(
+      "Skipped an unreadable library entry while displaying the list",
+      {
+        workId,
+        chapterId,
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    );
+    return null;
+  }
+}
+
+export async function listLibrary(
+  mode: LibraryReadMode = "strict",
+): Promise<LibraryIndex> {
   const index = await readIndexFile();
-  const workCandidates = await mapLibraryReads(
-    index.workOrder,
-    loadLibraryWorkSummary,
+  const workCandidates = await mapLibraryReads(index.workOrder, (workId) =>
+    loadLibraryWorkSummary(workId, mode),
   );
   const works = workCandidates.filter(
     (work): work is LibraryWorkSummary => work !== null,
@@ -43,14 +70,21 @@ export async function listLibrary(): Promise<LibraryIndex> {
 
 async function loadLibraryWorkSummary(
   workId: string,
+  mode: LibraryReadMode,
 ): Promise<LibraryWorkSummary | null> {
-  const work = await readWorkFile(workId);
+  const work = await readListItem(mode, () => readWorkFile(workId), workId);
   if (!work) {
     return null;
   }
   const chapterCandidates = await mapLibraryReads(
     work.chapterOrder,
-    (chapterId) => readChapterSummaryFile(workId, chapterId),
+    (chapterId) =>
+      readListItem(
+        mode,
+        () => readChapterSummaryFile(workId, chapterId),
+        workId,
+        chapterId,
+      ),
   );
   const chapters = chapterCandidates.filter(
     (chapter): chapter is LibraryChapterSummary => chapter !== null,

@@ -59,7 +59,7 @@ export function registerLibraryIpc(context: IpcContext): void {
 
 function registerLibraryReadIpc(context: IpcContext): void {
   trustedHandleContract(context, libraryIpcContracts.getLibrary, async () =>
-    listLibrary(),
+    listLibrary("display"),
   );
   trustedHandleContract(
     context,

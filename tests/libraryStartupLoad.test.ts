@@ -1,5 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -143,6 +151,169 @@ describe("library startup load", () => {
     expect(library.works.every((work) => work.chapters.length === 1)).toBe(
       true,
     );
+  });
+
+  it("shows healthy records beside unreadable work and chapter files without changing the strict reader (#233)", async () => {
+    const { libraryDir, workIds, chapterIds } = await createLibraryFixture(3);
+    vi.doMock("../src/main/appPaths", () => ({
+      getAppPaths: () => ({
+        libraryDir,
+        logFile: join(libraryDir, "warnings.log"),
+      }),
+    }));
+    const { listLibrary } =
+      await import("../src/main/library/libraryReadFacade");
+    const work = join(libraryDir, "works", workIds[0], "work.json");
+    const chapter = join(
+      libraryDir,
+      "works",
+      workIds[1],
+      "chapters",
+      chapterIds[1],
+      "chapter.json",
+    );
+    const index = join(libraryDir, "index.json");
+    const [savedWork, savedChapter, savedIndex] = await Promise.all(
+      [work, chapter, index].map((path) => readFile(path, "utf8")),
+    );
+    await writeFile(work, "{");
+    await writeJson(chapter, {
+      ...JSON.parse(savedChapter),
+      workId: workIds[0],
+    });
+    const [result] = await Promise.all([
+      listLibrary("display"),
+      expect(listLibrary()).rejects.toThrow(),
+    ]);
+    expect(result.workOrder).toEqual(workIds.slice(1));
+    expect(result.works[0]).toMatchObject({
+      chapterOrder: [chapterIds[1]],
+      chapters: [],
+    });
+    expect(result.works[1].chapters[0].id).toBe(chapterIds[2]);
+    expect(await readFile(index, "utf8")).toBe(savedIndex);
+    expect(await readFile(work, "utf8")).toBe("{");
+    await writeFile(work, "\ufeff" + savedWork);
+    await writeFile(chapter, "\ufeff" + savedChapter);
+    const scan = vi
+      .spyOn(
+        await import("../src/main/runtimeSupport/nativeRaster"),
+        "tryChapterBlockRanges",
+      )
+      .mockImplementationOnce(() => {
+        throw new Error("Native projection unavailable");
+      });
+    expect(
+      (await listLibrary("display")).works.flatMap((item) =>
+        item.chapters.map((row) => row.id),
+      ),
+    ).toEqual(chapterIds);
+    expect(scan).toHaveBeenCalled();
+    scan.mockRestore();
+    await writeFile(index, "{");
+    await expect(listLibrary("display")).rejects.toThrow();
+  });
+
+  it("recovers only unique original IDs in the current chapter, including copied and renamed files (#233)", async () => {
+    const {
+      libraryDir,
+      workIds: [workId],
+      chapterIds: [chapterId],
+    } = await createLibraryFixture(1);
+    vi.doMock("../src/main/appPaths", () => ({
+      getAppPaths: () => ({ libraryDir }),
+    }));
+    const { readChapterFile, writeChapterFile } =
+      await import("../src/main/libraryStore/libraryFiles");
+    const { openChapter } =
+      await import("../src/main/library/libraryReadFacade");
+    const dir = join(libraryDir, "works", workId, "chapters", chapterId);
+    const file = join(dir, "chapter.json");
+    const entry = JSON.parse(await readFile(file, "utf8"));
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    const originals = ids.map((id, i) =>
+      join(dir, "pages", `00${i + 1}-${id}.jpg`),
+    );
+    const old = `C:\\old\\library\\works\\${workId}\\chapters\\${chapterId}\\pages`;
+    const pages = ids.map((id, i) => ({
+      id,
+      name: `0${i}.jpg`,
+      width: 15,
+      height: 20,
+      blocks: [],
+      analysisStatus: "idle",
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+      sourceRelativePath: "",
+      sourceFileName: "",
+      outputBaseName: "",
+      imagePath: [`${old}\\001-${id}.jpg`, "", `${old}\\missing.jpg`][i],
+    }));
+    const stored = { ...entry, sourceKind: "folder", pages, pageOrder: ids };
+    await mkdir(join(dir, "pages"));
+    await writeJson(file, stored);
+    await Promise.all(originals.map((name) => writeFile(name, "original")));
+    const opened = await openChapter(chapterId, workId);
+    expect(opened.pages.map((page) => page.imagePath)).toEqual(originals);
+    expect(opened.pages[1].outputBaseName).toBeUndefined();
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual(stored);
+    const checked = await readChapterFile(workId, chapterId);
+    if (!checked) throw Error("Missing chapter");
+    await writeChapterFile(checked);
+    expect(JSON.parse(await readFile(file, "utf8")).pages[1].imagePath).toBe(
+      originals[1],
+    );
+    await writeJson(file, stored);
+    await writeFile(join(dir, "pages", `004-${ids[1]}.png`), "ambiguous");
+    await expect(readChapterFile(workId, chapterId)).rejects.toThrow();
+    await rm(originals[1]);
+    await rm(join(dir, "pages", `004-${ids[1]}.png`));
+    await mkdir(join(dir, "inpainted"));
+    await writeFile(
+      join(dir, "inpainted", basename(originals[1])),
+      "not an original",
+    );
+    await expect(readChapterFile(workId, chapterId)).rejects.toThrow();
+  });
+
+  it("never searches a redirected pages directory for missing originals (#233)", async () => {
+    const {
+      libraryDir,
+      workIds: [workId],
+      chapterIds: [chapterId],
+    } = await createLibraryFixture(1);
+    const { restoreStoredPagePaths } =
+      await import("../src/main/libraryStore/chapterImageRelocation");
+    const root = join(libraryDir, "works");
+    const dir = join(root, workId, "chapters", chapterId, "pages");
+    const other = join(libraryDir, "outside");
+    const id = randomUUID();
+    const image = join(other, `001-${id}.jpg`);
+    await mkdir(other);
+    await writeFile(image, "different chapter");
+    await symlink(
+      other,
+      dir,
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    try {
+      const page = { id };
+      await expect(
+        restoreStoredPagePaths({ pages: [page] }, root, workId, chapterId),
+      ).rejects.toThrow(/symlink/);
+      expect(page).not.toHaveProperty("imagePath");
+      await expect(
+        restoreStoredPagePaths(
+          { pages: Array(2001).fill(page) },
+          root,
+          workId,
+          chapterId,
+        ),
+      ).resolves.toBeUndefined();
+    } finally {
+      await unlink(dir);
+    }
+    expect(await readFile(image, "utf8")).toBe("different chapter");
   });
 
   it("invalidates loaded summaries on deletion, replacement and broken ownership", async () => {

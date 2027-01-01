@@ -3868,6 +3868,28 @@
         "pct": 100
       }
     },
+    "src/main/libraryStore/chapterImageRelocation.ts": {
+      "lines": {
+        "covered": 17,
+        "total": 19,
+        "pct": 89.47
+      },
+      "statements": {
+        "covered": 17,
+        "total": 19,
+        "pct": 89.47
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 20,
+        "pct": 75
+      }
+    },
     "src/main/libraryStore/chapterRecords.ts": {
       "lines": {
         "total": 29,

@@ -614,7 +614,8 @@ describe("production cleanup coverage floor gate", () => {
     // Same-block region partitioning uses the two original file baselines.
     // Shared bubble contracts retain the original fragment and partition floors.
     // Natural line fitting keeps the previous metrics, wrapping and horizontal layout floors.
-    expect(scope.existing).toHaveLength(942);
+    // Issue #233 brings the existing chapter image relocation authority into scope.
+    expect(scope.existing).toHaveLength(943);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.

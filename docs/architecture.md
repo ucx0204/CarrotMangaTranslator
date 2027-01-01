@@ -833,3 +833,18 @@ ABI 12에서 글자와 말풍선의 영역 정보는 `bubbleMaskTypes.ts`가, �
 `workflowPrintGaps.ts`의 최초 커버리지는 Windows x64와 Node 26에서 측정했다.
 측정 파일 `.tmp/erase-0101/detail6/coverage-summary.json`의 SHA-256은
 `dd3936da11496a30b731aafb51ea43cd3217680667beb9243d51c5984581ff74`다.
+
+## 보관함 표시와 폴더 내보내기 (#233)
+
+화면 목록에서만 읽을 수 없는 작품·화를 건너뛴다. 저장·삭제·동기화와 내보내기는
+온전한 목록을 요구하며 화면용 읽기 요청과 결과를 공유하지 않는다. 옮긴 보관함의
+원본을 찾을 때는 기존 페이지 수 제한과 디렉터리 연결 검사에 직접 의존한다.
+이 두 모듈의 실제 소비자는 각각 36개와 34개다. 출력 형식은 이름을 정하는 곳에서
+함께 결정하므로 내보내기 실행기의 직접 의존성은 15개에서 14개로 줄었다.
+`libraryStartupLoad.test.ts`와 `pageOrganizationExport.cases.ts`에서 연결된 폴더,
+동일 ID 후보 중복, 일부 페이지 선택, 미리보기와 실제 파일 경로를 확인한다.
+
+`chapterImageRelocation.ts`는 기준 커밋 이후 이 작업 전까지 내용이 같았다.
+기존 Windows 측정값 두 벌 중 더 높은 기준을 적용했다. 기준 목록의 SHA-256과
+일치하는 `.tmp/production-cleanup-coverage-accepted-node26.json`에서 줄과 구문
+17/19, 함수 2/2, 분기 15/20을 가져왔다. 기존 파일의 기준은 내리지 않았다.

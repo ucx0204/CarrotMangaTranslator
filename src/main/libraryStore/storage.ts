@@ -156,6 +156,9 @@ export async function readJsonFile<T>(
   }
   // Decode once. Chunked text reads otherwise leave JSON.parse flattening
   // multi-megabyte strings alongside the chunks for each open chapter.
+  // Chapter files re-saved with Windows editors may include a UTF-8 BOM.
+  if (source[0] === 0xef && source[1] === 0xbb && source[2] === 0xbf)
+    source = source.subarray(3);
   const selected = project?.(source);
   if (selected) {
     try {

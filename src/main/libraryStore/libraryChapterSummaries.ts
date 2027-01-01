@@ -7,6 +7,7 @@ import { assertUniqueIds, readLibraryJsonFile } from "./libraryJsonValidation";
 import { getChapterFilePath } from "./libraryPaths";
 import { readJsonFile } from "./storage";
 import { tryChapterBlockRanges } from "../runtimeSupport/nativeRaster";
+import { logLibraryWarning } from "./libraryLogger";
 import { PageWorkflowReceiptSchema } from "../../shared/pageWorkflowReceipt";
 import { resolveChapterStatus } from "./chapterRecords";
 
@@ -41,6 +42,20 @@ const LibraryChapterSummarySourceSchema = LibraryChapterFileSchema.pick({
 // always load the complete payload, including all glyph and layout data.
 const nonempty = Buffer.from("[null]");
 function summaryBytes(source: Buffer) {
+  try {
+    return compactChapterBlocks(source);
+  } catch (error) {
+    logLibraryWarning(
+      "Using the complete chapter after a summary projection failed",
+      {
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    );
+    return undefined;
+  }
+}
+
+function compactChapterBlocks(source: Buffer) {
   const ranges = tryChapterBlockRanges(source);
   if (!ranges) return;
   const parts: Buffer[] = [];

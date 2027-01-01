@@ -22,9 +22,18 @@ import {
 } from "../libraryStore/translationCheckpointStore";
 import type { MangaPage } from "../../shared/libraryTypes";
 
-export const listLibrary = createListLibrary(() =>
+const readStrictList = createListLibrary(() =>
   withLibraryNavigationRead(listLibraryUnlocked),
 );
+
+// Never hand a partial display result to an overlapping export or mutation.
+const readDisplayList = createListLibrary(() =>
+  withLibraryNavigationRead(() => listLibraryUnlocked("display")),
+);
+
+export function listLibrary(mode: "strict" | "display" = "strict") {
+  return mode === "display" ? readDisplayList() : readStrictList();
+}
 
 export function createListLibrary(
   loadLibrary: () => Promise<LibraryIndex>,
