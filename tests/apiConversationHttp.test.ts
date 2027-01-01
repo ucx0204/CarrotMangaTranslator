@@ -124,6 +124,46 @@ function completion(
 }
 
 describe("API conversation HTTP boundaries", () => {
+  it("never sends the rejected max_tokens field on GPT-5.5 pages or repairs (#229)", async () => {
+    const f = await fixture((index, body) =>
+      "max_tokens" in body
+        ? {
+            status: 400,
+            body: {
+              error: {
+                code: "unsupported_parameter",
+                param: "max_tokens",
+                message: "Use 'max_completion_tokens' instead.",
+              },
+            },
+          }
+        : { body: index === 1 ? completion('{"items":[]}') : completion() },
+    );
+    const result = await requestTranslation(
+      { baseUrl: f.baseUrl },
+      {
+        ...f.options,
+        apiBaseUrl: "https://api.openai.com/v1/chat/completions",
+        apiModel: "gpt-5.5",
+        apiReasoningEffort: null,
+        apiTemperature: 0.2,
+        apiTopP: 0.95,
+        maxTokens: 32768,
+        ctx: 65536,
+        sourceLanguage: "auto",
+      },
+    );
+    expect(result.outputText).toContain("안녕");
+    expect(f.seen).toHaveLength(2);
+    for (const { body } of f.seen) {
+      expect(body.max_completion_tokens).toBeGreaterThan(0);
+      expect(body.max_completion_tokens).toBeLessThanOrEqual(32768);
+      expect(body).not.toHaveProperty("max_tokens");
+      expect(body).not.toHaveProperty("temperature");
+      expect(body).not.toHaveProperty("top_p");
+    }
+  });
+
   it("keeps the 30-minute deadline on remote translation requests", async () => {
     const f = await fixture(() => ({ body: completion() }));
     vi.useFakeTimers();
