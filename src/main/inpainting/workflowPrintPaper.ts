@@ -45,7 +45,8 @@ import {
 import { dilateBinaryMaskDisk as grow } from "./patternMaskMorphology";
 import { visitMaskComponents } from "./rasterMasks";
 import { completeOutlineColumn } from "./workflowPrintOutline";
-import { hasWidePrintKeyline } from "./workflowPrintKeyline";
+import { completePaperGaps, completePrintGaps } from "./workflowPrintGaps";
+import { hasWidePrintKeyline, hasPrintHalo } from "./workflowPrintKeyline";
 import { measurePrintSurface } from "./workflowPrintSurface";
 import {
   isFramedGauge,
@@ -208,6 +209,7 @@ function approvedPatch(
     completeOutlineColumn(f, b, ink, patch, f.gray);
   }
   if (firstPass(o, b)) completePrintedNotes(f, b, patch);
+  completePaperGaps(f, b, patch);
   if (nearbyPeer(f, b.id, ink)) return;
   const plan = {
     modelMask: patch,
@@ -224,10 +226,16 @@ function approvedPatch(
   return { ...patch, data: approved };
 }
 
-function originalBalloon(o: PaperSelection, b: Word) {
+function detectedBalloon(o: PaperSelection, b: Word) {
   return (
     b.bubbleLayout?.origin === "detected" &&
-    !!o.sourceEraseConstraintsByBlock?.[b.id] &&
+    !!o.sourceEraseConstraintsByBlock?.[b.id]
+  );
+}
+
+function originalBalloon(o: PaperSelection, b: Word) {
+  return (
+    detectedBalloon(o, b) &&
     !o.page.inpaintMaskPath &&
     !o.page.maskProvenance &&
     !o.page.erasedWorkflowRegions
@@ -279,11 +287,8 @@ function reserveGauge(f: PrintField, previous: MeasuredPaperPatch) {
 }
 
 function firstPass(o: PaperSelection, b: Word) {
-  return (
-    !!o.workflowDialogueRunId &&
-    !o.page.inpaintedImagePath &&
-    !!automaticIdeogramDialogue(o, b)
-  );
+  if (!o.workflowDialogueRunId || o.page.inpaintedImagePath) return false;
+  return !!automaticIdeogramDialogue(o, b);
 }
 
 function reachesPageEdge(f: PrintField, b: Word) {
@@ -293,8 +298,7 @@ function reachesPageEdge(f: PrintField, b: Word) {
   } = f;
   return (
     !!f.gray &&
-    b.bubbleLayout?.origin === "detected" &&
-    !!o.sourceEraseConstraintsByBlock?.[b.id] &&
+    detectedBalloon(o, b) &&
     (x === 0 || y === 0 || x + w === o.width || y + h === o.height) &&
     firstPass(o, b)
   );
@@ -320,7 +324,12 @@ export function measureWorkflowPrint(
   if (!refine && !shade) return;
   const f = surface(o, b, word);
   if (!f) return;
-  return restoreRegisteredPrint(f, b, previous, refine, shade);
+  const patch = restoreRegisteredPrint(f, b, previous, refine, shade);
+  if (!previous && hasPrintHalo(f, b, patch)) {
+    o.printedOnArt?.add(b.id);
+    return;
+  }
+  return patch;
 }
 
 function restoreRegisteredPrint(
@@ -408,20 +417,21 @@ export function completeWorkflowRim(
   plan: FluxPlan,
 ) {
   if (
-    !plan.speechBubble ||
     !plan.usesTypographySegmentation ||
     r.h < 1.25 * r.w ||
-    b.bubbleLayout?.origin !== "detected" ||
     !eligible(o, b) ||
-    !o.sourceEraseConstraintsByBlock?.[b.id]
+    (plan.speechBubble && !detectedBalloon(o, b))
   )
     return;
   const f = surface(o, b, r);
-  const strokes = f && clippedStrokes(f, b, plan.compositeMask);
-  if (!strokes) return;
+  if (!f) return;
+  const strokes = plan.speechBubble && clippedStrokes(f, b, plan.compositeMask);
+  if (!strokes) return completePrintGaps(f, b, plan);
   plan.compositeMask = strokes.composite;
   plan.constraint = plan.constraint
     ? unionWindowMasks(plan.constraint, strokes.edge)
     : plan.compositeMask;
-  plan.modelMask = { ...plan.modelMask, ideogramPrint: "balloon" };
+  // Retain the clipped ink without asking for a white balloon over a drawing.
+  if (!o.printedOnArt?.has(b.id))
+    plan.modelMask = { ...plan.modelMask, ideogramPrint: "balloon" };
 }

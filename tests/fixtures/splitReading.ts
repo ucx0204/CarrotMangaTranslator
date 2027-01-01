@@ -2,7 +2,7 @@ import { pixelsToBbox } from "../../src/shared/bboxNormalization";
 import { createEmptyPatternMaskContext } from "../../src/main/inpainting/patternMaskContext";
 import { plane, paperScene, received } from "./dialoguePaper";
 
-export function splitReading() {
+export function splitReading(sourceText = "なんだっけ") {
   const scene = paperScene({ x: 157, y: 75, w: 48, h: 137 }, 16);
   const { b, word, selection, page, width, height, layout, detect, paint } =
     scene;
@@ -11,7 +11,7 @@ export function splitReading() {
   const other = {
     ...b,
     id: "second",
-    sourceText: "なんだっけ",
+    sourceText,
     bbox: pixelsToBbox(lower, width, height),
   };
   page.blocks.push(other);

@@ -2,6 +2,7 @@ import {
   readingEvidence,
   printedRetry,
   retrySceneReading,
+  preserveTexture,
   type ReadingEvidence,
 } from "./ideogramReadingProof";
 import {
@@ -335,11 +336,21 @@ function retryReading(
   inputs: IdeogramCrop,
   proof: ReadingEvidence,
 ) {
+  if (request.illustratedTitle === "balloon-edge-reading")
+    return retryMode(request, inputs);
   const guide = inputs.width * inputs.height <= guideBudget;
   return (
     retrySceneReading(request, inputs, guide) ??
     printedRetry(proof, guide) ??
     retryMode(request, inputs)
+  );
+}
+
+function flatPaper(request: FluxWorkerRequest, inputs: IdeogramCrop) {
+  const { width, height, stencil, original, inkBounds } = inputs;
+  return (
+    restoreUniformQwenScreen(original, stencil, width, height, inkBounds) ??
+    (!modelOwnership(request) ? restoreSolidPaper(inputs) : undefined)
   );
 }
 
@@ -351,10 +362,8 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
     signal.throwIfAborted();
     const inputs =
       prepared ?? (await readNativeCropInputs(request.input, request.mask));
-    const { width, height, stencil, original, inkBounds } = inputs;
-    const paper =
-      restoreUniformQwenScreen(original, stencil, width, height, inkBounds) ??
-      (!modelOwnership(request) ? restoreSolidPaper(inputs) : undefined);
+    const { width, height, stencil, original } = inputs;
+    const paper = flatPaper(request, inputs);
     if (paper) {
       return finishNativeCrop(
         request,
@@ -364,13 +373,16 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
         true,
       );
     }
-    const dialogue = await restoreQwenDialogue(
-      request,
-      inputs,
-      undefined,
-      signal,
-    );
-    if (finishedDialogue(dialogue)) return dialogue;
+    const first = preserveTexture(request, inputs) ? "preserve" : undefined;
+    if (!first) {
+      const dialogue = await restoreQwenDialogue(
+        request,
+        inputs,
+        undefined,
+        signal,
+      );
+      if (finishedDialogue(dialogue)) return dialogue;
+    }
     let pixels: Buffer | undefined;
     let proof: ReadingEvidence;
     const attempt = (retry?: Retry | Buffer) =>
@@ -403,7 +415,7 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
           : undefined,
       );
     try {
-      return await attempt();
+      return await attempt(first);
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof UnverifiedQwenCropError)) throw error;
@@ -411,7 +423,7 @@ export function inpaintIdeogramCrop(edit: Edit, prepared?: IdeogramCrop) {
         retryReading(request, inputs, proof) ??
         screenRetry(request, inputs, pixels);
       if (!mode) throw error;
-      return attempt(mode);
+      return attempt(mode === first ? undefined : mode);
     }
   };
 }

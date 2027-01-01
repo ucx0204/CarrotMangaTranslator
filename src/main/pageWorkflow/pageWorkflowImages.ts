@@ -4,6 +4,7 @@ import {
   usesRegionInpainting,
   usesTypographyInpainting,
 } from "../../shared/inpaintingSettingsTypes";
+import { isIdeogramModel } from "../../shared/ideogramModels";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
 import type { WorkflowDialogueColumn } from "../inpainting/inpaintingTypes";
 import type { BBox } from "../../shared/textTypes";
@@ -206,6 +207,8 @@ async function eraseWorkflowPage(
       inpaintingEngine: lease.engine,
       decodeFallback: context.decodeImage,
       preserveExistingInpainting: true,
+      ...(source !== page &&
+        isIdeogramModel(model) && { workflowPrintRebuild: true }),
       requireCompleteOutput: source !== page,
     });
     const { erased, missing } = confirmedPatternTargets(blockIds, result);

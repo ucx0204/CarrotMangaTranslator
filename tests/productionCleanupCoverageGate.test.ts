@@ -682,7 +682,8 @@ describe("production cleanup coverage floor gate", () => {
     // Library snapshot comparison and stable result row props.
     // ABI 12 image stages, protected lettering, dialogue paper and library updates.
     // Prepared paragraphs and the ABI 17 natural text adapter have their own floors.
-    expect(scope.added).toHaveLength(2326);
+    // Workflow print gap recovery has its own mask and peer-protection tests.
+    expect(scope.added).toHaveLength(2327);
     expect(scope.deleted).toHaveLength(12);
   });
 });

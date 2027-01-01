@@ -2,6 +2,7 @@ import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import type {
   InpaintingBlockConstraints,
   InpaintingEngine,
+  WorkflowPrintProof,
 } from "./inpaintingEngine";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PatternSourceGlyphResidualDiagnostic } from "./sourceGlyphResidual";
@@ -33,29 +34,26 @@ export type PatternPageInpaintingResult = {
 
 export type ImageDecodeFallback = (filePath: string) => Promise<Buffer | null>;
 
-export type PatternPageInpaintingOptions = InpaintingBlockConstraints & {
-  blockId?: string;
-  /** Explicit batch selection. Selected excluded blocks become eligible. */
-  blockIds?: readonly string[];
-  /** Job-local proof of the first full automatic translation and erasure. */
-  workflowDialogueRunId?: string;
-  /** Original detector boxes selected by the workflow, including unfinished retries. */
-  workflowPrintBlockIds?: readonly string[];
-  /** Text independently confirmed on two crops before the layout prepass. */
-  workflowDialogueSides?: readonly WorkflowDialogueSide[];
-  workflowDialogueColumn?: WorkflowDialogueColumn;
-  signal?: AbortSignal;
-  decodeFallback?: ImageDecodeFallback;
-  inpaintingEngine?: InpaintingEngine;
-  /** Block ids already committed by an earlier partial page run. */
-  excludedBlockIds?: readonly string[];
-  typographySegmentation?: KoharuTypographySegmentation;
-  /** Production stays disabled; sealed QA/offline evidence opts in. */
-  sourceEvidenceMode?: "disabled" | "required";
-  /** Add this pass to the currently stored cleaned page instead of restarting. */
-  preserveExistingInpainting?: boolean;
-  /** Do not publish a replacement background if any requested region failed. */
-  requireCompleteOutput?: boolean;
-  /** Nonzero pixels retain the pre-edit bitmap, including previous erasures. */
-  protectedMask?: Uint8Array;
-};
+export type PatternPageInpaintingOptions = InpaintingBlockConstraints &
+  WorkflowPrintProof & {
+    blockId?: string;
+    /** Explicit batch selection. Selected excluded blocks become eligible. */
+    blockIds?: readonly string[];
+    /** Text independently confirmed on two crops before the layout prepass. */
+    workflowDialogueSides?: readonly WorkflowDialogueSide[];
+    workflowDialogueColumn?: WorkflowDialogueColumn;
+    signal?: AbortSignal;
+    decodeFallback?: ImageDecodeFallback;
+    inpaintingEngine?: InpaintingEngine;
+    /** Block ids already committed by an earlier partial page run. */
+    excludedBlockIds?: readonly string[];
+    typographySegmentation?: KoharuTypographySegmentation;
+    /** Production stays disabled; sealed QA/offline evidence opts in. */
+    sourceEvidenceMode?: "disabled" | "required";
+    /** Add this pass to the currently stored cleaned page instead of restarting. */
+    preserveExistingInpainting?: boolean;
+    /** Do not publish a replacement background if any requested region failed. */
+    requireCompleteOutput?: boolean;
+    /** Nonzero pixels retain the pre-edit bitmap, including previous erasures. */
+    protectedMask?: Uint8Array;
+  };

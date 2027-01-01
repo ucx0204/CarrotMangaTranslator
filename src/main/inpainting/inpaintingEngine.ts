@@ -22,7 +22,7 @@ export type InpaintingWindowMask = {
   data: Uint8Array;
   /** Image conditioning for verified Ideogram lettering and balloon edges. */
   ideogramPrint?: IdeogramPrint;
-  /** OCR-backed dialogue on the initial page pass, before any manual editing. */
+  /** OCR-backed dialogue on the original page, including verified rebuilds. */
   verifyDialogue?: true;
   /** A verified two-column title. The outer blend also owns image samples. */
   slantedHalo?: true;
@@ -48,6 +48,16 @@ export type MeasuredPaperPatch = InpaintingWindowMask & {
   pixels: Uint8Array;
   repeat?: "rows" | "columns";
 };
+
+export type WorkflowPrintProof = {
+  /** Job-local proof of the first full automatic translation and erasure. */
+  workflowDialogueRunId?: string;
+  /** workflowErasureSource verified both sides of a previous automatic erase. */
+  workflowPrintRebuild?: true;
+  /** Original detector boxes selected by the workflow, including unfinished retries. */
+  workflowPrintBlockIds?: readonly string[];
+};
+
 /** Selection and ownership passed to an erasure. Manual sound checks only
  * need this geometry, never an entire page result or its evidence receipt. */
 export type InpaintingBlockConstraints = {

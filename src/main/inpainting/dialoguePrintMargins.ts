@@ -4,7 +4,7 @@ import { completeCrossingWhiteMargin } from "./crossingWhiteMargin";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import {
-  automaticIdeogramDialogue,
+  verifiedIdeogramPrint,
   type PaperSelection,
 } from "./qwenAutomaticDialogue";
 import type { PatternMaskContext } from "./patternMaskContext";
@@ -345,6 +345,7 @@ export class DialoguePrintMargins {
     InpaintingWindowMask,
     TranslationBlock
   >();
+  private readonly edges = new Set<InpaintingWindowMask>();
   readonly selected?: ReadonlySet<string>;
   constructor(eligible: readonly TranslationBlock[], typography?: boolean) {
     if (typography)
@@ -356,8 +357,7 @@ export class DialoguePrintMargins {
   }
   remember(o: PaperSelection, b: TranslationBlock, plan: FluxPlan) {
     if (
-      o.workflowDialogueRunId &&
-      automaticIdeogramDialogue(o, b) &&
+      verifiedIdeogramPrint(o, b) &&
       b.textRole === "ordinary" &&
       b.bubbleLayout?.origin !== "manual" &&
       !o.page.inpaintedImagePath &&
@@ -365,6 +365,12 @@ export class DialoguePrintMargins {
       /[\p{L}\p{N}][^\p{L}\p{N}]*[\p{L}\p{N}]/u.test(b.sourceText)
     ) {
       const source = plan.modelMask;
+      // The crossing check needs the exact detector mask until it decides
+      // whether the white margin should expose extra artwork.
+      if (plan.isolatedTitleStock === "balloon-edge-reading") {
+        this.edges.add(source);
+        return;
+      }
       plan.modelMask = { ...source, verifyDialogue: true };
       if (plan.compositeMask === source) plan.compositeMask = plan.modelMask;
       if (plan.constraint === source) plan.constraint = plan.modelMask;
@@ -375,7 +381,7 @@ export class DialoguePrintMargins {
   apply(o: PaperSelection, context: PatternMaskContext) {
     completeSharedDialoguePrint(o, context);
     completeSharedPauses(o, context);
-    completeCrossingWhiteMargin(o, context);
+    completeCrossingWhiteMargin(o, context, this.edges);
     const { independent } = this;
     if (!independent.size) return;
     for (const [i, modelMask] of context.inpaintWindowMasks.entries()) {
@@ -405,7 +411,8 @@ export class DialoguePrintMargins {
 function verifiablePrint(p: FluxPlan) {
   return (
     (p.usesTypographySegmentation && p.modelMask !== p.compositeMask) ||
-    (p.isolatedTitleStock === true &&
+    ((p.isolatedTitleStock === true ||
+      p.isolatedTitleStock === "balloon-edge-reading") &&
       p.modelMask === p.compositeMask &&
       p.constraint === p.modelMask)
   );

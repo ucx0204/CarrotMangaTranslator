@@ -1,8 +1,10 @@
 import { finishPatternChanges } from "../src/main/inpainting/patternPageChanges";
 import type { FluxPlan } from "../src/main/inpainting/qwenSelectedPlan";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import {
+  preserveTexture,
   readingEvidence,
+  texturedDialogue,
   printedRetry,
   retrySceneReading,
 } from "../src/main/inpainting/ideogramReadingProof";
@@ -33,6 +35,103 @@ it("catches surviving ink on a white outline but accepts the restored drawing", 
   expect(printedRetry("copy", false)).toBeUndefined();
   expect(printedRetry(undefined, true)).toBeUndefined();
 });
+it("detects a copied reversed caption, even without isolated black strokes", () => {
+  const { req, crop } = printedCrop();
+  const { original, width, height } = crop;
+  for (let i = 0; i < width * height; i++) {
+    const x = i % width;
+    original.fill(x % 17 < 5 ? 255 : 18, 4 * i, 4 * i + 3);
+  }
+  expect(readingEvidence(req, crop, original)).toBe("copy");
+  const clean = Buffer.alloc(original.length, 18);
+  expect(readingEvidence(req, crop, clean)).toBeUndefined();
+  expect(
+    readingEvidence({ ...req, illustratedTitle: "lettering" }, crop, original),
+  ).toBeUndefined();
+  expect(
+    readingEvidence({ ...req, verifyDialogue: undefined }, crop, original),
+  ).toBeUndefined();
+});
+
+it("checks a sparse pair of small strokes crossing a verified balloon edge", () => {
+  const { req, crop } = printedCrop();
+  const edge = {
+    ...req,
+    illustratedTitle: "balloon-edge-reading" as const,
+    compositeOwnership: undefined,
+  };
+  const { original, width } = crop;
+  original.fill(255);
+  for (const y of [16, 43])
+    for (let row = y; row < y + 10; row++)
+      for (let x = 24; x < 28; x++) {
+        const i = 4 * (row * width + x);
+        original.fill(32, i, i + 3);
+      }
+  expect(readingEvidence(edge, crop, original)).toBe("copy");
+  expect(
+    readingEvidence({ ...edge, verifyDialogue: undefined }, crop, original),
+  ).toBeUndefined();
+  expect(
+    readingEvidence(edge, crop, Buffer.alloc(original.length, 255)),
+  ).toBeUndefined();
+  original.fill(255, 0, 4 * width * 36);
+  expect(readingEvidence(edge, crop, original)).toBeUndefined();
+});
+
+it("requires tone on both sides of the edit boundary before skipping a paper fill", () => {
+  const { req, crop } = printedCrop();
+  const owner = crop.stencil.slice().fill(0);
+  const speech = {
+    ...req,
+    illustratedTitle: undefined,
+    speechBubble: true,
+    compositeOwnership: owner,
+  };
+  crop.stencil.fill(0);
+  for (let i = 0; i < owner.length; i++) {
+    const x = i % crop.width,
+      y = Math.floor(i / crop.width);
+    owner[i] = Number(x >= 36 && x < 120 && y >= 18 && y < 105);
+    crop.stencil[i] = Number(x >= 48 && x < 108 && y >= 30 && y < 90);
+  }
+  const tone = (inside: number, outside: number) => {
+    for (let i = 0; i < owner.length; i++)
+      if (!crop.stencil[i])
+        crop.original.fill(owner[i] ? inside : outside, 4 * i, 4 * i + 3);
+    return texturedDialogue(speech, crop);
+  };
+  expect(tone(255, 170)).toBe(false);
+  expect(tone(170, 255)).toBe(false);
+  expect(tone(170, 170)).toBe(true);
+  const lettering = {
+    ...speech,
+    speechBubble: false,
+    illustratedTitle: "lettering" as const,
+  };
+  const face = (level: number) => {
+    for (let i = 0; i < owner.length; i++)
+      if (crop.stencil[i]) crop.original.fill(level, 4 * i, 4 * i + 3);
+    return [preserveTexture(speech, crop), preserveTexture(lettering, crop)];
+  };
+  // A white knockout on a picture must disappear. Black type on a
+  // screened speech balloon needs to retain the surrounding tone.
+  expect(face(250)).toEqual([false, true]);
+  expect(face(10)).toEqual([true, false]);
+  const gap = crop.stencil.indexOf(1);
+  owner[gap] = 0;
+  expect(preserveTexture(speech, crop)).toBe(false);
+  owner[gap] = 1;
+  expect(texturedDialogue({ ...speech, verifyDialogue: undefined }, crop)).toBe(
+    false,
+  );
+  expect(texturedDialogue({ ...speech, ideogramPrint: "balloon" }, crop)).toBe(
+    false,
+  );
+  crop.original[4 * owner.indexOf(1)] = 180;
+  expect(texturedDialogue(speech, crop)).toBe(false);
+});
+
 it("leaves manual, disjoint, colour and sound editing to the existing verifier", () => {
   const { check, crop } = printedCrop();
   expect(check(8, { verifyDialogue: undefined })).toBeUndefined();
@@ -119,7 +218,13 @@ it.each(["blank", "peer", "pitch", "halo", "paper", "partial"] as const)(
   },
 );
 
-it("a neighbour cannot make an untouched automatic reading look erased", () => {
+it("a neighbour cannot make an untouched automatic reading look erased", ({
+  onTestFinished,
+}) => {
+  vi.stubEnv("MANGA_TRANSLATOR_LOG_PATH", ".tmp/ideogram-reading-proof.log");
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   const {
     bitmap,
     paint,

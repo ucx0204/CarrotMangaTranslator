@@ -113,16 +113,19 @@ function extend(field: Field) {
   return { ...field.edge, data };
 }
 
+function ownsReading(c: Context, i: number, edge: Mask) {
+  return (
+    c.inpaintCompositeMasks[i] === edge &&
+    c.inpaintWindowConstraints[i] === edge
+  );
+}
+
 function expandReading(o: PaperSelection, b: TranslationBlock, c: Context) {
   const owner = o.sourceEraseConstraintsByBlock?.[b.id],
     edge = owner?.outlinedReading;
   if (!edge || !o.sharedInpaintGroupIdsByBlock?.[b.id]?.length) return;
   const i = c.inpaintWindowMasks.indexOf(edge);
-  if (
-    c.inpaintCompositeMasks[i] !== edge ||
-    c.inpaintWindowConstraints[i] !== edge
-  )
-    return;
+  if (!ownsReading(c, i, edge)) return;
   const f = evidence(o, b, owner, edge);
   const mask = f && extend(f);
   if (mask) c.inpaintCompositeMasks[i] = c.inpaintWindowConstraints[i] = mask;
@@ -131,12 +134,26 @@ function expandReading(o: PaperSelection, b: TranslationBlock, c: Context) {
 // An isolated reading over both hair and a balloon already owns its
 // strokes. Preserve the prediction and validation masks; let the model's
 // recovered artwork show through only the measured white print.
-export function completeCrossingWhiteMargin(o: PaperSelection, c: Context) {
+export function completeCrossingWhiteMargin(
+  o: PaperSelection,
+  c: Context,
+  readings: ReadonlySet<Mask>,
+) {
   if (
-    !o.measureIdeogramOutline ||
-    !o.workflowDialogueRunId ||
-    !o.sharedInpaintGroupIdsByBlock
+    o.measureIdeogramOutline &&
+    o.workflowDialogueRunId &&
+    o.sharedInpaintGroupIdsByBlock
   )
-    return;
-  for (const b of o.page.blocks) expandReading(o, b, c);
+    for (const b of o.page.blocks) expandReading(o, b, c);
+
+  // Only a mask that still owns both sides is a single verified reading.
+  // An expanded margin must keep the original prediction and validation.
+  if (!readings.size) return;
+  for (const [i, edge] of c.inpaintWindowMasks.entries()) {
+    if (!readings.has(edge) || !ownsReading(c, i, edge)) continue;
+    const checked: Mask = { ...edge, verifyDialogue: true };
+    c.inpaintWindowMasks[i] = checked;
+    c.inpaintCompositeMasks[i] = checked;
+    c.inpaintWindowConstraints[i] = checked;
+  }
 }

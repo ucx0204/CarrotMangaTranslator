@@ -407,6 +407,41 @@ it.each([
   expect(pixels.equals(previous)).toBe(true);
 });
 
+it("removes a doubled small balloon rim without restoring the detached punctuation", () => {
+  const width = 90,
+    height = 132;
+  const inkBounds = { x: 24, y: 15, w: 42, h: 96 };
+  const stencil = new Uint8Array(width * height),
+    core = stencil.slice();
+  const original = Buffer.alloc(width * height * 4, 255);
+  const decoded = Buffer.from(original);
+  const at = (x: number, y: number) => 4 * (y * width + x);
+  for (let y = 15; y < 111; y++) {
+    const row = y * width;
+    stencil.fill(1, row + 24, row + 66);
+    if (y >= 30 && y < 87) core.fill(1, row + 40, row + 50);
+    for (let x = 24; x < 66; x++) {
+      const i = at(x, y);
+      if (core[row + x] || (x === 45 && y === 96)) original.fill(15, i, i + 3);
+      decoded.fill(y === 19 || y === 20 ? 8 : 220, i, i + 3);
+    }
+  }
+  const crop = { original, stencil, width, height, inkBounds };
+  const pixels = Buffer.from(decoded);
+  restoreCaptionOpacity(crop, decoded, pixels, core);
+  expect(pixels[at(35, 19)]).toBe(255);
+  expect(pixels[at(45, 52)]).toBe(220);
+  expect(pixels[at(45, 96)]).toBe(220);
+  expect(pixels[at(10, 50)]).toBe(255);
+  const manual = Buffer.from(decoded);
+  restoreCaptionOpacity(crop, decoded, manual);
+  expect(manual.equals(decoded)).toBe(true);
+  for (let x = 24; x < 66; x++) original.fill(3, at(x, 19), at(x, 19) + 3);
+  const art = Buffer.from(decoded);
+  restoreCaptionOpacity(crop, decoded, art, core);
+  expect(art.equals(decoded)).toBe(true);
+});
+
 it.each([true, false])(
   "reapplies a translucent caption only with matching exposed paper on both banks (same=%s)",
   (same) => {

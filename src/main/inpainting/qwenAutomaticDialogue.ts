@@ -6,7 +6,10 @@ import {
 } from "../../shared/pageWorkflowPolicy";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
-import type { InpaintingWindowMask } from "./inpaintingEngine";
+import type {
+  InpaintingWindowMask,
+  WorkflowPrintProof,
+} from "./inpaintingEngine";
 import type { bboxToPixelRect, PixelRect } from "./maskGeometry";
 import type { protectUnselectedFluxPlan } from "./patternBlockEligibility";
 
@@ -24,18 +27,22 @@ export type DialogueSource = {
 
 export type DialogueSelection = Parameters<
   typeof protectUnselectedFluxPlan
->[1] & {
-  mode?: string;
-  measureIdeogramOutline?: boolean;
-  measureQwenBrush?: boolean;
-  workflowDialogueRunId?: string;
-  workflowPrintBlockIds?: readonly string[];
-  selectedDialogue?: ReadonlySet<string>;
-  bubbleLayoutConstraintBlockIds?: readonly string[];
-  sharedInpaintGroupIdsByBlock?: Readonly<Record<string, readonly string[]>>;
-};
+>[1] &
+  WorkflowPrintProof & {
+    mode?: string;
+    measureIdeogramOutline?: boolean;
+    measureQwenBrush?: boolean;
+    hasProtectedMask?: boolean;
+    selectedDialogue?: ReadonlySet<string>;
+    bubbleLayoutConstraintBlockIds?: readonly string[];
+    sharedInpaintGroupIdsByBlock?: Readonly<Record<string, readonly string[]>>;
+  };
 
-export type PaperSelection = DialogueSelection & DialogueSource;
+export type PaperSelection = DialogueSelection &
+  DialogueSource & {
+    /** Per-page evidence from measuring the ink before selecting a model window. */
+    printedOnArt?: Set<string>;
+  };
 export type InkSample = InpaintingWindowMask & {
   ink: Uint8Array;
   pixels: Uint8Array;
@@ -98,14 +105,34 @@ export function automaticDialogueSelection(
 
 /** The planner builds selectedDialogue from eligible ordinary readings. */
 function automaticDialogue(o: DialogueSelection, b: TranslationBlock) {
+  return automaticDialogueSelection(o.page, o) && completeDialogue(o, b);
+}
+
+function completeDialogue(o: DialogueSelection, b: TranslationBlock) {
   return (
     o.conditionOnTypography &&
     o.mode === "flux-region" &&
     o.blockId === undefined &&
-    automaticDialogueSelection(o.page, o) &&
     !o.excludedBlockIds?.length &&
     o.selectedDialogue?.size === o.page.blocks.length &&
     o.selectedDialogue.has(b.id)
+  );
+}
+
+// Never promote an overwrite to an initial translation. Only the OCR print
+// checks can be repeated, and only on a complete, registered source page.
+export function verifiedIdeogramPrint(o: PaperSelection, b: TranslationBlock) {
+  if (o.hasProtectedMask) return false;
+  if (o.workflowDialogueRunId) return automaticIdeogramDialogue(o, b);
+  return (
+    o.workflowPrintRebuild &&
+    !o.page.erasedWorkflowRegions &&
+    o.measureIdeogramOutline === true &&
+    o.measureQwenBrush === false &&
+    o.blockIds !== undefined &&
+    o.workflowPrintBlockIds?.includes(b.id) &&
+    completeDialogue(o, b) &&
+    wholeUneditedPage(o)
   );
 }
 

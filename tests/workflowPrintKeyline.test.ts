@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { readWindowMaskPixel } from "../src/main/inpainting/koharuTypographyMask";
 import { dilateBinaryMaskDisk } from "../src/main/inpainting/patternMaskMorphology";
 import { buildPatternPageMask } from "../src/main/inpainting/patternPageMask";
+import { hasPrintHalo } from "../src/main/inpainting/workflowPrintKeyline";
 import { makeFilledDetection } from "./koharuTypographyMask.fixture";
 import {
   dialogue,
@@ -10,6 +11,7 @@ import {
   offset,
   sample,
   width,
+  word as column,
 } from "./workflowPrint.fixture";
 
 const word = { x: 22, y: 80, w: 176, h: 70 };
@@ -140,4 +142,97 @@ it("retains existing readings on edited pages, contextual masks, or small type",
   b.sourceFontFacePx = 62;
   b.sourceDirection = "vertical";
   white();
+});
+
+function verticalOutline() {
+  const scene = sample(column);
+  const { b, o, bitmap, detection } = scene;
+  b.sourceDirection = "vertical";
+  b.sourceText = "物語の続き";
+  b.sourceFontFacePx = 24;
+  o.measureQwenBrush = false;
+  o.selectedDialogue = new Set([b.id]);
+  o.workflowPrintRebuild = true;
+  const ink = new Uint8Array(width * height);
+  for (let y = 70; y <= 172; y += 34) {
+    for (let v = y; v < y + 14; v++)
+      ink.fill(1, v * width + 87, v * width + 99);
+  }
+  detection.mask = {
+    logits: Float32Array.from(ink, (v) => (v ? 10 : -10)),
+    width,
+    height,
+  };
+  const edge = dilateBinaryMaskDisk(ink, width, height, 9);
+  for (let i = 0; i < ink.length; i++) {
+    const tone = i % 3 === 0 ? 126 : 196;
+    bitmap.fill(ink[i] ? 5 : edge[i] ? 255 : tone, 4 * i, 4 * i + 3);
+  }
+  return scene;
+}
+
+it("keeps artwork between vertical outlined glyphs in the model route on a verified page rebuild", () => {
+  const { o, b, measure } = verticalOutline();
+  const plan = buildPatternPageMask({ ...o, mode: "flux-region" });
+  expect(plan.measuredPaper ?? []).toHaveLength(0);
+  expect(plan.inpaintWindows).toHaveLength(1);
+  expect(readWindowMaskPixel(plan.inpaintWindowMasks[0], 90, 73)).toBe(1);
+  o.printedOnArt = new Set();
+  expect(measure()).toBeUndefined();
+  expect(o.printedOnArt).toEqual(new Set([b.id]));
+  o.printedOnArt.clear();
+  delete o.workflowPrintRebuild;
+  expect(measure()?.pixels).toEqual(Uint8Array.of(255, 255, 255));
+  expect(o.printedOnArt.size).toBe(0);
+  o.workflowPrintRebuild = true;
+  o.hasProtectedMask = true;
+  expect(measure()).toBeDefined();
+  delete o.hasProtectedMask;
+  o.excludedBlockIds = [b.id];
+  const excluded = buildPatternPageMask({ ...o, mode: "flux-region" });
+  expect(excluded.inpaintWindows).toHaveLength(0);
+  expect(excluded.measuredPaper ?? []).toHaveLength(0);
+});
+
+it("leaves ordinary white paper intact even with a shaded panel outside it", () => {
+  const { bitmap, measure, paint } = verticalOutline();
+  paint(column.x - 1, column.y - 4, column.w + 2, column.h + 8, 255);
+  for (let y = 70; y <= 172; y += 34) paint(87, y, 12, 14, 5);
+  const original = Buffer.from(bitmap);
+  expect(measure()?.pixels).toEqual(Uint8Array.of(255, 255, 255));
+  expect(bitmap.equals(original)).toBe(true);
+});
+
+it("distinguishes a white estimate over black art from a dark gradient, a repeated tile and an isolated speck", () => {
+  const { o, b, bitmap } = verticalOutline();
+  const { w, h } = column;
+  const data = new Uint8Array(w * h);
+  const gray = data.map((_, i) => {
+    const x = column.x + (i % w);
+    const y = column.y + Math.floor(i / w);
+    const tone = bitmap[offset(x, y)];
+    data[i] = Number(tone === 5);
+    return tone === 255 ? tone : 8;
+  });
+  const field = {
+    o,
+    gray,
+    word: column,
+    bounds: column,
+    em: 24,
+    mark: data,
+    at: (i: number) => 4 * i,
+    inWord: () => true,
+    allowed: () => true,
+  };
+  const pixels = new Uint8Array(3 * data.length).fill(249);
+  const paper = { bounds: column, data, pixels };
+  expect(hasPrintHalo(field, b, paper)).toBe(true);
+  expect(hasPrintHalo(field, b, { ...paper, repeat: "columns" })).toBe(false);
+  pixels.fill(210);
+  expect(hasPrintHalo(field, b, paper)).toBe(false);
+  pixels.fill(252);
+  data.fill(0);
+  data.fill(1, 0, 9);
+  expect(hasPrintHalo(field, b, paper)).toBe(false);
 });

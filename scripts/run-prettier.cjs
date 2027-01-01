@@ -50,6 +50,7 @@ const AUTHORITATIVE_TOP_LEVEL_DIRECTORIES = new Set([
 // developers have different global Git ignore configurations.
 const PERSONAL_LOCAL_FILES = new Set([".claude/settings.local.json"]);
 const MAX_BATCH_ARGUMENT_CHARACTERS = 24_000;
+const FILE_INFO_BATCH_SIZE = 128;
 const PRETTIER_CACHE_SCHEMA_VERSION = 2;
 
 /** @param {string} value */
@@ -138,20 +139,25 @@ async function collectPrettierInventory(options = {}) {
   const candidates = [...new Set(listFiles(root).map(normalizeRepoPath))]
     .filter((path) => !isPersonalLocalFile(path))
     .filter((path) => assertRealWorktreeFile(root, path, lstat));
-  const inspected = await Promise.all(
-    candidates.map(async (path) => ({
-      path,
-      info: await getFileInfo(resolve(root, path), {
-        ignorePath: resolve(root, ".prettierignore"),
-        withNodeModules: false,
-      }),
-    })),
-  );
-  const eligiblePaths = inspected
-    .filter(({ info }) => !info.ignored && Boolean(info.inferredParser))
-    .map(({ path }) => path)
-    .sort();
-  return assertAuthoritativePaths(eligiblePaths);
+  // getFileInfo opens the ignore file for every candidate. A repository-wide
+  // Promise.all can exhaust the Windows file descriptor limit before checking.
+  const ignorePath = resolve(root, ".prettierignore");
+  const eligiblePaths = [];
+  for (let i = 0; i < candidates.length; i += FILE_INFO_BATCH_SIZE) {
+    const batch = candidates.slice(i, i + FILE_INFO_BATCH_SIZE);
+    const inspected = await Promise.all(
+      batch.map((path) =>
+        getFileInfo(resolve(root, path), {
+          ignorePath,
+          withNodeModules: false,
+        }),
+      ),
+    );
+    for (const [index, info] of inspected.entries())
+      if (!info.ignored && info.inferredParser)
+        eligiblePaths.push(batch[index]);
+  }
+  return assertAuthoritativePaths(eligiblePaths.sort());
 }
 
 /**

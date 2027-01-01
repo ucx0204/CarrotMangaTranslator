@@ -4,8 +4,72 @@ import type { FluxWorkerRequest } from "./fluxWorkerTypes";
 import { neutralInk, type Crop } from "./ideogramPatchPaper";
 import type { PixelRect } from "./maskGeometry";
 import { visitMaskComponents } from "./rasterMasks";
+import { dilateBinaryMaskDisk } from "./patternMaskMorphology";
 
 type Printed = Crop & { pixels: Buffer };
+
+// Measure the unprinted part of the edit and the exposed scan separately.
+// Sampling only one side mistakes a white keyline for paper, or mistakes
+// artwork just outside a white speech balloon for texture inside it.
+function hasTone(
+  c: Crop,
+  outer: Uint8Array,
+  inner: Uint8Array,
+  fraction: number,
+) {
+  let area = 0,
+    mid = 0;
+  for (let i = 0; i < outer.length; i++) {
+    if (inner[i]) {
+      if (!outer[i]) return false;
+      continue;
+    }
+    if (!outer[i]) continue;
+    if (!neutralInk(c.original, 4 * i)) return false;
+    const v = c.original[4 * i + 1];
+    area++;
+    mid += Number(v >= 80 && v < 235);
+  }
+  return area >= 256 && mid >= fraction * area;
+}
+
+function toneAcrossMargin(
+  c: Crop,
+  owner: Uint8Array,
+  inside: number,
+  outside: number,
+) {
+  if (!hasTone(c, owner, c.stencil, inside)) return false;
+  const band = dilateBinaryMaskDisk(owner, c.width, c.height, 8);
+  return hasTone(c, band, owner, outside);
+}
+
+export function texturedDialogue(req: FluxWorkerRequest, c: Crop) {
+  const { compositeOwnership: owner, illustratedTitle: hint } = req;
+  if (
+    !req.verifyDialogue ||
+    req.ideogramPrint ||
+    owner?.length !== c.stencil.length
+  )
+    return false;
+  if (req.speechBubble) return !hint && toneAcrossMargin(c, owner, 0.14, 0.25);
+  return hint === "lettering" && toneAcrossMargin(c, owner, 0.65, 0.6);
+}
+
+// Black dialogue type on a transparent balloon needs its tone preserved.
+// A broad white knockout on a drawing must itself disappear. Prefer the
+// ordinary artwork prompt there, retaining the texture prompt for retry.
+export function preserveTexture(req: FluxWorkerRequest, c: Crop) {
+  if (!texturedDialogue(req, c)) return false;
+  let area = 0,
+    white = 0;
+  for (let i = 0; i < c.stencil.length; i++) {
+    if (!c.stencil[i]) continue;
+    area++;
+    white += Number(c.original[i * 4 + 1] >= 235);
+  }
+  return req.speechBubble ? white < 0.28 * area : white > 0.6 * area;
+}
 
 // Measure the white outline including holes and gaps. None of the light
 // samples can belong to a connected component of the dark plane.
@@ -97,6 +161,15 @@ function measurePrint(c: Crop, owner: Uint8Array, pixels: Buffer) {
   return counts;
 }
 
+function singleMask(req: FluxWorkerRequest) {
+  return (
+    sceneReading(req) ||
+    (req.illustratedTitle === "balloon-edge-reading" &&
+      !req.compositeOwnership &&
+      !req.speechBubble)
+  );
+}
+
 function compatible(req: FluxWorkerRequest, c: Crop, pixels: Buffer) {
   const { illustratedTitle: hint, compositeOwnership: owner } = req;
   const n = c.stencil.length;
@@ -106,8 +179,9 @@ function compatible(req: FluxWorkerRequest, c: Crop, pixels: Buffer) {
     pixels.length !== 4 * n
   )
     return;
-  if (sceneReading(req)) return c.stencil;
-  if (!req.verifyDialogue || req.ideogramPrint || owner?.length !== n) return;
+  if (!req.verifyDialogue || req.ideogramPrint) return;
+  if (singleMask(req)) return c.stencil;
+  if (owner?.length !== n) return;
   if (!hint || hint === "caption" || hint === "lettering") return owner;
 }
 
@@ -119,6 +193,26 @@ function repeated(counts: Uint32Array) {
     retained * 4 >= 3 * mass &&
     kept * 5 >= 4 * dark &&
     bright * 5 >= 4 * pale
+  );
+}
+
+// White type on black can leave no isolated dark components at all. A
+// small aside at a balloon rim may have only two. In both cases require
+// near-identical retention of *both* original polarities.
+function retainedReading(
+  hint: FluxWorkerRequest["illustratedTitle"],
+  counts: Uint32Array,
+) {
+  const [area, dark, pale, kept, bright, , mass, hits, retained] = counts;
+  if (kept < 0.94 * dark || bright < 0.94 * pale) return false;
+  if (hint === "caption")
+    return area >= 320 && dark * 3 >= area && pale * 6 >= area;
+  return (
+    hint === "balloon-edge-reading" &&
+    pale >= 0.65 * area &&
+    hits >= 2 &&
+    retained >= 48 &&
+    retained >= 0.75 * mass
   );
 }
 
@@ -137,7 +231,8 @@ export function readingEvidence(
   if (!result) return;
   const [area, dark, pale, , bright] = result;
   if (area < 160 || dark < 64) return;
-  if (repeated(result)) return "copy";
+  if (repeated(result) || retainedReading(req.illustratedTitle, result))
+    return "copy";
   if (
     req.illustratedTitle === "lettering" &&
     pale * 5 >= 2 * area &&

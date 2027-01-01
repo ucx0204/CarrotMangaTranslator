@@ -3,7 +3,7 @@ import type { MeasuredPaperPatch as Patch } from "./inpaintingEngine";
 import { tryBalloonAside } from "../runtimeSupport/nativeSourcePaper";
 import type { TranslationBlock } from "../../shared/textTypes";
 import {
-  automaticIdeogramDialogue,
+  verifiedIdeogramPrint,
   translatedQwenPage,
   type PaperSelection,
 } from "./qwenAutomaticDialogue";
@@ -18,6 +18,7 @@ import { neutralCrop } from "./neutralBitmap";
 import { registeredPrint } from "./crossingDialogueInk";
 import { projectWindowMask } from "./bubbleLayoutConstraintMask";
 import { maskComponents, visitMaskComponents } from "./rasterMasks";
+import { completeAsideStop } from "./workflowPrintGaps";
 
 type Field = {
   bounds: Rect;
@@ -143,18 +144,16 @@ function verticalAside(b: TranslationBlock) {
     /[\p{L}\p{N}]{2}/u.test(b.sourceText)
   );
 }
-function fresh(
-  o: PaperSelection & { hasProtectedMask?: boolean },
-  b: TranslationBlock,
-) {
+function registeredAside(o: PaperSelection, b: TranslationBlock) {
   return (
-    !!o.workflowDialogueRunId &&
-    !o.hasProtectedMask &&
     o.workflowPrintBlockIds?.includes(b.id) &&
     o.sharedInpaintGroupIdsByBlock?.[b.id]?.length &&
-    automaticIdeogramDialogue(o, b) &&
+    verifiedIdeogramPrint(o, b) &&
     verticalAside(b)
   );
+}
+function fresh(o: PaperSelection, b: TranslationBlock) {
+  return !!o.workflowDialogueRunId && registeredAside(o, b);
 }
 function plausibleColumn(word: Rect, em: number) {
   return (
@@ -223,17 +222,23 @@ export function sharedAsidePaper(
   b: TranslationBlock,
   word: Rect,
 ) {
-  if (!fresh(o, b)) return;
+  if (!registeredAside(o, b)) return;
   const f = measured(o, b, word);
   if (!f) return;
   const native = tryBalloonAside(f);
   const data = native === undefined ? recover(f) : native?.data;
-  if (data && translatedQwenPage(o, bboxToPixelRect))
-    return {
-      bounds: f.bounds,
-      data,
-      pixels: native?.pixels ?? Uint8Array.of(255, 255, 255),
-    };
+  if (
+    !data ||
+    (o.workflowDialogueRunId && !translatedQwenPage(o, bboxToPixelRect))
+  )
+    return;
+  const patch = {
+    bounds: f.bounds,
+    data,
+    pixels: native?.pixels ?? Uint8Array.of(255, 255, 255),
+  };
+  // Only a confirmed missed stop justifies switching a rebuild to paper.
+  if (completeAsideStop(f, b, patch) || o.workflowDialogueRunId) return patch;
 }
 
 function whiteMeasured(p?: Patch) {

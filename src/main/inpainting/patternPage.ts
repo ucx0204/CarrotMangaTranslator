@@ -228,6 +228,8 @@ function planPageMasks(
     blockId: options.blockId,
     blockIds: options.blockIds,
     ...(workflowDialogueRunId && { workflowDialogueRunId }),
+    ...(options.workflowPrintRebuild &&
+      !options.protectedMask && { workflowPrintRebuild: true }),
     workflowPrintBlockIds: options.workflowPrintBlockIds,
     page,
     bitmap,

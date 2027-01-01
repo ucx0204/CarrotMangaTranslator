@@ -35220,6 +35220,28 @@
         "pct": 87.75
       }
     },
+    "src/main/inpainting/workflowPrintGaps.ts": {
+      "lines": {
+        "covered": 139,
+        "total": 139,
+        "pct": 100
+      },
+      "statements": {
+        "covered": 180,
+        "total": 180,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 35,
+        "total": 35,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 160,
+        "total": 160,
+        "pct": 100
+      }
+    },
     "src/main/inpainting/workflowPrintKeyline.ts": {
       "lines": {
         "covered": 43,

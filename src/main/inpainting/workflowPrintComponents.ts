@@ -286,11 +286,18 @@ function endingIslands(
   return parts.filter((p) => supportedEnding(f, gray, data, p));
 }
 
-function alignedStop(head: Island, dot: Island, em: number, bottom: number) {
+export function printedStop(
+  head: Island,
+  dot: Island,
+  em: number,
+  bottom: number,
+  question: boolean,
+) {
   const a = head.rect,
     b = dot.rect;
   const gap = b.y - (a.y + a.h);
   return (
+    punctuationHead(head, em, question) &&
     b.y + b.h >= bottom - 0.65 * em &&
     gap > 0 &&
     gap <= 0.35 * em &&
@@ -378,8 +385,7 @@ export function finishBrushFlecks(
   if (parts.length !== 2) return;
   const [head, dot] = parts;
   if (
-    !punctuationHead(head, em, stop === "?") ||
-    !alignedStop(head, dot, em, word.y + word.h - bounds.y) ||
+    !printedStop(head, dot, em, word.y + word.h - bounds.y, stop === "?") ||
     !followsInk(f, gray, ink, head.rect)
   )
     return;

@@ -21,6 +21,7 @@ import {
 import type {
   InpaintingBlockConstraints,
   InpaintingWindowMask,
+  WorkflowPrintProof,
 } from "./inpaintingEngine";
 import {
   resolveEligiblePatternBlocks,
@@ -59,28 +60,27 @@ import {
 
 export type { PatternMaskContext } from "./patternMaskContext";
 
-type Options = InpaintingBlockConstraints & {
-  blockId?: string;
-  blockIds?: readonly string[];
-  workflowDialogueRunId?: string;
-  workflowPrintBlockIds?: readonly string[];
-  page: MangaPage;
-  bitmap: Buffer;
-  /** Immutable decoded original used only for diagnostic source evidence. */
-  sourceEvidenceBitmap?: Buffer;
-  /** Disabled by production; QA/offline callers opt in explicitly. */
-  collectSourceGlyphEvidence?: boolean;
-  width: number;
-  height: number;
-  mode?: "glyph" | "flux-region" | "codex-region";
-  conditionOnTypography?: boolean;
-  hasProtectedMask?: boolean;
-  measureIdeogramOutline?: boolean;
-  measureQwenBrush?: boolean;
-  excludedBlockIds?: readonly string[];
-  typographySegmentation?: KoharuTypographySegmentation;
-  signal?: AbortSignal;
-};
+type Options = InpaintingBlockConstraints &
+  WorkflowPrintProof & {
+    blockId?: string;
+    blockIds?: readonly string[];
+    page: MangaPage;
+    bitmap: Buffer;
+    /** Immutable decoded original used only for diagnostic source evidence. */
+    sourceEvidenceBitmap?: Buffer;
+    /** Disabled by production; QA/offline callers opt in explicitly. */
+    collectSourceGlyphEvidence?: boolean;
+    width: number;
+    height: number;
+    mode?: "glyph" | "flux-region" | "codex-region";
+    conditionOnTypography?: boolean;
+    hasProtectedMask?: boolean;
+    measureIdeogramOutline?: boolean;
+    measureQwenBrush?: boolean;
+    excludedBlockIds?: readonly string[];
+    typographySegmentation?: KoharuTypographySegmentation;
+    signal?: AbortSignal;
+  };
 export function buildPatternPageMask(o: Options) {
   const initial = buildMask(o);
   return recoverScreenedSound(o, initial, buildMask) ?? initial;
@@ -95,13 +95,7 @@ function buildMask(options: Options) {
   );
   const { conditionOnTypography } = options;
   const margins = new DialoguePrintMargins(eligible, conditionOnTypography);
-  const working = {
-    ...options,
-    selectedDialogue: margins.selected,
-    repeatedGlyphs: QwenRepeatedGlyphs.forPage(options),
-    unpairedTitleBands: new Map<number, QwenRuledTitleBand>(),
-    margins,
-  };
+  const working = pageMaskOptions(options, margins);
   for (const block of eligible) {
     if (options.signal?.aborted) throw createAbortError();
     mergePatternBlock(working, context, block);
@@ -115,12 +109,17 @@ function buildMask(options: Options) {
   return context;
 }
 
-type PatternMaskOptions = Options & {
-  margins: DialoguePrintMargins;
-  selectedDialogue?: ReadonlySet<string>;
-  unpairedTitleBands: Map<number, QwenRuledTitleBand>;
-  repeatedGlyphs?: QwenRepeatedGlyphs;
-};
+function pageMaskOptions(options: Options, margins: DialoguePrintMargins) {
+  return {
+    ...options,
+    margins,
+    selectedDialogue: margins.selected,
+    printedOnArt: new Set<string>(),
+    repeatedGlyphs: QwenRepeatedGlyphs.forPage(options),
+    unpairedTitleBands: new Map<number, QwenRuledTitleBand>(),
+  };
+}
+type PatternMaskOptions = ReturnType<typeof pageMaskOptions>;
 
 function mergePatternBlock(
   options: PatternMaskOptions,

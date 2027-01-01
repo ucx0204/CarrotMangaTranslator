@@ -810,3 +810,26 @@ ABI 12에서 글자와 말풍선의 영역 정보는 `bubbleMaskTypes.ts`가, �
 기존 Windows 기준 파일의 SHA-256을 확인해 원래 측정값을 추가했다.
 이전 파일의 검사 하한은 그대로 유지했다. 단계별 성능과 재현 조건은
 [ABI 12의 편집과 원문 제거](native-raster-core.md#abi-12의-편집과-원문-제거)에 기록했다.
+
+### Ideogram 자동 원문 제거와 재처리
+
+일반 번역에서 다시 지울 때는 `workflowErasureSource`가 원본과 저장된 결과를
+모두 확인하고 원본으로 되돌릴 수 있는 경우에만 `workflowPrintRebuild`를 전달한다.
+이 표시는 첫 실행의 작업 ID를 대신하지 않는다. `verifiedIdeogramPrint`가 전체 대사
+선택과 보호 영역을 다시 확인한 뒤 글자 테두리, 잘린 획, 배경 망점 검사에만 사용한다.
+부분 선택, 수동 말풍선, 보호 마스크가 있는 편집에는 이 보정을 적용하지 않는다.
+
+`workflowPrintKeyline`은 글자에 붙은 흰 테두리와 획 사이에 드러난 그림을 비교한다.
+`printedOnArt`는 그 결과를 현재 페이지의 마스크를 만드는 동안만 보관한다.
+글자 아래에 그림이 확인되면 말풍선 경계에서 잘린 획은 복구하되, 모델에
+말풍선 내부를 흰색으로 비워 달라는 지시를 보내지 않는다.
+`workflowPrintGaps`는 글자 검출과 실제 합성 범위를 같은 좌표에 놓고 누락된 획을
+찾는다. 붙은 말풍선에서 문장 부호의 점이 빠졌다면 원문의 마지막 기호,
+대응하는 윗획과 주변의 흰 여백을 함께 확인한다. 인접 글자의 범위를 확인한 뒤에도
+기존 영역 보호와 합성 결과 검사를 거친다.
+공통 마스크 함수와 자동 선택 판정의 파일별 의존성은
+`scripts/architecture-budget-baseline.json`에 반영했다.
+
+`workflowPrintGaps.ts`의 최초 커버리지는 Windows x64와 Node 26에서 측정했다.
+측정 파일 `.tmp/erase-0101/detail6/coverage-summary.json`의 SHA-256은
+`dd3936da11496a30b731aafb51ea43cd3217680667beb9243d51c5984581ff74`다.

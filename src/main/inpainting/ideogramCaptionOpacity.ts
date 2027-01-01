@@ -1,6 +1,7 @@
 import { tryBalloonOpacity } from "../runtimeSupport/nativeEdgeTone";
 import type { Ink } from "./ideogramInk";
 import { expandRect, type PixelRect } from "./maskGeometry";
+import { dilateBinaryMaskDisk as grow } from "./patternMaskMorphology";
 
 type Crop = Ink & { inkBounds?: PixelRect | null };
 type Sample = { crop: Crop; frame: PixelRect; decoded: Buffer };
@@ -103,6 +104,56 @@ function agrees(s: Sample, opacity: number) {
   );
 }
 
+// In a small screened balloon the contour can be closer to the type than
+// the composite padding. Keep a new, duplicate contour out of the pale
+// margin. Protect the actual core and dark detached punctuation as well.
+function duplicateContourGuard(c: Crop, pixels: Buffer, core: Uint8Array) {
+  const { original, stencil, width, height } = c;
+  if (core.length !== stencil.length) return;
+  const guard = grow(core, width, height, 5);
+  let area = 0,
+    paper = 0,
+    dark = 0,
+    added = 0;
+  for (let i = 0; i < stencil.length; i++) {
+    if (!stencil[i] || guard[i]) continue;
+    const k = 4 * i;
+    if (!neutral(original, k)) return;
+    const v = original[k + 1];
+    area++;
+    paper += Number(v >= 225);
+    added += Number(v >= 190 && pixels[k + 1] < 130);
+    if (v < 110) {
+      dark++;
+      guard[i] = 1;
+    }
+  }
+  if (
+    area < 128 ||
+    paper < 0.7 * area ||
+    dark > 0.015 * area ||
+    added < Math.max(10, 0.02 * area)
+  )
+    return;
+  return guard;
+}
+
+function restoreSmallMargin(c: Crop, pixels: Buffer, core?: Uint8Array) {
+  if (!core) return;
+  const guard = duplicateContourGuard(c, pixels, core);
+  if (!guard) return;
+  const { original, stencil, width, height } = c;
+  const keep = grow(guard, width, height, 2);
+  for (let i = 0; i < keep.length; i++) {
+    if (!stencil[i] || guard[i]) continue;
+    const k = 4 * i;
+    if (keep[i]) {
+      for (let p = k; p < k + 3; p++)
+        pixels[p] = Math.round((original[p] + pixels[p]) / 2);
+    } else pixels.writeUInt32LE(original.readUInt32LE(k), k);
+  }
+}
+
 /** Ideogram sometimes removes an entire translucent caption box along with
  * the type. Restore its measured opacity over the generated art. Keep the
  * original compositor, acceptance check and all unselected pixels intact. */
@@ -113,7 +164,9 @@ export function restoreCaptionOpacity(
   core?: Uint8Array,
 ) {
   const { width, height, inkBounds: b } = crop;
-  if (!b || Math.min(b.w, b.h) < 46 || b.w * b.h > 360000) return;
+  if (!b) return;
+  if (b.w * b.h <= 8192) restoreSmallMargin(crop, pixels, core);
+  if (!canMeasureOpacity(b)) return;
   if (tryBalloonOpacity(crop, b, decoded, pixels, core)) return;
   const frame = expandRect(b, width, height, 12);
   const s = { crop, frame, decoded };
@@ -130,6 +183,10 @@ export function restoreCaptionOpacity(
       pixels.fill(lighten(decoded[j + 1], opacity), j, j + 3);
     }
   }
+}
+
+function canMeasureOpacity(b: PixelRect) {
+  return Math.min(b.w, b.h) >= 46 && b.w * b.h <= 360000;
 }
 
 // The dots behind a translucent balloon can move by a few pixels when the

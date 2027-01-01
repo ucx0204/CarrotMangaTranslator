@@ -360,6 +360,7 @@ it.each(["qwen-image-2.1", "ideogram-4.6-q4", "flux-klein"] as const)(
       expect(options?.blockIds).toEqual(ids);
       expect(options?.preserveExistingInpainting).toBe(true);
       expect(options?.workflowDialogueRunId).toBe(expected);
+      expect(options?.workflowPrintRebuild).toBeUndefined();
       if (model === "flux-klein")
         expect(options?.workflowDialogueSides).toBeUndefined();
     };
@@ -394,6 +395,10 @@ it.each(["qwen-image-2.1", "ideogram-4.6-q4", "flux-klein"] as const)(
     });
     expect(inpaint.mock.lastCall?.[0].inpaintedImagePath).toBeUndefined();
     expect(inpaint.mock.lastCall?.[1]?.requireCompleteOutput).toBe(true);
+    expect(inpaint.mock.lastCall?.[1]?.workflowDialogueRunId).toBeUndefined();
+    expect(inpaint.mock.lastCall?.[1]?.workflowPrintRebuild).toBe(
+      model === "ideogram-4.6-q4" ? true : undefined,
+    );
     await images.dispose();
   },
 );

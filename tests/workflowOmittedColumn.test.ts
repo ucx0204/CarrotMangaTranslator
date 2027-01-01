@@ -148,7 +148,11 @@ it("requires both sparse detector tails and exactly one undisturbed balloon befo
 });
 
 it("vetoes empty, coloured, interrupted and clipped columns", async () => {
-  const { s, find } = await fixture();
+  const { s, find, options } = await fixture();
+  vi.stubEnv(
+    "MANGA_TRANSLATOR_LOG_PATH",
+    join(options.outputDir, "column.log"),
+  );
   const original = Buffer.from(s.pixels);
   for (const mutate of [
     () => s.pixels.fill(255),

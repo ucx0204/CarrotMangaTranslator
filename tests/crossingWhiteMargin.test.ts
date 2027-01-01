@@ -12,12 +12,24 @@ it("reveals the recovered art only in the measured white margin", () => {
   expect(read(model, 154, 92)).toBe(0);
   expect(read(merged, 154, 92)).toBe(1);
   expect(c.inpaintWindowConstraints[0]).toBe(merged);
+  expect(model.verifyDialogue).toBeUndefined();
   expect(read(c.validationWindowMasks[0], 154, 92)).toBe(0);
   expect(read(merged, 146, 92)).toBe(0);
   expect(read(merged, 191, 92)).toBe(0);
   expect(read(merged, 150, 165)).toBe(0);
   expect(c.pageMask[92 * width + 154]).toBe(0);
   expect(bitmap.equals(copy)).toBe(true);
+});
+it("verifies an unexpanded edge without changing its original detector mask", () => {
+  const { selection, edge } = crossing(3);
+  const c = buildPatternPageMask({ ...selection, mode: "flux-region" });
+  const model = c.inpaintWindowMasks[0];
+  expect(model.verifyDialogue).toBe(true);
+  expect(model.data).toBe(edge.data);
+  expect(edge).not.toHaveProperty("verifyDialogue");
+  expect(c.inpaintCompositeMasks[0]).toBe(model);
+  expect(c.inpaintWindowConstraints[0]).toBe(model);
+  expect(c.validationWindowMasks[0]).toBe(edge);
 });
 it("only extends a continuous repeated halo and leaves dark pixels untouched", () => {
   const scene = crossing();

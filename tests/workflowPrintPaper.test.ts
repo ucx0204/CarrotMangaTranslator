@@ -344,6 +344,13 @@ it("expands only visible, high-contrast ink on an automatically clipped rim", ()
   expect(readWindowMaskPixel(plan.compositeMask, 83, 151)).toBeTruthy();
   expect(readWindowMaskPixel(plan.compositeMask, 123, 151)).toBeFalsy();
   expect(readWindowMaskPixel(owned, 83, 151)).toBeFalsy();
+  // The same detected rim over a white keyline still needs the extended
+  // mask, but must not instruct the editor to draw an empty balloon.
+  const onArt = { ...rejected };
+  completeWorkflowRim({ ...o, printedOnArt: new Set([b.id]) }, b, word, onArt);
+  expect(onArt.modelMask.ideogramPrint).toBeUndefined();
+  expect(onArt.compositeMask).toEqual(plan.compositeMask);
+  expect(onArt.constraint).toEqual(plan.constraint);
 });
 
 it("follows a narrow rim reading over a busy drawing without filling the drawing", () => {

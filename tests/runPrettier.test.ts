@@ -17,6 +17,7 @@ type RunPrettierModule = {
   collectPrettierInventory(options: {
     root: string;
     listFiles?: () => string[];
+    getFileInfo?: () => Promise<{ ignored: boolean; inferredParser: string }>;
     lstat?: (path: string) => {
       isFile(): boolean;
       isSymbolicLink(): boolean;
@@ -57,6 +58,26 @@ afterEach(() => {
 });
 
 describe("run-prettier inventory", () => {
+  it("bounds simultaneous ignore-file reads and checks the last partial batch", async () => {
+    const paths = Array.from({ length: 1025 }, (_, i) => `src/file-${i}.ts`);
+    let active = 0;
+    let peak = 0;
+    const files = await runner.collectPrettierInventory({
+      root: createGitRepository(),
+      listFiles: () => paths,
+      lstat: () => ({ isFile: () => true, isSymbolicLink: () => false }),
+      getFileInfo: async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await Promise.resolve();
+        active--;
+        return { ignored: false, inferredParser: "typescript" };
+      },
+    });
+    expect(peak).toBeLessThanOrEqual(128);
+    expect(files).toEqual([...paths].sort());
+  });
+
   it("includes tracked and non-ignored untracked files only", async () => {
     const root = createGitRepository();
     write(root, ".gitignore", "scratch/\n");
