@@ -36,6 +36,7 @@ function createServerOutputTransport(
   };
   let forwardStartupOutput = true;
   let mtpMemoryEstimateMissing = false;
+  let cudaModuleLoadFailed = false;
   if (serverLogTarget?.creationError !== undefined) {
     recordServerLogFailure(normalizeError(serverLogTarget.creationError));
   }
@@ -48,6 +49,9 @@ function createServerOutputTransport(
     get mtpMemoryEstimateMissing() {
       return mtpMemoryEstimateMissing;
     },
+    get cudaModuleLoadFailed() {
+      return cudaModuleLoadFailed;
+    },
     dispose() {
       output.stdout.dispose();
       output.stderr.dispose();
@@ -58,12 +62,16 @@ function createServerOutputTransport(
     },
     /** @param {ServerOutputName} stream @param {unknown} chunk */
     record(stream, chunk) {
-      // Keep the fit diagnostic even after the bounded recent-output buffer
-      // rolls over, including warnings split across pipe chunks.
-      mtpMemoryEstimateMissing ||=
-        `${recent[stream].slice(-256)}${String(chunk)}`.includes(
+      // Preserve startup diagnostics across split writes and log rollover.
+      if (forwardStartupOutput) {
+        const diagnostic = `${recent[stream].slice(-256)}${String(chunk)}`;
+        mtpMemoryEstimateMissing ||= diagnostic.includes(
           "failed to measure the memory of the extra model, fitting without it",
         );
+        cudaModuleLoadFailed ||= diagnostic.includes(
+          "CUDA error: shared object initialization failed",
+        );
+      }
       recent[stream] = shrinkBuffer(recent[stream], chunk);
       serverLog.write(`[${stream}] ${chunk}`);
       emitServerInstallLog(options, chunk, forwardStartupOutput);

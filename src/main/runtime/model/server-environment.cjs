@@ -18,7 +18,7 @@ const {
   resolvePreferredLlamaRuntime,
 } = require("../simple-page-runtime-paths.cjs");
 
-/** @typedef {import("../runtime-jsdoc-types").RuntimeOptions & { port?: unknown }} ServerRuntimeOptions */
+/** @typedef {import("../runtime-jsdoc-types").RuntimeOptions & { port?: unknown; cudaEagerLoad?: boolean }} ServerRuntimeOptions */
 
 /** @param {string} serverPath @param {ServerRuntimeOptions} [options] */
 function buildLlamaServerEnv(serverPath, options = {}) {
@@ -30,6 +30,8 @@ function buildLlamaServerEnv(serverPath, options = {}) {
   applyLlamaCacheEnv(env, options);
   applyRocmEnv(env, backend, paths);
   applyMetalEnv(env, serverPath, backend);
+  if (backend === "cuda" && options.cudaEagerLoad === true)
+    env.CUDA_MODULE_LOADING = "EAGER";
   env.MANGA_TRANSLATOR_LLAMA_PORT = String(options.port);
   return env;
 }

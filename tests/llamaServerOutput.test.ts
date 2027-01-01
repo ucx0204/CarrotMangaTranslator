@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 type ProgressEvent = Record<string, unknown>;
 type OutputTransport = {
   mtpMemoryEstimateMissing: boolean;
+  cudaModuleLoadFailed: boolean;
   dispose: () => void;
   recent: { stdout: string; stderr: string };
   record: (stream: "stdout" | "stderr", chunk: unknown) => void;
@@ -75,8 +76,12 @@ describe("llama server output transport", () => {
       "stderr",
       "fitting without it: failed to create llama_context from model\n",
     );
+    expect(transport.cudaModuleLoadFailed).toBe(false);
+    transport.record("stderr", "E CUDA error: shared object initial");
+    transport.record("stderr", "ization failed\n");
     transport.record("stderr", "x".repeat(20000));
     expect(transport.mtpMemoryEstimateMissing).toBe(true);
+    expect(transport.cudaModuleLoadFailed).toBe(true);
     expect(transport.recent.stderr).not.toContain("fitting without it");
     transport.dispose();
   });

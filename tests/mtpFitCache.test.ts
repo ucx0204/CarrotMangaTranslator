@@ -90,6 +90,61 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+it("retries a confirmed CUDA module crash once without changing the model or poisoning the original fit (#230)", async () => {
+  const { buildLlamaServerEnv } =
+    require("../src/main/runtime/model/server-environment.cjs") as {
+      buildLlamaServerEnv: (path: string, launch: Options) => NodeJS.ProcessEnv;
+    };
+  const crash = Object.assign(new Error("startup exited"), {
+    cudaModuleLoadFailed: true,
+  });
+  const input = { ...options, disableMmap: true };
+  const start = vi.fn(async (_url: string, path: string, launch: Options) => {
+    if (!launch.cudaEagerLoad) throw crash;
+    expect(launch).toMatchObject({
+      disableMmap: false,
+      ctx: options.ctx,
+      maxTokens: options.maxTokens,
+      modelFile: options.modelFile,
+      useDraft: true,
+    });
+    expect(buildLlamaServerEnv(path, launch).CUDA_MODULE_LOADING).toBe("EAGER");
+    return { effectiveFitTargetMb: 2048 };
+  });
+  await withMtpFitCache("url", binary, input, start);
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(input.disableMmap).toBe(true);
+  expect(input).not.toHaveProperty("cudaEagerLoad");
+  await withMtpFitCache("url", binary, input, start);
+  expect(start).toHaveBeenCalledTimes(3);
+  expect(start.mock.calls[2][2].fitTargetMb).toBe(2048);
+  await withMtpFitCache("url", binary, { ...input, computeGpuIndex: 1 }, start);
+  expect(start.mock.calls[3][2]).not.toHaveProperty("cudaEagerLoad");
+  expect(start.mock.calls[3][2].fitTargetMb).toBe(1024);
+});
+
+it.each([
+  { mode: "second crash", patch: {}, attempts: 2 },
+  { mode: "CPU", patch: { llamaRuntimeProfile: "cpu" }, attempts: 1 },
+  {
+    mode: "cancelled",
+    patch: { abortSignal: AbortSignal.abort() },
+    attempts: 1,
+  },
+  { mode: "ordinary failure", patch: {}, attempts: 1 },
+])("limits CUDA recovery on $mode", async ({ mode, patch, attempts }) => {
+  const error = Object.assign(new Error("server failure"), {
+    cudaModuleLoadFailed: mode !== "ordinary failure",
+  });
+  const start = vi.fn(async () => {
+    throw error;
+  });
+  await expect(
+    withMtpFitCache("url", binary, { ...options, ...patch }, start),
+  ).rejects.toBe(error);
+  expect(start).toHaveBeenCalledTimes(attempts);
+});
+
 it("limits measured 26B/31B launches to the verified GPU, assets, and defaults", async () => {
   const server = join(root, "llama-b12977-cuda12.4", "llama-server.exe");
   const dense = {

@@ -126,8 +126,13 @@ async function startCalibratedServer(baseUrl, serverPath, options) {
     emitServerReady(options);
   } catch (error) {
     const startupError = await normalizeVramThrottleError(error, options);
+    // An exit receipt is mandatory before a second process can claim the GPU.
+    const cudaModuleLoadFailed =
+      running.child.exitCode !== null &&
+      running.child.exitCode !== 0 &&
+      running.outputTransport.cudaModuleLoadFailed;
     terminateChildProcessTree(running.child);
-    throw normalizeStartupError(
+    const failure = normalizeStartupError(
       startupError,
       baseUrl,
       serverPath,
@@ -135,6 +140,9 @@ async function startCalibratedServer(baseUrl, serverPath, options) {
       launchOptions,
       running.recent,
     );
+    if (cudaModuleLoadFailed && failure instanceof Error)
+      Object.assign(failure, { cudaModuleLoadFailed });
+    throw failure;
   } finally {
     options.abortSignal?.removeEventListener?.("abort", running.onAbort);
   }

@@ -25,6 +25,76 @@ const DEFAULT_CALIBRATION_DEPENDENCIES = Object.freeze({
   shouldCalibrateMtpFit,
 });
 
+// Reuse a successful workaround only for the same runtime, model and adapter
+// during this app session. Normal launches keep their original memory policy.
+let recoveredCudaLaunch = "";
+
+/** @param {unknown} error @param {CalibrationOptions} options */
+function canRetryCudaModuleFailure(error, options) {
+  return (
+    !options.abortSignal?.aborted &&
+    error instanceof Error &&
+    error.name !== "AbortError" &&
+    "cudaModuleLoadFailed" in error &&
+    error.cudaModuleLoadFailed === true
+  );
+}
+
+/**
+ * @template {{ effectiveFitTargetMb?: unknown }} T
+ * @param {string} baseUrl
+ * @param {string} serverPath
+ * @param {CalibrationOptions} options
+ * @param {(baseUrl: string, serverPath: string, options: CalibrationOptions) => Promise<T>} start
+ */
+async function withMtpFitCache(baseUrl, serverPath, options, start) {
+  if (!shouldCalibrateMtpFit(options) || options.cudaEagerLoad)
+    return startWithCachedFit(baseUrl, serverPath, options, start);
+  const key = JSON.stringify([
+    serverPath,
+    options.modelRepo,
+    options.modelFile,
+    options.mtpFitGpuIdentity,
+    options.computeGpuIndex,
+    options.ctx,
+  ]);
+  if (key !== recoveredCudaLaunch) {
+    try {
+      return await startWithCachedFit(baseUrl, serverPath, options, start);
+    } catch (error) {
+      if (!canRetryCudaModuleFailure(error, options)) throw error;
+      emitCalibrationProgress(
+        options,
+        "booting",
+        "Gemma 다시 준비 중",
+        "그래픽 메모리를 먼저 확보한 뒤 다시 시도합니다.",
+        {
+          progressMode: "indeterminate",
+          installLogLine:
+            "CUDA 모듈 초기화 실패. EAGER 및 메모리 매핑으로 한 번 다시 시작합니다.",
+        },
+      );
+    }
+  }
+  options.abortSignal?.throwIfAborted();
+  // Load kernels before model allocation and use file-backed weights to
+  // reduce Windows commit pressure. The fit cache includes argv and CUDA env.
+  try {
+    const server = await startWithCachedFit(
+      baseUrl,
+      serverPath,
+      { ...options, cudaEagerLoad: true, disableMmap: false },
+      start,
+    );
+    recoveredCudaLaunch = key;
+    return server;
+  } catch (error) {
+    if (key === recoveredCudaLaunch && !options.abortSignal?.aborted)
+      recoveredCudaLaunch = "";
+    throw error;
+  }
+}
+
 /**
  * Only persist a target after the normal startup performance probe succeeds.
  * A cache hit skips the known-bad initial allocation, never the health probe.
@@ -34,7 +104,7 @@ const DEFAULT_CALIBRATION_DEPENDENCIES = Object.freeze({
  * @param {CalibrationOptions} options
  * @param {(baseUrl: string, serverPath: string, options: CalibrationOptions) => Promise<T>} start
  */
-async function withMtpFitCache(baseUrl, serverPath, options, start) {
+async function startWithCachedFit(baseUrl, serverPath, options, start) {
   // Cache lookup, correction and invalidation must all use the actual launch
   // identity. A success with a different draft length cannot validate this one.
   const initial = initialMtpFitOptions(serverPath, options);
