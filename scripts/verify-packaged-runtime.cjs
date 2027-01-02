@@ -441,13 +441,11 @@ function verifyHayaiInferenceModule() {
 
 function verifyEditorialRuntimeFiles() {
   const { win } = require("../electron-builder.config.cjs");
-  const destinations = new Set([
-    "font-editorial/v9-r2",
-    "f9",
-    "font-editorial-worker",
-  ]);
+  const workers = "font-editorial-worker";
+  const destinations = new Set(["font-editorial/v9-r2", "f9", workers]);
   let files = 0;
   let bytes = 0;
+  let hasRasterWorker = false;
   for (const { from, to, filter } of win.extraResources) {
     if (!to || !destinations.has(to)) continue;
     if (!from || !Array.isArray(filter))
@@ -465,18 +463,18 @@ function verifyEditorialRuntimeFiles() {
           `Packaged editorial runtime differs from its source: ${to}/${name}`,
         );
       }
-      if (
-        name.startsWith("model/") ||
-        (to === "font-editorial-worker" && !name.endsWith(".py"))
-      )
-        continue;
+      if (name.startsWith("model/")) continue;
+      if (to === workers && !name.endsWith(".py")) continue;
+      if (to === workers && name === "editorial_raster.py")
+        hasRasterWorker = true;
       files++;
       bytes += packaged.length;
     }
   }
-  // R31 ships 36 interpreter/manifest files, 309 native dependency files and
-  // 31 workers (259,715,285 bytes). Model weights use the ordinary app budget.
-  if (files > 376 || bytes > 248 * 1024 * 1024)
+  // R31 includes 36 interpreter/manifest files, 309 dependencies and 32
+  // workers including the Rust raster binding. Model weights stay in the app budget.
+  if (files && !hasRasterWorker) throw new Error("Missing editorial_raster.py");
+  if (files > 377 || bytes > 248 * 1024 * 1024)
     throw new Error(
       `Editorial runtime budget exceeded: ${files} files, ${bytes} bytes`,
     );
