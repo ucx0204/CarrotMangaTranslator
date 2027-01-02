@@ -11,6 +11,8 @@ import type { AppOperationActivityEvent } from "../../../shared/appOperationType
 import type { StatusCenterHistoryEntry } from "../lib/statusCenterHistoryStore";
 import { StatusJobHistory } from "./StatusPopoverDetails";
 import { ConcurrentTaskStatus } from "./ConcurrentTaskStatus";
+import { ModelTaskList, RunningTaskTitle } from "./ModelTaskList";
+import { ModelTaskQueueContext } from "../hooks/modelTaskQueue";
 import { CompletionSoundControl } from "./CompletionSoundControl";
 import type { StatusLogContext, StatusLogEntry } from "../hooks/useStatusLog";
 import {
@@ -114,6 +116,7 @@ export function StatusPopover({
         onOpenErrorReport={onOpenErrorReport}
       />
       <AppUpdateStatus />
+      <RunningTaskTitle />
       <ConcurrentTaskStatus
         {...display}
         hideIdle={updateVisible}
@@ -123,6 +126,7 @@ export function StatusPopover({
         onOpenExport={onOpenExport}
         onReviewResults={onReviewResults}
       />
+      <ModelTaskList fallbackId={titleId} />
       <FailedPageList pages={failedPages} onRetryPage={onRetryPage} />
       <StatusJobHistory entries={jobHistory} />
       <StatusPopoverLog {...statusLogProps(display.jobState, statusEntries)} />
@@ -170,7 +174,9 @@ function StatusPopoverHeader({
   return (
     <header>
       <div>
-        <h2 id={titleId}>{t("statusDock.title")}</h2>
+        <h2 id={titleId} tabIndex={-1}>
+          {t("statusDock.title")}
+        </h2>
         {statusCount > 0 ? (
           <span>{t("statusDock.recentCount", { count: statusCount })}</span>
         ) : null}
@@ -261,6 +267,9 @@ const StatusPopoverLog = React.memo(function StatusPopoverLog({
   workflowActive: boolean;
 }): React.JSX.Element | null {
   const { t } = useTranslation("components");
+  const hasQueue = Boolean(
+    React.useContext(ModelTaskQueueContext)?.waiting.length,
+  );
   const [visibleCount, setVisibleCount] = React.useState(STATUS_LOG_BATCH_SIZE);
   // This popover grows upwards. Keep the initial viewport during a page run
   // so the first log entries cannot move the progress or cancel controls.
@@ -291,7 +300,11 @@ const StatusPopoverLog = React.memo(function StatusPopoverLog({
   };
   return (
     <section
-      className="status-log-section"
+      className={
+        hasQueue
+          ? `status-log-section ${styles.withQueue}`
+          : "status-log-section"
+      }
       aria-label={t("statusDock.statusHistory")}
     >
       <div className="status-log-section-heading">

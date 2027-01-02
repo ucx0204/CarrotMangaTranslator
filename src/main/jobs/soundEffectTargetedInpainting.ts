@@ -3,8 +3,12 @@ import {
   usesRegionInpainting,
   usesTypographyInpainting,
 } from "../../shared/inpaintingSettingsTypes";
+import {
+  buildIncompleteInpaintingWarnings,
+  mergeTargetedInpaintingCompletion,
+  type TargetedSoundEffectInpaintingResult,
+} from "./soundEffectErasureOutcome";
 import type { MangaPage } from "../../shared/libraryTypes";
-import { normalizeTranslationCompletionReferences } from "../translationCompletionReferences";
 import { getAppPaths } from "../appPaths";
 import { inpaintPatternPage } from "../inpainting";
 import { withPatternMaskBatch } from "../inpainting/patternMaskWorker";
@@ -14,7 +18,6 @@ import {
   type ErasureProgressReporter,
   type InpaintingEngineLease,
 } from "../inpainting/inpaintingEnginePool";
-import { resolveEligiblePatternBlocks } from "../inpainting/patternBlockEligibility";
 import { openChapter, updatePagesAfterInpainting } from "../library";
 import { getAppSettings } from "../settingsStore";
 import type { ImageDecodeFallback } from "../regionCrop";
@@ -25,11 +28,6 @@ import {
   bubbleLayoutJobOptions,
   runBubbleLayoutMaskPrepass,
 } from "./bubbleLayoutJob";
-
-export type TargetedSoundEffectInpaintingResult = {
-  changedPageIds: string[];
-  warnings: string[];
-};
 
 export type SoundEffectInpaintingDependencies = {
   getAppPaths: typeof getAppPaths;
@@ -336,7 +334,7 @@ async function inpaintPageTarget({
     });
     const erased = new Set(result.erasedBlockIds ?? []);
     warnings.push(
-      ...buildIncompleteInpaintingWarnings(page, selectedIds, erased),
+      ...buildIncompleteInpaintingWarnings(page.name, selectedIds, erased),
     );
     if (erased.size === 0) return { warnings };
     return {
@@ -358,45 +356,6 @@ async function inpaintPageTarget({
   }
 }
 
-function mergeTargetedInpaintingCompletion(
-  page: MangaPage,
-  erased: ReadonlySet<string>,
-): MangaPage {
-  const current = normalizeTranslationCompletionReferences(
-    page.translationCompletion,
-    page.blocks,
-  );
-  if (!current) return page;
-  const erasedBlockIds = [
-    ...new Set([...(current.erasedBlockIds ?? []), ...erased]),
-  ];
-  const erasedSet = new Set(erasedBlockIds);
-  const allEligibleErased = resolveEligiblePatternBlocks(page).every((block) =>
-    erasedSet.has(block.id),
-  );
-  return {
-    ...page,
-    translationCompletion: {
-      workflow: current.workflow,
-      status: allEligibleErased ? "completed" : "pending",
-      ...(erasedBlockIds.length > 0 ? { erasedBlockIds } : {}),
-    },
-  };
-}
-
-function buildIncompleteInpaintingWarnings(
-  page: MangaPage,
-  selectedIds: readonly string[],
-  erased: ReadonlySet<string>,
-): string[] {
-  return selectedIds
-    .filter((blockId) => !erased.has(blockId))
-    .map(
-      (blockId) =>
-        `${page.name}: 효과음 ${blockId}의 원문을 지우지 못했습니다. 번역문은 유지했습니다.`,
-    );
-}
-
 async function persistInpaintedPages(
   chapterId: string,
   outcomes: readonly PageInpaintingOutcome[],
@@ -410,7 +369,16 @@ async function persistInpaintedPages(
   if (changed.length === 0) return { changedPageIds: [], warnings };
   try {
     await dependencies.updatePages(chapterId, changed);
-    return { changedPageIds: changed.map((page) => page.id), warnings };
+    const partialPages = new Map<string, readonly string[]>();
+    for (const outcome of outcomes) {
+      if (outcome.page && outcome.warnings.length && outcome.erasedBlockIds)
+        partialPages.set(outcome.page.id, outcome.erasedBlockIds);
+    }
+    return {
+      changedPageIds: changed.map((page) => page.id),
+      warnings,
+      ...(partialPages.size ? { partialPages } : {}),
+    };
   } catch (error) {
     throwIfAborted(signal);
     warnings.push(

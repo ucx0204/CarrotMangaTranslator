@@ -23,6 +23,8 @@ import type { AppActivityState } from "../../../shared/appActivityTypes";
 export type RunAnalysisMode = "pending" | "all" | "single-page" | "page-set";
 
 export type TranslationFlowOptions = {
+  /** An enqueued flow can start after the user navigates away. */
+  queuedFrom?: Pick<ChapterSnapshot, "id" | "workId">;
   codexTypesetting?: import("../../../shared/codexTypesettingTypes").CodexTypesettingOptions;
   selection: ChapterRunSelection[];
   workflowMode: TranslationWorkflowMode;

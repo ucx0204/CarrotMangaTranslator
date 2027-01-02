@@ -82,6 +82,8 @@ export async function runSoundEffectTranslationJob(
   if (input.request.resumeImageRunId) return resumeSoundEffectImages(input);
   const run = async () => {
     const pipeline = dependencies.createPipelineDependencies();
+    const settings = input.context.executionSettings;
+    if (settings) pipeline.settings = { getAppSettings: async () => settings };
     const prepared = await prepareSoundEffectTranslationRun(
       input,
       dependencies,

@@ -615,7 +615,8 @@ describe("production cleanup coverage floor gate", () => {
     // Shared bubble contracts retain the original fragment and partition floors.
     // Natural line fitting keeps the previous metrics, wrapping and horizontal layout floors.
     // Issue #233 brings the existing chapter image relocation authority into scope.
-    expect(scope.existing).toHaveLength(943);
+    // Queued work uses the translation result applier and toast actions.
+    expect(scope.existing).toHaveLength(945);
     // Includes global chat, shared actions, OpenCode help, MCP event streams, shared
     // translation instructions and image budget; inherited floors remain unchanged.
     // inherited floors remain unchanged.
@@ -684,7 +685,8 @@ describe("production cleanup coverage floor gate", () => {
     // ABI 12 image stages, protected lettering, dialogue paper and library updates.
     // Prepared paragraphs and the ABI 17 natural text adapter have their own floors.
     // Workflow print gap recovery has its own mask and peer-protection tests.
-    expect(scope.added).toHaveLength(2327);
+    // The page workflow SFX pass and the session work queue add three modules each.
+    expect(scope.added).toHaveLength(2333);
     expect(scope.deleted).toHaveLength(12);
   });
 });

@@ -7,6 +7,13 @@ import {
 } from "./pageWorkflowTypes";
 import { type PageWorkflowStage } from "./pageWorkflowStages";
 
+export function workflowSoundEffectOptions(ui?: UiSettings) {
+  return {
+    autoFontMatching: ui?.sfxAutoFontMatchingDefault ?? false,
+    inpaintAfterTranslation: ui?.sfxInpaintAfterTranslationDefault ?? false,
+  };
+}
+
 export function initialPageWorkflowPlan(ui: UiSettings = {}) {
   if (ui.pageWorkflowDefault) return ui.pageWorkflowDefault;
   const stages: PageWorkflowStage[] = ["ocr", "translate"];

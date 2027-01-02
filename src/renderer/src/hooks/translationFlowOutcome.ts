@@ -73,6 +73,7 @@ export function finishTranslationFlow(
   completion: { eraseOriginal: boolean; bubbleLayout: boolean },
   context: TranslationFlowOutcomeContext,
   elapsedMs: number,
+  includesEditor: boolean,
 ): RunAnalysisOutcome {
   if (!aggregate.anyAttempted) return "no-op";
   if (aggregate.anyFailed) {
@@ -104,7 +105,7 @@ export function finishTranslationFlow(
 
   const message = context.t(resolveFlowMessageKey(completion, "completed"));
   setFlowTerminal(context, "completed", message, undefined, elapsedMs);
-  if (completion.eraseOriginal) {
+  if (completion.eraseOriginal && includesEditor) {
     context.setShowBlockChrome(false);
   }
   context.notificationPort.success(message);

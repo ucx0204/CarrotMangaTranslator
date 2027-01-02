@@ -164,6 +164,7 @@ function useInpaintingRunController(
     clearPageImageCache: derivedState.clearPageImageCache,
     clearRetouchHistory: retouch.clearRetouchHistory,
     currentChapter: core.currentChapter,
+    currentChapterRef: core.currentChapterRef,
     dirty,
     flowCancellationRef: uiState.jobFlowCancellationRef,
     jobActive:

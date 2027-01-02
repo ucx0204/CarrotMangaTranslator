@@ -21,11 +21,11 @@ type InpaintingResultContext = {
 export function applyTranslationInpaintingResult(
   result: StartInpaintingResult,
   selection: AutoInpaintingChapterSelection,
-  currentChapter: ChapterSnapshot,
+  currentChapter: ChapterSnapshot | null,
   context: InpaintingResultContext,
 ): void {
   const liveChapter = result.chapters?.find(
-    (chapter) => chapter.id === currentChapter.id,
+    (chapter) => chapter.id === currentChapter?.id,
   );
   if (liveChapter) {
     context.clearRetouchHistory();

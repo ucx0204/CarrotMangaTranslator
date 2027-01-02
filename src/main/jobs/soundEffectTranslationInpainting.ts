@@ -1,10 +1,10 @@
-import type {
-  StartSoundEffectTranslationRequest,
-  StartSoundEffectTranslationResult,
-} from "../../shared/analysisTypes";
+import type { StartSoundEffectTranslationRequest } from "../../shared/analysisTypes";
 import type { JobEvent } from "../../shared/jobTypes";
 import type { inpaintCreatedSoundEffectBlocks } from "./soundEffectTargetedInpainting";
-import type { TranslationJobContext } from "./translationJobTypes";
+import type {
+  TranslationJobContext,
+  SoundEffectTranslationJobState,
+} from "./translationJobTypes";
 
 export async function maybeInpaintTranslatedSoundEffectBlocks({
   abortController,
@@ -23,10 +23,10 @@ export async function maybeInpaintTranslatedSoundEffectBlocks({
   inpaintCreatedBlocks: typeof inpaintCreatedSoundEffectBlocks;
   pageTotal: number;
   request: StartSoundEffectTranslationRequest;
-  state: {
-    createdBlocksByPage: StartSoundEffectTranslationResult["createdBlocksByPage"];
-    warnings: string[];
-  };
+  state: Pick<
+    SoundEffectTranslationJobState,
+    "createdBlocksByPage" | "warnings" | "erasureResult"
+  >;
 }): Promise<void> {
   if (
     !request.inpaintAfterTranslation ||
@@ -45,6 +45,7 @@ export async function maybeInpaintTranslatedSoundEffectBlocks({
     pageTotal,
   };
   emit(running);
+  state.createdBlocksByPage = mergeErasureTargets(state.createdBlocksByPage);
   const result = await inpaintCreatedBlocks(
     request.chapterId,
     state.createdBlocksByPage,
@@ -53,5 +54,20 @@ export async function maybeInpaintTranslatedSoundEffectBlocks({
     undefined,
     (detail, transfer) => emit({ ...running, detail, ...transfer }),
   );
+  state.erasureResult = result;
   state.warnings.push(...result.warnings);
+}
+
+// A resumed page can have both previously translated effects needing erasure
+// and freshly translated candidates. They must share one input image.
+function mergeErasureTargets(
+  entries: SoundEffectTranslationJobState["createdBlocksByPage"],
+) {
+  const targets = new Map<string, string[]>();
+  for (const { pageId, blockIds } of entries) {
+    const existing = targets.get(pageId);
+    if (existing) existing.push(...blockIds);
+    else targets.set(pageId, [...blockIds]);
+  }
+  return Array.from(targets, ([pageId, blockIds]) => ({ pageId, blockIds }));
 }

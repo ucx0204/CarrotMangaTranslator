@@ -94,6 +94,40 @@ afterEach(() => {
 });
 
 describe("useRunInpaintingSelectionAction", () => {
+  it("keeps a queued erase in its original work without changing a different editor", async () => {
+    const target = { ...makeChapter(), id: "other", workId: "queued-work" };
+    const options = makeOptions({
+      currentChapterRef: { current: makeChapter() },
+    });
+    startInpainting.mockResolvedValue({
+      status: "completed",
+      chapters: [target],
+      pagesChanged: 1,
+      blocksErased: 1,
+    });
+    const { result } = renderHook(() =>
+      useRunInpaintingSelectionAction(options),
+    );
+    await act(() =>
+      result.current(
+        [{ chapterId: target.id, mode: "all" }],
+        { bubbleLayout: { enabled: true, policy: "balanced" } },
+        target.workId,
+      ),
+    );
+    expect(startInpainting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workId: target.workId,
+        selections: [{ chapterId: target.id, mode: "all" }],
+      }),
+    );
+    expect(options.setPeekOriginal).not.toHaveBeenCalled();
+    expect(options.setShowBlockChrome).not.toHaveBeenCalled();
+    expect(options.clearRetouchHistory).not.toHaveBeenCalled();
+    expect(options.mergeLiveChapter).not.toHaveBeenCalled();
+    expect(options.refreshLibrary).toHaveBeenCalledOnce();
+  });
+
   it("treats the picker start as confirmation and records the batch once", async () => {
     const options = makeOptions();
     startInpainting.mockResolvedValue({

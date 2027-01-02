@@ -1,4 +1,35 @@
 {
+  "modelQueue": {
+    "add": "加入佇列",
+    "title": "等待佇列",
+    "count": "等待中 {{count}} 項",
+    "running": "處理中",
+    "paused": "已暫停",
+    "withEffects": "頁面作業＋音效",
+    "next": "下個",
+    "pause": "暫停佇列",
+    "pauseHint": "目前的工作完成後，暫停後續工作。",
+    "resume": "繼續佇列",
+    "resumeHint": "目前的工作結束後，依序處理等待中的工作。",
+    "up": "上移",
+    "down": "下移",
+    "remove": "移出佇列",
+    "undo": "復原",
+    "view": "工作中心",
+    "chapters": "{{title}} 等，另 {{more}} 話",
+    "pages": "{{count}} 頁",
+    "added": "已加入佇列第 {{position}} 位。",
+    "moved": "已將《{{work}}》移至第 {{position}} 位。",
+    "removed": "已將《{{work}}》移出佇列。",
+    "started": "開始處理佇列中的《{{work}}》。",
+    "missing": "找不到所選的作品或章節。",
+    "providerChanged": "翻譯引擎已變更，已略過這項工作。請重新加入。",
+    "failed": "無法啟動佇列中的工作。"
+  },
+  "pageWorkflowEffects": {
+    "all": "所有剩餘候選項",
+    "description": "直接翻譯所有剩餘音效，略過檢查。字型比對與原文移除會使用音效翻譯中儲存的預設值。"
+  },
   "ideogram": {
     "name": "Ideogram 4.6",
     "description": "當音效字和畫面重疊，或文字下方有許多線條和網點時，建議先試這個模型。",
@@ -1286,6 +1317,7 @@
           "erase": "原文去除",
           "layout": "對話框與換行配置",
           "review": "自動檢查",
+          "sfx": "音效翻譯",
           "preparing": "工作準備"
         },
         "measuredTotal": "已記錄階段總計",

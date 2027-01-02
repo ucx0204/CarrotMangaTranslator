@@ -1,4 +1,35 @@
 {
+  "modelQueue": {
+    "add": "대기열에 추가",
+    "title": "대기열",
+    "count": "대기 {{count}}개",
+    "running": "진행 중",
+    "paused": "일시정지 중",
+    "withEffects": "페이지 작업 + 효과음",
+    "next": "다음",
+    "pause": "일시정지",
+    "pauseHint": "현재 작업이 끝나도 다음 작업을 시작하지 않습니다.",
+    "resume": "대기열 재개",
+    "resumeHint": "앞 작업이 끝나면 순서대로 시작합니다.",
+    "up": "위로 이동",
+    "down": "아래로 이동",
+    "remove": "대기열에서 빼기",
+    "undo": "되돌리기",
+    "view": "작업 센터",
+    "chapters": "{{title}} 외 {{more}}개 화",
+    "pages": "{{count}}페이지",
+    "added": "대기열 {{position}}번째에 추가했습니다.",
+    "moved": "{{work}} 작업을 {{position}}번째로 옮겼습니다.",
+    "removed": "‘{{work}}’ 작업을 대기열에서 뺐습니다.",
+    "started": "‘{{work}}’ 대기 작업을 시작합니다.",
+    "missing": "선택한 작품이나 화를 찾지 못했습니다.",
+    "providerChanged": "번역 엔진이 바뀌어 이 작업을 건너뛰었습니다. 다시 추가해 주세요.",
+    "failed": "대기 작업을 시작하지 못했습니다."
+  },
+  "pageWorkflowEffects": {
+    "all": "남은 후보 모두",
+    "description": "검토 없이 남은 효과음을 모두 번역합니다. 폰트 맞춤과 원문 지우기는 ‘효과음 번역 실행’에 저장한 설정을 따릅니다."
+  },
   "ideogram": {
     "name": "Ideogram 4.6",
     "description": "효과음이 그림과 겹치거나 글자 뒤에 선과 망점이 많을 때 먼저 써 보세요.",
@@ -1286,6 +1317,7 @@
           "erase": "원문 제거",
           "layout": "말풍선·줄 배치",
           "review": "자동 검수",
+          "sfx": "효과음 번역",
           "preparing": "작업 준비"
         },
         "measuredTotal": "기록된 단계 합계",

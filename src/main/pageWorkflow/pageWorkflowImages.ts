@@ -122,7 +122,8 @@ export function createWorkflowImages(
       chapter: ChapterSnapshot,
       pageIds: string[],
     ) => {
-      if (stage === "detect" || stage === "review") await layout.dispose();
+      if (stage === "detect" || stage === "review" || stage === "sfx")
+        await layout.dispose();
       if (
         stage === "erase" ||
         (stage === "layout" && context.plan.bubbleLayout)

@@ -15,6 +15,7 @@ import type { TranslationFlowOptions } from "../hooks/useTranslationActions";
 import { Modal } from "./ui/Modal";
 import { ConfirmModal } from "./ConfirmModal";
 import { handoffActiveModalToWorkCenter } from "../lib/modalWorkCenterHandoff";
+import { useWaitingQueue } from "../hooks/modelTaskQueue";
 import { TranslationOptionsActionBar } from "./TranslationOptionsActionBar";
 import {
   type TranslationOptionsFormProps,
@@ -101,34 +102,28 @@ function HayaiTranslationOptionsModal(props: TranslationOptionsModalProps) {
   );
 }
 
-function LegacyTranslationOptionsModal({
-  headerExtra,
-  resizeFromWidth,
-  settings,
-  chapter,
-  currentPageId,
-  initialScope = "current-pending",
-  library,
-  uiSettings,
-  sourceLanguage,
-  targetLanguage,
-  onClose,
-  ...startCallbacks
-}: TranslationOptionsModalProps &
-  TranslationModalPresentation): React.JSX.Element {
+function LegacyTranslationOptionsModal(
+  props: TranslationOptionsModalProps & TranslationModalPresentation,
+): React.JSX.Element {
+  const { settings, chapter, uiSettings, onClose } = props;
   const { t } = useTranslation("components");
   const state = useTranslationOptionsModalState(
     chapter,
-    initialScope,
-    library,
+    props.initialScope ?? "current-pending",
+    props.library,
     uiSettings,
-    { sourceLanguage, targetLanguage },
+    {
+      sourceLanguage: props.sourceLanguage,
+      targetLanguage: props.targetLanguage,
+    },
     settings,
   );
   const actions = useTranslationStartActions({
+    chapter,
     formProps: state.formProps,
     onClose,
-    ...startCallbacks,
+    onStart: props.onStart,
+    onPersistDefaults: props.onPersistDefaults,
     overwriteRisk: state.overwriteRisk,
     runSelection: state.runSelection,
   });
@@ -138,8 +133,8 @@ function LegacyTranslationOptionsModal({
         title={t("translationOptions.title")}
         size="lg"
         width="min(880px, 100%)"
-        headerExtra={headerExtra}
-        resizeFromWidth={resizeFromWidth}
+        headerExtra={props.headerExtra}
+        resizeFromWidth={props.resizeFromWidth}
         onClose={onClose}
         fillHeight
         cardClassName="translation-options-modal page-picker-fill-modal"
@@ -155,21 +150,25 @@ function LegacyTranslationOptionsModal({
               state.runSelection.length === 0 ||
               isCodexErasureBlocked(state.formProps)
             }
-            startLabel={t(
-              state.hasResumeSelection
-                ? "translationOptions.continueSelection"
-                : "translationOptions.startSelection",
-            )}
+            startLabel={
+              actions.queue
+                ? t("modelQueue.add")
+                : t(
+                    state.hasResumeSelection
+                      ? "translationOptions.continueSelection"
+                      : "translationOptions.startSelection",
+                  )
+            }
           />
         }
       >
         <OcrRecommendation
-          sourceLanguage={sourceLanguage}
+          sourceLanguage={props.sourceLanguage}
           pipeline={settings?.ocr.pipeline}
         />
         <TranslationOptionsForm
           {...state.formProps}
-          currentPageId={currentPageId}
+          currentPageId={props.currentPageId}
           showThumbnails={
             uiSettings?.showPagePickerThumbnails ??
             settings?.ui?.showPagePickerThumbnails
@@ -182,6 +181,7 @@ function LegacyTranslationOptionsModal({
 }
 
 function useTranslationStartActions({
+  chapter,
   formProps,
   onClose,
   onPersistDefaults,
@@ -189,6 +189,7 @@ function useTranslationStartActions({
   overwriteRisk,
   runSelection,
 }: {
+  chapter: TranslationOptionsModalProps["chapter"];
   formProps: TranslationOptionsFormProps;
   onClose: () => void;
   onPersistDefaults: (patch: TranslationDefaultsPatch) => void;
@@ -197,16 +198,22 @@ function useTranslationStartActions({
   runSelection: TranslationFlowOptions["selection"];
 }) {
   const [saveAsDefault, setSaveAsDefault] = React.useState(false);
+  const queue = useWaitingQueue();
   const [overwriteConfirmOpen, setOverwriteConfirmOpen] = React.useState(false);
   const starting = React.useRef(false);
   const performStart = async (): Promise<void> => {
     if (runSelection.length === 0 || starting.current) return;
     if (formProps.translationIssue || isCodexErasureBlocked(formProps)) return;
+    const base = buildTranslationFlowOptions(formProps, runSelection);
+    if (
+      queue &&
+      !queue.enqueue({ kind: "translation", request: base }, chapter)
+    )
+      return;
     starting.current = true;
     if (saveAsDefault) onPersistDefaults(buildDefaultsPatch(formProps));
     handoffActiveModalToWorkCenter();
-    const base = buildTranslationFlowOptions(formProps, runSelection);
-    onStart(base);
+    if (!queue) onStart(base);
     onClose();
   };
   const handleStart = (): void => {
@@ -221,6 +228,7 @@ function useTranslationStartActions({
     void performStart();
   };
   return {
+    queue,
     confirmOverwrite,
     handleStart,
     overwriteConfirmOpen,
@@ -280,7 +288,11 @@ function OverwriteConfirmation({
       title={t("translationOptions.overwriteConfirm.title")}
       message={t("translationOptions.overwriteConfirm.message")}
       detail={t("translationOptions.overwriteConfirm.detail")}
-      confirmLabel={t("translationOptions.overwriteConfirm.action")}
+      confirmLabel={
+        actions.queue
+          ? t("modelQueue.add")
+          : t("translationOptions.overwriteConfirm.action")
+      }
       confirmVariant="danger"
       onCancel={() => actions.setOverwriteConfirmOpen(false)}
       onConfirm={actions.confirmOverwrite}

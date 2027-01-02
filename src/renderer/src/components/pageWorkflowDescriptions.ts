@@ -41,6 +41,9 @@ export const STAGE_DESCRIPTIONS: Record<PageWorkflowStage, string> = {
       "batchEditorCopy.checkEmptyTranslationsNumbersBracketsWhitespaceAndGlossaryMismatches",
     );
   },
+  get sfx() {
+    return t("pageWorkflowEffects.description");
+  },
 };
 
 export const OPTION_DESCRIPTIONS = {

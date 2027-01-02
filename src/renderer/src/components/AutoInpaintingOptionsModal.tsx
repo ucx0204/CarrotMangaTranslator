@@ -24,6 +24,7 @@ import {
   PagePickerModalShell,
 } from "./PagePickerModalShell";
 import { handoffActiveModalToWorkCenter } from "../lib/modalWorkCenterHandoff";
+import { useWaitingQueue } from "../hooks/modelTaskQueue";
 
 export type AutoInpaintingOptionsModalProps = {
   aiUnavailable?: boolean;
@@ -39,27 +40,20 @@ export type AutoInpaintingOptionsModalProps = {
   onClose: () => void;
 };
 
-export function AutoInpaintingOptionsModal({
-  aiUnavailable = false,
-  chapter,
-  currentPageId,
-  showThumbnails,
-  initialScope,
-  library,
-  onStart,
-  onClose,
-}: AutoInpaintingOptionsModalProps): React.JSX.Element {
+export function AutoInpaintingOptionsModal(
+  props: AutoInpaintingOptionsModalProps,
+): React.JSX.Element {
+  const {
+    aiUnavailable = false,
+    chapter,
+    currentPageId,
+    showThumbnails,
+    initialScope,
+    onClose,
+  } = props;
   const { t } = useTranslation("components");
   const [includeBubbleLayout, setIncludeBubbleLayout] = React.useState(true);
-  const state = useAutoInpaintingModalState(
-    {
-      chapter,
-      currentPageId,
-      initialScope,
-      library,
-    },
-    includeBubbleLayout,
-  );
+  const state = useAutoInpaintingModalState(props, includeBubbleLayout);
   const disabled = aiUnavailable || state.runSelection.length === 0;
   const pickingPages = initialScope === "select";
   const status = (
@@ -69,12 +63,12 @@ export function AutoInpaintingOptionsModal({
       onToggle={() => setIncludeBubbleLayout((enabled) => !enabled)}
     />
   );
-  const handleStart = (): void => {
-    if (disabled) return;
-    handoffActiveModalToWorkCenter();
-    void onStart(state.runSelection, resolvePostprocess(includeBubbleLayout));
-    onClose();
-  };
+  const { queue, handleStart } = useStartErasure(
+    props,
+    state.runSelection,
+    includeBubbleLayout,
+    disabled,
+  );
   return (
     <PagePickerModalShell
       title={t("autoInpaintingOptions.title")}
@@ -96,7 +90,9 @@ export function AutoInpaintingOptionsModal({
         <ModalActionButtons
           cancel={{ label: t("common.cancel"), onClick: onClose }}
           confirm={{
-            label: t("autoInpaintingOptions.start"),
+            label: queue
+              ? t("modelQueue.add")
+              : t("autoInpaintingOptions.start"),
             onClick: handleStart,
             disabled,
           }}
@@ -321,4 +317,35 @@ function resolvePostprocess(
           policy: "balanced",
         },
       };
+}
+
+function useStartErasure(
+  { chapter, onStart, onClose }: AutoInpaintingOptionsModalProps,
+  selection: AutoInpaintingChapterSelection[],
+  includeBubbleLayout: boolean,
+  disabled: boolean,
+) {
+  const queue = useWaitingQueue();
+  const starting = React.useRef(false);
+  const handleStart = (): void => {
+    if (disabled || starting.current) return;
+    const postprocess = resolvePostprocess(includeBubbleLayout);
+    if (
+      queue &&
+      !queue.enqueue(
+        {
+          kind: "erase",
+          request: { selection, postprocess },
+        },
+        chapter,
+      )
+    )
+      return;
+    starting.current = true;
+    handoffActiveModalToWorkCenter();
+    if (!queue) void onStart(selection, postprocess);
+    onClose();
+  };
+
+  return { queue, handleStart };
 }

@@ -22,6 +22,10 @@ const t = appI18n.getFixedT(null, "components");
 
 type Props = {
   plan: PageWorkflowPlan;
+  soundEffects?: {
+    autoFontMatching: boolean;
+    inpaintAfterTranslation: boolean;
+  };
   onChange: (plan: PageWorkflowPlan) => void;
   rules: ConditionalBatchSnapshotV2;
 };
@@ -92,7 +96,7 @@ function WorkflowStageRow(
             />
           )}
         </FloatingControlTooltip>
-        {enabled && stage !== "review" && (
+        {enabled && stage !== "review" && stage !== "sfx" && (
           <Button
             variant="ghost"
             size="sm"
@@ -109,6 +113,9 @@ function WorkflowStageRow(
           >
             {workflowStageSummary(stage, plan)}
           </Button>
+        )}
+        {stage === "sfx" && (
+          <EffectHint options={enabled ? props.soundEffects : undefined} />
         )}
         {stage === "review" && enabled && (
           <span className={styles.stageHint}>
@@ -373,5 +380,21 @@ function CumulativeStageOptions({
         />
       )}
     </FloatingControlTooltip>
+  );
+}
+
+function EffectHint({ options }: { options: Props["soundEffects"] }) {
+  useTranslation();
+  return (
+    <span className={styles.stageHint}>
+      {[
+        t("pageWorkflowEffects.all"),
+        options?.autoFontMatching && t("batchEditorCopy.matchFont"),
+        options?.inpaintAfterTranslation &&
+          t("pageList.timing.workflow.stages.erase"),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
   );
 }

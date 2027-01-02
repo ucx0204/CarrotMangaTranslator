@@ -23,7 +23,11 @@ import {
   createWorkflowStageGroup,
 } from "./pageWorkflowSessions";
 import { applyWorkflowRuleStage } from "./pageWorkflowRuleExecution";
-import type { PageWorkflowRuntimeContext } from "./pageWorkflowRuntimeTypes";
+import { PageWorkflowPartialFailure } from "../application/pageWorkflowPartialFailure";
+import type {
+  PageWorkflowRuntimeContext,
+  WorkflowSoundEffectFailure,
+} from "./pageWorkflowRuntimeTypes";
 import type { PageWorkflowContextCommit } from "../application/pageWorkflowContextCommit";
 import { getWorkReadingDirection, savePageWorkflowResult } from "../library";
 
@@ -34,19 +38,12 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
   context = { ...context, dependencies };
   const images = createWorkflowImages(context);
   let typography: ReturnType<typeof createWorkflowTypography> | undefined;
+  let effectFailures:
+    ReadonlyMap<string, WorkflowSoundEffectFailure> | undefined;
   const ocr = createWorkflowRecognition(context, images.prepareRegions);
   let pending: PageWorkflowContextCommit = {};
   let disposal: Promise<void> | undefined;
-  dependencies.pageContext = {
-    saveChapterStoryMemory: async (memory) => {
-      pending.storyMemory = memory;
-      return memory;
-    },
-    saveWorkStyleGuide: async (guide) => {
-      pending.styleGuide = guide;
-      return guide;
-    },
-  };
+  dependencies.pageContext = workflowPageContext(() => pending);
   return {
     group: stages.group,
     finishStage: () => {
@@ -84,6 +81,11 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
         await typography.prepare(chapter, pageIds);
       }
       await images.prepareStage(stage, chapter, pageIds);
+      if (stage === "sfx") {
+        if (!context.translateSoundEffects)
+          throw new Error("효과음 번역을 시작할 수 없습니다.");
+        effectFailures = await context.translateSoundEffects(chapter, pageIds);
+      }
     },
     execute: async (
       stage: PageWorkflowStage,
@@ -91,6 +93,7 @@ export function createPageWorkflowRuntime(context: PageWorkflowRuntimeContext) {
       page: MangaPage,
     ): Promise<MangaPage> => {
       pending = {};
+      if (stage === "sfx") return settledSoundEffectPage(page, effectFailures);
       if (stage === "detect" || stage === "ocr")
         return withSessionFailureCleanup(sessions, () =>
           ocr.execute(chapter, page, stage),
@@ -258,4 +261,34 @@ function createWorkflowRecognition(
       return result;
     },
   };
+}
+
+function workflowPageContext(
+  pending: () => PageWorkflowContextCommit,
+): PageWorkflowRuntimeContext["dependencies"]["pageContext"] {
+  return {
+    saveChapterStoryMemory: async (memory) => {
+      pending().storyMemory = memory;
+      return memory;
+    },
+    saveWorkStyleGuide: async (guide) => {
+      pending().styleGuide = guide;
+      return guide;
+    },
+  };
+}
+function settledSoundEffectPage(
+  page: MangaPage,
+  failures?: ReadonlyMap<string, WorkflowSoundEffectFailure>,
+) {
+  // The service has just reopened the page after the chapter-wide pass.
+  const issue = failures?.get(page.id);
+  if (issue)
+    throw new PageWorkflowPartialFailure(
+      issue.message,
+      page,
+      undefined,
+      issue.retryBlockIds,
+    );
+  return page;
 }

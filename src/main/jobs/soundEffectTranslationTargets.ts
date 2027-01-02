@@ -1,6 +1,9 @@
 import type { StartSoundEffectTranslationRequest } from "../../shared/analysisTypes";
 import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
-import { resolveCompatibleSoundEffectRevision } from "../../shared/pageRevision";
+import {
+  createSoundEffectReviewPageRevision,
+  resolveCompatibleSoundEffectRevision,
+} from "../../shared/pageRevision";
 import type { PageRevision } from "../../shared/pageRevisionTypes";
 import {
   resolvePendingSoundEffectReviewRegions,
@@ -74,4 +77,27 @@ export function countChapterPendingSoundEffectRegions(
       ).length,
     0,
   );
+}
+
+/** A workflow has no review dialog. Select only pages with pending candidates. */
+export function pendingSoundEffectTargets(
+  chapter: ChapterSnapshot,
+  pageIds: readonly string[],
+) {
+  const selected = new Set(pageIds);
+  return chapter.pages.flatMap((page) => {
+    if (!selected.has(page.id)) return [];
+    const pending = resolvePendingSoundEffectReviewRegions(
+      page.soundEffectReview,
+      page.blocks,
+    );
+    return pending.length
+      ? [
+          {
+            pageId: page.id,
+            pageRevision: createSoundEffectReviewPageRevision(page),
+          },
+        ]
+      : [];
+  });
 }

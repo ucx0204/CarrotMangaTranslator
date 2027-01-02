@@ -109,6 +109,26 @@ function show(
   return { onStart, onPersist, onLegacyStart };
 }
 
+it("opts in to the last SFX stage, shows saved settings and never requests an overwrite", async () => {
+  const { onStart } = show(undefined, {
+    sfxAutoFontMatchingDefault: true,
+    sfxInpaintAfterTranslationDefault: true,
+  });
+  const effects = screen.getByRole("checkbox", { name: /효과음 번역/ });
+  expect(effects).toHaveProperty("checked", false);
+  fireEvent.click(effects);
+  expect(
+    screen.getByText("남은 후보 모두 · 폰트 맞춤 · 원문 제거"),
+  ).toBeTruthy();
+  const start = screen.getByRole("button", { name: "작업 시작" });
+  await waitFor(() => expect(start).toHaveProperty("disabled", false));
+  fireEvent.click(start);
+  expect(onStart.mock.calls[0][0].plan).toMatchObject({
+    stages: ["detect", "sfx"],
+    overwrite: [],
+  });
+});
+
 it.each(["hayai", "hunyuan"] as const)(
   "keeps page images unloaded through both %s translation views",
   async (engine) => {

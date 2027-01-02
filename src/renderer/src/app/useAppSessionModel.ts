@@ -31,8 +31,10 @@ import {
 } from "./session/createStylePresetSaveAction";
 import type { WorkspaceWheelZoomGesture } from "../lib/workspaceZoom";
 import { useLinkedWorkspaceActivityReporter } from "../hooks/useLinkedWorkspaceActivityReporter";
+import type { QueueOptions } from "../hooks/useModelTaskQueue";
 
-export function useAppSessionModel(): AppSessionViewProps {
+type SessionModel = AppSessionViewProps & { queueOptions: QueueOptions };
+export function useAppSessionModel(): SessionModel {
   const chapter = useChapterSessionController();
   const linkedWorkspaceChapterIds = useMemo(
     () => chapter.core.library.works.flatMap((work) => work.chapterOrder),
@@ -46,6 +48,11 @@ export function useAppSessionModel(): AppSessionViewProps {
   );
   const translation = useTranslationController(chapter, clearRetouchHistory);
   const inpainting = useInpaintingController(chapter, translation);
+  const queueOptions = sessionTaskQueueOptions(
+    chapter,
+    translation,
+    inpainting,
+  );
   const libraryDrop = useSessionLibraryDrop(chapter, translation);
   useEffect(() => {
     clearRetouchHistoryRef.current = inpainting.clearRetouchHistory;
@@ -77,7 +84,7 @@ export function useAppSessionModel(): AppSessionViewProps {
     onCommand: applyPanelCommand,
   });
 
-  return createAppSessionViewProps({
+  const view = createAppSessionViewProps({
     blockEditingActions: translation.blockEditingActions,
     bridgeActions: chapter.bridgeActions,
     completionSound: chapter.completionSound,
@@ -107,6 +114,32 @@ export function useAppSessionModel(): AppSessionViewProps {
     updateCurrentChapter: translation.updateCurrentChapter,
     workspaceHistory: translation.workspaceHistory,
   });
+  return { ...view, queueOptions };
+}
+
+function sessionTaskQueueOptions(
+  chapter: ChapterSessionController,
+  translation: TranslationController,
+  inpainting: InpaintingController,
+) {
+  const { contextValue } = inpainting.inpaintingBridge;
+  return {
+    busy: Boolean(
+      chapter.derivedState.modelResourceBusy ||
+      chapter.uiState.jobFlowActive ||
+      contextValue.jobActive ||
+      contextValue.retouchBusy ||
+      chapter.operationActivity.active ||
+      chapter.importShareModal.importBusy ||
+      chapter.uiState.redactionPreparationRequest,
+    ),
+    flowActive: chapter.uiState.jobFlowActiveRef,
+    library: chapter.core.library,
+    provider: chapter.settingsDialog.settings?.modelProvider,
+    translation: translation.translationActions,
+    erase: inpainting.inpaintingActions.runInpaintingSelection,
+    pushStatus: chapter.statusLog.pushStatus,
+  };
 }
 
 function useSessionLibraryDrop(

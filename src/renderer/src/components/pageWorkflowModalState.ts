@@ -1,8 +1,15 @@
-import { preflightPageWorkflow } from "../../../shared/pageWorkflowPolicy";
+import {
+  pageWorkflowNeedsExclusiveModel,
+  preflightPageWorkflow,
+} from "../../../shared/pageWorkflowPolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCodexConnection } from "../hooks/useCodexConnection";
+import { useWaitingQueue } from "../hooks/modelTaskQueue";
 import type { TranslationOptionsModalProps } from "./translationOptionsModalTypes";
-import { initialPageWorkflowPlan } from "../../../shared/pageWorkflowSettings";
+import {
+  initialPageWorkflowPlan,
+  workflowSoundEffectOptions,
+} from "../../../shared/pageWorkflowSettings";
 import {
   PageWorkflowPlanSchema,
   type PageWorkflowPreflight,
@@ -47,7 +54,7 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
   };
   const state = useWorkflowPreflight(props, plan, selection, resume);
   const { setError } = state;
-  const startIssue = useWorkflowStartIssue(props, plan, state);
+  const { startIssue, queue } = useWorkflowStartIssue(props, plan, state);
   const resumeIds = useMemo(
     () => [
       ...new Set(
@@ -74,6 +81,7 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
   }, [setError]);
   return {
     work,
+    soundEffects: workflowSoundEffectOptions(props.uiSettings),
     plan,
     setPlan,
     selection,
@@ -83,6 +91,7 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
     rules,
     ...state,
     startIssue,
+    queue,
     resume,
     setResume,
     resumeIds,
@@ -95,22 +104,34 @@ function useWorkflowStartIssue(
   plan: PageWorkflowRequest["plan"],
   state: ReturnType<typeof useWorkflowPreflight>,
 ) {
-  const needsTranslation =
-    plan.stages.includes("translate") &&
-    state.preflight?.counts.some(
-      ({ stage, process }) =>
-        process > 0 &&
-        (stage === "translate" || stage === "ocr" || stage === "detect"),
-    );
+  const needsTranslation = state.preflight?.counts.some(
+    ({ stage, process }) =>
+      process > 0 &&
+      (stage === "sfx" ||
+        (plan.stages.includes("translate") &&
+          (stage === "translate" || stage === "ocr" || stage === "detect"))),
+  );
   const { translationIssue } = useCodexConnection(
     Boolean(
       needsTranslation && props.settings?.modelProvider === "openai-codex",
     ),
     props.settings,
   );
-  return state.request
-    ? (props.pageWorkflowStartIssue?.(state.request) ?? translationIssue)
+  const conflict = state.request
+    ? props.pageWorkflowStartIssue?.(state.request)
     : null;
+  const canShare =
+    Boolean(props.pageWorkflowStartIssue) &&
+    !pageWorkflowNeedsExclusiveModel({ plan }, props.settings);
+  const queue = useWaitingQueue({ conflict: Boolean(conflict), canShare });
+  return {
+    queue,
+    startIssue: state.request
+      ? queue
+        ? translationIssue
+        : (conflict ?? translationIssue)
+      : null,
+  };
 }
 
 function useWorkflowPreflight(

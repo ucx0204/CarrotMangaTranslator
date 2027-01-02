@@ -1,4 +1,35 @@
 {
+  "modelQueue": {
+    "add": "キューに追加",
+    "title": "待機キュー",
+    "count": "待機中 {{count}}件",
+    "running": "実行中",
+    "paused": "一時停止中",
+    "withEffects": "ページ作業＋効果音",
+    "next": "次",
+    "pause": "一時停止",
+    "pauseHint": "現在の作業が終わっても、次の作業を開始しません。",
+    "resume": "キューを再開",
+    "resumeHint": "現在の作業が終わると、待機中の作業を順に開始します。",
+    "up": "上へ移動",
+    "down": "下へ移動",
+    "remove": "キューから外す",
+    "undo": "元に戻す",
+    "view": "作業センター",
+    "chapters": "{{title}} ほか{{more}}話",
+    "pages": "{{count}}ページ",
+    "added": "キューの{{position}}番目に追加しました。",
+    "moved": "「{{work}}」を{{position}}番目に移動しました。",
+    "removed": "「{{work}}」をキューから外しました。",
+    "started": "「{{work}}」の待機中の作業を開始します。",
+    "missing": "選択した作品または話が見つかりません。",
+    "providerChanged": "翻訳エンジンが変更されたため、この作業をスキップしました。追加し直してください。",
+    "failed": "待機中の作業を開始できませんでした。"
+  },
+  "pageWorkflowEffects": {
+    "all": "残りの候補すべて",
+    "description": "残りの効果音を確認なしですべて翻訳します。フォント合わせと原文除去には、効果音翻訳で保存した設定を使います。"
+  },
   "ideogram": {
     "name": "Ideogram 4.6",
     "description": "絵に重なる効果音や、線やトーンの上にある文字を消すときにおすすめです。",
@@ -1286,6 +1317,7 @@
           "erase": "原文除去",
           "layout": "吹き出し・行配置",
           "review": "自動レビュー",
+          "sfx": "効果音翻訳",
           "preparing": "作業準備"
         },
         "measuredTotal": "記録された工程の合計",

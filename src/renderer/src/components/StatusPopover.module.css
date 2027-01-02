@@ -1,3 +1,37 @@
+.queueCount {
+  position: absolute;
+  inset: auto auto 0 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+  background: var(--canvas-chrome-bg);
+  border-radius: var(--r-sm);
+  padding-inline: var(--sp-1);
+  font-size: var(--font-xs);
+  font-weight: 700;
+}
+.queueCount[data-running="true"] {
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+
+/* Make room for the queue without pushing the current task out of view. */
+.withQueue :global(.status-popover-log) {
+  max-height: calc(var(--status-log-row-height) * 3);
+}
+@media (max-height: 680px) {
+  .withQueue :global(.status-popover-log) {
+    max-height: calc(var(--status-log-row-height) * 2);
+  }
+}
+@media (max-height: 600px) {
+  .withQueue :global(.status-popover-log) {
+    max-height: var(--status-log-row-height);
+  }
+}
+
 /* Changing filenames and detail lines must not move the bottom-anchored panel. */
 .progress:global(.progress-card) {
   grid-template-columns: minmax(0, 1fr) auto auto;

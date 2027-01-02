@@ -26,6 +26,7 @@ export type UseInpaintingActionsOptions = {
   clearPageImageCache: () => void;
   clearRetouchHistory: () => void;
   currentChapter: ChapterSnapshot | null;
+  currentChapterRef?: MutableRefObject<ChapterSnapshot | null>;
   dirty: boolean;
   flowCancellationRef?: MutableRefObject<boolean>;
   jobActive: boolean;

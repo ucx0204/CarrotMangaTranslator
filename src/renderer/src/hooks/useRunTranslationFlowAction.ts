@@ -31,7 +31,7 @@ type TranslationPassRunnerConfig = Pick<
 export function useRunTranslationFlowAction({
   clearPageImageCache,
   clearRetouchHistory,
-  currentChapter,
+  currentChapterRef,
   executeAnalysisJob,
   flowCancellationRef,
   flowActiveRef,
@@ -59,7 +59,7 @@ export function useRunTranslationFlowAction({
       runTranslationFlowAction(options, {
         clearPageImageCache,
         clearRetouchHistory,
-        currentChapter,
+        currentChapterRef,
         flowCancellationRef,
         flowActiveRef,
         failureGuidanceRef,
@@ -86,7 +86,7 @@ export function useRunTranslationFlowAction({
         }),
       }),
     [
-      currentChapter,
+      currentChapterRef,
       clearPageImageCache,
       clearRetouchHistory,
       executeAnalysisJob,

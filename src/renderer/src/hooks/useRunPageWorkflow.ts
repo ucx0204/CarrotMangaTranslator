@@ -94,10 +94,8 @@ export function useRunPageWorkflow(
         // workflow may start now without waiting for this one to finish.
         starting.current = false;
         const result = await pending;
-        options.clearPageImageCache();
         adoptWorkflowResult(options, request, result, before);
         await options.refreshLibrary();
-        options.setShowBlockChrome(true);
         const summary = summarizePageWorkflowIssues(result.issues);
         if (summary) notifications.warn(summary);
         options.pushStatus(
@@ -125,7 +123,10 @@ function adoptWorkflowResult(
   before: UseTranslationActionsOptions["currentChapter"],
 ) {
   for (const chapter of result.chapters) {
+    if (chapter.id !== options.currentChapterRef.current?.id) continue;
+    options.clearPageImageCache();
     options.mergeLiveChapter(chapter);
+    options.setShowBlockChrome(true);
     for (const pageId of request.selection.find(
       (s) => s.chapterId === chapter.id,
     )?.pageIds ?? [])

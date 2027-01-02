@@ -11,6 +11,7 @@ import type { JobResourceCleanup } from "./jobLifetimeCleanup";
 import type { BrowserWindow } from "electron";
 import type { runWholePagePipeline } from "../wholePagePipeline";
 import type { createRegionCropPage, ImageDecodeFallback } from "../regionCrop";
+import type { TargetedSoundEffectInpaintingResult } from "./soundEffectErasureOutcome";
 import type { ActiveJobStore } from "./activeJob";
 
 export type RegionJobRunnerDependencies = {
@@ -31,6 +32,8 @@ export type TranslationJobContext = {
 };
 
 export type SoundEffectTranslationJobInput = {
+  /** Internal only. The parent holds the chapter and each page until all stages settle. */
+  ownedByPageWorkflow?: boolean;
   context: TranslationJobContext;
   request: StartSoundEffectTranslationRequest;
   id: string;
@@ -45,6 +48,7 @@ export type SoundEffectTranslationJobState = {
   createdBlocksByPage: Array<{ pageId: string; blockIds: string[] }>;
   translatedRegionCount: number;
   warnings: string[];
+  erasureResult?: TargetedSoundEffectInpaintingResult;
 };
 
 export type SoundEffectPreparationDependencies = {

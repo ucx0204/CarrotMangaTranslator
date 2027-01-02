@@ -141,6 +141,9 @@
 }
 .stageHint {
   padding-inline: var(--sp-3);
+  max-width: 55%;
+  overflow-wrap: anywhere;
+  text-align: end;
 }
 .details {
   display: flex;
@@ -208,6 +211,12 @@
 .counts tbody th {
   font-weight: normal;
 }
+@media (min-width: 901px) and (max-height: 820px) {
+  .stageRow {
+    min-height: 34px;
+    padding-block: 0;
+  }
+}
 @media (max-width: 900px) {
   .toolbar {
     padding: var(--sp-5) var(--sp-6);
@@ -252,6 +261,11 @@
   .stageSettings {
     max-width: none;
     margin-left: 28px;
+  }
+  .stageHint {
+    max-width: none;
+    padding-left: 28px;
+    text-align: start;
   }
   .stageControl {
     flex-basis: calc(100% - 28px);

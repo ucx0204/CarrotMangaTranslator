@@ -13,7 +13,7 @@ type PageWorkflowStepReceipt = {
   resumeKey?: string;
   configurationKey?: string;
   message?: string;
-  /** Read compatibility for early development receipts; no longer used. */
+  /** For SFX only, retry erasing the newly added blocks without translating them again. */
   retryBlockIds?: string[];
 };
 export type PageWorkflowReceipt = {

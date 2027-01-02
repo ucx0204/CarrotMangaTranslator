@@ -21,9 +21,12 @@ import {
 } from "../library";
 import { captureWorkInstructions } from "../../shared/workContextInstructions";
 import { preparePageWorkflowRun } from "../pageWorkflowRunStore";
-import { createPageWorkflowRuntime } from "../pageWorkflow/pageWorkflowRuntime";
+import {
+  createWorkflowJobRuntime,
+  type WorkflowRuntimeInput,
+} from "./pageWorkflowJobRuntime";
+import { workflowTranslates } from "../../shared/pageWorkflowStages";
 import { workflowConfigurationKeys } from "../pageWorkflow/pageWorkflowConfiguration";
-import { createDefaultWholePagePipelineDependencies } from "../pipeline/wholePagePipelinePorts";
 import { isNonRetriableRuntimeError } from "../pipeline/failure";
 import {
   acquireJobPageOwnership,
@@ -33,9 +36,6 @@ import {
 } from "./jobPageOwnership";
 import { createJobLifetimeCleanupBoundary } from "./jobLifetimeCleanup";
 import { emitJobEvent } from "./jobEvents";
-import type { TranslationJobContext } from "./translationJobTypes";
-import type { AppPaths } from "../appPaths";
-type PageWorkflowJobContext = TranslationJobContext & { appPaths: AppPaths };
 import type { AppSettings } from "../../shared/settingsTypes";
 import type { JobEvent } from "../../shared/jobTypes";
 import type { AppActivityResource } from "../../shared/appActivityTypes";
@@ -53,11 +53,11 @@ function workflowResources(
         ? "write"
         : "read",
     },
-    ...(request.plan.stages.includes("translate") &&
+    ...(workflowTranslates(request.plan) &&
     settings.modelProvider === "claude-code"
       ? [{ kind: "claude-auth" as const, scope: "*", access: "read" as const }]
       : []),
-    ...((request.plan.stages.includes("translate") &&
+    ...((workflowTranslates(request.plan) &&
       settings.modelProvider === "openai-codex") ||
     (request.plan.stages.includes("erase") &&
       request.plan.erasureEngine === "codex")
@@ -67,7 +67,7 @@ function workflowResources(
 }
 
 export async function startPageWorkflowJob(
-  context: PageWorkflowJobContext,
+  context: WorkflowJobInput["context"],
   request: PageWorkflowRequest,
   settings: AppSettings,
 ): Promise<PageWorkflowResult> {
@@ -149,15 +149,7 @@ export async function startPageWorkflowJob(
   );
 }
 
-type WorkflowRun = Awaited<ReturnType<typeof preparePageWorkflowRun>>;
-type WorkflowJobInput = {
-  context: PageWorkflowJobContext;
-  run: WorkflowRun;
-  initialErasurePages?: ReadonlyMap<string, string>;
-  settings: AppSettings;
-  abortController: AbortController;
-  lifetime: ReturnType<typeof createJobLifetimeCleanupBoundary>;
-  emit: (event: JobEvent) => void;
+type WorkflowJobInput = WorkflowRuntimeInput & {
   chapterTargets: ChapterReservationTarget[];
   preflight: ReturnType<typeof preflightPageWorkflow>;
   timing: PageWorkflowTimingRecorder;
@@ -200,19 +192,18 @@ function untouchedPage(page: MangaPage) {
   );
 }
 
-async function runWorkflowJob({
-  context,
-  run,
-  initialErasurePages,
-  settings,
-  abortController,
-  lifetime,
-  emit,
-  chapterTargets,
-  preflight,
-  timing,
-}: WorkflowJobInput) {
-  const dependencies = workflowDependencies(context.appPaths, settings);
+async function runWorkflowJob(input: WorkflowJobInput) {
+  const {
+    context,
+    run,
+    settings,
+    abortController,
+    lifetime,
+    emit,
+    chapterTargets,
+    preflight,
+    timing,
+  } = input;
   const { plan } = run.request;
   const progress = createPageWorkflowProgress(
     run.id,
@@ -222,20 +213,9 @@ async function runWorkflowJob({
     },
     emit,
   );
-  const runtime = createPageWorkflowRuntime({
-    runId: run.id,
-    ...run.request,
-    initialErasurePages,
-    rules: run.rules,
-    instructions: run.instructions,
-    settings,
-    paths: context.appPaths,
-    signal: abortController.signal,
-    emit: progress.emit,
-    dependencies,
-    runPaths: (chapterId) => getRunPaths(chapterId, run.id),
-    decodeImage: context.decodeImage,
-  });
+  const runtime = createWorkflowJobRuntime(input, progress.emit, (chapterId) =>
+    getRunPaths(chapterId, run.id),
+  );
   lifetime.registerResourceCleanup(runtime.dispose);
   try {
     reserveWorkflowChapters(context, run, chapterTargets);
@@ -282,8 +262,8 @@ async function runWorkflowJob({
 }
 
 function reserveWorkflowChapters(
-  context: PageWorkflowJobContext,
-  run: WorkflowRun,
+  context: WorkflowJobInput["context"],
+  run: WorkflowJobInput["run"],
   chapters: ChapterReservationTarget[],
 ) {
   const pageIds = (chapterId: string) =>
@@ -346,10 +326,4 @@ async function runWorkflowJobSafely(
     input.context.jobs.clearIfCurrent(input.run.id);
     input.lifetime.finish();
   }
-}
-
-function workflowDependencies(paths: AppPaths, settings: AppSettings) {
-  const dependencies = createDefaultWholePagePipelineDependencies(paths);
-  dependencies.settings = { getAppSettings: async () => settings };
-  return dependencies;
 }

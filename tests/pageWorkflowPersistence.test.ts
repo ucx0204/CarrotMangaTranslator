@@ -7,6 +7,8 @@ import type { AppPaths } from "../src/main/appPaths";
 import { createPageWorkflowPlan } from "../src/shared/pageWorkflowTypes";
 import { resolveDefaultAppSettings } from "../src/main/settings/appSettingsDefaults";
 import { workflowStageKey } from "../src/shared/pageWorkflowPolicy";
+import { emptySoundEffectReview } from "../src/shared/soundEffectReview";
+import { createSoundEffectReviewPageRevision } from "../src/shared/pageRevision";
 import { makeChapter, makePage } from "./helpers/workspacePointerFixtures";
 import {
   completeWorkflowReceipt,
@@ -101,6 +103,135 @@ async function fixture() {
 }
 
 describe("page content and receipt transaction", () => {
+  it("batches selected effects after dialogue, saves partial failures and resumes only pending candidates", async () => {
+    const f = await fixture();
+    const stored = JSON.parse(await readFile(f.file, "utf8"));
+    const page = stored.pages[0];
+    const bbox = { x: 500, y: 550, w: 160, h: 170 };
+    page.soundEffectReview = {
+      ...emptySoundEffectReview(),
+      regions: [
+        { id: "FX001", bbox, detectorConfidence: 0.85 },
+        { id: "FX002", bbox, detectorConfidence: 0.88 },
+      ],
+      dismissedRegionIds: ["FX002"],
+    };
+    const blank = { ...page, id: randomUUID(), blocks: [] };
+    const noCandidates = {
+      ...blank,
+      id: randomUUID(),
+      soundEffectReview: emptySoundEffectReview(),
+    };
+    const other = { ...blank, id: randomUUID() };
+    stored.pages = [page, blank, noCandidates, other];
+    stored.pageOrder = stored.pages.map((p: typeof f.page) => p.id);
+    await writeFile(f.file, JSON.stringify(stored));
+    const { startPageWorkflowJob } =
+      await import("../src/main/jobs/pageWorkflowJob");
+    const { ActiveJobStore } = await import("../src/main/jobs/activeJob");
+    const { appendResolvedSoundEffectBlocks, openChapter } =
+      await import("../src/main/library");
+    const effects =
+      await import("../src/main/jobs/soundEffectTranslationJobRunner");
+    const jobs = new ActiveJobStore();
+    const stop = jobs.pageHandoffs.subscribe(() => {
+      for (const { requestId } of jobs.pageHandoffs.activities)
+        if (requestId)
+          queueMicrotask(() => jobs.pageHandoffs.respond({ requestId }));
+    });
+    const settings = resolveDefaultAppSettings({});
+    settings.ocr.pipeline = "hayai";
+    settings.modelProvider = "openai-codex";
+    settings.ui = {
+      ...settings.ui,
+      sfxAutoFontMatchingDefault: true,
+      sfxInpaintAfterTranslationDefault: true,
+    };
+    const context = {
+      jobs,
+      appPaths: f.paths,
+      getMainWindow: () => null,
+      decodeImage: async () => null,
+    };
+    const request = {
+      plan: createPageWorkflowPlan(["sfx"]),
+      selection: [
+        {
+          chapterId: f.chapterId,
+          pageIds: [page.id, blank.id, noCandidates.id],
+        },
+      ],
+    };
+    const runner = vi
+      .spyOn(effects, "runSoundEffectTranslationJob")
+      .mockImplementation(async (input) => {
+        const chapter = await openChapter(f.chapterId);
+        const target = chapter.pages.find(
+          (p) => p.id === input.request.targets[0].pageId,
+        );
+        if (!target) throw new Error("SFX target disappeared");
+        const updated = await appendResolvedSoundEffectBlocks(
+          chapter.id,
+          target.id,
+          createSoundEffectReviewPageRevision(target),
+          [
+            {
+              regionId: "FX001",
+              block: {
+                ...page.blocks[0],
+                id: randomUUID(),
+                bbox,
+                textRole: "sound",
+                translatedText: "쿵",
+              },
+            },
+          ],
+        );
+        if (target.id === page.id) throw new Error("model interrupted");
+        return {
+          status: "completed",
+          chapter: updated,
+          createdBlocksByPage: [],
+          translatedRegionCount: 1,
+          remainingRegionCount: 1,
+        };
+      });
+    try {
+      const first = await startPageWorkflowJob(context, request, settings);
+      expect(first.status, JSON.stringify(first.issues)).toBe("partial");
+      expect(first.issues).toMatchObject([{ pageId: blank.id, stage: "sfx" }]);
+      expect(runner).toHaveBeenCalledOnce();
+      const input = runner.mock.calls[0][0];
+      expect(input.ownedByPageWorkflow).toBe(true);
+      expect(input.request).toMatchObject({
+        autoFontMatching: true,
+        inpaintAfterTranslation: true,
+        targets: [{ pageId: page.id }, { pageId: blank.id }],
+      });
+      expect(input.request.targets[0].regionIds).toBeUndefined();
+      const second = await startPageWorkflowJob(
+        context,
+        { ...request, resumeRunId: first.runId },
+        settings,
+      );
+      expect(second.status, JSON.stringify(second.issues)).toBe("completed");
+      expect(
+        runner.mock.calls[1][0].request.targets.map((t) => t.pageId),
+      ).toEqual([blank.id]);
+      const saved = await openChapter(f.chapterId);
+      expect(
+        saved.pages.map((p) => p.blocks.map((b) => b.translatedText)),
+      ).toEqual([["translated", "쿵"], ["쿵"], [], []]);
+      expect(saved.pages[0].pageWorkflow?.steps.sfx?.status).toBe("completed");
+      expect(saved.pages[1].pageWorkflow?.steps.sfx?.status).toBe("completed");
+      expect(saved.pages[3].pageWorkflow).toBeUndefined();
+      expect(jobs.hasActive).toBe(false);
+    } finally {
+      stop();
+      runner.mockRestore();
+    }
+  });
+
   it("only grants initial erasure to selected blank pages before detection, never on resume", async () => {
     const f = await fixture();
     const stored = JSON.parse(await readFile(f.file, "utf8"));

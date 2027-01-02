@@ -1,4 +1,7 @@
 import { hashStableValue } from "./blockFingerprint";
+import { resolvePendingSoundEffectReviewRegions } from "./soundEffectReview";
+import { workflowSoundEffectOptions } from "./pageWorkflowSettings";
+import type { UiSettings } from "./settingsTypes";
 import { verticalStripRevision } from "./verticalStrip";
 import type { MangaPage, ChapterSnapshot } from "./libraryTypes";
 import {
@@ -9,6 +12,7 @@ import {
 } from "./pageWorkflowTypes";
 import {
   PAGE_WORKFLOW_STAGES,
+  workflowTranslates,
   type PageWorkflowStage,
 } from "./pageWorkflowStages";
 
@@ -41,6 +45,14 @@ export function summarizePageWorkflowIssues(
   return summary.join(" · ");
 }
 
+function needsLocalErasure(plan: PageWorkflowPlan, ui?: UiSettings) {
+  return (
+    (plan.stages.includes("erase") && plan.erasureEngine !== "codex") ||
+    (plan.stages.includes("sfx") &&
+      workflowSoundEffectOptions(ui).inpaintAfterTranslation)
+  );
+}
+
 /**
  * Local Gemma translation, local erasure and a persistent Hunyuan OCR server
  * own the model runtime. Hunyuan's server stays resident between pages, so
@@ -49,14 +61,16 @@ export function summarizePageWorkflowIssues(
 export function pageWorkflowNeedsExclusiveModel(
   request: Pick<PageWorkflowRequest, "plan">,
   settings:
-    { modelProvider?: string; ocr?: { pipeline?: string } } | null | undefined,
+    | { modelProvider?: string; ocr?: { pipeline?: string }; ui?: UiSettings }
+    | null
+    | undefined,
 ): boolean {
   const { plan } = request;
   return (
     (plan.stages.includes("ocr") && settings?.ocr?.pipeline === "hunyuan") ||
-    (plan.stages.includes("translate") &&
+    (workflowTranslates(plan) &&
       (settings?.modelProvider ?? "gemma") === "gemma") ||
-    (plan.stages.includes("erase") && plan.erasureEngine !== "codex")
+    needsLocalErasure(plan, settings?.ui)
   );
 }
 
@@ -105,6 +119,14 @@ export function workflowStageKey(
     block.id,
     workflowRegionKey(page, block),
   ]);
+  if (stage === "sfx")
+    return hashStableValue([
+      geometry,
+      page.soundEffectReview,
+      page.inpaintedImagePath,
+      page.inpaintMaskPath,
+      page.blocks.map((block) => block.textRole),
+    ]);
   if (stage === "detect") {
     const revision =
       !geometry.length && verticalStripRevision(page.width, page.height);
@@ -290,7 +312,7 @@ function workflowPrerequisiteIssue(
   stage: PageWorkflowStage,
   plan: PageWorkflowPlan,
 ): string | undefined {
-  if (stage === "detect") return;
+  if (stage === "detect" || stage === "sfx") return;
   const willDetect = plan.stages.includes("detect");
   if (
     !page.blocks.length &&
@@ -340,11 +362,22 @@ function collectWorkflowPages(
   return pages;
 }
 
+function workflowExpectsEffects(page: MangaPage, plan: PageWorkflowPlan) {
+  return (
+    (plan.stages.includes("detect") &&
+      (!page.blocks.length || plan.overwrite.includes("detect"))) ||
+    resolvePendingSoundEffectReviewRegions(page.soundEffectReview, page.blocks)
+      .length > 0
+  );
+}
+
 function workflowPageDisposition(
   page: MangaPage,
   stage: PageWorkflowStage,
   plan: PageWorkflowPlan,
 ): "empty" | "preserve" | "process" {
+  if (stage === "sfx")
+    return workflowExpectsEffects(page, plan) ? "process" : "empty";
   if (
     !page.blocks.length &&
     page.pageWorkflow?.emptyDetectionKey === workflowStageKey(page, "detect") &&

@@ -44,6 +44,7 @@ export type InpaintingActions = {
   runInpaintingSelection: (
     selections: AutoInpaintingChapterSelection[],
     postprocess?: InpaintingPostprocessOptions,
+    workId?: string,
   ) => Promise<void>;
 };
 
@@ -144,14 +145,10 @@ function useExclusiveImageActions(
     (scope: InpaintingScope) => actions.revertInpainting(scope),
     [actions],
   );
-  const runInpaintingSelection = useCallback(
-    (
-      selections: AutoInpaintingChapterSelection[],
-      postprocess?: InpaintingPostprocessOptions,
-    ) =>
-      runExclusive(() =>
-        actions.runInpaintingSelection(selections, postprocess),
-      ),
+  const runInpaintingSelection = useCallback<
+    InpaintingActions["runInpaintingSelection"]
+  >(
+    (...args) => runExclusive(() => actions.runInpaintingSelection(...args)),
     [actions, runExclusive],
   );
   return {

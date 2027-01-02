@@ -24,28 +24,12 @@ export function PageWorkflowModal(
   const state = usePageWorkflowModalState(props);
   const { confirmed, setConfirmed } = useOverwriteConfirmation(state);
   const [saveDefault, setSaveDefault] = React.useState(false);
-  const starting = React.useRef(false);
   const changePlan: typeof state.setPlan = (next) => {
     state.setPlan(next);
     state.setResume(null);
   };
   const { startIssue } = state;
-  const start = () => {
-    if (
-      !state.request ||
-      starting.current ||
-      (state.plan.overwrite.length > 0 && !confirmed) ||
-      startIssue ||
-      !props.onStartPageWorkflow
-    )
-      return;
-    starting.current = true;
-    if (saveDefault)
-      props.onPersistDefaults({ pageWorkflowDefault: state.plan });
-    handoffActiveModalToWorkCenter();
-    void props.onStartPageWorkflow(state.request);
-    props.onClose();
-  };
+  const start = useStartWorkflow({ props, state }, confirmed, saveDefault);
   return (
     <Modal
       title={t("runPanel.pageActions")}
@@ -153,9 +137,11 @@ function WorkflowFooter({
       startIssue={startIssue}
       startDisabled={blocked}
       startLabel={
-        state.resume
-          ? t("pageList.timing.workflow.resumed")
-          : t("batchEditorCopy.startWorkflow")
+        state.queue
+          ? t("modelQueue.add")
+          : state.resume
+            ? t("pageList.timing.workflow.resumed")
+            : t("batchEditorCopy.startWorkflow")
       }
     />
   );
@@ -250,9 +236,43 @@ function WorkflowTasks({
       </div>
       <PageWorkflowStages
         plan={state.plan}
+        soundEffects={state.soundEffects}
         onChange={changePlan}
         rules={state.rules}
       />
     </section>
   );
+}
+
+function useStartWorkflow(
+  { props, state }: ViewProps,
+  confirmed: boolean,
+  saveDefault: boolean,
+) {
+  const starting = React.useRef(false);
+  const { startIssue } = state;
+  return () => {
+    if (
+      !state.request ||
+      starting.current ||
+      (state.plan.overwrite.length > 0 && !confirmed) ||
+      startIssue ||
+      !props.onStartPageWorkflow
+    )
+      return;
+    if (
+      state.queue &&
+      !state.queue.enqueue(
+        { kind: "workflow", request: state.request },
+        props.chapter,
+      )
+    )
+      return;
+    starting.current = true;
+    if (saveDefault)
+      props.onPersistDefaults({ pageWorkflowDefault: state.plan });
+    handoffActiveModalToWorkCenter();
+    if (!state.queue) void props.onStartPageWorkflow(state.request);
+    props.onClose();
+  };
 }

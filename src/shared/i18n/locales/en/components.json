@@ -1,4 +1,35 @@
 {
+  "modelQueue": {
+    "add": "Add to queue",
+    "title": "Queue",
+    "count": "Queued · {{count}}",
+    "running": "Running",
+    "paused": "Paused",
+    "withEffects": "Pages + SFX",
+    "next": "Next",
+    "pause": "Pause queue",
+    "pauseHint": "Let the current task finish and hold the next one.",
+    "resume": "Resume queue",
+    "resumeHint": "Run the waiting tasks in order as soon as the current task finishes.",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove from queue",
+    "undo": "Undo",
+    "view": "Task center",
+    "chapters": "{{title}} + {{more}}",
+    "pages": "{{count}} pages",
+    "added": "Added to the queue at position {{position}}.",
+    "moved": "Moved {{work}} to position {{position}}.",
+    "removed": "Removed {{work}} from the queue.",
+    "started": "Starting queued task for {{work}}.",
+    "missing": "The selected work or chapter is no longer available.",
+    "providerChanged": "Skipped this task because the translation engine changed. Add it again to use the new engine.",
+    "failed": "Could not start the queued task."
+  },
+  "pageWorkflowEffects": {
+    "all": "All remaining candidates",
+    "description": "Translate all remaining sound effects without review. Font matching and source removal use the defaults saved in Translate sound effects."
+  },
   "ideogram": {
     "name": "Ideogram 4.6",
     "description": "Try this first for sound effects over artwork or text covering lines and screentones.",
@@ -1286,6 +1317,7 @@
           "erase": "Source text removal",
           "layout": "Bubble & line layout",
           "review": "Automatic review",
+          "sfx": "Translate sound effects",
           "preparing": "Preparation"
         },
         "measuredTotal": "Recorded stage total",

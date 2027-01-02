@@ -20,6 +20,8 @@ import { useStatusJobHistory } from "../hooks/useStatusJobHistory";
 import { OPEN_STATUS_CENTER_EVENT } from "../lib/statusCenterEvents";
 import type { StatusLogEntry } from "../hooks/useStatusLog";
 import { useStatusCenterTasks } from "../hooks/useStatusCenterTasks";
+import { ModelTaskQueueContext } from "../hooks/modelTaskQueue";
+import styles from "./StatusPopover.module.css";
 
 type StatusDockButtonProps = {
   jobState: JobState;
@@ -121,14 +123,14 @@ export function StatusDockButton({
         unread,
         failedPages.length,
       );
-  const tooltip = resolveStatusTooltip(latest, t);
+  const { caption, tooltip, badge } = useQueueBadge(latest, running);
   return (
     <div className="status-dock" ref={rootRef}>
       <IconButton
         ref={triggerRef}
         data-work-center-handoff-target=""
         className={`status-dock-button ${indicator}`}
-        label={t("statusDock.open")}
+        label={[t("statusDock.open"), caption].filter(Boolean).join(" · ")}
         title={tooltip}
         aria-controls={popoverId}
         aria-expanded={open}
@@ -138,6 +140,7 @@ export function StatusDockButton({
           <IconBell size={18} />
         </span>
         <span className="status-dock-indicator" aria-hidden="true" />
+        {badge}
       </IconButton>
       <span className="visually-hidden" role="status" aria-live="polite">
         {latest ?? jobState.progressText}
@@ -331,4 +334,33 @@ function resolveStatusIndicator(
   if (jobState.status === "partial") return "partial";
   if (operationActivity?.status === "failed") return "failed";
   return unread ? "unread" : "idle";
+}
+
+function useQueueBadge(
+  latest: Parameters<typeof resolveStatusTooltip>[0],
+  running: boolean,
+) {
+  const { t } = useTranslation("components");
+  const queue = React.useContext(ModelTaskQueueContext);
+  const pending = queue?.waiting.length ?? 0;
+  const caption = [
+    pending ? t("modelQueue.count", { count: pending }) : "",
+    queue?.paused && t("modelQueue.paused"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const tooltip = [resolveStatusTooltip(latest, t), caption]
+    .filter(Boolean)
+    .join(" · ");
+
+  const badge = pending > 0 && (
+    <span
+      className={styles.queueCount}
+      data-running={running}
+      aria-hidden="true"
+    >
+      {pending > 99 ? "99+" : pending}
+    </span>
+  );
+  return { caption, tooltip, badge };
 }

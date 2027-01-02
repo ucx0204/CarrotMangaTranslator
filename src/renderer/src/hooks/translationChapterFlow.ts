@@ -24,6 +24,7 @@ import {
 export type TranslationChapterContext = Pick<
   UseTranslationActionsOptions,
   | "clearPageImageCache"
+  | "currentChapterRef"
   | "clearRetouchHistory"
   | "mergeLiveChapter"
   | "pushStatus"
@@ -41,7 +42,7 @@ type TranslationCompletion = ReturnType<
 export type TranslationChapterExecution = {
   options: TranslationFlowOptions;
   context: TranslationChapterContext;
-  currentChapter: ChapterSnapshot;
+  source: Pick<ChapterSnapshot, "id" | "workId">;
   completion: TranslationCompletion;
   naturalTextLayout: boolean;
 };
@@ -179,7 +180,7 @@ async function runTranslationInpaintingChapter(
   timingSession: PageTimingSessionRef,
   shouldCancel: () => boolean,
 ) {
-  const { completion, currentChapter, naturalTextLayout } = execution;
+  const { completion, source, naturalTextLayout } = execution;
   const postprocess: InpaintingPostprocessOptions = {
     bubbleLayout: {
       enabled: completion.bubbleLayout,
@@ -190,7 +191,7 @@ async function runTranslationInpaintingChapter(
     },
   };
   return runInpaintingSelectionsSequentially({
-    workId: currentChapter.workId,
+    workId: source.workId,
     selections: [selection],
     engine: execution.options.inpaintingEngine,
     postprocess,
@@ -200,7 +201,7 @@ async function runTranslationInpaintingChapter(
       applyTranslationInpaintingResult(
         result,
         selection,
-        currentChapter,
+        execution.context.currentChapterRef.current,
         execution.context,
       ),
   });

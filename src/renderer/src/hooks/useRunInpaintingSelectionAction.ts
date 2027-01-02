@@ -24,11 +24,12 @@ export function useRunInpaintingSelectionAction(
 ): (
   selections: AutoInpaintingChapterSelection[],
   postprocess?: InpaintingPostprocessOptions,
+  workId?: string,
 ) => Promise<void> {
   const { t } = useTranslation("renderer");
   return useCallback(
-    async (selections, postprocess) =>
-      runSelectedInpainting(options, selections, postprocess, t),
+    async (selections, postprocess, workId) =>
+      runSelectedInpainting(options, selections, postprocess, t, workId),
     [options, t],
   );
 }
@@ -39,8 +40,9 @@ async function runSelectedInpainting(
   selections: AutoInpaintingChapterSelection[],
   postprocess: InpaintingPostprocessOptions | undefined,
   t: TFunction<"renderer">,
+  workId = options.currentChapter?.workId,
 ): Promise<void> {
-  if (!options.currentChapter || options.jobActive || selections.length === 0) {
+  if (!workId || options.jobActive || selections.length === 0) {
     return;
   }
   if (options.flowCancellationRef) {
@@ -52,16 +54,18 @@ async function runSelectedInpainting(
       ? createRendererPageTimingSession(timingStartedAtEpochMs)
       : undefined;
   let timingState: "completed" | "interrupted" = "interrupted";
+  const includesEditor = () =>
+    selections.some((item) => item.chapterId === openChapterId(options));
   options.setFlowActive(true);
   try {
-    const ready = await prepareSelectedInpainting(options, t);
+    const ready = await prepareSelectedInpainting(options, t, includesEditor);
     if (!ready) return;
     if (options.flowCancellationRef?.current) {
       reportSelectionResult(cancelledSelectionResult(), options, t);
       return;
     }
     const outcome = await runInpaintingSelectionsSequentially({
-      workId: options.currentChapter.workId,
+      workId,
       selections,
       postprocess,
       shouldCancel: () => options.flowCancellationRef?.current === true,
@@ -70,7 +74,8 @@ async function runSelectedInpainting(
       onResult: (result, selection) =>
         applySelectionResult(result, selection.chapterId, options, t),
     });
-    hideEditChromeAfterBubbleLayout(outcome.status, postprocess, options);
+    if (includesEditor())
+      hideEditChromeAfterBubbleLayout(outcome.status, postprocess, options);
     await refreshLibraryWithStatus(
       options.refreshLibrary,
       options.pushStatus,
@@ -96,6 +101,14 @@ async function runSelectedInpainting(
   }
 }
 
+function openChapterId(options: UseInpaintingActionsOptions) {
+  return (
+    options.currentChapterRef
+      ? options.currentChapterRef.current
+      : options.currentChapter
+  )?.id;
+}
+
 function cancelledSelectionResult(): SequentialInpaintingResult {
   return {
     status: "cancelled",
@@ -113,7 +126,7 @@ function applySelectionResult(
   t: TFunction<"renderer">,
 ): void {
   const currentChapter = result.chapters?.find(
-    (chapter) => chapter.id === options.currentChapter?.id,
+    (chapter) => chapter.id === openChapterId(options),
   );
   if (currentChapter) {
     options.clearRetouchHistory();
@@ -143,6 +156,7 @@ function hideEditChromeAfterBubbleLayout(
 async function prepareSelectedInpainting(
   options: UseInpaintingActionsOptions,
   t: TFunction<"renderer">,
+  includesEditor: () => boolean,
 ): Promise<boolean> {
   const saved = await saveDirtyChangesOrReportFailure(
     options.dirty,
@@ -156,7 +170,7 @@ async function prepareSelectedInpainting(
       ),
   );
   if (!saved) return false;
-  options.setPeekOriginal(false);
+  if (includesEditor()) options.setPeekOriginal(false);
   options.setJobState({
     id: "pending-inpainting",
     kind: "inpainting",

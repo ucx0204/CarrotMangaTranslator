@@ -23,13 +23,14 @@ export async function prepareSoundEffectTranslationRun(
   throwIfAborted(abortController.signal);
   const chapter = await dependencies.openChapter(request.chapterId);
   state.chapter = chapter;
-  reserveAvailableJobChapter(
-    input.context.jobs,
-    id,
-    chapter,
-    request.targets.map((target) => target.pageId),
-    [{ kind: "work-context", scope: chapter.workId, access: "read" }],
-  );
+  if (!input.ownedByPageWorkflow)
+    reserveAvailableJobChapter(
+      input.context.jobs,
+      id,
+      chapter,
+      request.targets.map((target) => target.pageId),
+      [{ kind: "work-context", scope: chapter.workId, access: "read" }],
+    );
   const targets = resolveStoredSoundEffectTargets(chapter, request);
   const requestedRegionCount = targets.reduce(
     (count, target) => count + target.regions.length,
@@ -94,7 +95,8 @@ export async function refreshSoundEffectTarget(
   openChapter: SoundEffectPreparationDependencies["openChapter"],
 ): Promise<ReturnType<typeof resolveStoredSoundEffectTargets>[number]> {
   const { context, id, request, state } = input;
-  if (!context.jobs.get(id)?.resources) return initial;
+  if (input.ownedByPageWorkflow || !context.jobs.get(id)?.resources)
+    return initial;
   const page = await acquireJobPage(
     context.jobs,
     id,

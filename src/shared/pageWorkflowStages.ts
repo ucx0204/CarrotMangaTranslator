@@ -9,8 +9,15 @@ export const PAGE_WORKFLOW_STAGES = [
   "erase",
   "layout",
   "review",
+  "sfx",
 ] as const;
 export type PageWorkflowStage = (typeof PAGE_WORKFLOW_STAGES)[number];
+export function workflowTranslates(plan: {
+  stages: readonly PageWorkflowStage[];
+}) {
+  return plan.stages.includes("translate") || plan.stages.includes("sfx");
+}
+
 export const PAGE_WORKFLOW_STAGE_LABELS: Record<PageWorkflowStage, string> = {
   detect: "블록 검출",
   ocr: "원문 읽기 · OCR",
@@ -22,4 +29,5 @@ export const PAGE_WORKFLOW_STAGE_LABELS: Record<PageWorkflowStage, string> = {
   erase: "원문 제거",
   layout: "말풍선·줄 배치",
   review: "자동 검수",
+  sfx: "효과음 번역",
 };

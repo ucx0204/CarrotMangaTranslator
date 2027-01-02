@@ -16408,6 +16408,28 @@
         "pct": 83.75
       }
     },
+    "src/renderer/src/hooks/translationBubbleLayoutWorkflowSupport.ts": {
+      "lines": {
+        "total": 16,
+        "covered": 14,
+        "pct": 87.5
+      },
+      "statements": {
+        "total": 17,
+        "covered": 15,
+        "pct": 88.23
+      },
+      "functions": {
+        "total": 5,
+        "covered": 5,
+        "pct": 100
+      },
+      "branches": {
+        "total": 14,
+        "covered": 14,
+        "pct": 100
+      }
+    },
     "src/renderer/src/hooks/translationChapterSelections.ts": {
       "lines": {
         "covered": 14,
@@ -18540,6 +18562,28 @@
         "covered": 13,
         "total": 15,
         "pct": 86.66
+      }
+    },
+    "src/renderer/src/lib/notificationPort.ts": {
+      "lines": {
+        "total": 1,
+        "covered": 1,
+        "pct": 100
+      },
+      "statements": {
+        "total": 1,
+        "covered": 1,
+        "pct": 100
+      },
+      "functions": {
+        "total": 0,
+        "covered": 0,
+        "pct": 100
+      },
+      "branches": {
+        "total": 0,
+        "covered": 0,
+        "pct": 100
       }
     },
     "src/renderer/src/lib/overlayLayout.ts": {
@@ -36364,6 +36408,28 @@
         "pct": 0
       }
     },
+    "src/main/jobs/pageWorkflowJobRuntime.ts": {
+      "lines": {
+        "total": 5,
+        "covered": 5,
+        "pct": 100
+      },
+      "statements": {
+        "total": 6,
+        "covered": 5,
+        "pct": 83.33
+      },
+      "functions": {
+        "total": 3,
+        "covered": 2,
+        "pct": 66.66
+      },
+      "branches": {
+        "total": 0,
+        "covered": 0,
+        "pct": 100
+      }
+    },
     "src/main/jobs/pageWorkflowProgress.ts": {
       "lines": {
         "covered": 8,
@@ -36384,6 +36450,28 @@
         "covered": 1,
         "total": 2,
         "pct": 50
+      }
+    },
+    "src/main/jobs/pageWorkflowSoundEffects.ts": {
+      "lines": {
+        "total": 34,
+        "covered": 34,
+        "pct": 100
+      },
+      "statements": {
+        "total": 42,
+        "covered": 41,
+        "pct": 97.61
+      },
+      "functions": {
+        "total": 8,
+        "covered": 8,
+        "pct": 100
+      },
+      "branches": {
+        "total": 31,
+        "covered": 30,
+        "pct": 96.77
       }
     },
     "src/main/jobs/regionIdeogramLettering.ts": {
@@ -36494,6 +36582,28 @@
         "covered": 0,
         "total": 0,
         "pct": 100
+      }
+    },
+    "src/main/jobs/soundEffectErasureOutcome.ts": {
+      "lines": {
+        "total": 10,
+        "covered": 10,
+        "pct": 100
+      },
+      "statements": {
+        "total": 11,
+        "covered": 11,
+        "pct": 100
+      },
+      "functions": {
+        "total": 5,
+        "covered": 5,
+        "pct": 100
+      },
+      "branches": {
+        "total": 8,
+        "covered": 7,
+        "pct": 87.5
       }
     },
     "src/main/jobs/soundEffectFontMatching.ts": {
@@ -57770,6 +57880,28 @@
         "pct": 100
       }
     },
+    "src/renderer/src/components/ModelTaskList.tsx": {
+      "lines": {
+        "total": 53,
+        "covered": 53,
+        "pct": 100
+      },
+      "statements": {
+        "total": 57,
+        "covered": 56,
+        "pct": 98.24
+      },
+      "functions": {
+        "total": 13,
+        "covered": 13,
+        "pct": 100
+      },
+      "branches": {
+        "total": 42,
+        "covered": 41,
+        "pct": 97.61
+      }
+    },
     "src/renderer/src/components/OcrRecommendation.tsx": {
       "lines": {
         "total": 4,
@@ -64084,6 +64216,28 @@
         "pct": 97.67
       }
     },
+    "src/renderer/src/hooks/modelTaskQueue.ts": {
+      "lines": {
+        "total": 51,
+        "covered": 51,
+        "pct": 100
+      },
+      "statements": {
+        "total": 71,
+        "covered": 69,
+        "pct": 97.18
+      },
+      "functions": {
+        "total": 18,
+        "covered": 18,
+        "pct": 100
+      },
+      "branches": {
+        "total": 49,
+        "covered": 45,
+        "pct": 91.83
+      }
+    },
     "src/renderer/src/hooks/sampledRetouchGesture.ts": {
       "lines": {
         "covered": 45,
@@ -64654,6 +64808,28 @@
         "covered": 3,
         "total": 6,
         "pct": 50
+      }
+    },
+    "src/renderer/src/hooks/useModelTaskQueue.ts": {
+      "lines": {
+        "total": 52,
+        "covered": 52,
+        "pct": 100
+      },
+      "statements": {
+        "total": 57,
+        "covered": 57,
+        "pct": 100
+      },
+      "functions": {
+        "total": 17,
+        "covered": 17,
+        "pct": 100
+      },
+      "branches": {
+        "total": 33,
+        "covered": 32,
+        "pct": 96.96
       }
     },
     "src/renderer/src/hooks/usePageEditHandoff.ts": {

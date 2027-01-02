@@ -53,6 +53,79 @@ afterEach(() => {
 });
 
 describe("translation start admission", () => {
+  it("keeps queued translation and its layout in the submitted work after switching editors", async () => {
+    const options = makeOptions();
+    const other = { ...makeChapter(), id: "chapter-2", workId: "work-2" };
+    startAnalysis.mockResolvedValue({ status: "completed", chapter: other });
+    startInpainting.mockResolvedValue({
+      status: "completed",
+      chapters: [other],
+      pagesChanged: 1,
+      blocksErased: 1,
+    });
+    const { result } = renderHook(() =>
+      useTranslationActions(options, notificationMocks),
+    );
+    await act(async () => {
+      expect(
+        await result.current.runTranslationFlow({
+          selection: [{ chapterId: other.id, mode: "all" }],
+          queuedFrom: { id: other.id, workId: other.workId },
+          blockMode: "auto",
+          workflowMode: "cumulative",
+          bubbleLayoutWorkflow: true,
+        }),
+      ).toBe("completed");
+    });
+    expect(startAnalysis).toHaveBeenCalledWith(
+      expect.objectContaining({ chapterId: other.id }),
+    );
+    expect(startInpainting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workId: other.workId,
+        selections: [{ chapterId: other.id, mode: "all" }],
+      }),
+    );
+    expect(options.clearRetouchHistory).not.toHaveBeenCalled();
+    expect(options.mergeLiveChapter).not.toHaveBeenCalled();
+    expect(options.setShowBlockChrome).not.toHaveBeenCalled();
+  });
+
+  it("only updates the editor for the chapter still open when the workflow completes", async () => {
+    const options = { ...makeOptions(), recordTranslationCheckpoint: vi.fn() };
+    const chapter = makeChapter();
+    const other = { ...chapter, id: "other", workId: "other-work" };
+    const request = {
+      selection: [{ chapterId: chapter.id, pageIds: chapter.pageOrder }],
+      plan: createPageWorkflowPlan(["detect"]),
+    };
+    startPageWorkflow.mockResolvedValue({
+      status: "completed",
+      chapters: [chapter],
+      issues: [],
+    });
+    const { result } = renderHook(() =>
+      useTranslationActions(options, notificationMocks),
+    );
+    await act(async () => {
+      await result.current.runPageWorkflow(request);
+    });
+    expect(options.recordTranslationCheckpoint).toHaveBeenCalledOnce();
+    expect(options.syncSavedPageVersion).toHaveBeenCalledWith(
+      chapter,
+      chapter.pageOrder[0],
+    );
+    options.currentChapterRef.current = other;
+    await act(async () => {
+      await result.current.runPageWorkflow(request);
+    });
+    expect(startPageWorkflow).toHaveBeenCalledTimes(2);
+    expect(options.mergeLiveChapter).toHaveBeenCalledOnce();
+    expect(options.setShowBlockChrome).toHaveBeenCalledOnce();
+    expect(options.clearPageImageCache).toHaveBeenCalledOnce();
+    expect(options.refreshLibrary).toHaveBeenCalledTimes(2);
+  });
+
   it("exposes local model conflicts before starting an erasure workflow", () => {
     const options = { ...makeOptions(), modelResourceBusy: true };
     const { result } = renderHook(() =>

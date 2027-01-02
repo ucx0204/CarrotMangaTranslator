@@ -31,7 +31,6 @@ type TranslationFlowActionContext = TranslationChapterContext &
   TranslationFlowOutcomeContext &
   Pick<
     UseTranslationActionsOptions,
-    | "currentChapter"
     | "flowCancellationRef"
     | "jobActive"
     | "naturalTextLayoutDefault"
@@ -52,9 +51,9 @@ export async function runTranslationFlowAction(
   options: TranslationFlowOptions,
   context: TranslationFlowActionContext,
 ): Promise<RunAnalysisOutcome> {
-  const currentChapter = context.currentChapter;
+  const source = options.queuedFrom ?? context.currentChapterRef.current;
   if (
-    !currentChapter ||
+    !source ||
     context.jobActive ||
     context.flowActiveRef.current ||
     // This flow owns the shared cancellation flag; it never overlaps another.
@@ -78,7 +77,7 @@ export async function runTranslationFlowAction(
     return await executeTranslationFlow({
       options,
       context,
-      currentChapter,
+      source,
       completion,
       naturalTextLayout,
     });
@@ -104,7 +103,7 @@ async function executeTranslationFlow(
   await context.saveNow();
   if (isFlowCancellationRequested(context)) {
     await finishRendererPageTimingSession(
-      options.selection[0]?.chapterId ?? execution.currentChapter.id,
+      options.selection[0]?.chapterId ?? execution.source.id,
       firstTimingSession,
       "interrupted",
     );
@@ -140,6 +139,9 @@ async function executeTranslationFlow(
     completion,
     context,
     Math.max(0, performance.now() - startedAt),
+    options.selection.some(
+      (item) => item.chapterId === context.currentChapterRef.current?.id,
+    ),
   );
 }
 
@@ -152,7 +154,7 @@ async function runTranslationChapterQueue(
   let pendingFinalTiming: PendingFinalTiming | undefined;
   for (let index = 0; index < options.selection.length; index += 1) {
     const chapterId =
-      options.selection[index]?.chapterId ?? execution.currentChapter.id;
+      options.selection[index]?.chapterId ?? execution.source.id;
     if (isFlowCancellationRequested(context)) {
       if (index === 0) {
         await finishRendererPageTimingSession(
@@ -207,8 +209,7 @@ async function runTimedTranslationChapter(
     );
   } catch (error) {
     await finishRendererPageTimingSession(
-      execution.options.selection[index]?.chapterId ??
-        execution.currentChapter.id,
+      execution.options.selection[index]?.chapterId ?? execution.source.id,
       timingSession,
       "interrupted",
     );

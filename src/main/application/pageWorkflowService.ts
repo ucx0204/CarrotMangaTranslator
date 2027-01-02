@@ -289,17 +289,20 @@ async function executeAndSaveWorkflowPage(
     port.reportFailure?.(error, { chapterId, pageId: before.id, stage });
     if (input.signal.aborted || port.isFatal(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    const partial =
-      error instanceof PageWorkflowPartialFailure ? error : undefined;
+    const partial: Pick<
+      PageWorkflowPartialFailure,
+      "page" | "retryBlockIds" | "incompleteBlockCount"
+    > = error instanceof PageWorkflowPartialFailure ? error : { page: before };
     await port.save(
       chapterId,
       before,
       failWorkflowReceipt(
         receipt,
         source,
-        partial?.page ?? before,
+        partial.page,
         stage,
         message,
+        partial.retryBlockIds,
       ),
     );
     return {
@@ -307,7 +310,7 @@ async function executeAndSaveWorkflowPage(
       pageId: before.id,
       stage,
       message,
-      incompleteBlockCount: partial?.incompleteBlockCount,
+      incompleteBlockCount: partial.incompleteBlockCount,
     };
   }
   await port.save(

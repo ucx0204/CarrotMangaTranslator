@@ -1,4 +1,35 @@
 {
+  "modelQueue": {
+    "add": "加入队列",
+    "title": "等待队列",
+    "count": "等待中 {{count}} 项",
+    "running": "处理中",
+    "paused": "已暂停",
+    "withEffects": "页面任务＋音效",
+    "next": "下个",
+    "pause": "暂停队列",
+    "pauseHint": "当前任务完成后，暂停后续任务。",
+    "resume": "继续队列",
+    "resumeHint": "当前任务结束后，按顺序处理等待中的任务。",
+    "up": "上移",
+    "down": "下移",
+    "remove": "移出队列",
+    "undo": "撤销",
+    "view": "任务中心",
+    "chapters": "{{title}} 等，另 {{more}} 话",
+    "pages": "{{count}} 页",
+    "added": "已加入队列第 {{position}} 位。",
+    "moved": "已将《{{work}}》移至第 {{position}} 位。",
+    "removed": "已将《{{work}}》移出队列。",
+    "started": "开始处理队列中的《{{work}}》。",
+    "missing": "找不到所选的作品或章节。",
+    "providerChanged": "翻译引擎已更改，已跳过此任务。请重新添加。",
+    "failed": "无法启动队列中的任务。"
+  },
+  "pageWorkflowEffects": {
+    "all": "所有剩余候选项",
+    "description": "不经审核直接翻译所有剩余音效。字体匹配和原文去除使用音效翻译中保存的默认设置。"
+  },
   "ideogram": {
     "name": "Ideogram 4.6",
     "description": "音效字与画面重叠，或文字下方有很多线条和网点时，建议先试这个模型。",
@@ -1286,6 +1317,7 @@
           "erase": "原文去除",
           "layout": "气泡与换行布局",
           "review": "自动检查",
+          "sfx": "音效翻译",
           "preparing": "任务准备"
         },
         "measuredTotal": "已记录阶段总计",
