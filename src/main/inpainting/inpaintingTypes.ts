@@ -6,7 +6,10 @@ import type {
 } from "./inpaintingEngine";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PatternSourceGlyphResidualDiagnostic } from "./sourceGlyphResidual";
-import type { PatternSourceGlyphEvidenceReceipt } from "./sourceGlyphEvidenceReceipt";
+import type {
+  PatternBitmapBaseline,
+  PatternSourceGlyphEvidenceReceipt,
+} from "./sourceGlyphEvidenceReceipt";
 import type { PixelRect } from "./maskGeometry";
 
 export type WorkflowDialogueSide = { regionId: string; blockId: string };
@@ -18,6 +21,14 @@ export type WorkflowDialogueColumn = {
   lowerText: string;
   bounds: PixelRect;
   gray: Uint8Array;
+};
+
+export type PatternWorkingBitmap = {
+  assetPath: string;
+  bitmap: Buffer;
+  height: number;
+  strictBaseline?: PatternBitmapBaseline;
+  width: number;
 };
 
 export type PatternPageInpaintingResult = {

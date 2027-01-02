@@ -1,10 +1,14 @@
 import type { MangaPage } from "../../shared/libraryTypes";
-import { workflowRegionKey } from "../../shared/pageWorkflowPolicy";
+import {
+  workflowRegionKey,
+  workflowStageKey,
+} from "../../shared/pageWorkflowPolicy";
 import type { TranslationBlock } from "../../shared/textTypes";
 import type { InpaintingWindowMask } from "./inpaintingEngine";
 import { readWindowMaskPixel } from "./koharuTypographyMask";
 import type { PixelRect } from "./maskGeometry";
 import { measureFlatDialoguePaper } from "./flatDialoguePaper";
+import { originalPrintShape } from "./workflowPrintDetail";
 
 function whiteSurround(
   bitmap: Buffer,
@@ -176,7 +180,7 @@ export function measureWhiteDialogueResidue(
   if (
     frame.w * frame.h > 100_000 ||
     !likelyResidue(source, result, word, width) ||
-    block.workflowOrigin?.geometryKey !== workflowRegionKey(page, block)
+    !registeredPaperKey(page, block)
   )
     return;
   return measureWhiteDialoguePaper(source, width, height, word, frame);
@@ -206,4 +210,81 @@ export function selectWhiteDialogueResidue(
       data[(y - bounds.y) * bounds.w + x - bounds.x] = 1;
     }
   return true;
+}
+export function registeredPaperKey(page: MangaPage, block: TranslationBlock) {
+  const key = block.workflowOrigin?.geometryKey;
+  return key && key === workflowRegionKey(page, block) ? key : undefined;
+}
+export function redetectedPage(page: MangaPage) {
+  const detect = page.pageWorkflow?.steps.detect;
+  return (
+    detect?.status === "completed" &&
+    detect.inputKey !== detect.outputKey &&
+    (detect.resumeKey ?? detect.outputKey) === workflowStageKey(page, "detect")
+  );
+}
+
+// A previous receipt alone cannot prove the eraser succeeded. Even one
+// dark pixel in the current source box routes it through normal erasure.
+function white(
+  working: { bitmap: Buffer; width: number; height: number },
+  { x, y, w, h }: PixelRect,
+) {
+  const { width, bitmap } = working;
+  if (
+    w * h < 24 ||
+    w * h > 640000 ||
+    x < 0 ||
+    y < 0 ||
+    x + w > width ||
+    y + h > working.height
+  )
+    return false;
+  for (let j = y; j < y + h; j++) {
+    let k = 4 * (j * width + x);
+    for (let i = 0; i < w; i++, k += 4)
+      if (
+        bitmap[k + 3] !== 255 ||
+        Math.min(bitmap[k], bitmap[k + 1], bitmap[k + 2]) < 235
+      )
+        return false;
+  }
+  return true;
+}
+
+function automatic(b: TranslationBlock) {
+  return (
+    b.textRole === "ordinary" &&
+    originalPrintShape(b) &&
+    b.bubbleLayout?.origin !== "manual" &&
+    b.workflowOrigin?.printEvidence !== "pending"
+  );
+}
+
+export function wasCleared(
+  page: MangaPage,
+  b: TranslationBlock,
+  prior: ReadonlySet<string>,
+  working: { bitmap: Buffer; width: number; height: number },
+  bounds: PixelRect,
+) {
+  if (!automatic(b)) return false;
+  const key = registeredPaperKey(page, b);
+  if (!key || !prior.has(key)) return false;
+  // A newly noticed mark may already be inside a previously cleared OCR
+  // crop. The blank check must cover the entire mark, including its tip.
+  const proof = b.workflowOrigin?.printEvidence;
+  if (typeof proof === "object") {
+    const [x, y, r, bottom] = proof.clippedInk;
+    if (
+      x < bounds.x ||
+      y < bounds.y ||
+      r > bounds.x + bounds.w ||
+      bottom > bounds.y + bounds.h ||
+      r <= x ||
+      bottom <= y
+    )
+      return false;
+  }
+  return white(working, bounds);
 }

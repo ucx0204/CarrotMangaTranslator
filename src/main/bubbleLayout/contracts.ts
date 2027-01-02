@@ -88,6 +88,9 @@ export type ClippedReading = {
   outline: ComicDetectionBox;
 };
 
+/** A re-detection may recover print without replacing the user's FX review. */
+export type LetteringReview = boolean | "dialogue";
+
 export type ComicPageDetectionResult = {
   imageWidth: number;
   imageHeight: number;
@@ -97,6 +100,8 @@ export type ComicPageDetectionResult = {
   /** An explicit OCR pass still has to confirm every probe twice. */
   rimReadings?: RimReading[];
   clippedReadings?: ClippedReading[];
+  /** Unclaimed printed ink, never an additional detector instance or erase mask. */
+  balloonReadings?: ComicDetectionBox[];
   executionProvider?: "dml" | "cpu" | "wasm" | "cuda";
   preparedText?: ReadonlyMap<
     string,

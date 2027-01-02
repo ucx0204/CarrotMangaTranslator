@@ -11,7 +11,7 @@ import type { KoharuTypographySegmentation } from "../bubbleLayout/contracts";
 import { measureScreenedDialogue } from "./screenedDialoguePaper";
 import { measureScreenedSound } from "./screenedSoundPaper";
 import * as sound from "./ideogramSoundPaper";
-import { crossedBalloonPaper } from "./crossedBalloonPaper";
+import { measureInitialPaper } from "./workflowColumnPaper";
 import { measureWorkflowPrint } from "./workflowPrintPaper";
 import { detectedText, refineWhitePrint } from "./workflowWhitePrint";
 import * as stops from "./qwenPaperStops";
@@ -70,7 +70,9 @@ export type PatternMaskContext = CoverChecks & {
   blocksErased: number;
   otsuBlocks: number;
   columnResidues?: MeasuredPaperPatch[];
-  supplementalPaper?: Array<MeasuredPaperPatch & { stem?: number[] }>;
+  supplementalPaper?: Array<
+    MeasuredPaperPatch & { stem?: number[]; clipped?: true }
+  >;
   measuredPaper?: Array<{
     blockId: string;
     patch: sound.LayeredSoundPaper;
@@ -140,8 +142,12 @@ export function collectPaperGradient(
   const { page, width, height } = o;
   if (width !== page.width || height !== page.height) return false;
   const edge = o.sourceEraseConstraintsByBlock?.[block.id]?.outlinedReading;
-  let patch: MeasuredPaperPatch | undefined;
-  patch = crossedBalloonPaper(o, block, edge);
+  let patch: MeasuredPaperPatch | undefined = measureInitialPaper(
+    o,
+    block,
+    selection,
+    context,
+  );
   if (!edge && !patch) {
     const bounds = expandRect(selection, width, height, 14);
     const touches = (b: TranslationBlock) =>
@@ -269,7 +275,8 @@ export function pasteMeasuredPaper(
     pasteQwenPaperGradient(patch, bitmap, width);
   }
   for (const patch of context.supplementalPaper ?? []) {
-    if (patch.stem)
+    if (patch.clipped) pasteQwenPaperGradient(patch, bitmap, width);
+    else if (patch.stem)
       stops.finishPaperStop({ ...patch, stem: patch.stem }, bitmap, width);
     else glyphs.finishPaperLettering(patch, bitmap, width);
   }

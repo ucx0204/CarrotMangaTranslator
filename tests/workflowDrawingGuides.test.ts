@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createDrawingGuideCache } from "../src/main/soundEffectDrawingGuides";
+import { confirmBalloonPrint } from "../src/main/pageWorkflow/workflowClippedReadings";
 import { prepareHayaiRegions } from "../src/main/textDetection/hayaiRegionPrepass";
 import { buildHayaiRegionManifest } from "../src/main/textDetection/hayaiRegionGeometry";
 import {
@@ -36,7 +37,7 @@ const runId = randomUUID(),
   chapterId = randomUUID();
 const plan = createPageWorkflowPlan(["detect", "ocr"]);
 const hint = { x: 150, y: 600, w: 70, h: 200 };
-async function sample() {
+async function sample(confirmPrint = false) {
   const { dependencies } = await loadPipeline();
   const settings = await dependencies.settings.getAppSettings();
   settings.ocr.pipeline = "hayai";
@@ -69,6 +70,12 @@ async function sample() {
   ) => ({
     manifest,
     manifestPath: "",
+    ...(confirmPrint && {
+      printEvidence: new Map([
+        [1, "pending" as const],
+        [3, "pending" as const],
+      ]),
+    }),
     ...(requested ? { drawingHints: [[150, 600, 220, 800]] } : {}),
   });
   const pending = new Map<string, BBox[]>();
@@ -114,6 +121,44 @@ function record(page: MangaPage) {
   const { dataUrl: _data, ...stored } = page;
   return { ...chapter, id: chapterId, workId: randomUUID(), pages: [stored] };
 }
+it("confirms missing dialogue at OCR and drops only unconfirmed proposals from reading order", async () => {
+  const { first, page } = await sample(true);
+  expect(first.blocks).toHaveLength(3);
+  expect(page.blocks.map((b) => b.sourceText)).toEqual(["テスト", "あい"]);
+  expect(page.blockOrder).toEqual(
+    first.blockOrder?.filter((id) => id !== first.blocks[2].id),
+  );
+  expect(page.blocks.every((b) => !b.workflowOrigin?.printEvidence)).toBe(true);
+  expect(page.soundEffectReview).toEqual(first.soundEffectReview);
+});
+
+it("never prunes a changed or unpaired block when confirming fresh OCR", async () => {
+  const { first } = await sample(true);
+  const next = structuredClone(first);
+  next.blocks[0].bbox.x++;
+  first.blocks[2].translatedText = "보존";
+  next.blocks.push({ ...next.blocks[0], id: randomUUID() });
+  expect(confirmBalloonPrint(first, next, true)).toEqual(next);
+  expect(confirmBalloonPrint(first, next, false)).toBe(next);
+});
+
+it("requests dialogue review on replacement only when also running OCR", async () => {
+  const { first, options, manifest } = await sample();
+  const requests: unknown[] = [];
+  const detect: typeof prepareHayaiRegions = async (_opts, _engine, review) => {
+    requests.push(review);
+    return { manifest, manifestPath: "" };
+  };
+  for (const workflow of [plan, createPageWorkflowPlan(["detect"])])
+    await detectWorkflowBlocks(
+      first,
+      options,
+      { ...workflow, overwrite: ["detect"] },
+      detect,
+    );
+  expect(requests).toEqual(["dialogue", undefined]);
+});
+
 describe("session-only SFX drawing guides", () => {
   it("publishes each pending guide only after the OCR result has been saved", async () => {
     const { pending, first, page } = await sample();

@@ -1,4 +1,7 @@
-import type { ComicPageDetectionResult } from "../bubbleLayout/contracts";
+import type {
+  ComicPageDetectionResult,
+  LetteringReview,
+} from "../bubbleLayout/contracts";
 import type { LayoutDetectionPass } from "../bubbleLayout/workflowLayoutDetections";
 import {
   ensureKoharuLayoutAssets,
@@ -11,7 +14,7 @@ import { decodeOriginalThroughRuntime } from "../simplePageRuntime";
 export type PageTextRegionDetectionOptions = {
   dataRoot: string;
   imagePath: string;
-  reviewLettering?: boolean;
+  reviewLettering?: LetteringReview;
   layoutPass?: LayoutDetectionPass;
   signal?: AbortSignal;
   onAssetProgress?: LayoutAssetProgress;

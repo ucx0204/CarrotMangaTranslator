@@ -1,4 +1,8 @@
-import type { ClippedReading } from "../bubbleLayout/contracts";
+import type {
+  ClippedReading,
+  LetteringReview,
+} from "../bubbleLayout/contracts";
+import { recoverBalloonReadings, type PrintEvidence } from "./balloonReadings";
 import type { RimReading } from "../../shared/pageWorkflowBlockMetadata";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -28,6 +32,7 @@ type PreparedHayaiRegions = {
   rimReadings?: RimReading[];
   clippedReadings?: ClippedReading[];
   omittedColumn?: DialogueColumn;
+  printEvidence?: ReadonlyMap<number, PrintEvidence>;
 };
 
 /** A tall detector box alone cannot establish the writing system in auto mode. */
@@ -80,7 +85,7 @@ function verticalRegionGeometry(
 export function prepareHayaiRegions(
   options: TranslationOptions,
   detect: typeof detectPageTextRegions = detectPageTextRegions,
-  reviewLettering = false,
+  reviewLettering: LetteringReview = false,
 ): Promise<PreparedHayaiRegions> {
   return runLocalInference(
     () => prepareHayaiRegionsNow(options, detect, reviewLettering),
@@ -91,7 +96,7 @@ export function prepareHayaiRegions(
 async function prepareHayaiRegionsNow(
   options: TranslationOptions,
   detect: typeof detectPageTextRegions,
-  reviewLettering: boolean,
+  reviewLettering: LetteringReview,
 ): Promise<PreparedHayaiRegions> {
   if (!isRegionOcrPipeline(options.ocrPipeline)) {
     throw new Error("HayaiOCR 영역 전처리는 최신 OCR 경로에서만 실행됩니다.");
@@ -161,16 +166,17 @@ function letteringEvidence(
 async function detectHayaiManifest(
   options: TranslationOptions,
   detect: typeof detectPageTextRegions,
-  requested: boolean,
+  requested: LetteringReview,
   onAssetProgress: Parameters<
     typeof detectPageTextRegions
   >[0]["onAssetProgress"],
 ): Promise<Omit<PreparedHayaiRegions, "manifestPath">> {
-  const reviewLettering = requested && canSuggest(options);
+  const review = canSuggest(options) && requested;
+  const reviewLettering = review === true;
   const detection = await detect({
     dataRoot: options.workingDir,
     imagePath: options.imagePath,
-    ...(reviewLettering ? { reviewLettering: true } : {}),
+    ...(review ? { reviewLettering: review } : {}),
     signal: options.abortSignal,
     onAssetProgress,
     directMl: layoutDeviceRequest(options, {
@@ -180,14 +186,16 @@ async function detectHayaiManifest(
     }),
   });
   const base = buildHayaiRegionManifest(detection);
-  const manifest = reviewLettering
-    ? completeDialogueColumns(detection, base)
-    : base;
+  const { manifest, printEvidence } = recoverBalloonReadings(
+    reviewLettering ? completeDialogueColumns(detection, base) : base,
+    review ? detection : undefined,
+  );
   const omittedColumn = reviewLettering
     ? await omittedDialogueColumn(detection, manifest, options.imagePath)
     : undefined;
   const result = {
     manifest,
+    ...(printEvidence && { printEvidence }),
     ...(reviewLettering && letteringEvidence(detection)),
     ...(omittedColumn && { omittedColumn }),
   };

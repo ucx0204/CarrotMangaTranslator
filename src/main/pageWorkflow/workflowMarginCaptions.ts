@@ -5,6 +5,7 @@ import type { TranslationBlock } from "../../shared/textTypes";
 import { MIN_READABLE_FONT_SIZE_PX } from "../../shared/readableTextBox";
 import {
   captionDisplayArea,
+  sameReadingMarks,
   captionGeometry,
 } from "../bubbleLayout/workflowCaptionGeometry";
 import { resolveBlockSourceBboxInPixels } from "../inpainting/maskGeometry";
@@ -14,22 +15,6 @@ import {
 } from "../pipeline/automaticFontMatchingV2Polarity";
 import { outlinedMarginAxis } from "./outlinedMarginAxis";
 import type { PageWorkflowRuntimeContext } from "./pageWorkflowRuntimeTypes";
-
-// Retain an editorial mark in both languages. Do not generalize this to a
-// tall ordinary speech balloon, a lone star or text with explicit newlines.
-function sameReadingMarks(block: TranslationBlock) {
-  const signs = /[☆★◆◇■□※●○▲△▼▽♪♫]/gu;
-  const source = block.sourceText.match(signs)?.join("");
-  if (!source) return false;
-  // Music and decorative marks can also separate two clauses in a rail.
-  // Keep their order and whether the first sign actually heads the text.
-  return (
-    source === block.translatedText.match(signs)?.join("") &&
-    block.sourceText.startsWith(source[0]) ===
-      block.translatedText.startsWith(source[0]) &&
-    /^[가-힣0-9\p{P} ]+$/u.test(block.translatedText.replace(signs, ""))
-  );
-}
 
 function marked(block: TranslationBlock) {
   return (

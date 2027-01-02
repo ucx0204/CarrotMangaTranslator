@@ -30,3 +30,12 @@ export type HayaiRegionManifest = {
     rejectedEffectCount: number;
   };
 };
+
+/** The OCR file and its readers both use stable, one-based IDs. */
+export function renumberRegions(regions: HayaiRegion[], prefix: "D" | "FX") {
+  regions.sort((a, b) => a.bbox[1] - b.bbox[1] || b.bbox[2] - a.bbox[2]);
+  regions.forEach((region, index) => {
+    region.id = index + 1;
+    region.regionId = prefix + String(region.id).padStart(3, "0");
+  });
+}

@@ -106,6 +106,29 @@ it.each([true, false])(
   },
 );
 type Sample = ReturnType<typeof fixture>;
+it("distinguishes a dense outer caption behind the panel box from repeated rules", () => {
+  const { page, review, mark } = fixture();
+  page.detections.push({
+    label: "panel",
+    labelId: 3,
+    score: 0.91,
+    box: [24, 10, 390, 540],
+  });
+  expect(review()).toBe(page);
+  for (let i = 0; i < 20; i++) mark(3, i * 16 + 4, 3 + (i % 10), 4);
+  expect(review().detections[0].verifiedColumn).toBe("margin");
+  // An interrupted frame on the otherwise clean side crosses the gutter.
+  mark(0, 45, 1, 8);
+  expect(review()).toBe(page);
+  mark(0, 45, 1, 8, 255);
+  page.detections.push({
+    label: "onomatopoeia",
+    labelId: 1,
+    score: 0.8,
+    box: [24, 218, 109, 332],
+  });
+  expect(review()).toBe(page);
+});
 const rejects: Array<[string, (x: Sample) => void]> = [
   [
     "separate groups divided by a gutter",

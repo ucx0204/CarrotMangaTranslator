@@ -9,7 +9,19 @@ import {
   PoissonConvergenceError,
   solvePoissonChannel,
 } from "./retouchPoisson";
+import type { TranslationBlock } from "../../shared/textTypes";
 import type { PaperSelection } from "./qwenAutomaticDialogue";
+
+export function originalPrintShape(b: TranslationBlock) {
+  return (
+    !b.generatedLettering &&
+    !b.inpaintExcluded &&
+    !b.rotationDeg &&
+    !b.warpTransform &&
+    !b.perspectiveTransform &&
+    !b.curveLayout
+  );
+}
 
 export type PrintField = {
   o: PaperSelection;

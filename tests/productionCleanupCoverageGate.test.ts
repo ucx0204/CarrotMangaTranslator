@@ -687,7 +687,8 @@ describe("production cleanup coverage floor gate", () => {
     // Workflow print gap recovery has its own mask and peer-protection tests.
     // The page workflow SFX pass and the session work queue add three modules each.
     // Job scope, page workflow image options and work center details add eight owners.
-    expect(scope.added).toHaveLength(2341);
+    // Balloon recovery, guided re-detection and print validation add six modules.
+    expect(scope.added).toHaveLength(2347);
     expect(scope.deleted).toHaveLength(12);
   });
 });

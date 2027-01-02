@@ -239,3 +239,51 @@ export function refineWhitePrint(
     return { ...patch, pixels: Uint8Array.of(255, 255, 255) };
   return patch;
 }
+
+// Recheck clean paper all the way around the ink. Refuse art, a tinted
+// margin, an overlapping reading or any stroke that enters from outside.
+export function isolatedColumnPaper(
+  o: PaperSelection,
+  b: TranslationBlock,
+  bounds: PixelRect,
+  margin: boolean,
+) {
+  if (
+    o.page.blocks.some(
+      (peer) =>
+        peer.id !== b.id &&
+        rectsTouchOrOverlap(bounds, sourceBox(peer, o.page)),
+    )
+  )
+    return;
+  const gray = neutralCrop(o, bounds);
+  if (!gray) return;
+  const data = readInk(gray, bounds, margin);
+  if (data) return { bounds, data, pixels: Uint8Array.of(255, 255, 255) };
+}
+function onRim(i: number, w: number, h: number) {
+  return i % w < 2 || i % w >= w - 2 || i < 2 * w || i >= (h - 2) * w;
+}
+function readInk(gray: Uint8Array, { w, h }: PixelRect, margin: boolean) {
+  let rim = 0,
+    white = 0,
+    black = 0,
+    clean = 0;
+  const data = new Uint8Array(gray.length);
+  for (let i = 0; i < gray.length; i++) {
+    const g = gray[i];
+    if (onRim(i, w, h)) {
+      rim++;
+      if (g < 170) return;
+      if (g >= 235) white++;
+    }
+    if (g < 160) black++;
+    if (g >= 250) clean++;
+    if (g < 249) data[i] = 1;
+  }
+  if (white < 0.9 * rim || clean < 0.22 * gray.length) return;
+  if (denseInk(black / gray.length, margin)) return data;
+}
+function denseInk(ratio: number, margin: boolean) {
+  return ratio >= (margin ? 0.18 : 0.05) && ratio <= 0.66;
+}

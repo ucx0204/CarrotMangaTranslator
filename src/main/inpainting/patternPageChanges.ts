@@ -1,3 +1,4 @@
+import { wasCleared, redetectedPage } from "./whiteDialoguePaper";
 import { detectedInk } from "./workflowPrintPaper";
 import { resolveBlockSourceBboxInPixels } from "./maskGeometry";
 import { currentDialogueSource } from "./sharedBalloonTips";
@@ -9,7 +10,11 @@ import {
   type MaskedRegionChangeStats,
 } from "./fluxChangeStats";
 import type { PatternMaskContext } from "./patternPageMask";
-import type { PatternPageInpaintingOptions } from "./inpaintingTypes";
+import type {
+  PatternWorkingBitmap,
+  PatternPageInpaintingOptions,
+  PatternPageInpaintingResult,
+} from "./inpaintingTypes";
 import { finishWorkflowSides } from "./workflowDialogueSidePaper";
 
 type ChangeInput = {
@@ -150,4 +155,100 @@ export function finishPatternChanges(o: ChangeInput) {
   return resolvedDialogueSides
     ? { ...changes, resolvedDialogueSides }
     : changes;
+}
+
+type Edit = (
+  ids: string[],
+  options: PatternPageInpaintingOptions,
+) => Promise<PatternPageInpaintingResult>;
+
+function preservedBackground(
+  page: MangaPage,
+  o: PatternPageInpaintingOptions,
+  w: PatternWorkingBitmap,
+) {
+  return (
+    o.preserveExistingInpainting &&
+    !o.requireCompleteOutput &&
+    !o.protectedMask &&
+    o.sourceEvidenceMode !== "required" &&
+    page.maskProvenance === "actual-mask" &&
+    page.inpaintMaskPath &&
+    page.inpaintedImagePath === w.assetPath &&
+    w.assetPath !== page.imagePath &&
+    page.width === w.width &&
+    page.height === w.height &&
+    w.bitmap.length === 4 * w.width * w.height
+  );
+}
+
+function retained(
+  page: MangaPage,
+  ids: Set<string>,
+  working: PatternWorkingBitmap,
+) {
+  const live = new Set(page.blocks.map((b) => b.id));
+  const prior = new Set(
+    Object.entries(page.erasedWorkflowRegions ?? {})
+      .filter(([id]) => !live.has(id))
+      .map(([, key]) => key),
+  );
+  const cleared = new Set<string>();
+  if (!prior.size) return cleared;
+  for (const b of page.blocks) {
+    if (!ids.has(b.id)) continue;
+    if (
+      wasCleared(
+        page,
+        b,
+        prior,
+        working,
+        resolveBlockSourceBboxInPixels(b, page),
+      )
+    )
+      cleared.add(b.id);
+  }
+  return cleared;
+}
+
+// Re-detecting a translated page assigns new IDs. Reuse only exact,
+// already white regions on the loaded working copy. Changing a crop,
+// replacing the background or retrying an existing ID still runs the model.
+export async function editPendingReadings(
+  page: MangaPage,
+  ids: string[],
+  o: PatternPageInpaintingOptions,
+  working: PatternWorkingBitmap,
+  edit: Edit,
+) {
+  if (
+    !o.workflowPrintBlockIds?.length ||
+    !o.blockIds ||
+    o.blockId ||
+    !page.erasedWorkflowRegions ||
+    !preservedBackground(page, o, working) ||
+    !redetectedPage(page)
+  )
+    return edit(ids, o);
+  const verified = new Set(o.workflowPrintBlockIds);
+  const done = retained(
+    page,
+    new Set(ids.filter((id) => verified.has(id))),
+    working,
+  );
+  if (!done.size) return edit(ids, o);
+  o.signal?.throwIfAborted();
+  const pending = ids.filter((id) => !done.has(id));
+  if (!pending.length)
+    return { page, blocksErased: done.size, erasedBlockIds: [...done] };
+  const result = await edit(pending, {
+    ...o,
+    blockIds: pending,
+    workflowPrintBlockIds: pending.filter((id) => verified.has(id)),
+  });
+  return {
+    ...result,
+    blocksErased: result.blocksErased + done.size,
+    erasedBlockIds: [...done, ...(result.erasedBlockIds ?? [])],
+  };
 }

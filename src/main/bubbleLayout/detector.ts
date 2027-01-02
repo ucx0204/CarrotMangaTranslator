@@ -1,6 +1,4 @@
-import { possibleMarginColumn, reviewMarginColumns } from "./printedMargin";
-import { possibleClippedReading, clippedReadings } from "./clippedReading";
-import { measureRimReading } from "../inpainting/workflowSideInk";
+import { needsSourcePixels, exposeHints } from "./letteringReview";
 import { deserialize, serialize } from "node:v8";
 import type { DirectMlDeviceRequest } from "../runtimeSupport/directMlAdapterPolicy";
 import type { ImageDecodeFallback } from "../inpainting/inpaintingTypes";
@@ -8,10 +6,10 @@ import { loadPageImage } from "../inpainting/imageIO";
 import type {
   ComicPageDetectionResult,
   KoharuExecutionProvider,
+  LetteringReview,
 } from "./contracts";
 import {
   prepareComicDetectorImage,
-  opaquePage,
   type PreparedComicDetectorImage,
 } from "./preprocess";
 import { tryCudaLayout } from "./cudaDetector";
@@ -30,7 +28,6 @@ import {
 } from "./wasmWorkerClient";
 import { runLocalInference } from "../runtimeSupport/localInferenceSection";
 import { verticalStripRevision } from "../../shared/verticalStrip";
-import { possibleBalloonMark, reviewBalloonMarks } from "./balloonMarks";
 import { detectVerticalStrip } from "./stripDetection";
 
 type KoharuDetectorDependencies = Readonly<{
@@ -88,7 +85,7 @@ async function detectKoharuPageLayoutNow(
     imagePath: string;
     /** Already decoded original crop used for a second native-scale text pass. */
     originalCrop?: Electron.NativeImage;
-    reviewLettering?: boolean;
+    reviewLettering?: LetteringReview;
     layoutPass?: LayoutDetectionPass;
     modelPath: string;
     directMl?: DirectMlDeviceRequest;
@@ -112,10 +109,10 @@ async function detectKoharuPageLayoutNow(
         detectKoharuPageLayoutNow({ ...options, originalCrop }, dependencies),
       options.signal,
     );
-  const review = !options.originalCrop && options.reviewLettering;
+  const review = !options.originalCrop && (options.reviewLettering ?? false);
   const pass = options.originalCrop ? undefined : options.layoutPass;
   if (dependencies.resolveBackend() === "wasm-worker") {
-    return detectWasmLayout(image, options, dependencies, !!review, pass);
+    return detectWasmLayout(image, options, dependencies, review, pass);
   }
   const bitmap = image.toBitmap();
   const result = await dependencies.runNativeInference(
@@ -131,14 +128,14 @@ async function detectKoharuPageLayoutNow(
     options.onAssetProgress,
     ...(pass ? [pass] : []),
   );
-  return exposeHints(result, !!review, bitmap);
+  return exposeHints(result, review, bitmap);
 }
 
 async function detectWasmLayout(
   image: Electron.NativeImage,
   options: Parameters<typeof detectKoharuPageLayoutNow>[0],
   dependencies: KoharuDetectorDependencies,
-  review: boolean,
+  review: LetteringReview,
   pass?: LayoutDetectionPass,
 ) {
   const prepared = review
@@ -154,7 +151,7 @@ async function detectWasmLayout(
   const result = pass
     ? await workflowWasmResult(input, pass, dependencies.runWasmInference)
     : await dependencies.runWasmInference(input);
-  const eligible = review && !!prepared.isOpaque;
+  const eligible = prepared.isOpaque ? review : false;
   return exposeHints(
     result,
     eligible,
@@ -186,61 +183,4 @@ async function workflowWasmResult(
   await pass.capture?.spill(key, serialize(result));
   input.signal?.throwIfAborted();
   return result;
-}
-
-function needsSourcePixels(result: ComicPageDetectionResult) {
-  return (
-    result.rimReadings?.length ||
-    result.detections.some(possibleBalloonMark) ||
-    result.detections.some(possibleClippedReading) ||
-    result.detections.some((d) => possibleMarginColumn(d, result))
-  );
-}
-
-function hasHints(raw: ComicPageDetectionResult, review: boolean) {
-  return (
-    raw.letteringHints ||
-    raw.clippedReadings ||
-    raw.rimReadings ||
-    (review && needsSourcePixels(raw))
-  );
-}
-
-function exposeHints(
-  raw: ComicPageDetectionResult,
-  allow: boolean,
-  bitmap?: Uint8Array,
-): ComicPageDetectionResult {
-  if (!hasHints(raw, allow)) return raw;
-  if (
-    !allow ||
-    (bitmap && !opaquePage(bitmap, raw.imageWidth, raw.imageHeight))
-  ) {
-    const {
-      letteringHints: _draw,
-      rimReadings: _rims,
-      clippedReadings: _clips,
-      ...rest
-    } = raw;
-    return rest;
-  }
-  return verifiedHints(raw, bitmap);
-}
-function verifiedHints(raw: ComicPageDetectionResult, bitmap?: Uint8Array) {
-  const { imageWidth: w, imageHeight: h } = raw;
-  const result = bitmap
-    ? reviewMarginColumns(reviewBalloonMarks(raw, bitmap), bitmap)
-    : raw;
-  const { rimReadings, ...prior } = result;
-  const clips = bitmap ? clippedReadings(result, bitmap) : [];
-  if (!rimReadings && !clips.length) return result;
-  const safe =
-    bitmap && rimReadings
-      ? rimReadings.filter((rim) => measureRimReading(bitmap, w, h, rim))
-      : [];
-  return {
-    ...prior,
-    ...(safe.length && { rimReadings: safe }),
-    ...(clips.length && { clippedReadings: clips }),
-  };
 }

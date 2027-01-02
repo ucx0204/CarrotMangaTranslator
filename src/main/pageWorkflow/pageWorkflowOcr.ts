@@ -1,8 +1,14 @@
+import {
+  reviewedEffects,
+  normalizedRegion,
+  detectForWorkflow,
+} from "./workflowPrintedRegions";
 import type { ClippedReading } from "../bubbleLayout/contracts";
 import {
   appendClippedCrops,
   captureCaptionOutline,
   confirmClippedCrops,
+  confirmBalloonPrint,
   type ConfirmedClippedReading,
 } from "./workflowClippedReadings";
 import { randomUUID } from "node:crypto";
@@ -12,7 +18,6 @@ import { WorkflowRecognitionSegmentSchema } from "../../shared/pageWorkflowBlock
 import { join } from "node:path";
 import type { MangaPage } from "../../shared/libraryTypes";
 import type { PageWorkflowPlan } from "../../shared/pageWorkflowTypes";
-import { pixelsToBbox } from "../../shared/bboxNormalization";
 import {
   workflowRegionKey,
   workflowStageKey,
@@ -106,27 +111,14 @@ function alreadyDetected(page: MangaPage, plan: PageWorkflowPlan) {
   );
 }
 
-function reviewedEffects(manifest: HayaiRegionManifest, page: MangaPage) {
-  return manifest.effectRegions.map((region) => ({
-    id: region.regionId,
-    bbox: normalizedRegion(region.bbox, page),
-    detectorConfidence: region.detectorConfidence,
-    sourceDetectionIds: region.sourceDetectionIds,
-  }));
-}
-
-export async function detectWorkflowBlocks(
+function detectedBlocks(
   page: MangaPage,
   options: TranslationOptions,
-  plan: PageWorkflowPlan,
-  detect: typeof prepareHayaiRegions = prepareHayaiRegions,
-  allowPanelOrder = false,
-  context?: Parameters<typeof markDialogueSides>[0],
-): Promise<MangaPage> {
-  if (alreadyDetected(page, plan)) return page;
-  const { manifest, panelOrder, rimReadings } = await detect(options);
+  detection: Awaited<ReturnType<typeof prepareHayaiRegions>>,
+) {
   const detectionId = randomUUID();
-  const blocks = manifest.dialogueRegions.map((region, index) => {
+  return detection.manifest.dialogueRegions.map((region, index) => {
+    const printEvidence = detection.printEvidence?.get(region.id);
     const block = overlayItemToBlock(
       {
         id: region.id,
@@ -147,6 +139,7 @@ export async function detectWorkflowBlocks(
       textDisplayMode: "translation-only" as const,
       workflowOrigin: {
         geometryKey: workflowRegionKey(page, block),
+        ...(printEvidence && { printEvidence }),
         recognitionBboxes: region.recognitionBboxes,
         initialFontSize: block.fontSizePx,
         initialFontFamily: block.fontFamily,
@@ -160,6 +153,20 @@ export async function detectWorkflowBlocks(
       },
     };
   });
+}
+
+export async function detectWorkflowBlocks(
+  page: MangaPage,
+  options: TranslationOptions,
+  plan: PageWorkflowPlan,
+  detect: typeof prepareHayaiRegions = prepareHayaiRegions,
+  allowPanelOrder = false,
+  context?: Parameters<typeof markDialogueSides>[0],
+): Promise<MangaPage> {
+  if (alreadyDetected(page, plan)) return page;
+  const detection = await detectForWorkflow(detect, options, plan);
+  const { manifest, panelOrder, rimReadings } = detection;
+  const blocks = detectedBlocks(page, options, detection);
   const detected: MangaPage = {
     ...page,
     blocks,
@@ -351,7 +358,8 @@ export async function readWorkflowSource(
       };
     }),
   };
-  return mergeSideReadings(output, probes, hints, runId);
+  const merged = mergeSideReadings(output, probes, hints, runId);
+  return confirmBalloonPrint(page, merged, fresh);
 }
 
 function manifestForBlocks(
@@ -397,15 +405,4 @@ function manifestForBlocks(
       rejectedEffectCount: 0,
     },
   };
-}
-
-function normalizedRegion(
-  box: [number, number, number, number],
-  page: MangaPage,
-) {
-  return pixelsToBbox(
-    { x: box[0], y: box[1], w: box[2] - box[0], h: box[3] - box[1] },
-    page.width,
-    page.height,
-  );
 }

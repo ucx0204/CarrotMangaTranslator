@@ -27,6 +27,15 @@ export const WorkflowRecognitionSegmentSchema = z.object({
 export const WorkflowBlockMetadataSchema = z
   .object({
     geometryKey: z.string().max(100),
+    /** Bound to geometryKey. A proposal is discarded after the first OCR.
+     * Pixel limits are evidence for remeasurement, never an erase mask. */
+    printEvidence: z
+      .union([
+        z.literal("pending"),
+        z.literal("margin"),
+        z.object({ clippedInk: PixelBox }).strict(),
+      ])
+      .optional(),
     /** A separate reading beside this dialogue, bound to one detector pass. */
     sideReading: z
       .object({

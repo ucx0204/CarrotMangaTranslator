@@ -1,4 +1,5 @@
 import { trySceneLines } from "../runtimeSupport/nativeSoundPaper";
+import { continuedCaptionLines } from "./continuedCaptionLines";
 import { tryReadingProof } from "../runtimeSupport/nativeSourcePaper";
 import type { FluxWorkerRequest } from "./fluxWorkerTypes";
 import { neutralInk, type Crop } from "./ideogramPatchPaper";
@@ -239,7 +240,19 @@ export function readingEvidence(
     bright * 2 < pale
   )
     return "lost-paper";
-  if (req.illustratedTitle === "caption") return markedCaption(result);
+  if (req.illustratedTitle === "caption")
+    return captionProof(c, owner, pixels, result);
+}
+
+function captionProof(
+  c: Crop,
+  owner: Uint8Array,
+  pixels: Buffer,
+  result: Uint32Array,
+) {
+  const proof = markedCaption(result);
+  if (proof === "cluster" && continuedCaptionLines(c, owner, pixels)) return;
+  return proof;
 }
 function markedCaption(result: Uint32Array) {
   const [area, dark, pale, , , source, mass, hits, retained] = result;

@@ -105,6 +105,35 @@ function arrange({ page }: Input) {
   );
 }
 describe("an isolated exterior printed column", () => {
+  it("fits the same editorial mark after a measured re-detection only", () => {
+    const input = marginTitle(),
+      { page } = input;
+    const block = page.blocks[0];
+    assert(block.workflowOrigin);
+    block.sourceText = "◆さあ、最後まで戦おう！";
+    block.translatedText = "◆마지막까지 싸워 보자!";
+    block.workflowOrigin.printEvidence = "margin";
+    complete(page);
+    const step = page.pageWorkflow?.steps.detect;
+    assert(step);
+    step.inputKey = "old-blocks";
+    expect(arrange(input).blocks[0].renderDirection).toBe("vertical");
+    step.inputKey = step.outputKey;
+    expect(arrange(input)).toBe(page);
+    step.inputKey = "old-blocks";
+    delete block.workflowOrigin.printEvidence;
+    expect(arrange(input)).toBe(page);
+  });
+  it("leaves an ordinary unmarked margin unchanged when rebuilding an edited page", () => {
+    const input = marginTitle(),
+      { page } = input;
+    complete(page);
+    expect(arrange(input).blocks[0].renderDirection).toBe("vertical");
+    const step = page.pageWorkflow?.steps.detect;
+    assert(step);
+    step.inputKey = "previous-blocks";
+    expect(arrange(input)).toBe(page);
+  });
   it.each([8, 301])(
     "keeps the original caption as one upright reading at x=%i",
     (x) => {

@@ -169,3 +169,45 @@ export function verifiedCaptionOutlines(
   }
   return outlines;
 }
+
+// A frame, decoration or punctuation alone must not create a translation
+// target. Never discard an existing block, an edit or a manual OCR input.
+export function confirmBalloonPrint(
+  before: MangaPage,
+  page: MangaPage,
+  fresh: boolean,
+) {
+  if (
+    !fresh ||
+    !before.blocks.some((b) => b.workflowOrigin?.printEvidence === "pending")
+  )
+    return page;
+  const rejected = new Set<string>();
+  const original = new Map(before.blocks.map((b) => [b.id, b]));
+  const blocks = page.blocks.flatMap((b) => {
+    if (b.workflowOrigin?.printEvidence !== "pending") return [b];
+    const old = original.get(b.id);
+    if (
+      !old ||
+      old.sourceText ||
+      old.translatedText ||
+      b.workflowOrigin.geometryKey !== workflowRegionKey(before, b)
+    )
+      return [b];
+    const text = b.sourceText.normalize("NFKC");
+    if (
+      !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) ||
+      /[\p{Script=Latin}\p{Script=Hangul}]/u.test(text)
+    ) {
+      rejected.add(b.id);
+      return [];
+    }
+    const { printEvidence: _pending, ...workflowOrigin } = b.workflowOrigin;
+    return [{ ...b, workflowOrigin }];
+  });
+  return {
+    ...page,
+    blocks,
+    blockOrder: page.blockOrder?.filter((id) => !rejected.has(id)),
+  };
+}

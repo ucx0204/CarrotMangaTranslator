@@ -6,9 +6,7 @@ import {
   bboxOverlapRatio,
   bboxToPixels,
   normalizeBboxTo1000,
-  resolveEffectiveRenderBbox,
 } from "../../shared/geometry";
-import { MIN_READABLE_FONT_SIZE_PX } from "../../shared/readableTextBox";
 import {
   workflowRegionKey,
   workflowStageKey,
@@ -22,6 +20,13 @@ import type { BubbleLayoutPolicy } from "../../shared/inpaintingTypes";
 import { fitSharedDialogueRows } from "./workflowDialogueRows";
 import { completeOwners, joinedDialogueGroups } from "./workflowJoinedDialogue";
 import { fitWorkflowCaptionRows } from "./workflowCaptionRows";
+import {
+  automaticCaption,
+  printedColumn,
+  adjacentColumns,
+  markedMargin,
+  marginColumn,
+} from "./workflowCaptionGeometry";
 import { panelColumns } from "./workflowPanelColumns";
 import { measureCaptionPlate, plateTextMask } from "./measuredCaptionPlate";
 import { buildBubbleShapeProfile } from "./bubbleShapeProfileBuilder";
@@ -301,82 +306,38 @@ async function placeNotes(
   }
 }
 
-function automaticCaption(b: TranslationBlock, band = false) {
-  return (
-    b.fontSizeIntent === "source-match" &&
-    b.workflowOrigin?.sizeApplied &&
-    !b.layoutIntentSuppressed &&
-    (!b.layoutIntent || b.layoutIntent === "auto") &&
-    !b.letterSpacing &&
-    (b.fontWidthScale ?? 1) === 1 &&
-    (band || /^[가-힣0-9\p{P} ]+$/u.test(b.translatedText))
-  );
-}
-
-function printedColumn(page: MangaPage, block: TranslationBlock) {
-  if (block.sourceDirection !== "vertical") return;
-  const box = bboxToPixels(block.bbox, page.width, page.height);
-  const size = MIN_READABLE_FONT_SIZE_PX;
-  const glyphs = Array.from(block.translatedText).length;
-  // Long Korean text must fit a single original column even at minimum size.
-  if (
-    box.h < 4 * box.w ||
-    box.w < 1.5 * size ||
-    glyphs < 5 ||
-    box.h < glyphs * size * Math.max(1, block.lineHeight)
-  )
-    return;
-  const expanded = resolveEffectiveRenderBbox(
-    block,
-    page,
-    block.translatedText,
-  );
-  return { block, box, expanded };
-}
-type Column = NonNullable<ReturnType<typeof printedColumn>>;
-
-function adjacentColumns(first: Column, second: Column) {
-  const a = first.box,
-    b = second.box;
-  const h = Math.max(a.h, b.h),
-    w = Math.max(a.w, b.w);
-  const gap = Math.max(a.x - b.x - b.w, b.x - a.x - a.w);
-  return (
-    gap >= 0 &&
-    gap <= 1.2 * w &&
-    Math.abs(a.y - b.y) < 0.12 * h &&
-    Math.min(a.h, b.h) >= 0.7 * h &&
-    Math.min(a.w, b.w) >= 0.6 * w &&
-    bboxOverlapRatio(first.expanded, second.expanded) >= 0.2
-  );
-}
-
 function freshDetection(
   page: MangaPage,
   steps: NonNullable<ReturnType<typeof readyRun>>,
+  redetected = false,
 ) {
   const { detect, ocr } = steps;
   return (
     detect?.status === "completed" &&
     ocr?.status === "completed" &&
-    detect.inputKey === workflowStageKey({ ...page, blocks: [] }, "detect") &&
+    (redetected
+      ? detect.inputKey !== detect.outputKey
+      : detect.inputKey ===
+        workflowStageKey({ ...page, blocks: [] }, "detect")) &&
     (detect.resumeKey ?? detect.outputKey) === workflowStageKey(page, "detect")
   );
 }
 
-// A tall marginal caption that is only one or two source glyphs wide has
-// no room for horizontal words. Require a measured face and space for a
-// single vertical reading; a long thin sound effect alone is not evidence.
-function marginColumn({ block, box }: Column, page: MangaPage) {
-  const center = (box.x + box.w / 2) / page.width;
-  return (
-    Math.min(center, 1 - center) <= 0.16 &&
-    box.h >= 0.2 * page.height &&
-    box.h >= 5 * box.w &&
-    Number(block.sourceFontSizeConfidence) >= 0.5 &&
-    box.w <= 2 * Number(block.sourceFontFacePx) &&
-    block.translatedText.replace(/[^가-힣0-9]/gu, "").length >= 8
-  );
+// A re-detection can have a previous set of blocks. Restrict this
+// exception to the margins just measured on the new reading.
+function verifiedCaptionRows(
+  page: MangaPage,
+  steps: NonNullable<ReturnType<typeof readyRun>>,
+  rows: Map<TranslationBlock, TranslationBlock>,
+  selected: Set<TranslationBlock>,
+) {
+  if (!rows.size || !sameRun(page, steps)) return false;
+  if (freshDetection(page, steps)) return true;
+  if (!freshDetection(page, steps, true)) return false;
+  for (const b of rows.keys())
+    if (b.workflowOrigin?.printEvidence !== "margin" || !selected.has(b))
+      rows.delete(b);
+  return rows.size > 0;
 }
 
 /** Keep disjoint vertical captions in their own columns and stack the halves
@@ -398,7 +359,9 @@ export function fitWorkflowCaptionColumns(
   if (!steps) return output;
   const targets = new Set(targetIds);
   const eligible = (b: TranslationBlock, marked = false) =>
-    targets.has(b.id) && automaticCaption(b, marked) && unchanged(output, b);
+    targets.has(b.id) &&
+    automaticCaption(b, marked || markedMargin(b)) &&
+    unchanged(output, b);
   const captions = output.blocks.filter((b) => eligible(b));
   const columns = captions.flatMap((b) => printedColumn(output, b) ?? []);
   const selected = new Set(
@@ -418,8 +381,7 @@ export function fitWorkflowCaptionColumns(
   for (const b of selected)
     rows.set(b, { ...b, renderDirection: "vertical", autoFitText: true });
   for (const [b, fit] of marks ?? []) if (eligible(b, true)) rows.set(b, fit);
-  if (!rows.size || !freshDetection(page, steps) || !sameRun(page, steps))
-    return output;
+  if (!verifiedCaptionRows(page, steps, rows, selected)) return output;
   return {
     ...output,
     blocks: output.blocks.map((block) => rows.get(block) ?? block),

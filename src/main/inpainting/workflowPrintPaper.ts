@@ -49,6 +49,7 @@ import { completePaperGaps, completePrintGaps } from "./workflowPrintGaps";
 import { hasWidePrintKeyline, hasPrintHalo } from "./workflowPrintKeyline";
 import { measurePrintSurface } from "./workflowPrintSurface";
 import {
+  originalPrintShape,
   isFramedGauge,
   nearbyPeer,
   isolatedPrintColumn,
@@ -59,27 +60,19 @@ import {
 
 type Word = TranslationBlock;
 
-function originalShape(b: Word) {
+export function automaticPrintRegion(o: PaperSelection, b: TranslationBlock) {
   return (
-    !b.generatedLettering &&
-    !b.inpaintExcluded &&
-    !b.rotationDeg &&
-    !b.warpTransform &&
-    !b.perspectiveTransform &&
-    !b.curveLayout
-  );
-}
-
-function eligible(o: PaperSelection, b: Word) {
-  return (
-    o.measureIdeogramOutline &&
     o.conditionOnTypography &&
     !o.blockId &&
     o.workflowPrintBlockIds?.includes(b.id) &&
     canMeasurePaper(o, b) &&
     !o.sourceEraseConstraintsByBlock?.[b.id]?.outlinedReading &&
-    originalShape(b)
+    originalPrintShape(b)
   );
+}
+
+function eligible(o: PaperSelection, b: Word) {
+  return o.measureIdeogramOutline && automaticPrintRegion(o, b);
 }
 
 // Only use the text instance that agrees with the original area. A single

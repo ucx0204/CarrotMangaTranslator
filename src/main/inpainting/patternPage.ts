@@ -1,5 +1,8 @@
 import { takeEraseSource } from "./erasePageSource";
-import { finishPatternChanges } from "./patternPageChanges";
+import {
+  editPendingReadings,
+  finishPatternChanges,
+} from "./patternPageChanges";
 import {
   usesRegionInpainting,
   usesTypographyInpainting,
@@ -22,6 +25,7 @@ import {
   cleanupStrictDiagnosticOutput,
 } from "./patternPageSourceDiagnostics";
 import type {
+  PatternWorkingBitmap,
   ImageDecodeFallback,
   PatternPageInpaintingResult,
   PatternPageInpaintingOptions,
@@ -43,6 +47,21 @@ export async function inpaintPatternPage(
   const patternBlockIds = resolvePatternBlockIds(page, options);
   if (patternBlockIds.length === 0) return { page, blocksErased: 0 };
   const working = await loadPatternWorkingBitmap(page, options);
+  return editPendingReadings(
+    page,
+    patternBlockIds,
+    options,
+    working,
+    (ids, edit) => editPatternBitmap(page, ids, edit, working),
+  );
+}
+
+async function editPatternBitmap(
+  page: MangaPage,
+  patternBlockIds: string[],
+  options: PatternPageInpaintingOptions,
+  working: PatternWorkingBitmap,
+): Promise<PatternPageInpaintingResult> {
   const size = { width: working.width, height: working.height };
   assertProtectionDimensions(page, size, options.protectedMask);
   // Mask planning only reads the scan. Reuse its private copy for editing.
@@ -253,14 +272,6 @@ function planPageMasks(
     signal: options.signal,
   });
 }
-
-type PatternWorkingBitmap = {
-  assetPath: string;
-  bitmap: Buffer;
-  height: number;
-  strictBaseline?: PatternBitmapBaseline;
-  width: number;
-};
 
 async function loadPatternWorkingBitmap(
   page: MangaPage,

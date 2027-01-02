@@ -79,7 +79,7 @@ type Stripe = {
   dark: number;
   marked: number;
 };
-function regular(s: Stripe) {
+function regular(s: Stripe, minimum = 8) {
   const bands: number[] = [];
   let last = 0,
     empty = 0,
@@ -105,7 +105,7 @@ function regular(s: Stripe) {
     (n) => n >= 0.53 * s.width && n <= 1.45 * s.width,
   );
   return (
-    normal.length >= 8 &&
+    normal.length >= minimum &&
     normal.reduce((a, b) => a + b, 0) > 0.55 * occupied &&
     bands.every(
       (n, i) =>
@@ -120,7 +120,7 @@ function isolatedInk(s: Stripe, counts: Uint16Array, threshold: number) {
   const a = counts.findIndex((n) => n >= threshold);
   let b = counts.length - 1;
   while (b > 0 && counts[b] < threshold) b--;
-  if (a < 2 || b >= s.width - 2 || b - a < 0.51 * s.width) return false;
+  if (a < 2 || b >= s.width - 2 || b - a + 1 < 0.51 * s.width) return false;
   if (
     s.ink < 0.08 * s.width * s.height ||
     s.dark < s.ink * 0.48 ||
@@ -130,7 +130,7 @@ function isolatedInk(s: Stripe, counts: Uint16Array, threshold: number) {
   if (counts.some((n) => n > s.height * 0.79)) return false;
   return regular({ ...s, width: b - a + 1 });
 }
-function printIn(
+function measureStripe(
   page: ComicPageDetectionResult,
   d: Candidate,
   bitmap: Uint8Array,
@@ -140,8 +140,6 @@ function printIn(
     height = b - y;
   const mask = d.mask,
     { imageWidth: w, imageHeight: h } = page;
-  const threshold = gutter(page, d);
-  if (threshold === undefined) return false;
   const s: Stripe = { width, height, peaks: [], ink: 0, dark: 0, marked: 0 };
   const counts = new Uint16Array(width);
   for (let j = y; j < b; j++) {
@@ -160,7 +158,75 @@ function printIn(
     }
     s.peaks.push(n);
   }
-  return isolatedInk(s, counts, threshold);
+  return { s, counts };
+}
+
+function outsideCaption(page: ComicPageDetectionResult, d: Candidate) {
+  const [x, y, r, b] = d.box;
+  if (
+    Math.min(r, page.imageWidth - x) > 0.085 * page.imageWidth ||
+    b - y < 14 * (r - x) ||
+    d.score < 0.3
+  )
+    return false;
+  return !page.detections.some((other) => {
+    if (other === d || other.label === "panel") return false;
+    const [l, t, u, v] = other.box;
+    // Matching rails at opposite page edges need the shared panel proof.
+    if (possibleMarginColumn(other, page) && Math.abs(t - y) < 0.15 * (b - y))
+      return true;
+    return l < r && x < u && t < b && y < v;
+  });
+}
+
+// A panel's bounding box may extend across an outside caption. Thin rules
+// beside it can also fill every scanline. Find the printed band between two
+// clear paper gaps and remeasure it without the rules. Do not move masks.
+function framedPrint(
+  page: ComicPageDetectionResult,
+  d: Candidate,
+  bitmap: Uint8Array,
+  counts: Uint16Array,
+) {
+  const [x, y, r, b] = d.box.map(Math.round);
+  const h = b - y;
+  const body = (v: number) => v >= 0.095 * h && v < 0.78 * h;
+  const a = counts.findIndex(body);
+  let z = counts.length - 1;
+  while (z > a && !body(counts[z])) z--;
+  if (a < 3 || z >= counts.length - 3 || z - a + 1 < 0.6 * (r - x))
+    return false;
+  const gaps = [counts[a - 3], counts[a - 2], counts[z + 2], counts[z + 3]];
+  if (gaps.some((c) => c > 0.018 * h)) return false;
+  const { s, counts: band } = measureStripe(
+    page,
+    { ...d, box: [x + a - 1, y, x + z + 2, b] },
+    bitmap,
+  );
+  return (
+    s.ink >= 0.31 * s.width * h &&
+    s.dark >= 0.73 * s.ink &&
+    s.marked >= 0.78 * s.ink &&
+    // Repeated bars can have perfectly regular pitch and large ink area.
+    new Set(s.peaks).size >= 8 &&
+    band.every((c) => c < 0.79 * h) &&
+    regular(s, 14)
+  );
+}
+
+function printIn(
+  page: ComicPageDetectionResult,
+  d: Candidate,
+  bitmap: Uint8Array,
+) {
+  const threshold = gutter(page, d);
+  const outside = outsideCaption(page, d);
+  if (threshold === undefined && !outside) return false;
+  const { s, counts } = measureStripe(page, d, bitmap);
+  if (threshold !== undefined && isolatedInk(s, counts, threshold)) return true;
+  if (threshold !== undefined && !counts.some((c) => c >= 0.94 * s.height))
+    return false;
+  return outside && framedPrint(page, d, bitmap, counts);
 }
 // The original bitmap can confirm a caption in the outer gutter or two
 // corresponding columns inside one panel. Leave the cached detector intact.
