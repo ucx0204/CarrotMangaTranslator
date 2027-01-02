@@ -1,7 +1,7 @@
-import type { SoundEffectIdeogramOptions } from "../../../shared/analysisTypes";
-import { DEFAULT_IDEOGRAM_MODEL } from "../../../shared/ideogramModels";
-import { isIdeogramCudaBackend } from "../../../shared/inpaintingSettingsTypes";
-import type { AppSettings } from "../../../shared/settingsTypes";
+import type { SoundEffectIdeogramOptions } from "./analysisTypes";
+import { DEFAULT_IDEOGRAM_MODEL } from "./ideogramModels";
+import { isIdeogramCudaBackend } from "./inpaintingSettingsTypes";
+import type { AppSettings } from "./settingsTypes";
 
 export type ImageTranslationChoices = {
   output: "text" | "image";

@@ -552,3 +552,120 @@ it("shows a fresh attempt and cleared history immediately, including after reope
   act(() => vi.advanceTimersByTime(800));
   expect(screen.getByRole("progressbar").getAttribute("aria-label")).toBe(long);
 });
+
+function scopedWorkflow(): JobEvent {
+  return {
+    ...model,
+    executionId: "first",
+    workflowProgress: { pageCount: 6, stageCount: 2 },
+    pageScope: {
+      workId: "work",
+      stages: ["translate", "sfx"],
+      lettering: "ideogram",
+      reviewBeforeGeneration: false,
+      chapters: [
+        { id: "first", title: "3화", total: 20, pages: [3, 6], done: [3, 6] },
+        {
+          id: "second",
+          title: "4화",
+          total: 14,
+          pages: [1, 3, 4, 8],
+          failed: [3],
+        },
+      ],
+      active: { chapterId: "second", stage: "translate", page: 4 },
+      stageDone: [1],
+    },
+  };
+}
+
+it("keeps scope, checkpoint and active page if live progress precedes the reconnect snapshot", async () => {
+  const job = scopedWorkflow();
+  const events = bridge(job);
+  const { result } = renderHook(() => useStatusCenterTasks(model));
+  const live = { ...job, pageScope: undefined };
+  await act(async () => {
+    events.job({
+      ...live,
+      pageStep: {
+        chapterId: "second",
+        stage: "sfx",
+        page: 1,
+        outcome: "saved",
+      },
+    });
+    events.job({
+      ...live,
+      pageStep: { chapterId: "second", stage: "sfx", page: 4 },
+    });
+    events.job({ ...live, progressText: "latest" });
+  });
+  expect(result.current.selected.job).toMatchObject({
+    progressText: "latest",
+    pageScope: {
+      chapters: [{ done: [3, 6] }, { failed: [3], done: [1] }],
+      active: { stage: "sfx", page: 4 },
+      stageDone: [1],
+    },
+  });
+  act(() => events.job({ ...live, status: "cancelled" }));
+  const next = { ...live, executionId: "second" };
+  act(() => events.job(next));
+  expect(result.current.selected.job?.pageScope).toBeUndefined();
+});
+
+it("shows precise partial ranges and keeps an open scope on its job while the center advances", async () => {
+  const job = scopedWorkflow();
+  const events = bridge(job);
+  const view = render(progressCenter(job, []));
+  fireEvent.click(screen.getByRole("button", { name: "작업 센터 열기" }));
+  const button = await screen.findByRole("button", {
+    name: /3–4화 · 6페이지.*범위 보기/,
+  });
+  fireEvent.click(button);
+  const scope = within(
+    await screen.findByRole("dialog", { name: "작업 범위" }),
+  );
+  for (const text of [
+    "완료 2페이지",
+    "남은 3페이지",
+    "확인 필요 1페이지",
+    "3, 6페이지",
+    "다음 단계 대기",
+    "4페이지",
+    "8페이지",
+  ])
+    expect(scope.getByText(text)).toBeDefined();
+  expect(scope.getByText(/Ideogram · 자동 생성/)).toBeDefined();
+  fireEvent.pointerDown(scope.getByText("3화"));
+  expect(screen.getByRole("heading", { name: "작업 센터" })).toBeDefined();
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("heading", { name: "작업 센터" })).toBeDefined();
+  fireEvent.click(button);
+  const next: JobEvent = {
+    ...model,
+    id: "next",
+    pageScope: {
+      workId: "different",
+      stages: ["erase"],
+      chapters: [{ id: "other", title: "9화", total: 100 }],
+    },
+  };
+  act(() => {
+    events.job({
+      ...job,
+      status: "partial",
+      pageScope: undefined,
+      pageStep: undefined,
+    });
+    events.job(next);
+  });
+  view.rerender(progressCenter(next, []));
+  await screen.findByRole("button", { name: /9화 · 100페이지.*범위 보기/ });
+  const end = within(screen.getByRole("dialog", { name: "작업 범위" }));
+  expect(end.getByText("4화")).toBeDefined();
+  expect(end.queryByText("9화")).toBeNull();
+  expect(end.queryByText("진행 중")).toBeNull();
+  expect(end.getByText("확인 필요 1페이지")).toBeDefined();
+});

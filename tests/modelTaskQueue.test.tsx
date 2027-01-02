@@ -501,13 +501,13 @@ it("retains the selected scope and gives focus back to the work center after rem
   );
   const view = render(center());
   act(() => getToasts()[0].action?.onClick());
-  await waitFor(() =>
-    expect(
-      screen.getByText(/1화 외 5개 화 · 페이지 작업 · 6페이지/),
-    ).toBeDefined(),
-  );
-  expect(screen.getByText("1화 외 1개 화 · 번역")).toBeDefined();
-  expect(screen.getByText(/효과음 번역 · 1페이지/)).toBeDefined();
+  expect(await screen.findByText("1–6화 · 6페이지")).toBeDefined();
+  expect(screen.getByText("1–2화 · 미완료 페이지만")).toBeDefined();
+  expect(
+    screen.getByRole("button", {
+      name: /1화 · 1페이지 · 효과음 번역 범위 보기/,
+    }),
+  ).toBeDefined();
   for (let index = 0; index < 3; index++) {
     fireEvent.click(
       screen.getAllByRole("button", { name: "대기열에서 빼기" })[0],
@@ -518,5 +518,155 @@ it("retains the selected scope and gives focus back to the work center after rem
   expect(document.activeElement).toBe(
     screen.getByRole("heading", { name: "작업 센터" }),
   );
+  expect(cancel).not.toHaveBeenCalled();
+});
+
+it("keeps a directly started classic translation visible until the entire flow returns", async () => {
+  const options = { ...runners(), busy: false };
+  let finish!: () => void;
+  direct.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = render(<QueueFixture view="translation" options={options} />);
+  const go = await screen.findByRole("button", {
+    name: /선택 범위 (이어서 )?번역$/,
+  });
+  await waitFor(() => expect(go).toHaveProperty("disabled", false));
+  fireEvent.click(go);
+  const overwrite = screen.queryByRole("button", {
+    name: "선택 범위 다시 번역",
+  });
+  if (overwrite) fireEvent.click(overwrite);
+  await waitFor(() => expect(direct).toHaveBeenCalledOnce());
+  view.rerender(<QueueFixture view="center" options={options} />);
+  fireEvent.click(screen.getByRole("button", { name: /작업 센터 열기/ }));
+  fireEvent.click(screen.getByRole("button", { name: /셋째 작품.*범위 보기/ }));
+  const dialog = screen.getByRole("dialog", { name: "작업 범위" });
+  expect(within(dialog).getByText("셋째 작품")).toBeDefined();
+  await act(async () => finish());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(options.translation.runTranslationFlow).not.toHaveBeenCalled();
+});
+
+it("resolves only the selected page numbers of an unopened chapter when opening details", async () => {
+  const pageList = Array.from({ length: 9 }, (_, i) => ({
+    ...b.page,
+    id: "other-" + i,
+  }));
+  const other = {
+    ...b.work.chapters[0],
+    id: "other",
+    title: "8화",
+    pageCount: pageList.length,
+  };
+  const work = {
+    ...b.work,
+    chapters: [...b.work.chapters, other],
+    chapterOrder: [b.chapter.id, other.id],
+  };
+  const options = {
+    ...runners(),
+    library: { works: [work], workOrder: [work.id] },
+  };
+  const read = vi.fn(async () => pageList);
+  const readImage = vi.fn(async () => "");
+  window.mangaApi = createTestMangaGatewayStub({
+    getChapterPageMetadata: read,
+    getPageImageDataUrl: readImage,
+  });
+  const { result } = renderHook(() => useModelTaskQueue(options));
+  expect(result.current.workTitle?.(work.id)).toBe(work.title);
+  expect(result.current.workTitle?.("missing")).toBeUndefined();
+  act(() => {
+    result.current.enqueue(
+      {
+        kind: "erase",
+        request: {
+          selection: [
+            {
+              chapterId: other.id,
+              mode: "page-set",
+              pageIds: ["other-1", "other-2", "other-7"],
+            },
+          ],
+        },
+      },
+      b.chapter,
+    );
+  });
+  render(
+    <ModelTaskQueueContext.Provider value={result.current}>
+      <StatusDockButton
+        jobState={{
+          id: "idle",
+          kind: "inpainting",
+          status: "idle",
+          progressText: "",
+        }}
+        progressSnapshot={null}
+        showProgressBar={false}
+        statusLines={[]}
+        onCancelJob={cancel}
+        onClear={vi.fn()}
+      />
+    </ModelTaskQueueContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /작업 센터 열기/ }));
+  expect(read).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: /8화 · 3페이지.*범위 보기/ }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "대기 작업 범위" });
+  expect(await within(dialog).findByText("2–3, 8페이지")).toBeDefined();
+  expect(read).toHaveBeenCalledExactlyOnceWith(work.id, other.id);
+  expect(readImage).not.toHaveBeenCalled();
+});
+
+it("keeps automatic lettering by default and the same scope dialog when a waiting workflow starts", async () => {
+  const options = runners();
+  let release!: () => void;
+  options.translation.runPageWorkflow.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+  );
+  const view = render(<QueueFixture view="workflow" options={options} />);
+  fireEvent.click(screen.getByRole("button", { name: /효과음 번역.*설정/ }));
+  fireEvent.click(screen.getByRole("radio", { name: "Ideogram 4.6" }));
+  expect(
+    screen.getByRole("checkbox", { name: "생성 전 번역문 확인" }),
+  ).toHaveProperty("checked", false);
+  const add = screen.getByRole("button", { name: "대기열에 추가" });
+  await waitFor(() => expect(add).toHaveProperty("disabled", false));
+  fireEvent.click(add);
+  view.rerender(<QueueFixture view="center" options={options} />);
+  fireEvent.click(
+    screen.getByRole("button", { name: /작업 센터 열기 · 대기 1개/ }),
+  );
+  const target = screen.getByRole("button", { name: /첫 작품.*범위 보기/ });
+  fireEvent.click(target);
+  const dialog = screen.getByRole("dialog", { name: "대기 작업 범위" });
+  expect(within(dialog).getByText(/Ideogram · 자동 생성/)).toBeDefined();
+  expect(within(dialog).getByText("선택")).toBeDefined();
+  expect(within(dialog).queryByText(/남은/)).toBeNull();
+  view.rerender(
+    <QueueFixture view="center" options={{ ...options, busy: false }} />,
+  );
+  await waitFor(() =>
+    expect(options.translation.runPageWorkflow).toHaveBeenCalledOnce(),
+  );
+  const args = options.translation.runPageWorkflow.mock.calls[0];
+  expect(args[0].plan.soundEffects).toMatchObject({
+    lettering: "ideogram",
+    reviewBeforeGeneration: false,
+  });
+  expect(screen.getByRole("dialog", { name: "작업 범위" })).toBe(dialog);
+  expect(within(dialog).getByText("남은 1페이지")).toBeDefined();
+  await act(async () => release());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(cancel).not.toHaveBeenCalled();
 });

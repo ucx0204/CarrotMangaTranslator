@@ -155,7 +155,7 @@ async function translateSoundEffectTargets(
   dependencies: SoundEffectTranslationJobRunnerDependencies,
   deferredPages: DeferredSoundEffectPage[],
 ): Promise<void> {
-  const { abortController, context, emit, id, request, state } = input;
+  const { abortController, context, request, state } = input;
   for (const [pageIndex, initial] of prepared.targets.entries()) {
     const original = await refreshSoundEffectTarget(
       input,
@@ -177,9 +177,8 @@ async function translateSoundEffectTargets(
     if (!target.regions.length) continue;
     throwIfAborted(abortController.signal);
     emitSoundEffectPageRunning(
-      id,
-      emit,
-      target.page,
+      input,
+      target,
       pageIndex,
       prepared.targets.length,
     );
@@ -221,10 +220,10 @@ async function saveTranslatedPage(
   dependencies: SoundEffectTranslationJobRunnerDependencies,
   finalizationSignal = input.abortController.signal,
 ): Promise<void> {
-  const { emit, id, request, state } = input;
+  const { request, state } = input;
   const { items, pageIndex, pageTotal, target } = page;
   if (items.length === 0) {
-    emitSoundEffectPageDone(id, emit, pageIndex, pageTotal, 0);
+    emitSoundEffectPageDone(input, target, pageIndex, pageTotal, 0);
     return;
   }
   const translatedEntries =

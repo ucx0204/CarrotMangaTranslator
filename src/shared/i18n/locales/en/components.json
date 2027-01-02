@@ -26,9 +26,33 @@
     "providerChanged": "Skipped this task because the translation engine changed. Add it again to use the new engine.",
     "failed": "Could not start the queued task."
   },
+  "taskScope": {
+    "title": "Task scope",
+    "open": "View scope",
+    "openFor": "View scope for {{task}}",
+    "chapters": "{{count}} chapters",
+    "range": "Pages {{pages}}",
+    "pending": "Unfinished pages only",
+    "selected": "Selected",
+    "done": "Done",
+    "running": "In progress",
+    "waiting": "Waiting",
+    "failed": "Needs review",
+    "doneCount": "{{count}} done",
+    "leftCount": "{{count}} left",
+    "issueCount": "{{count}} to review",
+    "onePage": "Page {{page}}",
+    "waitingTitle": "Queued task scope",
+    "processed": "Step done"
+  },
   "pageWorkflowEffects": {
     "all": "All remaining candidates",
-    "description": "Translate all remaining sound effects without review. Font matching and source removal use the defaults saved in Translate sound effects."
+    "description": "Translate all remaining sound effects. Review the translations first or generate lettering automatically.",
+    "letteringOff": "Lettering off",
+    "off": "Off",
+    "review": "Review translations before generating",
+    "reviewed": "Review first",
+    "automatic": "Automatic"
   },
   "ideogram": {
     "name": "Ideogram 4.6",

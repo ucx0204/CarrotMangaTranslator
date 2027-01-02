@@ -1,6 +1,6 @@
 import type React from "react";
 import { useTranslation } from "react-i18next";
-import type { ImageTranslationChoices } from "../lib/imageTranslationOptions";
+import type { ImageTranslationChoices } from "../../../shared/imageTranslationOptions";
 import { SegmentedControl } from "./ui/SegmentedControl";
 import { ToggleOptionRow } from "./TranslationOptionControls";
 import styles from "./ImageTranslationOptions.module.css";

@@ -1,4 +1,9 @@
-import type { InpaintingMaskStroke } from "../../shared/inpaintingTypes";
+import type {
+  StartInpaintingRequest,
+  InpaintingMaskStroke,
+} from "../../shared/inpaintingTypes";
+import type { JobEvent } from "../../shared/jobTypes";
+import type { InpaintingJobContext } from "./inpaintingJobTypes";
 import type { TranslationCompletionWorkflow } from "../../shared/libraryTypes";
 import type { PageJobTargetSnapshot } from "../../shared/pageRevision";
 import type {
@@ -47,4 +52,22 @@ export type ProcessedInpaintingPageResult = InpaintingPageResult & {
   afterLayout?: InpaintingBlockLayoutState[];
   bubbleLayoutPostprocessed?: boolean;
   workflowReceiptChanged?: boolean;
+};
+
+export type InpaintingJobPage = {
+  chapterId: string;
+  page: OpenedChapter["pages"][number];
+};
+
+export type ProcessInpaintingPagesOptions = {
+  abortController: AbortController;
+  context: InpaintingJobContext;
+  emit: (event: JobEvent) => void;
+  id: string;
+  request: StartInpaintingRequest;
+  targets: InpaintingJobPage[];
+  state: InpaintingJobState;
+  target: InpaintingTarget;
+  totalTargetBlocks: number;
+  runtime: InpaintingJobRuntime;
 };

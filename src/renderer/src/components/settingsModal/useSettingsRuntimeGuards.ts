@@ -23,7 +23,7 @@ import {
   isNvidiaLlamaRuntimeProfile,
   resolveHardwareRuntimeLock,
 } from "../settingsModalHelpers";
-import { supportsIdeogramQ4LowMemory } from "../../lib/imageTranslationOptions";
+import { supportsIdeogramQ4LowMemory } from "../../../../shared/imageTranslationOptions";
 import type {
   SettingsFormRefs,
   SettingsFormSetters,

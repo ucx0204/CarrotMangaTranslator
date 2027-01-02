@@ -7,6 +7,7 @@ import {
   JOB_INSTALL_LOG_LINES_LIMIT,
 } from "../../shared/jobContracts";
 import type { JobEvent } from "../../shared/jobTypes";
+import { projectJobPageScope } from "../../shared/jobPageScope";
 import { writeLog } from "../logger";
 import type { ActiveJobStore } from "./activeJob";
 import {
@@ -82,9 +83,14 @@ export function createJobEventEmitter(
       ? { ...untagged, origin: current.origin }
       : untagged;
     const event = boundJobEventText(tagged, runtime);
-    jobs.updateLastEvent(event.id, event);
+    const scope = projectJobPageScope(current.lastEvent?.pageScope, event);
+    const snapshot = scope ? { ...event, pageScope: scope } : event;
+    jobs.updateLastEvent(event.id, snapshot);
     const queue = resolveQueue(jobs, event.id);
-    queue.enqueue(mainWindow, event);
+    queue.enqueue(
+      mainWindow,
+      isTerminalJobStatus(event.status) ? snapshot : event,
+    );
     if (isTerminalJobStatus(event.status)) {
       queue.dispose();
       dispatchQueueByJobs.get(jobs)?.delete(event.id);

@@ -3,44 +3,73 @@ import type {
   SoundEffectTextReview,
   ConfirmSoundEffectTextReview,
 } from "../../../shared/soundEffectTextReview";
+import { readActiveJobs } from "../api/appGateway";
+import type { JobEvent } from "../../../shared/jobTypes";
 import { analysisGateway } from "../api/analysisGateway";
+import { isTerminalJobStatus } from "../../../shared/jobContracts";
 
 type Pending = { jobId: string; review: SoundEffectTextReview };
+// Page workflows use their parent job ID. Keep simultaneous reviews in
+// arrival order and discard duplicates, including reconnect snapshots.
+function updateReviewQueue(current: Pending[], event: JobEvent) {
+  if (isTerminalJobStatus(event.status))
+    return current.some((item) => item.jobId === event.id)
+      ? current.filter((item) => item.jobId !== event.id)
+      : current;
+  const review = event.soundEffectTextReview;
+  if (
+    !review ||
+    current.some((item) => item.review.sessionId === review.sessionId)
+  )
+    return current;
+  return [...current, { jobId: event.id, review }];
+}
+
 export function useSoundEffectTextReview() {
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [queue, setQueue] = useState<Pending[]>([]);
+  const pending = queue[0] ?? null;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const current = useRef<Pending | null>(null);
+  const [failure, setFailure] = useState<{
+    session: Pending;
+    message: string;
+  }>();
   const submitting = useRef(false);
-  useEffect(
-    () =>
-      analysisGateway.onJobEvent((event) => {
-        if (event.kind !== "sound-effect-translation") return;
-        if (event.soundEffectTextReview) {
-          current.current = {
-            jobId: event.id,
-            review: event.soundEffectTextReview,
-          };
-          setPending(current.current);
-          setError("");
-        } else if (
-          event.id === current.current?.jobId &&
-          ["completed", "partial", "failed", "cancelled"].includes(event.status)
-        ) {
-          current.current = null;
-          setPending(null);
-        }
-      }),
-    [],
-  );
+  useEffect(() => {
+    let active = true;
+    let observed: Set<string> | undefined = new Set();
+    const update = (event: JobEvent) => {
+      if (event.soundEffectTextReview || isTerminalJobStatus(event.status))
+        setQueue((current) => updateReviewQueue(current, event));
+    };
+    const unsubscribe = analysisGateway.onJobEvent((event) => {
+      observed?.add(event.id);
+      update(event);
+    });
+    void readActiveJobs()
+      .then((jobs) => {
+        if (!active) return;
+        for (const job of jobs)
+          if (!observed?.has(job.id) && job.soundEffectTextReview) update(job);
+      })
+      .catch((error) =>
+        console.error("Could not restore sound effect review", error),
+      )
+      .finally(() => {
+        observed = undefined;
+      });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
   const submit = async (
     pages: ConfirmSoundEffectTextReview["pages"] | null,
   ) => {
-    const session = current.current;
+    const session = pending;
     if (!session || submitting.current) return;
     submitting.current = true;
     setBusy(true);
-    setError("");
+    setFailure(undefined);
     try {
       if (pages)
         await analysisGateway.confirmSoundEffectTextReview({
@@ -49,13 +78,12 @@ export function useSoundEffectTextReview() {
           pages,
         });
       else await analysisGateway.cancelJob({ jobId: session.jobId });
-      if (current.current === session) {
-        current.current = null;
-        setPending(null);
-      }
-    } catch (failure) {
-      if (current.current === session)
-        setError(failure instanceof Error ? failure.message : String(failure));
+      setQueue((current) => current.filter((item) => item !== session));
+    } catch (error) {
+      setFailure({
+        session,
+        message: error instanceof Error ? error.message : String(error),
+      });
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -64,7 +92,7 @@ export function useSoundEffectTextReview() {
   return {
     pending,
     busy,
-    error,
+    error: failure?.session === pending ? failure.message : "",
     confirm: (pages: ConfirmSoundEffectTextReview["pages"]) => submit(pages),
     cancel: () => submit(null),
   };

@@ -1,4 +1,9 @@
 import { reserveAvailableJobChapter } from "./jobPageOwnership";
+import {
+  createAnalysisReporter,
+  createRegionReporter,
+  createSoundEffectReporter,
+} from "./jobScopeReporter";
 import type { SoundEffectTranslationJobState } from "./translationJobTypes";
 import { randomUUID } from "node:crypto";
 import {
@@ -15,12 +20,10 @@ import type {
   StartSoundEffectTranslationRequest,
   StartSoundEffectTranslationResult,
 } from "../../shared/analysisTypes";
-import type { JobEvent } from "../../shared/jobTypes";
 import { MAX_ID_LIST_LENGTH } from "../../shared/ipcSchemaPrimitives";
 import { resolvePagesForRun } from "../library";
 import { throwIfAborted } from "../pipeline/failure";
 import { tMain } from "./localization";
-import { createAnalysisJobEventTimer, emitJobEvent } from "./jobEvents";
 import { createJobLifetimeCleanupBoundary } from "./jobLifetimeCleanup";
 import {
   type AnalysisJobState,
@@ -93,7 +96,6 @@ export async function startAnalysisJob(
     targetSnapshots: [],
   };
   const lifetime = createJobLifetimeCleanupBoundary();
-  const addEventTiming = createAnalysisJobEventTimer();
   context.jobs.start({
     id,
     kind: "gemma-analysis",
@@ -106,17 +108,7 @@ export async function startAnalysisJob(
     abortController,
     cleanup: lifetime.cleanup,
   });
-  const emit = (event: JobEvent) =>
-    emitJobEvent(
-      context.jobs,
-      context.getMainWindow(),
-      addEventTiming({
-        ...event,
-        ...(state.targetSnapshots && state.targetSnapshots.length > 0
-          ? { targets: state.targetSnapshots }
-          : {}),
-      }),
-    );
+  const emit = createAnalysisReporter(context, state);
 
   return context.jobs.run(
     id,
@@ -274,7 +266,6 @@ export async function translateRegionJob(
   const abortController = new AbortController();
   const state: RegionJobState = { chapter: null, runPaths: null };
   const lifetime = createJobLifetimeCleanupBoundary();
-  const addEventTiming = createAnalysisJobEventTimer();
   context.jobs.start({
     id,
     kind: "gemma-analysis",
@@ -292,17 +283,7 @@ export async function translateRegionJob(
     abortController,
     cleanup: lifetime.cleanup,
   });
-  const emit = (event: JobEvent) =>
-    emitJobEvent(
-      context.jobs,
-      context.getMainWindow(),
-      addEventTiming({
-        ...event,
-        ...(request.textReviewSessionId
-          ? { regionRequestId: request.textReviewSessionId }
-          : {}),
-      }),
-    );
+  const emit = createRegionReporter(context, request.textReviewSessionId);
 
   return context.jobs.run(
     id,
@@ -362,7 +343,6 @@ export async function startSoundEffectTranslationJob(
     warnings: [],
   };
   const lifetime = createJobLifetimeCleanupBoundary();
-  const addEventTiming = createAnalysisJobEventTimer();
   context.jobs.start({
     id,
     kind: "sound-effect-translation",
@@ -370,8 +350,7 @@ export async function startSoundEffectTranslationJob(
     abortController,
     cleanup: lifetime.cleanup,
   });
-  const emit = (event: JobEvent) =>
-    emitJobEvent(context.jobs, context.getMainWindow(), addEventTiming(event));
+  const emit = createSoundEffectReporter(context, state, request);
   return context.jobs.run(
     id,
     async () => {

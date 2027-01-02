@@ -79,7 +79,7 @@ export function countChapterPendingSoundEffectRegions(
   );
 }
 
-/** A workflow has no review dialog. Select only pages with pending candidates. */
+/** Select pending candidates before the optional translated-text review. */
 export function pendingSoundEffectTargets(
   chapter: ChapterSnapshot,
   pageIds: readonly string[],
@@ -99,5 +99,20 @@ export function pendingSoundEffectTargets(
           },
         ]
       : [];
+  });
+}
+
+export function recoverySoundEffectTargets(
+  chapter: ChapterSnapshot,
+  pageIds: readonly string[],
+  pending: readonly { pageId: string }[],
+) {
+  const selected = new Set(pageIds);
+  const pages = new Map(chapter.pages.map((page) => [page.id, page]));
+  return pending.map(({ pageId }) => {
+    const page = pages.get(pageId);
+    if (!page || !selected.has(pageId))
+      throw new Error("이어 할 효과음 이미지가 작업 범위를 벗어났습니다.");
+    return { pageId, pageRevision: createSoundEffectReviewPageRevision(page) };
   });
 }

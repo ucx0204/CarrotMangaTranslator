@@ -26,9 +26,33 @@
     "providerChanged": "翻訳エンジンが変更されたため、この作業をスキップしました。追加し直してください。",
     "failed": "待機中の作業を開始できませんでした。"
   },
+  "taskScope": {
+    "title": "作業範囲",
+    "open": "範囲を見る",
+    "openFor": "{{task}}の範囲を見る",
+    "chapters": "{{count}}話分",
+    "range": "{{pages}}ページ",
+    "pending": "未完了のページのみ",
+    "selected": "選択済み",
+    "done": "完了",
+    "running": "処理中",
+    "waiting": "待機中",
+    "failed": "要確認",
+    "doneCount": "完了 {{count}}ページ",
+    "leftCount": "残り {{count}}ページ",
+    "issueCount": "要確認 {{count}}ページ",
+    "onePage": "{{page}}ページ",
+    "waitingTitle": "待機中の作業範囲",
+    "processed": "次の工程待ち"
+  },
   "pageWorkflowEffects": {
     "all": "残りの候補すべて",
-    "description": "残りの効果音を確認なしですべて翻訳します。フォント合わせと原文除去には、効果音翻訳で保存した設定を使います。"
+    "description": "残りの効果音をすべて翻訳します。文字を生成する前に訳文を確認するか、自動で生成できます。",
+    "letteringOff": "文字生成オフ",
+    "off": "オフ",
+    "review": "生成前に訳文を確認",
+    "reviewed": "確認して生成",
+    "automatic": "自動生成"
   },
   "ideogram": {
     "name": "Ideogram 4.6",

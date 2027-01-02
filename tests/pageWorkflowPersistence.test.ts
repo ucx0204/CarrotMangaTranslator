@@ -406,6 +406,13 @@ describe("page content and receipt transaction", () => {
       settings,
     );
     expect(second.status).toBe("completed");
+    const starts = events.mock.calls
+      .map(([, event]) => event)
+      .filter((event) => event.status === "starting");
+    expect(starts.map((event) => event.pageScope?.chapters[0].done)).toEqual([
+      undefined,
+      [1],
+    ]);
     const records = await readPageWorkflowTimings(f.root, f.chapterId);
     expect(records).toHaveLength(2);
     expect(

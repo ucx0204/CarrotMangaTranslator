@@ -1,5 +1,5 @@
 import { hashStableValue } from "../../shared/blockFingerprint";
-import { workflowSoundEffectOptions } from "../../shared/pageWorkflowSettings";
+import { workflowSoundEffectRequestOptions } from "./pageWorkflowEffectOptions";
 import type { AppSettings } from "../../shared/settingsTypes";
 import type { PageWorkflowPlan } from "../../shared/pageWorkflowTypes";
 import type { PageWorkflowStage } from "../../shared/pageWorkflowStages";
@@ -33,7 +33,11 @@ export function workflowConfigurationKeys(
     settings.maxTokens,
     settings.ctx,
   ]);
-  const effects = workflowSoundEffectOptions(settings.ui);
+  const effects = workflowSoundEffectRequestOptions(
+    settings.ui,
+    plan,
+    settings,
+  );
   return {
     ...(plan?.stages.length === 1 && plan.stages[0] === "review"
       ? { review: "standalone-review-with-empty-translations-v2" }
@@ -48,6 +52,13 @@ export function workflowConfigurationKeys(
       translation,
       effects,
       effects.inpaintAfterTranslation && settings.inpainting,
+      ...(effects.codexTypesetting
+        ? [
+            settings.codex.imageModel,
+            settings.codex.imageGenerationModel,
+            settings.codex.imageReasoningEffort,
+          ]
+        : []),
     ]),
     typography: hashStableValue([settings.translation, settings.ocr]),
     erase: hashStableValue([

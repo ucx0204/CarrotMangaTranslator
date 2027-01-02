@@ -9,6 +9,8 @@ import { codexProgressSchema } from "./codexTypesettingProgress";
 import { z } from "zod";
 import { codexTypesettingOptionsSchema } from "./codexTypesettingSchemas";
 import {
+  jobPageScopeSchema,
+  jobPageStepSchema,
   JOB_PROGRESS_TEXT_LIMIT,
   JOB_DETAIL_TEXT_LIMIT,
   JOB_INSTALL_LOG_LINES_LIMIT,
@@ -66,6 +68,8 @@ export const PageJobTargetSnapshotSchema = z
 
 export const JobEventSchema = z
   .object({
+    pageScope: jobPageScopeSchema.optional(),
+    pageStep: jobPageStepSchema.optional(),
     regionRequestId: z.string().uuid().optional(),
     regionTextReview: regionTextReviewSchema.optional(),
     soundEffectTextReview: soundEffectTextReviewSchema.optional(),

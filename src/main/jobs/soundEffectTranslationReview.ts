@@ -54,6 +54,13 @@ export async function reviewSoundEffectImages(
     });
   }
   if (!reviewPages.length) return;
+  if (input.ownedByPageWorkflow && input.reviewBeforeGeneration === false) {
+    const automatic = new Map(
+      reviewPages.map((item) => [item.pageId, item.reading]),
+    );
+    for (const page of pages) page.reading = automatic.get(page.target.page.id);
+    return;
+  }
   const readings = await waitForSoundEffectTextReview({
     jobId: input.id,
     sessionId: randomUUID(),

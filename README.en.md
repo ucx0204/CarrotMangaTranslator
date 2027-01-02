@@ -4,7 +4,7 @@
 
 Read dialogue from a manga page, translate it, and place the new text in the original balloons. You can edit the wording and layout before exporting an image or a PSD file.
 
-**[Windows 10/11 installer (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.1.1/CarrotMangaTranslator-Setup-v4.1.1.exe)** · **[Apple Silicon Mac (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.1.1/CarrotMangaTranslator-4.0.0-macOS-arm64.dmg)** · [v4.1.1 release notes](docs/release-notes/v4.1.1.md)
+**[Windows 10/11 installer (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.2.0/CarrotMangaTranslator-Setup-v4.2.0.exe)** · **[Apple Silicon Mac (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.2.0/CarrotMangaTranslator-4.2.0-macOS-arm64.dmg)** · [v4.2.0 release notes](docs/release-notes/v4.2.0.md)
 
 |                                               Japanese original                                                |                                          English translation                                          |
 | :------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------: |
@@ -16,7 +16,7 @@ Both pages use the app’s lettering tools and prepared dialogue. Automatic tran
 
 ## 1. Install and choose a translation engine
 
-On Windows, run the installer. On macOS 14 or later, open the DMG and drag the app to **Applications**. Intel Macs are unsupported. [Downloads and signing details](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v4.1.1)
+On Windows, run the installer. On macOS 14 or later, open the DMG and drag the app to **Applications**. Intel Macs are unsupported. [Downloads and signing details](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v4.2.0)
 
 1. From the [start screen](docs/images/readme-v312/en/start.png), choose **Open settings → Translation**.
 2. Set **Source language** to **Auto** and **Target language** to **English**.

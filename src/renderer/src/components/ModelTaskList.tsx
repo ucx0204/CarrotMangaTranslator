@@ -5,34 +5,75 @@ import {
   IconPlayerPause,
   IconPlayerPlay,
   IconX,
+  IconListDetails,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import {
   ModelTaskQueueContext,
   type QueuedModelTask,
 } from "../hooks/modelTaskQueue";
-import type { PageWorkflowStage } from "../../../shared/pageWorkflowStages";
+import { queuedScope, type ModelTaskScope } from "../hooks/modelTaskScope";
+import { taskScopeLabels } from "./modelTaskScopeLabels";
 import { Button } from "./ui/Button";
-import { FloatingControlTooltip } from "./ui/FloatingControlTooltip";
 import { IconButton } from "./ui/IconButton";
 import { OverflowTooltipText } from "./ui/OverflowTooltipText";
 import styles from "./ModelTaskList.module.css";
 
-export function RunningTaskTitle() {
+type OpenScope = (scope: ModelTaskScope) => void;
+
+export function RunningTaskTitle({
+  scope,
+  openScope,
+}: {
+  scope?: ModelTaskScope;
+  openScope: OpenScope;
+}) {
   const { t } = useTranslation("components");
-  const entry = React.useContext(ModelTaskQueueContext)?.current;
-  if (!entry) return null;
+  if (!scope) return null;
+  const { range, action, done, total, label } = taskScopeLabels(t, scope);
   return (
     <div className={styles.running}>
-      <span>{t("modelQueue.running")}</span>
-      <OverflowTooltipText className={styles.title} content={entry.workTitle}>
-        {entry.workTitle}
-      </OverflowTooltipText>
+      <div className={styles.details}>
+        <span className={styles.line}>
+          <span className={styles.live}>{t("modelQueue.running")}</span>
+          <OverflowTooltipText
+            className={styles.title}
+            content={scope.workTitle || action}
+          >
+            {scope.workTitle || action}
+          </OverflowTooltipText>
+        </span>
+        <span className={styles.line}>
+          <OverflowTooltipText className={styles.subtitle} content={range}>
+            {range}
+          </OverflowTooltipText>
+          {total !== undefined && (
+            <span className={styles.completed}>
+              {t("taskScope.doneCount", { count: done })}
+            </span>
+          )}
+        </span>
+      </div>
+      <Button
+        size="sm"
+        aria-haspopup="dialog"
+        aria-label={t("taskScope.openFor", { task: label })}
+        onClick={() => openScope(scope)}
+        iconLeft={<IconListDetails size={15} />}
+      >
+        {t("taskScope.open")}
+      </Button>
     </div>
   );
 }
 
-export function ModelTaskList({ fallbackId }: { fallbackId: string }) {
+export function ModelTaskList({
+  fallbackId,
+  openScope,
+}: {
+  fallbackId: string;
+  openScope: OpenScope;
+}) {
   const { t } = useTranslation("components");
   const queue = React.useContext(ModelTaskQueueContext);
   const listId = React.useId();
@@ -44,7 +85,6 @@ export function ModelTaskList({ fallbackId }: { fallbackId: string }) {
   const count = waiting.length;
   const move = (entry: QueuedModelTask, index: number, offset: -1 | 1) => {
     const next = index + offset;
-    if (next < 0 || next >= count) return;
     focus.current = { index: next, action: offset < 0 ? "up" : "down" };
     setMessage(
       t("modelQueue.moved", { work: entry.workTitle, position: next + 1 }),
@@ -87,6 +127,7 @@ export function ModelTaskList({ fallbackId }: { fallbackId: string }) {
           <QueuedTaskRow
             key={entry.id}
             entry={entry}
+            openScope={openScope}
             index={index}
             count={count}
             next={index === 0 && !paused}
@@ -113,7 +154,7 @@ function useQueueFocus(
     const button =
       row?.querySelector<HTMLButtonElement>(
         `[data-action="${target.action}"]:enabled`,
-      ) ?? row?.querySelector<HTMLButtonElement>("button:enabled");
+      ) ?? row?.querySelector<HTMLButtonElement>("button[data-action]:enabled");
     (button ?? document.getElementById(fallbackId))?.focus({
       preventScroll: true,
     });
@@ -124,6 +165,7 @@ function useQueueFocus(
 
 function QueuedTaskRow({
   entry,
+  openScope,
   index,
   count,
   next,
@@ -131,6 +173,7 @@ function QueuedTaskRow({
   remove,
 }: {
   entry: QueuedModelTask;
+  openScope: OpenScope;
   index: number;
   count: number;
   next: boolean;
@@ -138,20 +181,31 @@ function QueuedTaskRow({
   remove: (entry: QueuedModelTask, index: number) => void;
 }) {
   const { t } = useTranslation("components");
-  const { scope, label, detail } = useQueueDescription(entry);
+  const scope = React.useMemo(() => queuedScope(entry), [entry]);
+  const { range, action, label } = taskScopeLabels(t, scope);
   return (
     <li className={styles.item} data-next={next}>
       <span className={styles.position}>
         {next ? t("modelQueue.next") : index + 1}
       </span>
-      <div className={styles.details}>
-        <OverflowTooltipText className={styles.title} content={entry.workTitle}>
-          {entry.workTitle}
-        </OverflowTooltipText>
-        <FloatingControlTooltip asChild content={detail}>
-          <span className={styles.subtitle}>{scope}</span>
-        </FloatingControlTooltip>
-      </div>
+      <Button
+        variant="bare"
+        type="button"
+        className={styles.inspect}
+        aria-label={t("taskScope.openFor", { task: label })}
+        aria-haspopup="dialog"
+        onClick={() => openScope(scope)}
+        title={t("taskScope.open")}
+      >
+        <span className={styles.details}>
+          <span className={styles.title}>{entry.workTitle}</span>
+          <span className={styles.line}>
+            <span className={styles.subtitle}>{range}</span>
+            <span className={styles.kind}>{action}</span>
+          </span>
+        </span>
+        <IconListDetails size={16} aria-hidden="true" />
+      </Button>
       <div className={styles.actions} role="group" aria-label={label}>
         <IconButton
           label={t("modelQueue.up")}
@@ -182,45 +236,4 @@ function QueuedTaskRow({
       </div>
     </li>
   );
-}
-
-function useQueueDescription(entry: QueuedModelTask) {
-  const { t } = useTranslation("components");
-  const { task } = entry;
-  const chapter =
-    entry.chapters.length === 1
-      ? entry.chapters[0]
-      : t("modelQueue.chapters", {
-          title: entry.chapters[0],
-          more: entry.chapters.length - 1,
-        });
-  const stages: PageWorkflowStage[] =
-    task.kind === "workflow"
-      ? task.request.plan.stages
-      : [task.kind === "erase" ? "erase" : "translate"];
-  const steps = stages.map((stage) =>
-    t(`pageList.timing.workflow.stages.${stage}` as const),
-  );
-  const action =
-    steps.length === 1
-      ? steps[0]
-      : t(
-          stages.includes("sfx")
-            ? "modelQueue.withEffects"
-            : "runPanel.pageActions",
-        );
-  const pages =
-    entry.pageCount === undefined
-      ? ""
-      : t("modelQueue.pages", { count: entry.pageCount });
-  const scope = [chapter, action, pages].filter(Boolean).join(" · ");
-  const detail = [
-    entry.chapters.length > 5 ? chapter : entry.chapters.join(", "),
-    pages,
-    steps.join(" → "),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const label = `${entry.workTitle} · ${detail}`;
-  return { scope, label, detail };
 }

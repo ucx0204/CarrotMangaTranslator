@@ -33,8 +33,8 @@ export function recordSavedSoundEffectPage(
   });
   input.state.translatedRegionCount += entries.length;
   emitSoundEffectPageDone(
-    input.id,
-    input.emit,
+    input,
+    page.target,
     page.pageIndex,
     page.pageTotal,
     entries.length,
@@ -126,6 +126,7 @@ export async function saveConfirmedSoundEffectImages(
       return plan;
     },
   );
+  input.state.imageRecovery = plan;
   for (const { page, update } of effects) {
     recordSavedSoundEffectPage(input, page, update.entries);
   }

@@ -45,11 +45,12 @@ export function summarizePageWorkflowIssues(
   return summary.join(" · ");
 }
 
-function needsLocalErasure(plan: PageWorkflowPlan, ui?: UiSettings) {
+function needsLocalImageModel(plan: PageWorkflowPlan, ui?: UiSettings) {
+  const effects = workflowSoundEffectOptions(ui, plan);
   return (
     (plan.stages.includes("erase") && plan.erasureEngine !== "codex") ||
     (plan.stages.includes("sfx") &&
-      workflowSoundEffectOptions(ui).inpaintAfterTranslation)
+      (effects.lettering === "ideogram" || effects.inpaintAfterTranslation))
   );
 }
 
@@ -70,7 +71,7 @@ export function pageWorkflowNeedsExclusiveModel(
     (plan.stages.includes("ocr") && settings?.ocr?.pipeline === "hunyuan") ||
     (workflowTranslates(plan) &&
       (settings?.modelProvider ?? "gemma") === "gemma") ||
-    needsLocalErasure(plan, settings?.ui)
+    needsLocalImageModel(plan, settings?.ui)
   );
 }
 

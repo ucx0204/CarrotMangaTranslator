@@ -26,9 +26,33 @@
     "providerChanged": "翻譯引擎已變更，已略過這項工作。請重新加入。",
     "failed": "無法啟動佇列中的工作。"
   },
+  "taskScope": {
+    "title": "工作範圍",
+    "open": "查看範圍",
+    "openFor": "查看 {{task}} 的範圍",
+    "chapters": "{{count}} 話",
+    "range": "第 {{pages}} 頁",
+    "pending": "僅未完成的頁面",
+    "selected": "已選",
+    "done": "已完成",
+    "running": "處理中",
+    "waiting": "等候中",
+    "failed": "需要檢查",
+    "doneCount": "已完成 {{count}} 頁",
+    "leftCount": "剩餘 {{count}} 頁",
+    "issueCount": "待檢查 {{count}} 頁",
+    "onePage": "第 {{page}} 頁",
+    "waitingTitle": "佇列工作範圍",
+    "processed": "等待下一步"
+  },
   "pageWorkflowEffects": {
     "all": "所有剩餘候選項",
-    "description": "直接翻譯所有剩餘音效，略過檢查。字型比對與原文移除會使用音效翻譯中儲存的預設值。"
+    "description": "翻譯所有剩餘的擬聲詞。可以先確認譯文再產生文字，也可以自動產生。",
+    "letteringOff": "文字產生已關閉",
+    "off": "關閉",
+    "review": "產生前確認譯文",
+    "reviewed": "確認後產生",
+    "automatic": "自動產生"
   },
   "ideogram": {
     "name": "Ideogram 4.6",

@@ -97,6 +97,7 @@ it("runs page-workflow effects in one owned pass, suppresses nested completion a
   ).toBe(true);
   const erase = vi.fn(async () => ({
     changedPageIds: [second.id],
+    partialPages: new Map([[second.id, retryBlockIds]]),
     warnings: [],
   }));
   expect(
@@ -247,4 +248,31 @@ it("skips blank and excluded pages, keeps only failed targets and honours cancel
       run,
     ),
   ).rejects.toMatchObject({ name: "AbortError" });
+});
+
+it("keeps untranslated candidates pending without starting an empty image batch", async () => {
+  const f = fixture();
+  const chapter = await f.dependencies.openChapter(f.input.request.chapterId);
+  const plan = createPageWorkflowPlan(["sfx"]);
+  plan.soundEffects = {
+    lettering: "ideogram",
+    reviewBeforeGeneration: false,
+    inpaintAfterTranslation: true,
+    autoFontMatching: false,
+  };
+  f.dependencies.translateRegions = async () => ({
+    items: [],
+    warnings: ["보류"],
+  });
+  const failures = await runWorkflowSoundEffects(
+    { ...f.input, plan },
+    chapter,
+    chapter.pageOrder,
+    undefined,
+    (input) => runSoundEffectTranslationJob(input, f.dependencies),
+  );
+  expect(failures.get(chapter.pages[0].id)?.message).toContain("후보를 남겨");
+  expect(f.editImages).not.toHaveBeenCalled();
+  expect(f.saveImageRecovery).not.toHaveBeenCalled();
+  expect(f.appendResolvedPages).not.toHaveBeenCalled();
 });

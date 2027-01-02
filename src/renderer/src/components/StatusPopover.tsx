@@ -12,7 +12,7 @@ import type { StatusCenterHistoryEntry } from "../lib/statusCenterHistoryStore";
 import { StatusJobHistory } from "./StatusPopoverDetails";
 import { ConcurrentTaskStatus } from "./ConcurrentTaskStatus";
 import { ModelTaskList, RunningTaskTitle } from "./ModelTaskList";
-import { ModelTaskQueueContext } from "../hooks/modelTaskQueue";
+import { useModelTaskScopeDialog } from "./useModelTaskScopeDialog";
 import { CompletionSoundControl } from "./CompletionSoundControl";
 import type { StatusLogContext, StatusLogEntry } from "../hooks/useStatusLog";
 import {
@@ -83,10 +83,8 @@ export function StatusPopover({
     currentLine,
     ...display
   } = useStatusCenterFrame(progress);
-  const statusEntries = React.useMemo(
-    () => removeCurrentStatusEntry(entries, currentLine),
-    [entries, currentLine],
-  );
+  const scope = useModelTaskScopeDialog(display.taskController);
+  const statusEntries = usePreviousEntries(entries, currentLine);
   const titleId = React.useId();
   const updateVisible = hasAppUpdateNews(useAppUpdate());
   const soundPreferences = {
@@ -101,7 +99,8 @@ export function StatusPopover({
   return (
     <section
       id={id}
-      className="status-popover"
+      className={`status-popover ${scope.hasQueue ? styles.queued : ""}`}
+      aria-controls={scope.dialogId}
       aria-labelledby={titleId}
       role="region"
     >
@@ -116,7 +115,7 @@ export function StatusPopover({
         onOpenErrorReport={onOpenErrorReport}
       />
       <AppUpdateStatus />
-      <RunningTaskTitle />
+      <RunningTaskTitle scope={scope.current} openScope={scope.open} />
       <ConcurrentTaskStatus
         {...display}
         hideIdle={updateVisible}
@@ -126,11 +125,21 @@ export function StatusPopover({
         onOpenExport={onOpenExport}
         onReviewResults={onReviewResults}
       />
-      <ModelTaskList fallbackId={titleId} />
+      <ModelTaskList fallbackId={titleId} openScope={scope.open} />
+      {scope.dialog}
       <FailedPageList pages={failedPages} onRetryPage={onRetryPage} />
       <StatusJobHistory entries={jobHistory} />
-      <StatusPopoverLog {...statusLogProps(display.jobState, statusEntries)} />
+      <StatusPopoverLog
+        {...statusLogProps(display.jobState, statusEntries, scope.hasQueue)}
+      />
     </section>
+  );
+}
+
+function usePreviousEntries(entries: StatusLogEntry[], currentLine?: string) {
+  return React.useMemo(
+    () => removeCurrentStatusEntry(entries, currentLine),
+    [entries, currentLine],
   );
 }
 
@@ -144,11 +153,19 @@ function removeCurrentStatusEntry(
   return index < 0 ? entries : entries.filter((_, i) => i !== index);
 }
 
-function statusLogProps(job: JobState, entries: StatusLogEntry[]) {
+function statusLogProps(
+  job: JobState,
+  entries: StatusLogEntry[],
+  hasQueue: boolean,
+) {
   const active = ["starting", "running", "cancelling"].includes(job.status);
   if (active && job.kind === "internet-research" && job.research)
-    return { entries: [], workflowActive: false };
-  return { entries, workflowActive: active && Boolean(job.workflowProgress) };
+    return { hasQueue, entries: [], workflowActive: false };
+  return {
+    hasQueue,
+    entries,
+    workflowActive: active && Boolean(job.workflowProgress),
+  };
 }
 
 function StatusPopoverHeader({
@@ -262,14 +279,14 @@ function FailedPageList({
 const StatusPopoverLog = React.memo(function StatusPopoverLog({
   entries,
   workflowActive,
+  hasQueue,
 }: {
+  hasQueue: boolean;
   entries: StatusLogEntry[];
   workflowActive: boolean;
 }): React.JSX.Element | null {
   const { t } = useTranslation("components");
-  const hasQueue = Boolean(
-    React.useContext(ModelTaskQueueContext)?.waiting.length,
-  );
+
   const [visibleCount, setVisibleCount] = React.useState(STATUS_LOG_BATCH_SIZE);
   // This popover grows upwards. Keep the initial viewport during a page run
   // so the first log entries cannot move the progress or cancel controls.

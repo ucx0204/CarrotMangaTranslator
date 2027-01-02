@@ -4,7 +4,9 @@ import {
 } from "../../../shared/pageWorkflowPolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCodexConnection } from "../hooks/useCodexConnection";
-import { useWaitingQueue } from "../hooks/modelTaskQueue";
+import { canUseCodexImages } from "../../../shared/codexCapabilities";
+import { useTranslation } from "react-i18next";
+import { useWaitingQueue, type TaskPageOrders } from "../hooks/modelTaskQueue";
 import type { TranslationOptionsModalProps } from "./translationOptionsModalTypes";
 import {
   initialPageWorkflowPlan,
@@ -54,7 +56,11 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
   };
   const state = useWorkflowPreflight(props, plan, selection, resume);
   const { setError } = state;
-  const { startIssue, queue } = useWorkflowStartIssue(props, plan, state);
+  const { startIssue, queue, codexAvailable } = useWorkflowStartIssue(
+    props,
+    plan,
+    state,
+  );
   const resumeIds = useMemo(
     () => [
       ...new Set(
@@ -81,7 +87,8 @@ export function usePageWorkflowModalState(props: TranslationOptionsModalProps) {
   }, [setError]);
   return {
     work,
-    soundEffects: workflowSoundEffectOptions(props.uiSettings),
+    soundEffects: workflowSoundEffectOptions(props.uiSettings, plan),
+    codexAvailable,
     plan,
     setPlan,
     selection,
@@ -104,19 +111,7 @@ function useWorkflowStartIssue(
   plan: PageWorkflowRequest["plan"],
   state: ReturnType<typeof useWorkflowPreflight>,
 ) {
-  const needsTranslation = state.preflight?.counts.some(
-    ({ stage, process }) =>
-      process > 0 &&
-      (stage === "sfx" ||
-        (plan.stages.includes("translate") &&
-          (stage === "translate" || stage === "ocr" || stage === "detect"))),
-  );
-  const { translationIssue } = useCodexConnection(
-    Boolean(
-      needsTranslation && props.settings?.modelProvider === "openai-codex",
-    ),
-    props.settings,
-  );
+  const { codexAvailable, issue } = useWorkflowCodex(props, plan, state);
   const conflict = state.request
     ? props.pageWorkflowStartIssue?.(state.request)
     : null;
@@ -126,12 +121,61 @@ function useWorkflowStartIssue(
   const queue = useWaitingQueue({ conflict: Boolean(conflict), canShare });
   return {
     queue,
-    startIssue: state.request
-      ? queue
-        ? translationIssue
-        : (conflict ?? translationIssue)
-      : null,
+    codexAvailable,
+    startIssue: state.request ? (queue ? issue : (conflict ?? issue)) : null,
   };
+}
+
+function workflowNeedsTranslation(
+  plan: PageWorkflowRequest["plan"],
+  preflight: PageWorkflowPreflight | null,
+) {
+  return preflight?.counts.some(
+    ({ stage, process }) =>
+      process > 0 &&
+      (stage === "sfx" ||
+        (plan.stages.includes("translate") &&
+          (stage === "translate" || stage === "ocr" || stage === "detect"))),
+  );
+}
+
+function workflowNeedsCodexImages(
+  plan: PageWorkflowRequest["plan"],
+  preflight: PageWorkflowPreflight | null,
+  request: PageWorkflowRequest | null,
+) {
+  return (
+    plan.stages.includes("sfx") &&
+    plan.soundEffects?.lettering === "codex" &&
+    (preflight?.counts.some(
+      ({ stage, process }) => stage === "sfx" && process > 0,
+    ) ||
+      request?.resumeRunId)
+  );
+}
+
+function useWorkflowCodex(
+  { settings }: TranslationOptionsModalProps,
+  plan: PageWorkflowRequest["plan"],
+  { preflight, request }: ReturnType<typeof useWorkflowPreflight>,
+) {
+  const { t } = useTranslation("components");
+  const hasEffects = plan.stages.includes("sfx");
+  const needsTranslation = workflowNeedsTranslation(plan, preflight);
+  const { account, translationIssue } = useCodexConnection(
+    Boolean(
+      settings &&
+      (hasEffects ||
+        (needsTranslation && settings.modelProvider === "openai-codex")),
+    ),
+    settings,
+  );
+  const codexAvailable = canUseCodexImages(settings ?? null, account);
+  const needsImages = workflowNeedsCodexImages(plan, preflight, request);
+  let issue = needsTranslation ? translationIssue : null;
+  if (!issue && needsImages && !codexAvailable)
+    issue = t("regionOptions.unavailable");
+  return { codexAvailable, issue };
 }
 
 function useWorkflowPreflight(
@@ -141,6 +185,7 @@ function useWorkflowPreflight(
   resume: PageWorkflowRequest | null,
 ) {
   const [request, setRequest] = useState<PageWorkflowRequest | null>(null);
+  const orders = useRef<TaskPageOrders>(new Map());
   const [preflight, setPreflight] = useState<PageWorkflowPreflight | null>(
     null,
   );
@@ -177,6 +222,12 @@ function useWorkflowPreflight(
       const result = await pageWorkflowGateway.preflightPageWorkflow(next);
       if (active) {
         setError("");
+        orders.current = new Map(
+          liveChapters.map((chapter) => [
+            chapter.id,
+            chapter.pages.map(({ id }) => ({ id })),
+          ]),
+        );
         setRequest(next);
         const local = preflightPageWorkflow(next, liveChapters);
         setPreflight({
@@ -199,5 +250,5 @@ function useWorkflowPreflight(
       active = false;
     };
   }, [plan, selection, resume, props.chapter]);
-  return { request, preflight, error, setError };
+  return { request, preflight, error, setError, orders };
 }

@@ -16,6 +16,9 @@ import { withIdeogramLettering } from "../src/shared/ideogramLettering";
 import { withApprovedImageRedactions } from "../src/main/imageRedactionContext";
 import type { JobEvent } from "../src/shared/jobTypes";
 import { runSoundEffectTranslationJob } from "../src/main/jobs/soundEffectTranslationJobRunner";
+import { runWorkflowSoundEffects } from "../src/main/jobs/pageWorkflowSoundEffects";
+import { createPageWorkflowPlan } from "../src/shared/pageWorkflowTypes";
+import { createPageWorkflowProgress } from "../src/main/jobs/pageWorkflowProgress";
 import { createPageRevision } from "../src/shared/pageRevision";
 import { refreshSoundEffectTarget } from "../src/main/jobs/soundEffectTranslationPreparation";
 import { resolveStoredSoundEffectTargets } from "../src/main/jobs/soundEffectTranslationTargets";
@@ -116,6 +119,112 @@ function ideogramFixture(regionCount = 1, pageCount = 1) {
     letteringEnd,
   };
 }
+
+it.each(["ideogram", "codex"] as const)(
+  "uses the standalone %s image pipeline from the page workflow, with optional chapter review",
+  async (lettering) => {
+    for (const reviewBeforeGeneration of [true, false]) {
+      const f = ideogramFixture(2, 3);
+      const plan = createPageWorkflowPlan(["sfx"]);
+      plan.soundEffects = {
+        lettering,
+        reviewBeforeGeneration,
+        autoFontMatching: true,
+        inpaintAfterTranslation: true,
+      };
+      const chapter = await f.dependencies.openChapter(
+        f.input.request.chapterId,
+      );
+      const events: JobEvent[] = [];
+      const progress = createPageWorkflowProgress(
+        f.input.id,
+        { pageCount: 2, stageCount: 1 },
+        (event) => {
+          events.push(event);
+          confirmReview(event);
+        },
+      );
+      if (lettering === "codex")
+        f.editImages.mockImplementation(async ({ page }) => ({
+          ...page,
+          inpaintedImagePath: "codex.png",
+        }));
+      const failures = await runWorkflowSoundEffects(
+        {
+          ...f.input,
+          plan,
+          context: { ...f.input.context, executionSettings: f.settings },
+          emit: progress.emit,
+        },
+        chapter,
+        chapter.pageOrder.slice(1),
+        f.settings.ui,
+        (input) => {
+          expect(input.request.autoFontMatching).toBe(false);
+          expect(input.request.ideogramLettering?.variant).toBe(
+            lettering === "ideogram" ? "ideogram-4.6-q4" : undefined,
+          );
+          expect(input.request.codexTypesetting?.sfxRendering).toBe(
+            lettering === "codex" ? "image" : undefined,
+          );
+          return runSoundEffectTranslationJob(input, f.dependencies);
+        },
+      );
+      expect([...failures]).toEqual([]);
+      expect(events.filter((e) => e.soundEffectTextReview)).toHaveLength(
+        reviewBeforeGeneration ? 1 : 0,
+      );
+      expect(
+        events.every(
+          (e) => e.kind === "gemma-analysis" && e.status === "running",
+        ),
+      ).toBe(true);
+      expect(f.appendResolvedPages).toHaveBeenCalledOnce();
+      expect(
+        f.appendResolvedPages.mock.calls[0][1].map((p) => p.pageId),
+      ).toEqual(chapter.pageOrder.slice(1));
+      expect(f.dependencies.inpaintCreatedBlocks).not.toHaveBeenCalled();
+      expect(f.editImages).toHaveBeenCalledTimes(
+        lettering === "ideogram" ? 4 : 2,
+      );
+      expect(f.letteringStart).toHaveBeenCalledTimes(
+        lettering === "ideogram" ? 1 : 0,
+      );
+      expect(
+        f.saveImageRecovery.mock.lastCall?.[0].pages.every((p) => p.completed),
+      ).toBe(true);
+    }
+  },
+);
+
+it("marks only failed lettering pages for retry after saving approved workflow text", async () => {
+  const f = ideogramFixture(1, 2);
+  const plan = createPageWorkflowPlan(["sfx"]);
+  plan.soundEffects = {
+    lettering: "ideogram",
+    reviewBeforeGeneration: false,
+    autoFontMatching: false,
+    inpaintAfterTranslation: true,
+  };
+  f.editors.ideogram.mockImplementationOnce(async ({ page }) => {
+    throw new CodexImageEditError(page, new Error("image failed"));
+  });
+  const chapter = await f.dependencies.openChapter(f.input.request.chapterId);
+  const failures = await runWorkflowSoundEffects(
+    { ...f.input, plan },
+    chapter,
+    chapter.pageOrder,
+    f.settings.ui,
+    (input) => runSoundEffectTranslationJob(input, f.dependencies),
+  );
+  expect([...failures.keys()]).toEqual([chapter.pageOrder[0]]);
+  expect(failures.get(chapter.pageOrder[0])?.message).toContain("image failed");
+  expect(
+    f.saveImageRecovery.mock.lastCall?.[0].pages.map((p) => p.completed),
+  ).toEqual([false, true]);
+  expect(f.appendResolvedPages).toHaveBeenCalledOnce();
+  expect(f.dependencies.inpaintCreatedBlocks).not.toHaveBeenCalled();
+});
 
 it.each([false, true])(
   "uses one eraser pass before one lettering session for the entire selection, erase=%s",

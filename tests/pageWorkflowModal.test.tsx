@@ -23,6 +23,7 @@ import type { UiSettings } from "../src/shared/settingsTypes";
 import { normalizePageWorkflowUi } from "../src/shared/pageWorkflowSettings";
 import { UiSettingsSchema } from "../src/shared/ipcUiSettingsSchema";
 import { createPageRevision } from "../src/shared/pageRevision";
+import { CODEX_TYPESETTING_MODEL } from "../src/shared/codexTypesettingDefaults";
 import { codexConnection } from "../src/renderer/src/api/codexConnection";
 
 const chapter = makeChapter(makePage({ blockPatch: { translatedText: "" } }));
@@ -83,7 +84,7 @@ function show(
   const onLegacyStart = vi.fn();
   const settings = resolveDefaultAppSettings({});
   settings.ocr.pipeline = pipeline;
-  if (codex) settings.modelProvider = "openai-codex";
+  settings.modelProvider = codex ? "openai-codex" : "gemma";
   function Fixture() {
     const [ui, setUi] = React.useState<UiSettings>({
       pageWorkflowDefault: plan,
@@ -118,8 +119,15 @@ it("opts in to the last SFX stage, shows saved settings and never requests an ov
   expect(effects).toHaveProperty("checked", false);
   fireEvent.click(effects);
   expect(
-    screen.getByText("남은 후보 모두 · 폰트 맞춤 · 원문 제거"),
-  ).toBeTruthy();
+    screen.getByRole("radio", { name: "끔" }).getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(screen.getByRole("checkbox", { name: "원문 지우기" })).toHaveProperty(
+    "checked",
+    true,
+  );
+  expect(
+    screen.getByRole("checkbox", { name: /폰트 자동 맞춤/ }),
+  ).toHaveProperty("checked", true);
   const start = screen.getByRole("button", { name: "작업 시작" });
   await waitFor(() => expect(start).toHaveProperty("disabled", false));
   fireEvent.click(start);
@@ -127,6 +135,50 @@ it("opts in to the last SFX stage, shows saved settings and never requests an ov
     stages: ["detect", "sfx"],
     overwrite: [],
   });
+});
+
+it("saves the lettering engine, erase and confirmation choices, without changing standalone SFX defaults", async () => {
+  const { onStart, onPersist } = show();
+  fireEvent.click(screen.getByRole("checkbox", { name: /효과음 번역/ }));
+  const selectEngine = () =>
+    screen.getByRole("radio", { name: "Ideogram 4.6" });
+  expect(screen.getByRole("radio", { name: "Codex" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  const font = () => screen.getByRole("checkbox", { name: "폰트 자동 맞춤" });
+  expect(font()).toHaveProperty("checked", false);
+  fireEvent.click(font());
+  fireEvent.click(selectEngine());
+  const review = () =>
+    screen.getByRole("checkbox", { name: "생성 전 번역문 확인" });
+  expect(review()).toHaveProperty("checked", false);
+  fireEvent.click(review());
+  fireEvent.click(screen.getByRole("checkbox", { name: "원문 지우기" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "기본 구성으로 저장" }));
+  const start = screen.getByRole("button", { name: "작업 시작" });
+  await waitFor(() => expect(start).toHaveProperty("disabled", false));
+  fireEvent.click(start);
+  const saved = onPersist.mock.lastCall?.[0];
+  expect(saved).toEqual({ pageWorkflowDefault: onStart.mock.calls[0][0].plan });
+  const ui = normalizePageWorkflowUi(UiSettingsSchema.parse(saved) ?? {});
+  expect(ui.pageWorkflowDefault?.soundEffects).toEqual({
+    lettering: "ideogram",
+    reviewBeforeGeneration: true,
+    inpaintAfterTranslation: true,
+    autoFontMatching: true,
+  });
+  cleanup();
+  show(undefined, ui);
+  fireEvent.click(screen.getByRole("button", { name: /효과음 번역.*설정/ }));
+  expect(selectEngine().getAttribute("aria-checked")).toBe("true");
+  expect(review()).toHaveProperty("checked", true);
+  expect(screen.getByRole("checkbox", { name: "원문 지우기" })).toHaveProperty(
+    "checked",
+    true,
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "끔" }));
+  expect(font()).toHaveProperty("checked", true);
 });
 
 it.each(["hayai", "hunyuan"] as const)(
@@ -178,6 +230,77 @@ it("prevents a signed-out translation before OCR and lets a refreshed account co
     expect(onStart).toHaveBeenCalledOnce();
   } finally {
     auth.mockResolvedValue({ ...signedOut, requiresOpenaiAuth: false });
+  }
+});
+
+it("keeps a saved Codex image choice separate from text translation and waits for a usable account", async () => {
+  const plan = createPageWorkflowPlan(["detect", "sfx"]);
+  plan.soundEffects = {
+    lettering: "codex",
+    reviewBeforeGeneration: false,
+    inpaintAfterTranslation: true,
+    autoFontMatching: false,
+  };
+  const disconnected = {
+    authenticated: false,
+    accountKind: null,
+    email: null,
+    planType: null,
+    requiresOpenaiAuth: true,
+    appServerVersion: "test",
+    models: [],
+  };
+  const restore = installChapterPages(["first"]);
+  chapter.pages[0].blocks = [];
+  try {
+    act(() => codexConnection.publish(disconnected));
+    const { onStart, onPersist } = show(plan, {}, "hunyuan");
+    const start = screen.getByRole("button", { name: "작업 시작" });
+    fireEvent.click(screen.getByRole("button", { name: /효과음 번역.*설정/ }));
+    const codex = screen.getByRole("radio", { name: "Codex" });
+    expect(codex.getAttribute("aria-checked")).toBe("true");
+    expect(codex).toHaveProperty("disabled", true);
+    expect(await screen.findByText(/Codex.*로그인|Codex.*연결/)).toBeDefined();
+    expect(start).toHaveProperty("disabled", true);
+    fireEvent.click(start);
+    expect(onStart).not.toHaveBeenCalled();
+    act(() =>
+      codexConnection.publish({
+        ...disconnected,
+        authenticated: true,
+        accountKind: "chatgpt",
+        models: [
+          {
+            id: CODEX_TYPESETTING_MODEL,
+            displayName: "Codex",
+            supportedReasoningEfforts: ["low"],
+            defaultReasoningEffort: "low",
+            isDefault: true,
+          },
+        ],
+      }),
+    );
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    expect(codex).toHaveProperty("disabled", false);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "생성 전 번역문 확인" }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "기본 구성으로 저장" }),
+    );
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    fireEvent.click(start);
+    expect(onStart.mock.calls[0][0].plan.soundEffects).toMatchObject({
+      lettering: "codex",
+      reviewBeforeGeneration: true,
+    });
+    expect(onPersist.mock.lastCall?.[0].pageWorkflowDefault).toEqual(
+      onStart.mock.calls[0][0].plan,
+    );
+  } finally {
+    cleanup();
+    restore();
+    codexConnection.publish(null);
   }
 });
 

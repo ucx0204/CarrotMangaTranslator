@@ -4,14 +4,22 @@ import {
   PageWorkflowPresetSchema,
   PageWorkflowFavoritePresetIdsSchema,
   createPageWorkflowPlan,
+  type PageWorkflowPlan,
 } from "./pageWorkflowTypes";
 import { type PageWorkflowStage } from "./pageWorkflowStages";
 
-export function workflowSoundEffectOptions(ui?: UiSettings) {
-  return {
-    autoFontMatching: ui?.sfxAutoFontMatchingDefault ?? false,
-    inpaintAfterTranslation: ui?.sfxInpaintAfterTranslationDefault ?? false,
-  };
+export function workflowSoundEffectOptions(
+  ui?: UiSettings,
+  plan?: PageWorkflowPlan,
+): NonNullable<PageWorkflowPlan["soundEffects"]> {
+  return (
+    plan?.soundEffects ?? {
+      lettering: "off",
+      reviewBeforeGeneration: false,
+      autoFontMatching: ui?.sfxAutoFontMatchingDefault ?? false,
+      inpaintAfterTranslation: ui?.sfxInpaintAfterTranslationDefault ?? false,
+    }
+  );
 }
 
 export function initialPageWorkflowPlan(ui: UiSettings = {}) {

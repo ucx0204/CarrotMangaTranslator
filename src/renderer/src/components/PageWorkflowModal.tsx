@@ -237,6 +237,7 @@ function WorkflowTasks({
       <PageWorkflowStages
         plan={state.plan}
         soundEffects={state.soundEffects}
+        codexAvailable={state.codexAvailable}
         onChange={changePlan}
         rules={state.rules}
       />
@@ -265,6 +266,7 @@ function useStartWorkflow(
       !state.queue.enqueue(
         { kind: "workflow", request: state.request },
         props.chapter,
+        state.orders.current,
       )
     )
       return;

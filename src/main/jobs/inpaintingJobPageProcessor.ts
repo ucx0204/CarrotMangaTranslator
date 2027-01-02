@@ -35,12 +35,8 @@ import {
   completeTranslationWorkflow,
   countInpaintingPageTargets,
   resolvePreviouslyErasedBlockIds,
-  countIncompleteInpaintingTargets,
 } from "./inpaintingJobPageCompletion";
-import {
-  emitInpaintingPageDone,
-  emitInpaintingPageRunning,
-} from "./inpaintingJobProgress";
+import { emitInpaintingPageRunning } from "./inpaintingJobProgress";
 import {
   measurePageProcessingStage,
   type PageProcessingTimingCollector,
@@ -99,7 +95,6 @@ export async function processInpaintingPage({
   });
   if (pageTargetCount === 0) {
     const result = completeTargetlessInpaintingPage(page, state, target);
-    emitInpaintingPageDone(id, emit, pageIndex, pageCount, target, 0);
     return {
       ...result,
       page: timing.applyInpaintingTiming(result.page),
@@ -139,11 +134,7 @@ export async function processInpaintingPage({
   abortController.signal.throwIfAborted();
   return finishProcessedInpaintingPage({
     continueOnNoChanges,
-    emit,
-    id,
     page,
-    pageCount,
-    pageIndex,
     result,
     state,
     target,
@@ -153,18 +144,20 @@ export async function processInpaintingPage({
 
 function finishProcessedInpaintingPage({
   continueOnNoChanges,
-  emit,
-  id,
   page,
-  pageCount,
-  pageIndex,
   result,
   state,
   target,
   timing,
 }: Omit<
   ProcessInpaintingPageOptions,
-  "abortController" | "context" | "runtime"
+  | "abortController"
+  | "context"
+  | "runtime"
+  | "emit"
+  | "id"
+  | "pageCount"
+  | "pageIndex"
 > & {
   result: ProcessedInpaintingPageResult;
 }): ProcessedInpaintingPageResult {
@@ -179,15 +172,6 @@ function finishProcessedInpaintingPage({
   } else {
     assertRequiredBubblePostprocess(page, result, state, target);
   }
-  emitInpaintingPageDone(
-    id,
-    emit,
-    pageIndex,
-    pageCount,
-    target,
-    result.blocksErased,
-    { pageName: page.name, blocks: countIncompleteInpaintingTargets(result) },
-  );
   const completed = completeTranslationWorkflow(result, state, target);
   return {
     ...completed,

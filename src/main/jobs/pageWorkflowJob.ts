@@ -7,6 +7,7 @@ import type { ChapterReservationTarget } from "./jobActivityResources";
 import {
   createPageWorkflowProgress,
   emitWorkflowCompletion,
+  workflowStartEvent,
 } from "./pageWorkflowProgress";
 import { PageWorkflowTimingRecorder } from "../pageWorkflow/pageWorkflowTimingRecorder";
 import {
@@ -41,10 +42,18 @@ import type { JobEvent } from "../../shared/jobTypes";
 import type { AppActivityResource } from "../../shared/appActivityTypes";
 import { logError, logInfo } from "../logger";
 
+function workflowUsesCodexImages({ plan }: PageWorkflowRequest) {
+  return (
+    (plan.stages.includes("sfx") && plan.soundEffects?.lettering === "codex") ||
+    (plan.stages.includes("erase") && plan.erasureEngine === "codex")
+  );
+}
+
 function workflowResources(
   request: PageWorkflowRequest,
   settings: AppSettings,
 ): AppActivityResource[] {
+  const codexImages = workflowUsesCodexImages(request);
   return [
     {
       kind: "model-runtime",
@@ -53,14 +62,14 @@ function workflowResources(
         ? "write"
         : "read",
     },
-    ...(workflowTranslates(request.plan) &&
-    settings.modelProvider === "claude-code"
+    ...((workflowTranslates(request.plan) &&
+      settings.modelProvider === "claude-code") ||
+    (codexImages && settings.imageReview?.provider === "claude")
       ? [{ kind: "claude-auth" as const, scope: "*", access: "read" as const }]
       : []),
     ...((workflowTranslates(request.plan) &&
       settings.modelProvider === "openai-codex") ||
-    (request.plan.stages.includes("erase") &&
-      request.plan.erasureEngine === "codex")
+    codexImages
       ? [{ kind: "codex-auth" as const, scope: "*", access: "read" as const }]
       : []),
   ];
@@ -96,6 +105,16 @@ export async function startPageWorkflowJob(
   // Each stage still opens the latest chapter before committing any page.
   const initial = initialErasurePages(request, chapters);
   const chapterTargets = chapters.map(({ id, workId }) => ({ id, workId }));
+  const configurationKeys = workflowConfigurationKeys(
+    settings,
+    run.request.plan,
+  );
+  const start = workflowStartEvent(
+    run,
+    chapters,
+    preflight.pageCount,
+    request.resumeRunId ? configurationKeys : undefined,
+  );
   const abortController = new AbortController();
   const lifetime = createJobLifetimeCleanupBoundary();
   context.jobs.start({
@@ -111,32 +130,22 @@ export async function startPageWorkflowJob(
     run.request,
     chapters,
   );
-  const emit = (event: JobEvent) =>
-    emitJobEvent(context.jobs, context.getMainWindow(), {
-      ...event,
-      executionId: timing.record.attemptId,
-      workflowProgress: {
-        pageCount: preflight.pageCount,
-        stageCount: run.request.plan.stages.length,
-        chapterId: event.workflowProgress?.chapterId,
-      },
-    });
-  emit({
-    id: run.id,
-    kind: "gemma-analysis",
-    status: "starting",
-    phase: "booting",
-    progressText: "페이지 작업 준비",
-    progressCurrent: 0,
-    progressTotal: preflight.pageCount * run.request.plan.stages.length,
-  });
+  const emit = workflowAttemptEmitter(
+    context,
+    timing.record.attemptId,
+    preflight.pageCount,
+    run.request.plan.stages.length,
+  );
+  emit(start);
   return context.jobs.run(
     run.id,
     () =>
       runWorkflowJobSafely({
         context,
         run,
+        configurationKeys,
         initialErasurePages: initial,
+        resuming: Boolean(request.resumeRunId),
         settings,
         abortController,
         lifetime,
@@ -149,7 +158,26 @@ export async function startPageWorkflowJob(
   );
 }
 
+function workflowAttemptEmitter(
+  context: WorkflowJobInput["context"],
+  executionId: string,
+  pageCount: number,
+  stageCount: number,
+) {
+  return (event: JobEvent) =>
+    emitJobEvent(context.jobs, context.getMainWindow(), {
+      ...event,
+      executionId,
+      workflowProgress: {
+        pageCount,
+        stageCount,
+        chapterId: event.workflowProgress?.chapterId,
+      },
+    });
+}
+
 type WorkflowJobInput = WorkflowRuntimeInput & {
+  configurationKeys: ReturnType<typeof workflowConfigurationKeys>;
   chapterTargets: ChapterReservationTarget[];
   preflight: ReturnType<typeof preflightPageWorkflow>;
   timing: PageWorkflowTimingRecorder;
@@ -196,7 +224,6 @@ async function runWorkflowJob(input: WorkflowJobInput) {
   const {
     context,
     run,
-    settings,
     abortController,
     lifetime,
     emit,
@@ -224,7 +251,7 @@ async function runWorkflowJob(input: WorkflowJobInput) {
         runId: run.id,
         ...run.request,
         signal: abortController.signal,
-        configurationKeys: workflowConfigurationKeys(settings, plan),
+        configurationKeys: input.configurationKeys,
       },
       {
         ...runtime,

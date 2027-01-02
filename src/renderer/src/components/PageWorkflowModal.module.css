@@ -160,6 +160,23 @@
 .inlineOptions:empty {
   display: none;
 }
+.effectOptions {
+  display: grid;
+  gap: var(--sp-5);
+  scroll-margin-block: var(--sp-6);
+}
+.effectEngine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--text-dim);
+  font-size: var(--font-sm);
+}
+.effectEngine > [data-ui-segmented] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .inlineOptions > [data-ui-select] {
   min-width: 120px;
 }

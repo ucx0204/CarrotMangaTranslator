@@ -15,7 +15,10 @@ import type { TranslationFlowOptions } from "../hooks/useTranslationActions";
 import { Modal } from "./ui/Modal";
 import { ConfirmModal } from "./ConfirmModal";
 import { handoffActiveModalToWorkCenter } from "../lib/modalWorkCenterHandoff";
-import { useWaitingQueue } from "../hooks/modelTaskQueue";
+import {
+  useWaitingQueue,
+  ModelTaskQueueContext,
+} from "../hooks/modelTaskQueue";
 import { TranslationOptionsActionBar } from "./TranslationOptionsActionBar";
 import {
   type TranslationOptionsFormProps,
@@ -193,27 +196,28 @@ function useTranslationStartActions({
   formProps: TranslationOptionsFormProps;
   onClose: () => void;
   onPersistDefaults: (patch: TranslationDefaultsPatch) => void;
-  onStart: (options: TranslationFlowOptions) => void;
+  onStart: TranslationOptionsModalProps["onStart"];
   overwriteRisk: boolean;
   runSelection: TranslationFlowOptions["selection"];
 }) {
   const [saveAsDefault, setSaveAsDefault] = React.useState(false);
   const queue = useWaitingQueue();
+  const startDirect = React.useContext(ModelTaskQueueContext)?.startDirect;
   const [overwriteConfirmOpen, setOverwriteConfirmOpen] = React.useState(false);
   const starting = React.useRef(false);
   const performStart = async (): Promise<void> => {
     if (runSelection.length === 0 || starting.current) return;
     if (formProps.translationIssue || isCodexErasureBlocked(formProps)) return;
     const base = buildTranslationFlowOptions(formProps, runSelection);
-    if (
-      queue &&
-      !queue.enqueue({ kind: "translation", request: base }, chapter)
-    )
-      return;
+    const task = { kind: "translation" as const, request: base };
+    if (queue && !queue.enqueue(task, chapter)) return;
     starting.current = true;
     if (saveAsDefault) onPersistDefaults(buildDefaultsPatch(formProps));
     handoffActiveModalToWorkCenter();
-    if (!queue) onStart(base);
+    if (!queue) {
+      if (startDirect) void startDirect(task, chapter, () => onStart(base));
+      else onStart(base);
+    }
     onClose();
   };
   const handleStart = (): void => {

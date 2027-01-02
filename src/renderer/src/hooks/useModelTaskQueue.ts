@@ -81,7 +81,7 @@ export function useModelTaskQueue(options: QueueOptions): TaskQueueControls {
       return;
     void executeQueuedTask(next, options, t).finally(() => queue.finish(next));
   }, [next, blocked, options, queue, t]);
-  const { enqueue, remove } = useQueueCommands(
+  const { enqueue, remove, startDirect } = useQueueCommands(
     queue,
     options.library,
     options.provider,
@@ -92,11 +92,15 @@ export function useModelTaskQueue(options: QueueOptions): TaskQueueControls {
       ...state,
       busy,
       enqueue,
+      startDirect,
+      recordResult: queue.recordResult,
+      workTitle: (id: string) =>
+        options.library.works.find((work) => work.id === id)?.title,
       remove,
       move: queue.move,
       togglePause: queue.togglePause,
     }),
-    [busy, enqueue, remove, state, queue],
+    [busy, enqueue, remove, state, queue, startDirect, options.library],
   );
 }
 
@@ -136,8 +140,8 @@ function useQueueCommands(
 ) {
   const { t } = useTranslation("components");
   const enqueue = useCallback<TaskQueueControls["enqueue"]>(
-    (task, source) => {
-      const entry = describeModelTask(task, source, library, provider);
+    (task, source, orders) => {
+      const entry = describeModelTask(task, source, library, provider, orders);
       if (!entry) {
         toast.warn(t("modelQueue.missing"));
         return false;
@@ -170,5 +174,15 @@ function useQueueCommands(
     [queue, t],
   );
 
-  return { enqueue, remove };
+  const startDirect = useCallback<
+    NonNullable<TaskQueueControls["startDirect"]>
+  >(
+    (task, source, run, orders) =>
+      queue.track(
+        describeModelTask(task, source, library, provider, orders),
+        run,
+      ),
+    [queue, library, provider],
+  );
+  return { enqueue, remove, startDirect };
 }

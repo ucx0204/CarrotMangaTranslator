@@ -741,6 +741,134 @@ it("preserves the existing stop-on-stale-page policy even if later local pages a
   expect(retained?.pages[0].revision).toBe(f.target.revision);
 });
 
+it("defers new candidates while a previous image batch still needs recovery", async () => {
+  const f = currentFixture;
+  const { createPageWorkflowPlan } =
+    await import("../src/shared/pageWorkflowTypes");
+  const { runWorkflowSoundEffects } =
+    await import("../src/main/jobs/pageWorkflowSoundEffects");
+  const plan = createPageWorkflowPlan(["sfx"]);
+  plan.soundEffects = {
+    lettering: "codex",
+    reviewBeforeGeneration: false,
+    inpaintAfterTranslation: true,
+    autoFontMatching: false,
+  };
+  await f.store.saveSoundEffectImageRecovery(f.plan);
+  const extra = {
+    ...f.chapter.pages[0],
+    id: "extra",
+    blocks: [],
+    blockOrder: [],
+    soundEffectReview: {
+      contractVersion: 3 as const,
+      producer: "hayai-regions-v1" as const,
+      manualRegions: [],
+      resolvedRegions: [],
+      regionOverrides: [],
+      regions: [
+        {
+          id: "FX001",
+          detectorConfidence: 1,
+          bbox: { x: 20, y: 20, w: 45, h: 45 },
+        },
+      ],
+    },
+  };
+  const chapter = {
+    ...f.chapter,
+    // A new candidate can be on a page which already has a recovery error.
+    pages: [
+      { ...f.chapter.pages[0], soundEffectReview: extra.soundEffectReview },
+      ...f.chapter.pages.slice(1),
+      extra,
+    ],
+    pageOrder: [...f.chapter.pageOrder, extra.id],
+  };
+  const retry = vi.fn(async (input: SoundEffectTranslationJobInput) => {
+    expect(input.request.resumeImageRunId).toBe(runId);
+    expect(input.request.targets.map((t) => t.pageId)).toEqual(
+      f.chapter.pageOrder,
+    );
+    return {
+      status: "partial" as const,
+      createdBlocksByPage: [],
+      translatedRegionCount: 0,
+      remainingRegionCount: 2,
+    };
+  });
+  const failures = await runWorkflowSoundEffects(
+    { ...f.input, plan, resuming: true },
+    chapter,
+    chapter.pageOrder,
+    undefined,
+    retry,
+  );
+  expect(retry).toHaveBeenCalledOnce();
+  expect(failures.get(extra.id)?.message).toContain("보류된 효과음");
+  for (const id of f.chapter.pageOrder)
+    expect(failures.get(id)?.message).toContain("글자 생성");
+});
+
+it("resumes only the failed page in a workflow without asking for text or erasing twice", async () => {
+  const f = await localFixture();
+  const { createPageWorkflowPlan } =
+    await import("../src/shared/pageWorkflowTypes");
+  const { runWorkflowSoundEffects } =
+    await import("../src/main/jobs/pageWorkflowSoundEffects");
+  const plan = createPageWorkflowPlan(["sfx"]);
+  plan.soundEffects = {
+    lettering: "ideogram",
+    reviewBeforeGeneration: true,
+    inpaintAfterTranslation: true,
+    autoFontMatching: false,
+  };
+  f.ideogram.mockImplementationOnce(async ({ page }) => {
+    throw new f.images.CodexImageEditError(page, new Error("partial"));
+  });
+  await f.runner.runSoundEffectImageRecovery(f.input, f.plan, f.dependencies);
+  const latest = await f.dependencies.openChapter(f.chapter.id);
+  const [failed, done] = latest.pageOrder;
+  const resume = vi.fn(async (input: SoundEffectTranslationJobInput) => {
+    expect(input.ownedByPageWorkflow).toBe(true);
+    expect(input.request.resumeImageRunId).toBe(runId);
+    expect(input.request.targets.map((t) => t.pageId)).toEqual([failed]);
+    return f.runner.resumeSoundEffectImages(input, f.dependencies);
+  });
+  const parent = { ...f.input, plan, resuming: true };
+  f.editImages.mockClear();
+  await expect(
+    runWorkflowSoundEffects(parent, latest, [done], undefined, resume),
+  ).rejects.toThrow("작업 범위");
+  expect(resume).not.toHaveBeenCalled();
+  const failedAgain = await runWorkflowSoundEffects(
+    parent,
+    latest,
+    latest.pageOrder,
+    undefined,
+    resume,
+  );
+  expect([...failedAgain]).toEqual([]);
+  expect(resume).toHaveBeenCalledOnce();
+  expect(f.editImages).toHaveBeenCalledOnce();
+  expect(f.editImages.mock.calls[0][0].page.id).toBe(failed);
+  expect(f.openInpainting).toHaveBeenCalledOnce();
+  expect(f.inpaint).toHaveBeenCalledTimes(2);
+  expect(f.input.emit).not.toHaveBeenCalledWith(
+    expect.objectContaining({ soundEffectTextReview: expect.anything() }),
+  );
+  expect(await f.store.getSoundEffectImageRecovery(f.chapter.id)).toBeNull();
+  const finished = await f.dependencies.openChapter(f.chapter.id);
+  await runWorkflowSoundEffects(
+    parent,
+    finished,
+    finished.pageOrder,
+    undefined,
+    resume,
+  );
+  expect(resume).toHaveBeenCalledOnce();
+});
+
 it("resumes only the unfinished local page, preserving confirmed erasures and advancing the saved seed", async () => {
   const f = await localFixture();
   const { plan } = f;

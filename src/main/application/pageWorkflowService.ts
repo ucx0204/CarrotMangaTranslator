@@ -65,6 +65,7 @@ export type PageWorkflowExecutionPort = {
     stage: PageWorkflowStage,
     page: MangaPage,
     chapter: ChapterSnapshot,
+    issue?: PageWorkflowIssue,
   ) => void;
   isFatal: (error: unknown) => boolean;
 };
@@ -344,7 +345,7 @@ async function executeWorkflowPages(
       stage,
     );
     const page = chapter.pages.find((item) => item.id === pageId);
-    if (page) port.pageSettled?.(stage, page, chapter);
+    if (page) port.pageSettled?.(stage, page, chapter, issue);
     if (issue) onIssue(issue);
   }
 }

@@ -16,16 +16,16 @@ import type { ConditionalBatchSnapshotV2 } from "../../../shared/conditionalBatc
 import { CheckboxField } from "./ui/CheckboxField";
 import { FloatingControlTooltip } from "./ui/FloatingControlTooltip";
 import { Select } from "./ui/Select";
+import { workflowEffectSummary } from "./modelTaskScopeLabels";
+import { WorkflowEffectOptions } from "./WorkflowEffectOptions";
 import styles from "./PageWorkflowModal.module.css";
 
 const t = appI18n.getFixedT(null, "components");
 
 type Props = {
   plan: PageWorkflowPlan;
-  soundEffects?: {
-    autoFontMatching: boolean;
-    inpaintAfterTranslation: boolean;
-  };
+  soundEffects: NonNullable<PageWorkflowPlan["soundEffects"]>;
+  codexAvailable: boolean;
   onChange: (plan: PageWorkflowPlan) => void;
   rules: ConditionalBatchSnapshotV2;
 };
@@ -82,21 +82,15 @@ function WorkflowStageRow(
               checked={enabled}
               ariaLabel={`${props.index + 1}. ${label}`}
               label={label}
-              onCheckedChange={(checked) =>
-                onChange({
-                  ...plan,
-                  overwrite: checked
-                    ? plan.overwrite
-                    : plan.overwrite.filter((id) => id !== stage),
-                  stages: PAGE_WORKFLOW_STAGES.filter((id) =>
-                    id === stage ? checked : plan.stages.includes(id),
-                  ),
-                })
-              }
+              onCheckedChange={(checked) => {
+                if (stage === "sfx" && checked !== props.expanded)
+                  props.onExpand();
+                onChange(toggleWorkflowStage(plan, stage, checked));
+              }}
             />
           )}
         </FloatingControlTooltip>
-        {enabled && stage !== "review" && stage !== "sfx" && (
+        {enabled && stage !== "review" && (
           <Button
             variant="ghost"
             size="sm"
@@ -111,11 +105,15 @@ function WorkflowStageRow(
               open ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />
             }
           >
-            {workflowStageSummary(stage, plan)}
+            {stage === "sfx"
+              ? workflowEffectSummary(t, props.soundEffects)
+              : workflowStageSummary(stage, plan)}
           </Button>
         )}
-        {stage === "sfx" && (
-          <EffectHint options={enabled ? props.soundEffects : undefined} />
+        {stage === "sfx" && !enabled && (
+          <span className={styles.stageHint}>
+            {t("pageWorkflowEffects.all")}
+          </span>
         )}
         {stage === "review" && enabled && (
           <span className={styles.stageHint}>
@@ -135,6 +133,14 @@ function WorkflowStageRow(
 function WorkflowStageDetails(props: Props & { stage: PageWorkflowStage }) {
   useTranslation();
   const { stage, plan, onChange } = props;
+  if (stage === "sfx")
+    return (
+      <WorkflowEffectOptions
+        options={props.soundEffects}
+        codexAvailable={props.codexAvailable}
+        onChange={(soundEffects) => onChange({ ...plan, soundEffects })}
+      />
+    );
   if (
     stage === "source-rules" ||
     stage === "translation-rules" ||
@@ -179,6 +185,22 @@ function WorkflowStageDetails(props: Props & { stage: PageWorkflowStage }) {
       </FloatingControlTooltip>
     </>
   );
+}
+
+function toggleWorkflowStage(
+  plan: PageWorkflowPlan,
+  stage: PageWorkflowStage,
+  checked: boolean,
+): PageWorkflowPlan {
+  return {
+    ...plan,
+    overwrite: checked
+      ? plan.overwrite
+      : plan.overwrite.filter((id) => id !== stage),
+    stages: PAGE_WORKFLOW_STAGES.filter((id) =>
+      id === stage ? checked : plan.stages.includes(id),
+    ),
+  };
 }
 
 function workflowStageSummary(
@@ -380,21 +402,5 @@ function CumulativeStageOptions({
         />
       )}
     </FloatingControlTooltip>
-  );
-}
-
-function EffectHint({ options }: { options: Props["soundEffects"] }) {
-  useTranslation();
-  return (
-    <span className={styles.stageHint}>
-      {[
-        t("pageWorkflowEffects.all"),
-        options?.autoFontMatching && t("batchEditorCopy.matchFont"),
-        options?.inpaintAfterTranslation &&
-          t("pageList.timing.workflow.stages.erase"),
-      ]
-        .filter(Boolean)
-        .join(" · ")}
-    </span>
   );
 }

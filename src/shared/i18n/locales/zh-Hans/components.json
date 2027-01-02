@@ -26,9 +26,33 @@
     "providerChanged": "翻译引擎已更改，已跳过此任务。请重新添加。",
     "failed": "无法启动队列中的任务。"
   },
+  "taskScope": {
+    "title": "任务范围",
+    "open": "查看范围",
+    "openFor": "查看 {{task}} 的范围",
+    "chapters": "{{count}} 话",
+    "range": "第 {{pages}} 页",
+    "pending": "仅未完成的页面",
+    "selected": "已选",
+    "done": "已完成",
+    "running": "处理中",
+    "waiting": "等待中",
+    "failed": "需要检查",
+    "doneCount": "已完成 {{count}} 页",
+    "leftCount": "剩余 {{count}} 页",
+    "issueCount": "待检查 {{count}} 页",
+    "onePage": "第 {{page}} 页",
+    "waitingTitle": "排队任务范围",
+    "processed": "等待下一步"
+  },
   "pageWorkflowEffects": {
     "all": "所有剩余候选项",
-    "description": "不经审核直接翻译所有剩余音效。字体匹配和原文去除使用音效翻译中保存的默认设置。"
+    "description": "翻译所有剩余的拟声词。可以先确认译文再生成文字，也可以自动生成。",
+    "letteringOff": "文字生成已关闭",
+    "off": "关闭",
+    "review": "生成前确认译文",
+    "reviewed": "确认后生成",
+    "automatic": "自动生成"
   },
   "ideogram": {
     "name": "Ideogram 4.6",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PAGE_WORKFLOW_STAGES } from "./pageWorkflowStages";
 
 export const JOB_PROGRESS_TEXT_LIMIT = 1000;
 export const JOB_DETAIL_TEXT_LIMIT = 4000;
@@ -38,6 +39,46 @@ const TERMINAL_JOB_STATUSES: ReadonlySet<JobStatus> = new Set([
 export function isTerminalJobStatus(status: JobStatus): boolean {
   return TERMINAL_JOB_STATUSES.has(status);
 }
+
+const pageNumber = z.number().int().positive();
+const numbers = z.array(pageNumber).max(2000);
+const stage = z.enum(PAGE_WORKFLOW_STAGES);
+const id = z.string().min(1).max(200);
+export const jobPageStepSchema = z
+  .object({
+    chapterId: id,
+    stage,
+    page: pageNumber.optional(),
+    outcome: z.enum(["saved", "failed"]).optional(),
+  })
+  .strict();
+
+export const jobPageScopeSchema = z
+  .object({
+    workId: id,
+    lettering: z.enum(["codex", "ideogram"]).optional(),
+    reviewBeforeGeneration: z.boolean().optional(),
+    stages: z.array(stage).min(1).max(PAGE_WORKFLOW_STAGES.length),
+    chapters: z
+      .array(
+        z
+          .object({
+            id,
+            title: z.string().max(4096),
+            total: z.number().int().nonnegative(),
+            // One-based positions in execution order. Omit for a whole chapter in order.
+            pages: numbers.optional(),
+            done: numbers.optional(),
+            failed: numbers.optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(500),
+    active: jobPageStepSchema.optional(),
+    stageDone: numbers.optional(),
+  })
+  .strict();
 
 const JOB_PHASE_VALUES = [
   "booting",

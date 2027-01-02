@@ -12,24 +12,26 @@ import type { InpaintingJobContext } from "./inpaintingJobTypes";
 import type { InpaintingJobRuntime } from "./inpaintingJobRuntime";
 import { recordSavedInpaintingChapter } from "./inpaintingJobCompletion";
 import { countIncompleteInpaintingTargets } from "./inpaintingJobPageCompletion";
+import { emitInpaintingPageDone } from "./inpaintingJobProgress";
 import type {
-  InpaintingJobState,
+  ProcessInpaintingPagesOptions,
   ProcessedInpaintingPageResult,
 } from "./inpaintingJobPageTypes";
 
-export async function commitProcessedInpaintingPage({
-  context,
-  result,
-  targetPage,
-  runtime,
-  state,
-}: {
-  context: InpaintingJobContext;
-  result: ProcessedInpaintingPageResult;
-  targetPage: { chapterId: string; page: MangaPage };
-  runtime: InpaintingJobRuntime;
-  state: InpaintingJobState;
-}): Promise<void> {
+export async function commitProcessedInpaintingPage(
+  {
+    context,
+    runtime,
+    state,
+    id,
+    emit,
+    target,
+    targets,
+  }: ProcessInpaintingPagesOptions,
+  targetPage: { chapterId: string; page: MangaPage },
+  result: ProcessedInpaintingPageResult,
+  pageIndex: number,
+): Promise<void> {
   if (result.blocksErased > 0 || result.workflowReceiptChanged) {
     const savedChapter = await saveInpaintingPageResult({
       context,
@@ -49,6 +51,29 @@ export async function commitProcessedInpaintingPage({
     state.blocksIncomplete += blocksIncomplete;
     state.pagesIncomplete += 1;
   }
+  const { chapterId, page } = targetPage;
+  const position =
+    state.chapters
+      .get(chapterId)
+      ?.pages.findIndex((item) => item.id === page.id) ?? -1;
+  emitInpaintingPageDone(
+    id,
+    (event) =>
+      emit({
+        ...event,
+        pageStep: {
+          chapterId,
+          stage: "erase",
+          page: position + 1 || undefined,
+          outcome: blocksIncomplete ? "failed" : "saved",
+        },
+      }),
+    pageIndex,
+    targets.length,
+    target,
+    result.blocksErased,
+    { pageName: page.name, blocks: blocksIncomplete },
+  );
 }
 
 async function saveInpaintingPageResult({

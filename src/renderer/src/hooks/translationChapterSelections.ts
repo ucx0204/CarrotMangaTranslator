@@ -1,7 +1,17 @@
 import type { AutoInpaintingChapterSelection } from "../../../shared/inpaintingTypes";
+import { chapterPageNumbers } from "../../../shared/jobPageScope";
 import { libraryGateway } from "../api/libraryGateway";
 import type { ChapterRunSelection } from "../lib/translationSelection";
 import type { ErasePageSummary } from "../lib/autoInpaintingSelection";
+
+export async function readSelectedPageNumbers(
+  workId: string,
+  chapterId: string,
+  selection: readonly string[],
+) {
+  const pages = await libraryGateway.getChapterPageMetadata(workId, chapterId);
+  return chapterPageNumbers(pages, selection);
+}
 
 /** Keep only the erase hints when checking unopened chapters of a selection. */
 export async function readAutoInpaintingPageSummaries(

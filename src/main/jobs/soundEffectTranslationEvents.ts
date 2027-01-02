@@ -1,6 +1,7 @@
 import { isAbortErrorLike } from "../pipeline/failure";
 import type { JobEvent } from "../../shared/jobTypes";
-import type { ChapterSnapshot, MangaPage } from "../../shared/libraryTypes";
+import type { StoredSoundEffectTarget } from "./soundEffectTranslationTargets";
+import type { ChapterSnapshot } from "../../shared/libraryTypes";
 import type { StartSoundEffectTranslationResult } from "../../shared/analysisTypes";
 import type { SoundEffectTranslationJobInput } from "./translationJobTypes";
 import { countChapterPendingSoundEffectRegions } from "./soundEffectTranslationTargets";
@@ -64,16 +65,25 @@ export function localImageProgress(
 
 export function emitSoundEffectImagePageDone(
   input: SoundEffectTranslationJobInput,
+  pageId: string,
   completed: boolean,
   index: number,
   total: number,
   error?: string,
 ) {
+  const indexInChapter =
+    input.state.chapter?.pages.findIndex((page) => page.id === pageId) ?? -1;
   input.emit({
     id: input.id,
     kind: "sound-effect-translation",
     status: "running",
     phase: "page_done",
+    pageStep: {
+      chapterId: input.request.chapterId,
+      stage: "sfx",
+      page: indexInChapter + 1 || undefined,
+      outcome: completed ? "saved" : "failed",
+    },
     progressText: completed
       ? "효과음 이미지 저장 완료"
       : "이 페이지의 효과음 이미지 작업 보류",
@@ -140,9 +150,8 @@ export function finishSoundEffectTranslation(
 }
 
 export function emitSoundEffectPageRunning(
-  id: string,
-  emit: EmitJobEvent,
-  page: MangaPage,
+  { id, emit, request }: SoundEffectTranslationJobInput,
+  target: StoredSoundEffectTarget,
   pageIndex: number,
   pageTotal: number,
 ): void {
@@ -150,24 +159,42 @@ export function emitSoundEffectPageRunning(
     id,
     kind: "sound-effect-translation",
     status: "running",
+    pageStep: {
+      stage: "sfx",
+      chapterId: request.chapterId,
+      page: target.pageIndex + 1,
+    },
     progressText: "효과음 번역 중",
     phase: "page_running",
     progressCurrent: pageIndex,
     progressTotal: pageTotal,
     pageIndex,
     pageTotal,
-    detail: page.name,
+    detail: target.page.name,
   });
 }
 
 export function emitSoundEffectPageDone(
-  id: string,
-  emit: EmitJobEvent,
+  { id, emit, request }: SoundEffectTranslationJobInput,
+  target: StoredSoundEffectTarget,
   pageIndex: number,
   pageTotal: number,
   translatedCount: number,
 ): void {
+  const needsImage =
+    request.ideogramLettering ||
+    request.codexTypesetting ||
+    request.inpaintAfterTranslation;
   emit({
+    pageStep: needsImage
+      ? undefined
+      : {
+          stage: "sfx",
+          chapterId: request.chapterId,
+          page: target.pageIndex + 1,
+          outcome:
+            translatedCount === target.regions.length ? "saved" : "failed",
+        },
     id,
     kind: "sound-effect-translation",
     status: "running",

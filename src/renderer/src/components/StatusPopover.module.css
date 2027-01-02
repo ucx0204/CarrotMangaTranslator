@@ -18,6 +18,9 @@
 }
 
 /* Make room for the queue without pushing the current task out of view. */
+.queued:global(.status-popover) {
+  width: 438px;
+}
 .withQueue :global(.status-popover-log) {
   max-height: calc(var(--status-log-row-height) * 3);
 }

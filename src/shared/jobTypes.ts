@@ -69,6 +69,8 @@ export type JobState = {
   codexProgress?: CodexTypesettingProgress;
   codexPreviewHistory?: CodexPagePreview[];
   targets?: PageJobTargetSnapshot[];
+  pageScope?: import("./jobPageScope").JobPageScope;
+  pageStep?: import("./jobPageScope").JobPageStep;
 };
 
 export type JobEvent = JobState & {

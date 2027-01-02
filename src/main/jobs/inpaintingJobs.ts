@@ -1,4 +1,5 @@
 import { reserveJobChapter } from "./jobPageOwnership";
+import { createErasureReporter } from "./jobScopeReporter";
 import { withImageRedactionReview } from "./imageRedactionReview";
 import { randomUUID } from "node:crypto";
 import { inpaintingActivityResources } from "./jobActivityResources";
@@ -12,11 +13,13 @@ import type { ChapterSnapshot } from "../../shared/libraryTypes";
 import { createPageJobTargetSnapshot } from "../../shared/pageRevision";
 import { tMain } from "./localization";
 import {
-  type InpaintingJobPage,
   handleInpaintingJobError,
   runInpaintingPagesJob,
 } from "./inpaintingJobRunner";
-import type { InpaintingJobState } from "./inpaintingJobPageTypes";
+import type {
+  InpaintingJobPage,
+  InpaintingJobState,
+} from "./inpaintingJobPageTypes";
 import type { InpaintingJobContext } from "./inpaintingJobTypes";
 import { pageTimingSessionManager } from "./pageTimingSessionManager";
 import { createJobLifetimeCleanupBoundary } from "./jobLifetimeCleanup";
@@ -53,13 +56,7 @@ export async function startInpaintingJob(
     cleanup: completion.cleanup,
   });
   let pendingCompletion: JobEvent | undefined;
-  const dispatch = (event: JobEvent) =>
-    runtime.emitEvent(context.jobs, context.getMainWindow(), {
-      ...event,
-      ...(state.targetSnapshots.length > 0
-        ? { targets: state.targetSnapshots }
-        : {}),
-    });
+  const dispatch = createErasureReporter(context, state, runtime);
   const emit = (event: JobEvent) => {
     if (event.status === "completed") pendingCompletion = event;
     else {

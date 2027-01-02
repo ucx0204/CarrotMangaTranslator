@@ -14,6 +14,7 @@ type WorkflowRun = Awaited<ReturnType<typeof preparePageWorkflowRun>>;
 export type WorkflowRuntimeInput = {
   context: PageWorkflowJobContext;
   run: WorkflowRun;
+  resuming?: boolean;
   initialErasurePages?: ReadonlyMap<string, string>;
   settings: AppSettings;
   abortController: AbortController;
@@ -52,6 +53,8 @@ export function createWorkflowJobRuntime(
       runWorkflowSoundEffects(
         {
           context: { ...context, executionSettings: settings },
+          plan: run.request.plan,
+          resuming: input.resuming,
           id: run.id,
           abortController,
           emit,

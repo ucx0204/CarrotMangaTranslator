@@ -118,6 +118,12 @@ export function shouldCoalesceJobEvent(event: JobEvent): boolean {
 
 function isLiveChapterCheckpoint(event: JobEvent): boolean {
   return (
+    Boolean(
+      event.pageScope ||
+      event.pageStep?.outcome ||
+      event.soundEffectTextReview ||
+      event.imageRedactionReview,
+    ) ||
     event.phase === "page_done" ||
     event.phase === "page_skipped" ||
     event.phase === "inpainting_done"

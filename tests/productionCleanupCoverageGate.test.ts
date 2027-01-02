@@ -686,7 +686,8 @@ describe("production cleanup coverage floor gate", () => {
     // Prepared paragraphs and the ABI 17 natural text adapter have their own floors.
     // Workflow print gap recovery has its own mask and peer-protection tests.
     // The page workflow SFX pass and the session work queue add three modules each.
-    expect(scope.added).toHaveLength(2333);
+    // Job scope, page workflow image options and work center details add eight owners.
+    expect(scope.added).toHaveLength(2341);
     expect(scope.deleted).toHaveLength(12);
   });
 });

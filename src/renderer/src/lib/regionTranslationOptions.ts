@@ -6,7 +6,7 @@ import type { BBox } from "../../../shared/textTypes";
 import {
   letteringOptions,
   type ImageTranslationChoices,
-} from "./imageTranslationOptions";
+} from "../../../shared/imageTranslationOptions";
 
 export type RegionTranslationDialog = {
   busy?: boolean;

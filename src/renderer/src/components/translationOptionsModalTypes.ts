@@ -22,7 +22,7 @@ export type TranslationOptionsModalProps = {
   uiSettings: UiSettings | undefined;
   sourceLanguage?: string;
   targetLanguage?: string;
-  onStart: (options: TranslationFlowOptions) => void;
+  onStart: (options: TranslationFlowOptions) => void | Promise<unknown>;
   onPersistDefaults: (patch: Partial<UiSettings>) => void;
   onClose: () => void;
 };

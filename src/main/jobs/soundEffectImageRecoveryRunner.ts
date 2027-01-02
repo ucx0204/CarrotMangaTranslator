@@ -79,12 +79,14 @@ export async function resumeSoundEffectImages(
   if (pages.some((page) => !requested.has(page.pageId)))
     throw new Error("복구할 효과음 페이지 목록이 변경되었습니다.");
   input.state.chapter = chapter;
-  reserveJobChapter(
-    input.context.jobs,
-    input.id,
-    chapter,
-    pages.map((page) => page.pageId),
-  );
+  input.state.imageRecovery = plan;
+  if (!input.ownedByPageWorkflow)
+    reserveJobChapter(
+      input.context.jobs,
+      input.id,
+      chapter,
+      pages.map((page) => page.pageId),
+    );
   const resume = async () => {
     const errors = await runSoundEffectImageRecovery(input, plan, dependencies);
     const remaining = plan.pages.filter((page) => !page.completed).length;
@@ -142,10 +144,22 @@ export async function runSoundEffectImageRecovery(
   const errors: string[] = [];
   const pages = plan.pages.filter((page) => !page.completed);
   const paths = await dependencies.getRunPaths(plan.chapterId, plan.runId);
+  const positions = new Map(
+    input.state.chapter?.pages.map((p, i) => [p.id, i + 1]),
+  );
+  let currentPage: number | undefined;
   const report = createCodexProgressReporter(
     input.id,
     pages.length,
-    input.emit,
+    (event) =>
+      input.emit({
+        ...event,
+        pageStep: {
+          stage: "sfx",
+          chapterId: plan.chapterId,
+          page: currentPage,
+        },
+      }),
     "sound-effect-translation",
     plan.ideogramLettering ? ({ step }) => localImageLabel(step) : undefined,
   );
@@ -156,6 +170,7 @@ export async function runSoundEffectImageRecovery(
     plan,
     pages,
     async (target, index, stage) => {
+      currentPage = positions.get(target.pageId);
       const error = await recoverPageImage(
         input,
         plan,
@@ -179,15 +194,17 @@ export async function runSoundEffectImageRecovery(
         errors.push(error);
         await dependencies.saveRecovery(plan);
       }
-      releaseJobPage(
-        input.context.jobs,
-        input.id,
-        plan.chapterId,
-        target.pageId,
-        !target.completed,
-      );
+      if (!input.ownedByPageWorkflow)
+        releaseJobPage(
+          input.context.jobs,
+          input.id,
+          plan.chapterId,
+          target.pageId,
+          !target.completed,
+        );
       emitSoundEffectImagePageDone(
         input,
+        target.pageId,
         target.completed,
         index,
         pages.length,

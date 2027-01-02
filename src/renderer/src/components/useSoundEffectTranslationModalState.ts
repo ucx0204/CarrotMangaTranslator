@@ -9,7 +9,7 @@ import { useCodexConnection } from "../hooks/useCodexConnection";
 import {
   letteringOptions,
   type ImageTranslationChoices,
-} from "../lib/imageTranslationOptions";
+} from "../../../shared/imageTranslationOptions";
 import type { ChapterSnapshot } from "../../../shared/libraryTypes";
 import { handoffActiveModalToWorkCenter } from "../lib/modalWorkCenterHandoff";
 import {

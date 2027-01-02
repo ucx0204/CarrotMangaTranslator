@@ -1,4 +1,4 @@
-import { supportsIdeogramQ4LowMemory } from "../../lib/imageTranslationOptions";
+import { supportsIdeogramQ4LowMemory } from "../../../../shared/imageTranslationOptions";
 import { DEFAULT_IDEOGRAM_MODEL } from "../../../../shared/ideogramModels";
 import { addRegion, regionBatchState } from "../../lib/regionBatchSelection";
 import { pendingPageEdits } from "../../lib/pageEditBarrier";
@@ -168,7 +168,7 @@ export function createTranslationOptionsProps({
         onStartPageWorkflow: translationActions.runPageWorkflow,
         pageWorkflowStartIssue: translationActions.pageWorkflowStartIssue,
         onStart: (flowOptions) =>
-          void translationActions.runTranslationFlow(flowOptions),
+          translationActions.runTranslationFlow(flowOptions),
         sourceLanguage: settingsDialog.settings?.translation?.sourceLanguage,
         targetLanguage: settingsDialog.settings?.translation?.targetLanguage,
         uiSettings: settingsDialog.settings?.ui,

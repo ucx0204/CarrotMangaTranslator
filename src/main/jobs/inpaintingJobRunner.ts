@@ -3,7 +3,6 @@ import type {
   StartInpaintingResult,
 } from "../../shared/inpaintingTypes";
 import type { JobEvent } from "../../shared/jobTypes";
-import type { MangaPage } from "../../shared/libraryTypes";
 import {
   prepareBubbleLayoutPages,
   prepareBubbleLayoutJob,
@@ -23,7 +22,8 @@ import {
 } from "./inpaintingJobPageCompletion";
 import type {
   InpaintingJobState,
-  InpaintingTarget,
+  InpaintingJobPage,
+  ProcessInpaintingPagesOptions,
 } from "./inpaintingJobPageTypes";
 import type { InpaintingJobContext } from "./inpaintingJobTypes";
 import type { InpaintingJobRuntime } from "./inpaintingJobRuntime";
@@ -51,30 +51,12 @@ import {
 type EmitJobEvent = (event: JobEvent) => void;
 type OpenedChapter = Awaited<ReturnType<InpaintingJobRuntime["openChapter"]>>;
 
-export type InpaintingJobPage = {
-  chapterId: string;
-  page: MangaPage;
-};
-
 type ProcessInpaintingPagesResult = {
   savedChapters: OpenedChapter[];
   pagesChanged: number;
   pagesIncomplete: number;
   blocksErased: number;
   blocksIncomplete: number;
-};
-
-type ProcessInpaintingPagesOptions = {
-  abortController: AbortController;
-  context: InpaintingJobContext;
-  emit: EmitJobEvent;
-  id: string;
-  request: StartInpaintingRequest;
-  targets: InpaintingJobPage[];
-  state: InpaintingJobState;
-  target: InpaintingTarget;
-  totalTargetBlocks: number;
-  runtime: InpaintingJobRuntime;
 };
 
 export async function runInpaintingPagesJob({
@@ -277,13 +259,7 @@ async function processInpaintingPages(
       runtime,
       timing,
     });
-    await commitProcessedInpaintingPage({
-      context,
-      result,
-      targetPage,
-      runtime,
-      state,
-    });
+    await commitProcessedInpaintingPage(options, targetPage, result, pageIndex);
     if (!context.retainPageOwnership)
       releaseJobPage(
         context.jobs,

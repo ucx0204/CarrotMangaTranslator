@@ -4,7 +4,7 @@
 
 マンガの画像からセリフを読み取り、翻訳した文字を元の吹き出しに配置するデスクトップアプリです。訳文や配置を調整し、画像または PSD で保存できます。
 
-**[Windows 10・11 版 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.1.1/CarrotMangaTranslator-Setup-v4.1.1.exe)** · **[Apple Silicon Mac 版 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.1.1/CarrotMangaTranslator-4.0.0-macOS-arm64.dmg)** · [v4.1.1 更新履歴](docs/release-notes/v4.1.1.md)
+**[Windows 10・11 版 (.exe)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.2.0/CarrotMangaTranslator-Setup-v4.2.0.exe)** · **[Apple Silicon Mac 版 (.dmg)](https://github.com/ucx0204/CarrotMangaTranslator/releases/download/v4.2.0/CarrotMangaTranslator-4.2.0-macOS-arm64.dmg)** · [v4.2.0 更新履歴](docs/release-notes/v4.2.0.md)
 
 |                                            英語の原稿                                            |                                             日本語の訳文                                             |
 | :----------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------: |
@@ -16,7 +16,7 @@
 
 ## 1. インストールと翻訳の設定
 
-Windows ではインストーラーを実行します。macOS 14 以降では DMG を開き、アプリを「アプリケーション」に移動します。Intel Mac には対応していません。[配布ファイルと署名の情報](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v4.1.1)
+Windows ではインストーラーを実行します。macOS 14 以降では DMG を開き、アプリを「アプリケーション」に移動します。Intel Mac には対応していません。[配布ファイルと署名の情報](https://github.com/ucx0204/CarrotMangaTranslator/releases/tag/v4.2.0)
 
 1. [起動画面](docs/images/readme-v312/ja/start.png)で **設定を開く → 翻訳** を選びます。
 2. **原文の言語** を **自動**、**翻訳先の言語** を **日本語** にします。

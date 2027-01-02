@@ -41,6 +41,16 @@ export const PageWorkflowPlanSchema = z
     bubbleLayout: z.boolean().default(true),
     naturalLayout: z.boolean().default(false),
     erasureEngine: z.enum(["local", "codex"]).default("local"),
+    // Absent in earlier presets and runs. Keep their plan fingerprints unchanged.
+    soundEffects: z
+      .object({
+        lettering: z.enum(["off", "codex", "ideogram"]),
+        reviewBeforeGeneration: z.boolean(),
+        inpaintAfterTranslation: z.boolean(),
+        autoFontMatching: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((plan, ctx) => {

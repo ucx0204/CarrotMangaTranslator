@@ -24,7 +24,11 @@ import {
   PagePickerModalShell,
 } from "./PagePickerModalShell";
 import { handoffActiveModalToWorkCenter } from "../lib/modalWorkCenterHandoff";
-import { useWaitingQueue } from "../hooks/modelTaskQueue";
+import {
+  useWaitingQueue,
+  ModelTaskQueueContext,
+  type TaskPageOrders,
+} from "../hooks/modelTaskQueue";
 
 export type AutoInpaintingOptionsModalProps = {
   aiUnavailable?: boolean;
@@ -66,6 +70,7 @@ export function AutoInpaintingOptionsModal(
   const { queue, handleStart } = useStartErasure(
     props,
     state.runSelection,
+    state.orders,
     includeBubbleLayout,
     disabled,
   );
@@ -196,8 +201,11 @@ function useAutoEraseTargets(
     [chapter.id, chapter.pages, others],
   );
   if (failed === selected)
-    return { runSelection: [], problem: "checkFailed" as const };
-  return resolveAutoInpaintingTargets(selected, pages, includeBubbleLayout);
+    return { runSelection: [], problem: "checkFailed" as const, orders: pages };
+  return {
+    ...resolveAutoInpaintingTargets(selected, pages, includeBubbleLayout),
+    orders: pages,
+  };
 }
 
 type AutoInpaintingScopeBodyProps = {
@@ -322,28 +330,28 @@ function resolvePostprocess(
 function useStartErasure(
   { chapter, onStart, onClose }: AutoInpaintingOptionsModalProps,
   selection: AutoInpaintingChapterSelection[],
+  orders: TaskPageOrders,
   includeBubbleLayout: boolean,
   disabled: boolean,
 ) {
   const queue = useWaitingQueue();
+  const startDirect = React.useContext(ModelTaskQueueContext)?.startDirect;
   const starting = React.useRef(false);
   const handleStart = (): void => {
     if (disabled || starting.current) return;
     const postprocess = resolvePostprocess(includeBubbleLayout);
-    if (
-      queue &&
-      !queue.enqueue(
-        {
-          kind: "erase",
-          request: { selection, postprocess },
-        },
-        chapter,
-      )
-    )
-      return;
+    const task = {
+      kind: "erase" as const,
+      request: { selection, postprocess },
+    };
+    if (queue && !queue.enqueue(task, chapter, orders)) return;
     starting.current = true;
     handoffActiveModalToWorkCenter();
-    if (!queue) void onStart(selection, postprocess);
+    if (!queue) {
+      const run = () => onStart(selection, postprocess);
+      if (startDirect) void startDirect(task, chapter, run, orders);
+      else void run();
+    }
     onClose();
   };
 

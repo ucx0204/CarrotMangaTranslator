@@ -10,7 +10,7 @@ import {
 } from "../lib/regionTranslationOptions";
 import type { BBox } from "../../../shared/textTypes";
 import type { RegionTranslationDialog } from "../lib/regionTranslationOptions";
-import type { ImageTranslationChoices } from "../lib/imageTranslationOptions";
+import type { ImageTranslationChoices } from "../../../shared/imageTranslationOptions";
 import type {
   RegionAnalysisRequest,
   RegionBatchResult,

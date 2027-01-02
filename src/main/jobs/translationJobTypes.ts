@@ -34,6 +34,8 @@ export type TranslationJobContext = {
 export type SoundEffectTranslationJobInput = {
   /** Internal only. The parent holds the chapter and each page until all stages settle. */
   ownedByPageWorkflow?: boolean;
+  /** Only page workflows can opt out of the text step. Redaction review is independent. */
+  reviewBeforeGeneration?: boolean;
   context: TranslationJobContext;
   request: StartSoundEffectTranslationRequest;
   id: string;
@@ -48,6 +50,7 @@ export type SoundEffectTranslationJobState = {
   createdBlocksByPage: Array<{ pageId: string; blockIds: string[] }>;
   translatedRegionCount: number;
   warnings: string[];
+  imageRecovery?: import("../soundEffectImageRecoveryPlan").SoundEffectImageRecoveryPlan;
   erasureResult?: TargetedSoundEffectInpaintingResult;
 };
 
